@@ -72,20 +72,22 @@ BPCellsDataset <- function(
 # BPCellsProject Definition
 ########################################################################
 new_BPCellsProject <- function(
-  genomes = list(),
+  genome = NULL,
   datasets = list(),
-  feature_metadata = list()
+  feature_metadata = list(),
+  threads = numeric(0)
 ) {
   project_object <- list(
     genomes = genomes,
     datasets = datasets,
+    threads
   )
   return(structure(project_object), class = c("BPCellsProject"))
 }
 
 validate_BPCellsProject <- function(x) {
   # Check genomes
-  assert_for(x$genomes, "Genome")
+  assert_for(x$genome, c("Genome", "NULL"))
 
   # Check datasets
   assert_for(x$datasets, "BPCellsDataset")
@@ -93,12 +95,12 @@ validate_BPCellsProject <- function(x) {
 }
 
 BPCellsProject <- function(
-  genomes = list(),
+  genome = NULL,
   datasets = list(),
-  dim_reductions = list()
+  threads = numeric(0)
 ) {
   project_object <- new_BPCellsProject(
-    genomes = genomes,
+    genomes = NULL,
     datasets = datasets,
     dim_reductions = dim_reductions
   )
