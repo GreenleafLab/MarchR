@@ -1,0 +1,98 @@
+########################################################################
+# Genome Definition
+########################################################################
+new_Genome <- function(
+  chromosome_size = list(),
+  annotations = list(),
+  sequence = character(0)
+) {
+  genome_object <- list(
+    chromosome_size = chromosome_size,
+    annotations = annotations,
+    sequence = sequence
+  )
+  return(structure(genome_object, class = c("Genome")))
+}
+
+validate_Genome <- function(x) {
+  # Check chromosome_size
+  chromosome_size <- x$chromosome_size
+  assert_for(x$chromosome_size, "numeric")
+  assertthat::assert_that(!is.null(names(x$chromosome_size)))
+  assertthat::assert_that(all(x$chromosome_size > 0))
+}
+
+Genome <- function(
+  chromosome_size = list(),
+  annotations = list(),
+  sequence = character(0)
+) {
+  new_Genome(chromosome_size, annotations, sequence)
+  return(validate_Genome(x))
+}
+
+########################################################################
+# BPCellsDataset Definition
+########################################################################
+new_BPCellsDataset <- function(
+  matrices = NULL,
+  fragments = NULL,
+  cell_metadata = NULL
+) {
+  dataset_object <- list(
+    matrices = matrices,
+    fragments = fragments,
+    cell_metadata = cell_metadata
+  )
+  return(structure(dataset_object, class = c("BPCellsDataset")))
+}
+
+validate_BPCellsDataset <- function(x) {
+  x
+}
+
+BPCellsDataset <- function(
+  matrices = NULL,
+  fragments = NULL,
+  cell_metadata = NULL
+) {
+  new_BPCellsDataset(matrices, fragments, cell_metadata)
+  return(validate_BPCellsDataset(x))
+}
+
+########################################################################
+# BPCellsProject Definition
+########################################################################
+new_BPCellsProject <- function(
+  genomes = list(),
+  datasets = list(),
+  feature_metadata = list()
+) {
+  project_object <- list(
+    genomes = genomes,
+    datasets = datasets,
+  )
+  return(structure(project_object), class = c("BPCellsProject"))
+}
+
+validate_BPCellsProject <- function(x) {
+  # Check genomes
+  assert_for(x$genomes, "Genome")
+
+  # Check datasets
+  assert_for(x$datasets, "BPCellsDataset")
+  return(x)
+}
+
+BPCellsProject <- function(
+  genomes = list(),
+  datasets = list(),
+  dim_reductions = list()
+) {
+  project_object <- new_BPCellsProject(
+    genomes = genomes,
+    datasets = datasets,
+    dim_reductions = dim_reductions
+  )
+  return(validate_BPCellsProject(project_object))
+}
