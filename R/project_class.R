@@ -43,14 +43,18 @@ Genome <- function(
 # BPCellsDataset Definition
 ########################################################################
 new_BPCellsDataset <- function(
-  matrices = NULL,
-  fragments = NULL,
-  cell_metadata = NULL
+  matrices = list(),
+  fragments = list(),
+  cell_metadata = NULL,
+  qc_frags = list(),
+  qc_matrices = list()
 ) {
   dataset_object <- list(
     matrices = matrices,
     fragments = fragments,
-    cell_metadata = cell_metadata
+    cell_metadata = cell_metadata,
+    qc_frags = qc_frags,
+    qc_matrices = qc_matrices
   )
   return(structure(dataset_object, class = c("BPCellsDataset")))
 }

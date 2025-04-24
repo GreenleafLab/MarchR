@@ -17,6 +17,7 @@
 add_fragments <- function(
   proj,
   frags,
+  frags_name = character(0),
   dataset = character(0),
   fragment_qc = fragment_qc
 ) {
@@ -36,8 +37,9 @@ add_fragments <- function(
     if (dataset %ni% names(proj(datasets))) {
       proj$datasets <- c(proj$datasets, BPCellsDataset(fragments = frags))
     } else {
-      proj$datasets[[dataset]]$fragments <- c(
+      proj$datasets[[dataset]]$fragments <- append(
         proj$datasets[[dataset]]$fragments,
+        frags_name,
         frags
       )
     }
@@ -49,4 +51,11 @@ add_fragments <- function(
   proj$fragments <- c(proj$fragments, frags)
   validate_BPCellsDataset(proj)
   return(proj)
+}
+
+fragment_qc <- function(
+  proj,
+  frags
+) {
+  # Perform QC on fragments
 }
