@@ -6,44 +6,149 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-#' Add gene annotations to either a BPCellsProject or a Genome object
-#' @param proj (BPCellsProject, Genome) Object that the gene annotations will be inserted into
-#' if `NULL`, return the gene annotation itself.
-#' @param annotation_type (character) One of "transcripts" or "genes".  If genes, read gene annotations from
-#' GENCODE.  If transcripts, read transcript models from gencode.
-#' @param name (character) The given name of the gene annotation within `proj`.  If not given, will default
-#' to `annotation_type` value. Ignored if proj is `NULL`
-#' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
-#' `BPCells::read_gencode_transcripts`
+########################################################################
+# set_gene_annotations() method definition
+########################################################################
 #' @export
-add_gene_annotations <- function(
-  proj = NULL,
+set_gene_annotations <- function(x, ...) {
+  UseMethod("set_gene_annotations")
+}
+#' Add gene annotations to a Genome object
+#' @param x (Genome) Object that the gene annotations will be inserted into.
+#' @param annotation_type (character) One of "transcripts" or "genes".  If genes, read ""gene"" annotations from
+#' GENCODE.  If "transcripts", read transcript models from gencode.
+#' @param name (character) The given name of the gene annotation within `x`.  If not given, will default
+#' to `annotation_type` value. Ignored if x is `NULL`.
+#' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
+#' `BPCells::read_gencode_transcripts`.
+#' @export
+#' @seealso BPCells::read_gencode_transcripts BPCells::read_gencode_genes
+#' @method set_gene_annotations Genome
+set_gene_annotations.Genome <- function(
+  x,
   annotation_type = c("transcripts", "genes"),
   name = character(0),
+  dir_name = NULL,
   ...
 ) {
-  assertthat::assert_that(
-    class(proj) %in% c("NULL", "Genome", "BPCellsProject")
-  )
   # Validate inputs
-  assertthat::assert_that(is.character(name))
   annotation_type <- match.arg(annotation_type)
+  assert_for(name, "character")
   if (length(name) == 0) name <- annotation_type
-  if (is(proj, "BPCellsProject")) dir_name = BPCellsProject$dir else
-    dir_name = tempdir()
+  if (is.null(dir_name)) dir_name <- tempdir()
 
   # Get gene annotations
   if (annotation_type == "transcripts") {
     gene_annotation <- BPCells::read_gencode_transcripts(dir = dir_name, ...)
   } else gene_annotation <- BPCells::read_gencode_genes(dir = dir_name, ...)
 
-  # Return gene annotations if `proj` is `NULL`
-  if (is.null(proj)) return(gene_annotation)
+  # Add `gene_annotation` to `annotations`
+  if (is(x, "Genome")) x$annotations[[name]] <- gene_annotation else
+    x$genome$annotations[[name]] <- gene_annotation
+  return(x)
+}
 
-  # If `proj` is a `Genome` add `gene_annotation` to `annotations`
-  # If `proj` is a `BPCellsProject` add `gene_annotation` to the `genomes` list
-  if (is(proj, "Genome")) proj$annotations[[name]] <- gene_annotation else
-    proj$genome$annotations[[name]] <- gene_annotation
+#' Add gene annotations to a BPCellsProject.
+#' @param x (Genome) Object that the gene annotations will be inserted into.
+#' @param annotation_type (character) One of "transcripts" or "genes".  If "genes", read gene annotations from
+#' GENCODE.  If "transcripts", read transcript models from GENCODE.
+#' @param name (character) The given name of the gene annotation within `x`.  If not given, will default
+#' to `annotation_type` value.
+#' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
+#' `BPCells::read_gencode_transcripts`
+#' @export
+#' @seealso BPCells::read_gencode_transcripts BPCells::read_gencode_genes
+set_gene_annotations.BPCellsProject <- function(
+  x,
+  annotation_type = c("transcripts", "genes"),
+  name = character(0),
+  ...
+) {
+  # Validate inputs
+  assert_for(name, "character")
+  annotation_type <- match.arg(annotation_type)
+  if (length(name) == 0) name <- annotation_type
+  dir_name <- x$dir
 
-  return(proj)
+  # Add gene annotations to project
+  x$genome <- set_gene_annotations(
+    x$genome,
+    annotation_type,
+    name,
+    dir_name,
+    ...
+  )
+  return(x)
+}
+
+########################################################################
+# set_blacklist() method definition
+########################################################################
+
+#' @export
+set_blacklist <- function(x, ...) {
+  UseMethod("set_blacklist")
+}
+#' @export
+set_blacklist.Genome <- function(
+  x,
+  genome = "hg38",
+  name = "blacklist",
+  dir_name = NULL
+) {
+  # Validate inputs
+  assert_for(genome, "character")
+  assert_for(dir_name, c('NULL', "character"))
+  assert_for(name, "character")
+  if (is.null(dir_name)) dir_name <- tempdir()
+  x$annotations[[name]] <- BPCells::read_encode_blacklist(dir_name, genome)
+  return(x)
+}
+#' @export
+set_blacklist.BPCellsProject <- function(
+  x,
+  genome = "hg38",
+  name = "blacklist"
+) {
+  assert_for(genome, "character")
+  assert_for(name, "character")
+
+  x$genome <- set_blacklist(
+    x$genome,
+    genome = genome,
+    name = name,
+    dir_name = x$dir
+  )
+  return(x)
+}
+
+########################################################################
+# set_chrom_sizes() method definition
+########################################################################
+#' @export
+set_chrom_sizes <- function(x, ...) {
+  UseMethod("set_chrom_sizes")
+}
+#' @export
+set_chrom_sizes.Genome <- function(
+  x,
+  genome = "hg38",
+  dir_name = NULL
+) {
+  # Validate inputs
+  assert_for(genome, "character")
+  assert_for(dir_name, c("NULL", "character"))
+
+  x$chromosome_size <- BPCells::read_ucsc_chrom_sizes(dir_name, genome)
+  return(x)
+}
+#' @export
+set_chrom_sizes.BPCellsProject <- function(
+  x,
+  genome = "hg38"
+) {
+  # Validate  inputs
+  assert_for(genome, "character")
+  x$genome <- set_chrom_sizes(x$genome, genome = genome, dir_name = x$dir)
+  return(x)
 }

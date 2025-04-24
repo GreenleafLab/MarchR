@@ -26,8 +26,11 @@ validate_Genome <- function(x) {
   # Check chromosome_size
   chromosome_size <- x$chromosome_size
   assert_for(x$chromosome_size, "numeric")
-  assertthat::assert_that(!is.null(names(x$chromosome_size)))
-  assertthat::assert_that(all(x$chromosome_size > 0))
+  if (length(x$chromosome_size > 0)) {
+    assertthat::assert_that(!is.null(names(x$chromosome_size)))
+    assertthat::assert_that(all(x$chromosome_size > 0))
+  }
+  return(x)
 }
 
 Genome <- function(
@@ -35,8 +38,8 @@ Genome <- function(
   annotations = list(),
   sequence = character(0)
 ) {
-  new_Genome(chromosome_size, annotations, sequence)
-  return(validate_Genome(x))
+  genome_object <- new_Genome(chromosome_size, annotations, sequence)
+  return(validate_Genome(genome_object))
 }
 
 ########################################################################
@@ -64,29 +67,40 @@ validate_BPCellsDataset <- function(x) {
 }
 
 BPCellsDataset <- function(
-  matrices = NULL,
-  fragments = NULL,
-  cell_metadata = NULL
+  matrices = list(),
+  fragments = list(),
+  cell_metadata = NULL,
+  qc_frags = list(),
+  qc_matrices = list()
 ) {
-  new_BPCellsDataset(matrices, fragments, cell_metadata)
-  return(validate_BPCellsDataset(x))
+  bpcells_dataset_object <- new_BPCellsDataset(
+    matrices = matrices,
+    fragments = fragments,
+    cell_metadata = cell_metadata,
+    qc_frags = qc_frags,
+    qc_matrices = qc_matrices
+  )
+  return(validate_BPCellsDataset(bpcells_dataset_object))
 }
 
 ########################################################################
 # BPCellsProject Definition
 ########################################################################
 new_BPCellsProject <- function(
-  genome = NULL,
+  dir,
+  genome = Genome(),
   datasets = list(),
   feature_metadata = list(),
   threads = numeric(0)
 ) {
   project_object <- list(
-    genomes = genomes,
+    dir = dir,
+    genome = genome,
     datasets = datasets,
-    threads
+    feature_metadata = feature_metadata,
+    threads = threads
   )
-  return(structure(project_object), class = c("BPCellsProject"))
+  return(structure(project_object, class = c("BPCellsProject")))
 }
 
 validate_BPCellsProject <- function(x) {
@@ -99,14 +113,18 @@ validate_BPCellsProject <- function(x) {
 }
 
 BPCellsProject <- function(
-  genome = NULL,
+  dir = tempdir(),
+  genome = Genome(),
   datasets = list(),
+  feature_metadata = list(),
   threads = numeric(0)
 ) {
   project_object <- new_BPCellsProject(
-    genomes = NULL,
+    dir = dir,
+    genome = genome,
     datasets = datasets,
-    dim_reductions = dim_reductions
+    feature_metadata = feature_metadata,
+    threads = threads
   )
   return(validate_BPCellsProject(project_object))
 }

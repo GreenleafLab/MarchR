@@ -6,56 +6,135 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-#' Add fragments to a BPCellsProject or a BPCellsDataset
-#' @param proj (BPCellsProject, BPCellsDataset) Object that frags will be added to.
-#' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
-#' @param dataset (character) Which dataset in a BPCellsProject that the fragments will be added to.  Ignored if
-#' `proj` is a `BPCellsDataset`
-#' @param fragment_qc (function) Function that will filter for high-quality cells.  QC information will be written into
-#' `proj` as well.
+#' Run pre-defined quality controls on frags that filters based on the number of frags and
+#' tss enrichment on each cell.  Returns both the filtered fragments and the qc metrics.
+#' @param frags (IterableFragments) Fragments to be filtered.
+#' @param gene_annotations (data.frame-like) Table with at least chr, source, feature, start, end, score,
+#' strand, frame, gene_id, and gene_type (See `BPCells::read_gencode_transcripts`)
+#' @param blacklist (data.frame-like) Table with at least chr, start, end, and reason.  (See `BPCells::read_encode_blacklist`).
+#' @param n_frags (numeric) Minimum threshold number of fragments in each cell for filtering `frags`.
+#' @param tss_enrichment (numeric) Minimum threshold tss enrichment in each cell for filtering `frags`.
 #' @export
-add_fragments <- function(
+fragment_qc <- function(
+  frags,
+  gene_annotations,
+  blacklist,
+  n_frags = 1000,
+  tss_enrichment = 10
+) {
+  # Validate data
+  assert_for(frags, "IterableFragments")
+  assert_for(gene_annotation, "data.frame")
+  assert_for(blacklist, "data.frame")
+  assert_for(n_frags, "numeric")
+  assert_for(tss_enrichment, "numeric")
+  # Perform QC on fragments
+  atac_qc <- BPCells::qc_scATAC(frags, gene_annotations, blacklist)
+  pass_atac <- atac_qc %>%
+    dplyr::filter(nFrags > n_frags, TSSEnrichment > tss_enrichment) %>%
+    dplyr::pull(cellName)
+  frags <- frags %>% select_cells(frags, pass_atac)
+  res <- list(
+    frags = frags,
+    qc = atac_qc
+  )
+  res
+}
+
+
+#' @export
+add_fragments <- function(proj, ...) {
+  UseMethod("add_fragments")
+}
+
+#' Add fragments to a BPCellsDataset
+#' @param proj (BPCellsDataset) Object that frags will be added to.
+#' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
+#' @param frags_name (character) What `frags` will be named in `proj`.
+#' @param fragment_qc (function) Function that will filter for high-quality cells.  QC information will be written into
+#' `proj` as well.  If `fragment_qc` is `NULL`, frags will not be filtered.
+#' @param genome (Genome) Genome that is used for fragment qc.  If fragment qc is `NULL`, this will be unused.
+#' @export
+add_fragments.BPCellsDataset <- function(
   proj,
   frags,
-  frags_name = character(0),
-  dataset = character(0),
-  fragment_qc = fragment_qc
+  frags_name,
+  fragment_qc = fragment_qc,
+  genome = NULL
 ) {
   # Validate data
   assert_for(proj, c("BPCellsProject", "BPCellsDataset"))
   assert_for(frags, "IterableFragments")
   assertthat::assert_that((is(dataset, "character")) && length(dataset == 1))
-  assert_for(fragment_qc, "function")
+  assert_for(fragment_qc, c("function", "NULL"))
+  if (is.function(fragment_qc)) {
+    assert_for(genome, "Genome")
+  }
 
   # Filter cells based on QC
-  qc_res <- fragment_qc(frags, proj)
-  frags <- qc_res$frags
-  proj <- qc_res$proj
-
-  # Add fragments to the project
-  if (class(proj) == "BPCellsProject") {
-    if (dataset %ni% names(proj(datasets))) {
-      proj$datasets <- c(proj$datasets, BPCellsDataset(fragments = frags))
-    } else {
-      proj$datasets[[dataset]]$fragments <- append(
-        proj$datasets[[dataset]]$fragments,
-        frags_name,
-        frags
-      )
-    }
-    validate_BPCellsProject(proj)
-    return(proj)
+  if (!is.null(fragment_qc)) {
+    qc_res <- fragment_qc(
+      frags,
+      genome$annotations$transcripts,
+      genome$annotations$blacklist
+    )
+    frags <- qc_res$frags
+    qc <- qc_res$qc
+    proj$qc_frags <- append(proj$qc_frags, frags_name, qc)
   }
 
   # Add fragments to the dataset
-  proj$fragments <- c(proj$fragments, frags)
+  proj$fragments <- append(proj$fragments, frags_name, frags)
+
   validate_BPCellsDataset(proj)
   return(proj)
 }
 
-fragment_qc <- function(
+#' Add fragments to a BPCellsProject or a BPCellsDataset
+#' @param proj (BPCellsProject, BPCellsDataset) Object that frags will be added to.
+#' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
+#' @param dataset_name (character) Which dataset in a BPCellsProject that the fragments will be added to.  Ignored if
+#' `proj` is a `BPCellsDataset`
+#' @param fragment_qc (function) Function that will filter for high-quality cells.  QC information will be written into
+#' `proj` as well.  If `fragment_qc` is `NULL`, frags will not be filtered.
+#' @export
+add_fragments.BPCellsProject <- function(
   proj,
-  frags
+  frags,
+  frags_name,
+  dataset_name = character(0),
+  fragment_qc = fragment_qc
 ) {
-  # Perform QC on fragments
+  # Validate data
+  assert_for(proj, "BPCellsProject")
+  assert_for(frags, "IterableFragments")
+  assert_for(dataset_name, "character")
+  # assert_for(fragment_qc, c("function", "NULL"))
+
+  # Add fragments to project
+  if (dataset_name == character(0)) {
+    assertthat::assert_that(
+      length(proj$datasets) < 2,
+      msg = "`frags_name` must be defined if there is more than one dataset in `proj`"
+    )
+    if (length(proj$datasets) == 1) {
+      dataset_name = names(proj$datasets)[1]
+    } else {
+      proj$datasets <- append(proj$datasets, "dataset_1", BPCellsDataset())
+      dataset_name = "dataset_1"
+    }
+  }
+  if (dataset_name %ni% names(proj(datasets))) {
+    proj$datasets <- append(proj$datasets, "dataset_1", BPCellsDataset())
+    dataset_name <- "dataset_1"
+  }
+  proj$datasets[[dataset_name]] <- add_fragments(
+    proj$datasets[[dataset_name]],
+    frags,
+    frags_name,
+    fragment_qc,
+    proj$genome
+  )
+  validate_BPCellsProject(proj)
+  return(proj)
 }
