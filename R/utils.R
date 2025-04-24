@@ -8,8 +8,13 @@
 
 #' Allow for type checking of either single objects, or a list of objects
 #' whether they are of a certain type.  If x is a list, every item is checked to be that certain type.
+#' @param x (any) object to check the type of.  If `x` is a vector or list, will check every element inside to compare against 
+#' `type`.
+#' @param type (character) Either a single type, or a vector of types that x can be.
 assert_for <- function(x, type) {
-  if (is(x, "list")) {
-    for (y in x) assertthat::assert_that(is(y, "type"))
-  } else assertthat::assert_that(is(x, "type"))
+  if (inherits(x, c("list"))) {
+    for (y in x) {
+      assertthat::assert_that(any(purrr::map_vec(type, ~is(y, .x))))
+    }
+  } else assertthat::assert_that(any(purrr::map_vec(type, ~is(x, .x))))
 }

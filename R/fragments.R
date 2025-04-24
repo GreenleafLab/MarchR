@@ -21,9 +21,7 @@ add_fragments <- function(
   fragment_qc = fragment_qc
 ) {
   # Validate data
-  assertthat::assert_that(
-    class(proj) %in% c("BPCellsProject", "BPCellsDataset")
-  )
+  assert_for(proj, c("BPCellsProject", "BPCellsDataset"))
   assert_for(frags, "IterableFragments")
   assertthat::assert_that((is(dataset, "character")) && length(dataset == 1))
   assert_for(fragment_qc, "function")
