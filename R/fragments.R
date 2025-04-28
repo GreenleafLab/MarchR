@@ -29,11 +29,16 @@ qc_fragments <- function(
   assert_for(n_frags, "numeric")
   assert_for(tss_enrichment, "numeric")
   # Perform QC on fragments
-  browser()
   atac_qc <- BPCells::qc_scATAC(frags, gene_annotations, blacklist)
   pass_atac <- atac_qc %>%
     dplyr::filter(nFrags > n_frags, TSSEnrichment > tss_enrichment) %>%
     dplyr::pull(cellName)
+  if (identical(pass_atac, character(0))) {
+    rlang::abort(
+      "All cells filtered during qc.  Consider setting read depth lower."
+    )
+  }
+
   frags <- frags %>% select_cells(pass_atac)
   res <- list(
     frags = frags,
@@ -122,7 +127,7 @@ add_fragments.BPCellsProject <- function(
   assert_for(frags_name, "character")
   assert_for(dataset_name, "character")
   # assert_for(fragment_qc, c("function", "NULL"))
-  # Add fragments to project
+  # Determine which dataset to use
   if (identical(dataset_name, character(0))) {
     assertthat::assert_that(
       length(proj$datasets) < 2,
