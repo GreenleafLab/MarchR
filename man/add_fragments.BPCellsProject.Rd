@@ -26,3 +26,9 @@
 \description{
 Add fragments to a BPCellsProject or a BPCellsDataset
 }
+\details{
+** Fragment dataset placement **
+\code{add_fragments()} attempts to route to the dataset with the same name as \code{dataset_name}.  In the case
+that this dataset doesn't exist, this function will add in an empty dataset with name \code{dataset_name} for the frags
+to be added to.  However, if dataset_name is \code{character(0)}, a new dataset will be created with a default name instead.
+}
