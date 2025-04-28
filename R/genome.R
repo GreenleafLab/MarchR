@@ -39,7 +39,11 @@ set_gene_annotations.Genome <- function(
 
   # Get gene annotations
   if (annotation_type == "transcripts") {
-    gene_annotation <- BPCells::read_gencode_transcripts(dir = dir_name, ...)
+    gene_annotation <- BPCells::read_gencode_transcripts(
+      dir = dir_name,
+      features = 'transcript',
+      ...
+    )
   } else gene_annotation <- BPCells::read_gencode_genes(dir = dir_name, ...)
 
   # Add `gene_annotation` to `annotations`

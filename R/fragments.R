@@ -15,7 +15,7 @@
 #' @param n_frags (numeric) Minimum threshold number of fragments in each cell for filtering `frags`.
 #' @param tss_enrichment (numeric) Minimum threshold tss enrichment in each cell for filtering `frags`.
 #' @export
-fragment_qc <- function(
+qc_fragments <- function(
   frags,
   gene_annotations,
   blacklist,
@@ -24,23 +24,28 @@ fragment_qc <- function(
 ) {
   # Validate data
   assert_for(frags, "IterableFragments")
-  assert_for(gene_annotation, "data.frame")
+  assert_for(gene_annotations, "data.frame")
   assert_for(blacklist, "data.frame")
   assert_for(n_frags, "numeric")
   assert_for(tss_enrichment, "numeric")
   # Perform QC on fragments
+  browser()
   atac_qc <- BPCells::qc_scATAC(frags, gene_annotations, blacklist)
   pass_atac <- atac_qc %>%
     dplyr::filter(nFrags > n_frags, TSSEnrichment > tss_enrichment) %>%
     dplyr::pull(cellName)
-  frags <- frags %>% select_cells(frags, pass_atac)
+  frags <- frags %>% select_cells(pass_atac)
   res <- list(
     frags = frags,
     qc = atac_qc
   )
-  res
+  return(res)
 }
 
+
+########################################################################
+# add_fragments() method definition
+########################################################################
 
 #' @export
 add_fragments <- function(proj, ...) {
@@ -59,13 +64,14 @@ add_fragments.BPCellsDataset <- function(
   proj,
   frags,
   frags_name,
-  fragment_qc = fragment_qc,
+  fragment_qc = qc_fragments,
   genome = NULL
 ) {
   # Validate data
-  assert_for(proj, c("BPCellsProject", "BPCellsDataset"))
   assert_for(frags, "IterableFragments")
-  assertthat::assert_that((is(dataset, "character")) && length(dataset == 1))
+  assertthat::assert_that(
+    (is(frags_name, "character")) && length(frags_name == 1)
+  )
   assert_for(fragment_qc, c("function", "NULL"))
   if (is.function(fragment_qc)) {
     assert_for(genome, "Genome")
@@ -80,11 +86,11 @@ add_fragments.BPCellsDataset <- function(
     )
     frags <- qc_res$frags
     qc <- qc_res$qc
-    proj$qc_frags <- append(proj$qc_frags, frags_name, qc)
+    proj$qc_frags[[frags_name]] <- qc
   }
 
   # Add fragments to the dataset
-  proj$fragments <- append(proj$fragments, frags_name, frags)
+  proj$fragments[[frags_name]] <- frags
 
   validate_BPCellsDataset(proj)
   return(proj)
@@ -97,22 +103,27 @@ add_fragments.BPCellsDataset <- function(
 #' `proj` is a `BPCellsDataset`
 #' @param fragment_qc (function) Function that will filter for high-quality cells.  QC information will be written into
 #' `proj` as well.  If `fragment_qc` is `NULL`, frags will not be filtered.
+#' @details
+#' ** Fragment dataset placement **
+#' `add_fragments()` attempts to route to the dataset with the same name as `dataset_name`.  In the case
+#' that this dataset doesn't exist, this function will add in an empty dataset with name `dataset_name` for the frags
+#' to be added to.  However, if dataset_name is `character(0)`, a new dataset will be created with a default name instead.
 #' @export
 add_fragments.BPCellsProject <- function(
   proj,
   frags,
   frags_name,
   dataset_name = character(0),
-  fragment_qc = fragment_qc
+  fragment_qc = qc_fragments
 ) {
   # Validate data
   assert_for(proj, "BPCellsProject")
   assert_for(frags, "IterableFragments")
+  assert_for(frags_name, "character")
   assert_for(dataset_name, "character")
   # assert_for(fragment_qc, c("function", "NULL"))
-
   # Add fragments to project
-  if (dataset_name == character(0)) {
+  if (identical(dataset_name, character(0))) {
     assertthat::assert_that(
       length(proj$datasets) < 2,
       msg = "`frags_name` must be defined if there is more than one dataset in `proj`"
@@ -120,13 +131,13 @@ add_fragments.BPCellsProject <- function(
     if (length(proj$datasets) == 1) {
       dataset_name = names(proj$datasets)[1]
     } else {
-      proj$datasets <- append(proj$datasets, "dataset_1", BPCellsDataset())
-      dataset_name = "dataset_1"
+      dataset_name <- "dataset_1"
+      proj$datasets[[dataset_name]] <- BPCellsDataset()
     }
   }
-  if (dataset_name %ni% names(proj(datasets))) {
-    proj$datasets <- append(proj$datasets, "dataset_1", BPCellsDataset())
-    dataset_name <- "dataset_1"
+  if (!(dataset_name %in% names(proj$datasets))) {
+    dataset_name <- dataset_name
+    proj$datasets[[dataset_name]] <- BPCellsDataset()
   }
   proj$datasets[[dataset_name]] <- add_fragments(
     proj$datasets[[dataset_name]],

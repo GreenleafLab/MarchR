@@ -8,7 +8,7 @@
   proj,
   frags,
   frags_name,
-  fragment_qc = fragment_qc,
+  fragment_qc = qc_fragments,
   genome = NULL
 )
 }
