@@ -43,3 +43,44 @@ add_dataset <- function(
   proj$datasets[[dataset_name]] <- BPCellsDataset()
   return(proj)
 }
+
+#' @export
+subset_matrices <- function(proj, ...) {
+  UseMethod("subset_matrices")
+}
+#' @export
+subset_matrices.BPCellsDataset <- function(
+  proj,
+  feature_subset,
+  by_assay = TRUE,
+  values_only = FALSE
+) {
+  if (by_assay) {
+    assert_for(feature_subset, c('character', 'logical', 'numeric'))
+    proj$matrices <- proj$matrices[feature_subset]
+  } else {
+    assert_for(feature_subset, c('character', 'logical', 'numeric', 'list'))
+    if (is(feature_subset, 'list')) {
+      assert_that(all(names(feature_subset) %in% names(x$matrices)))
+      for (matrix_name in names(features_subset)) {
+        features <- feature_subset[matrix_name]
+        assert_for(features, c('character', 'logical', 'numeric'))
+        x$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][features]
+      }
+    } else {
+      all_names <- unlist(
+        purrr::map(proj$matrices, rownames()),
+        use.names = FALSE
+      )
+      if (!all(feature_subset %in% all_names)) {
+        rlang::abort('Features requested that do not exist in a matrix')
+      }
+      for (matrix_name in names(proj$matrices)) {
+        x$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][
+          rownames(mat) %in% feature_subset
+        ]
+      }
+    }
+  }
+  return(x)
+}
