@@ -57,7 +57,8 @@ new_BPCellsDataset <- function(
     fragments = fragments,
     cell_metadata = cell_metadata,
     qc_frags = qc_frags,
-    qc_matrices = qc_matrices
+    qc_matrices = qc_matrices,
+    cells_matching = TRUE
   )
   return(structure(dataset_object, class = c("BPCellsDataset")))
 }
@@ -98,7 +99,11 @@ new_BPCellsProject <- function(
     genome = genome,
     datasets = datasets,
     feature_metadata = feature_metadata,
-    threads = threads
+    project_attr = list(
+      threads = threads,
+      cells_matching = TRUE,
+      feats_matching = list()
+    )
   )
   return(structure(project_object, class = c("BPCellsProject")))
 }
