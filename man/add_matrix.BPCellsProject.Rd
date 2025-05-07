@@ -10,6 +10,8 @@
   mat_name = character(0),
   dataset_name = character(0),
   matrix_qc = qc_matrix,
+  align_cells = TRUE,
+  align_assay = TRUE,
   overwrite = FALSE
 )
 }

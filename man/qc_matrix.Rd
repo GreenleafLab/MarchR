@@ -5,7 +5,7 @@
 \title{Run quality control on matrices based on read depth per cell.
 Returns both the filtered matrix and the qc metrics.}
 \usage{
-qc_matrix(mat, read_depth = 1e+07)
+qc_matrix(mat, read_depth = 1000)
 }
 \description{
 Run quality control on matrices based on read depth per cell.

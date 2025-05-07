@@ -2,3 +2,4 @@
 .Rbuildignore
 bpcellsprojects.Rproj
 .vscode
+sandbox*

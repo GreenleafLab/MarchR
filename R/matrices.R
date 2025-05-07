@@ -10,9 +10,8 @@
 #' Returns both the filtered matrix and the qc metrics.
 #' @export
 qc_matrix <- function(
-  mat,
-  read_depth = 1000
-) {
+    mat,
+    read_depth = 1000) {
   assert_for(mat, "IterableMatrix")
   mat_qc <- tibble::tibble(
     cellName = colnames(mat),
@@ -45,13 +44,12 @@ add_matrix <- function(proj, ...) {
 #'
 #' @export
 add_matrix.BPCellsDataset <- function(
-  proj,
-  mat,
-  mat_name = character(0),
-  matrix_qc = qc_matrix,
-  intersect_cells = TRUE,
-  overwrite = FALSE
-) {
+    proj,
+    mat,
+    mat_name = character(0),
+    matrix_qc = qc_matrix,
+    align_cells = TRUE,
+    overwrite = FALSE) {
   assert_for(mat, "IterableMatrix")
   assert_for(mat_name, "character")
   assertthat::assert_that(length(mat_name) == 1)
@@ -81,11 +79,12 @@ add_matrix.BPCellsDataset <- function(
     ) {
       # Clean up cells if intersect_cells, else note in attr
       # that we have mismatching cell names
-      if (!intersect_cells) {
+      if (!align_cells) {
         proj$cells_matching <- FALSE
       } else {
-        proj <- intersect_cells(proj)
+        proj <- align_cells(proj)
       }
+      break
     }
   }
   return(proj)
@@ -95,15 +94,14 @@ add_matrix.BPCellsDataset <- function(
 #'
 #' @export
 add_matrix.BPCellsProject <- function(
-  proj,
-  mat,
-  mat_name = character(0),
-  dataset_name = character(0),
-  matrix_qc = qc_matrix,
-  align_cells = TRUE,
-  align_feats = TRUE,
-  overwrite = FALSE
-) {
+    proj,
+    mat,
+    mat_name = character(0),
+    dataset_name = character(0),
+    matrix_qc = qc_matrix,
+    align_cells = TRUE,
+    align_assay = TRUE,
+    overwrite = FALSE) {
   # Validate data
   assert_for(proj, "BPCellsProject")
   assert_for(mat, "IterableMatrix")
@@ -117,7 +115,7 @@ add_matrix.BPCellsProject <- function(
       msg = "`frags_name` must be defined if there is more than one dataset in `proj`"
     )
     if (length(proj$datasets) == 1) {
-      dataset_name = names(proj$datasets)[1]
+      dataset_name <- names(proj$datasets)[1]
     } else {
       dataset_name <- "dataset_1"
       proj <- add_dataset(proj, dataset_name = dataset_name)
@@ -135,8 +133,8 @@ add_matrix.BPCellsProject <- function(
     align_cells = align_cells,
     overwrite = overwrite
   )
-  # get feature intersect of all same assay
-  if (align_feats) {
+  # get feature intersect of all matrices with the same assay name
+  if (align_assay) {
     row_names <- c()
     for (dset_name in names(proj$datasets)) {
       if (mat_name %in% names(proj$datasets[[dset_name]]$matrices)) {
@@ -146,21 +144,50 @@ add_matrix.BPCellsProject <- function(
     row_names <- unique(row_names)
     # Align features across all datasets
     if (length(intersect(row_names, rownames(mat))) != nrow(mat)) {
-      if (!align_feats) {
+      if (!align_assay) {
         proj$project_attr[[feats_matching]][[mat_name]] <- FALSE
       } else {
-        for (dset_name in names(proj$datasets)) {
-          if (mat_name %in% names(proj$datasets[[dset_name]]$matrices)) {
-            # ignore missing matrices
-            proj$datasets[[dset_name]]$matrices <- proj$datasets[[
-              dset_name
-            ]]$matrices[row_names, ]
-          }
-        }
-        proj$project_attr[[feats_matching]][[mat_name]] <- TRUE
+        proj <- align_assays(proj, assays = mat_name)
       }
     }
   }
   validate_BPCellsProject(proj)
+  return(proj)
+}
+
+
+########################################################################
+# align_cells() method definition
+########################################################################
+
+#' Coerce all matrices in datasets to use the same cells
+#' @export
+align_cells <- function(proj, align_fragments, ...) {
+  UseMethod("align_cells")
+}
+
+#' Coerce all matrices in dataset to use the same cells
+#' @export
+align_cells.BPCellsDataset <- function(proj, align_fragments = FALSE) {
+  cell_sets <- c()
+  assert_for(align_fragments, c("logical", "NULL"))
+  all_cells <- purrr::reduce(purrr::map(proj$matrices, colnames), intersect)
+  proj$matrices <- purrr::map(proj$matrices, ~ .x[, all_cells])
+  return(proj)
+}
+
+#' Coerce all matrices in all projects to use the same cells
+#' @export
+align_cells.BPCellsProject <- function(
+    proj,
+    datasets = NULL,
+    align_fragments = FALSE) {
+  assert_for(datasets, c("character", "NULL"))
+  assert_for(align_fragments, c("logical", "NULL"))
+  datasets <- ifelse(is(datasets, NULL), names(pproj$datasets), datasets)
+  proj$datasets[datasets] <- purrr::map(
+    datasets,
+    ~ align_cells(proj$datasets[[.x]], align_fragments = align_fragments)
+  )
   return(proj)
 }

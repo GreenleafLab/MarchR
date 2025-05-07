@@ -133,3 +133,16 @@ BPCellsProject <- function(
   )
   return(validate_BPCellsProject(project_object))
 }
+
+#' Coerce all datasets within a BPCells to have the same features.
+#'
+#' Can be applied to one, or many assays.
+#' @param proj (BPCellsProject)
+#' @param features (character).  Name(s) of assays to be aligned.  Default is all assays.
+align_features <- function(
+  proj,
+  features = NULL
+) {
+  assert_for(proj, "BPCellsProject")
+  assert_for(features, c(NULL, "character"))
+}
