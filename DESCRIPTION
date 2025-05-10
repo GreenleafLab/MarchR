@@ -3,11 +3,6 @@ Title: Multi-Assay Multi-Dataset Disk-Backed Analysis
 Version: 0.0.1
 Authors@R: 
     person("Immanuel", "Abdi", "iabdi@stanford.edu", role = c("aut", "cre")),
-    person(given = "Benjamin",
-           family = "Parks",
-           role = c("aut", "cre", "cph"),
-           email = "bparks@alumni.stanford.edu",
-           comment = c(ORCID = "0000-0002-0261-7472")),
     person("Stanford University", role=c("cph", "fnd"))
 Description: Multi-Assay Multi-Dataset Disk-Backed Analysis.
 License: Apache-2.0 or MIT
@@ -24,4 +19,6 @@ Remotes:
 Depends:
     R (>= 4.0.0),
     BPCells
-    
+Suggests: 
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
