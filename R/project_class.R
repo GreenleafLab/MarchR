@@ -101,7 +101,7 @@ new_BPCellsProject <- function(
     feature_metadata = feature_metadata,
     project_attr = list(
       threads = threads,
-      cells_matching = TRUE,
+      cells_matching = list(),
       feats_matching = list()
     )
   )

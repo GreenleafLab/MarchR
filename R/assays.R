@@ -8,15 +8,17 @@ get_assay_names <- function(proj, ...) {
 }
 #' Get all assay names
 get_assay_names.BPCellsDataset <- function(
-    proj) {
+  proj
+) {
   return(names(proj$matrices))
 }
 
 #' Get all assay names
 #' @param dataset (character) Which datasets to retrieve assay names from.  If NULL return assay names within all datasets.
 get_assay_names.BPCellsProject <- function(
-    proj,
-    datasets = NULL) {
+  proj,
+  datasets = NULL
+) {
   assert_for(datasets, c("NULL", "character"))
   assay_names <- character(0)
   if (is(datasets, NULL)) {
@@ -43,7 +45,10 @@ align_assays <- function(proj, assays = NULL) {
   if (is(assays, NULL)) {
     assays <- get_assay_names(proj)
   } else {
-    assert_that(all(assays %in% all_assays), msg = "Assay names not found in project.")
+    assert_that(
+      all(assays %in% all_assays),
+      msg = "Assay names not found in project."
+    )
   }
 
   # Apply intersect to all matrices with the same assay name
@@ -52,17 +57,61 @@ align_assays <- function(proj, assays = NULL) {
     for (dataset_name in names(proj$datasets)) {
       # Ignore missing matrices
       if (!(assay_name %in% names(proj$datasets[[dataset_name]]$matrices))) next
-      feature_names[[dataset_name]] <- rownames(proj$datasets[[dataset_name]]$matrices[[assay_name]])
+      feature_names[[dataset_name]] <- rownames(proj$datasets[[
+        dataset_name
+      ]]$matrices[[assay_name]])
     }
     feature_names <- purrr::reduce(feature_names, intersect)
     for (dataset_name in names(proj$datasets)) {
       # Ignore missing matrices
       if (!(assay_name %in% names(proj$datasets[[dataset_name]]$matrices))) next
-      proj$datasets[[dataset_name]]$matrices[[assay_name]] <- proj$datasets[[dataset_name]]$matrices[[assay_name]][feature_names, ]
+      proj$datasets[[dataset_name]]$matrices[[assay_name]] <- proj$datasets[[
+        dataset_name
+      ]]$matrices[[assay_name]][feature_names, ]
     }
   }
   # Note in project object assays that have been aligned
-  for (assay_name in assays) proj$project_attr$feats_matching[[assay_name]] <- TRUE
+  for (assay_name in assays)
+    proj$project_attr$feats_matching[[assay_name]] <- TRUE
 
   return(proj)
+}
+
+
+#' Check whether assays in a BPCellsProject have the same features
+#' @param proj (BPCellsProject) Object with matrices inserted into datasets.
+#' @param assays (character) Vector of assay names to check.
+validate_assay_alignment <- function(proj, assays = NULL) {
+  assert_for(proj, "BPCellsProject")
+  assert_for(assays, c("NULL", "character"))
+  if (is.null(assays)) assay_names <- get_assay_names(proj)
+  assay_lengths <- list()
+  res <- list()
+  # Check each assay across all datasets
+  for (assay_name in assays) {
+    row_names <- list()
+    # Compare each matrix's assay's rownames to the first matrix of this assay type
+    # Assign false if the intersect is not equal
+    first_matrix <- TRUE
+    for (dset_name in names(proj$datasets)) {
+      # Skip if a dataset doesn't have an assay
+      if (!(assay_name %in% names(proj$datasets[[dset_name]]$matrices))) next
+      curr_row_names <- rownames(proj$datasets[[dset_name]]$matrices[[
+        assay_name
+      ]])
+      if (first_matrix) {
+        row_names <- curr_row_names
+        first_matrix <- FALSE
+      } else if (
+        # Comparison between length of intersect, and the length of first matrix rownames
+        length(intersect(row_names, curr_row_names)) != length(row_names)
+      ) {
+        res[[assay_name]] <- FALSE
+        break
+      }
+    }
+    # Give that assay a TRUE alignment value if all intersections seemed reasonable
+    res[[assay_name]] <- TRUE
+  }
+  return(res)
 }

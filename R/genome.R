@@ -19,6 +19,7 @@ set_gene_annotations <- function(x, ...) {
 #' GENCODE.  If "transcripts", read transcript models from gencode.
 #' @param name (character) The given name of the gene annotation within `x`.  If not given, will default
 #' to `annotation_type` value. Ignored if x is `NULL`.
+#' #' @param dir_name (character) Location to store gene annotations.
 #' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
 #' `BPCells::read_gencode_transcripts`.
 #' @export
@@ -56,6 +57,7 @@ set_gene_annotations.Genome <- function(
 #' @param x (Genome) Object that the gene annotations will be inserted into.
 #' @param annotation_type (character) One of "transcripts" or "genes".  If "genes", read gene annotations from
 #' GENCODE.  If "transcripts", read transcript models from GENCODE.
+#' @param dir_name (character) Location to store gene annotations. Will be stored in project directory if not given.
 #' @param name (character) The given name of the gene annotation within `x`.  If not given, will default
 #' to `annotation_type` value.
 #' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
@@ -66,13 +68,14 @@ set_gene_annotations.BPCellsProject <- function(
   x,
   annotation_type = c("transcripts", "genes"),
   name = character(0),
+  dir_name = character(0),
   ...
 ) {
   # Validate inputs
   assert_for(name, "character")
   annotation_type <- match.arg(annotation_type)
   if (length(name) == 0) name <- annotation_type
-  dir_name <- x$dir
+  dir_name <- ifelse(identical(dir_name, character(0)), x$dir, dir_name)
 
   # Add gene annotations to project
   x$genome <- set_gene_annotations(
@@ -98,13 +101,13 @@ set_blacklist.Genome <- function(
   x,
   genome = "hg38",
   name = "blacklist",
-  dir_name = NULL
+  dir_name = character(0)
 ) {
   # Validate inputs
   assert_for(genome, "character")
-  assert_for(dir_name, c('NULL', "character"))
+  assert_for(dir_name, "character")
   assert_for(name, "character")
-  if (is.null(dir_name)) dir_name <- tempdir()
+  dir_name <- ifelse(identical(dir_name, character(0)), tempdir(), dir_name)
   x$annotations[[name]] <- BPCells::read_encode_blacklist(dir_name, genome)
   return(x)
 }
@@ -112,11 +115,13 @@ set_blacklist.Genome <- function(
 set_blacklist.BPCellsProject <- function(
   x,
   genome = "hg38",
-  name = "blacklist"
+  name = "blacklist",
+  dir_name = character(0)
 ) {
   assert_for(genome, "character")
   assert_for(name, "character")
-
+  assert_for(dir_name, "character")
+  dir_name <- ifelse(identical(dir_name, character(0)), x$dir, dir_name)
   x$genome <- set_blacklist(
     x$genome,
     genome = genome,
@@ -137,22 +142,25 @@ set_chrom_sizes <- function(x, ...) {
 set_chrom_sizes.Genome <- function(
   x,
   genome = "hg38",
-  dir_name = NULL
+  dir_name = character(0)
 ) {
   # Validate inputs
   assert_for(genome, "character")
-  assert_for(dir_name, c("NULL", "character"))
-
+  assert_for(dir_name, "character")
+  dir_name <- ifelse(identical(dir_name, character(0)), tempdir(), dir_name)
   x$chromosome_size <- BPCells::read_ucsc_chrom_sizes(dir_name, genome)
   return(x)
 }
 #' @export
 set_chrom_sizes.BPCellsProject <- function(
   x,
-  genome = "hg38"
+  genome = "hg38",
+  dir_name = character(0)
 ) {
   # Validate  inputs
   assert_for(genome, "character")
+  assert_for(dir_name, "character")
+  dir_name <- ifelse(identical(dir_name, character(0)), x$dir, dir_name)
   x$genome <- set_chrom_sizes(x$genome, genome = genome, dir_name = x$dir)
   return(x)
 }
