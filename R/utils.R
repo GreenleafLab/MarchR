@@ -14,7 +14,17 @@
 assert_for <- function(x, type) {
   if (inherits(x, "list")) {
     for (y in x) {
-      assertthat::assert_that(any(purrr::map_vec(type, ~ is(y, .x))))
+      assertthat::assert_that(
+        any(purrr::map_vec(type, ~ is(y, .x))),
+        msg = sprintf(
+          "values must be one of: %s",
+          paste0(type, collapse = ', ')
+        )
+      )
     }
-  } else assertthat::assert_that(any(purrr::map_vec(type, ~ is(x, .x))))
+  } else
+    assertthat::assert_that(
+      any(purrr::map_vec(type, ~ is(x, .x))),
+      msg = sprintf("values must be one of: %s", paste0(type, collapse = ', '))
+    )
 }
