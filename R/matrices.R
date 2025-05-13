@@ -10,9 +10,8 @@
 #' Returns both the filtered matrix and the qc metrics.
 #' @export
 qc_matrix <- function(
-  mat,
-  read_depth = 1000
-) {
+    mat,
+    read_depth = 1000) {
   assert_for(mat, "IterableMatrix")
   mat_qc <- tibble::tibble(
     cellName = colnames(mat),
@@ -45,13 +44,12 @@ add_matrix <- function(proj, ...) {
 #'
 #' @export
 add_matrix.BPCellsDataset <- function(
-  proj,
-  mat,
-  mat_name = character(0),
-  matrix_qc = qc_matrix,
-  align_cells = TRUE,
-  overwrite = FALSE
-) {
+    proj,
+    mat,
+    mat_name = character(0),
+    matrix_qc = qc_matrix,
+    align_cells = TRUE,
+    overwrite = FALSE) {
   assert_for(mat, "IterableMatrix")
   assert_for(mat_name, "character")
   assertthat::assert_that(length(mat_name) == 1)
@@ -84,15 +82,14 @@ add_matrix.BPCellsDataset <- function(
 #'
 #' @export
 add_matrix.BPCellsProject <- function(
-  proj,
-  mat,
-  mat_name = character(0),
-  dataset_name = character(0),
-  matrix_qc = qc_matrix,
-  align_cells = TRUE,
-  align_assay = TRUE,
-  overwrite = FALSE
-) {
+    proj,
+    mat,
+    mat_name = character(0),
+    dataset_name = character(0),
+    matrix_qc = qc_matrix,
+    align_cells = TRUE,
+    align_assay = TRUE,
+    overwrite = FALSE) {
   # Validate data
   assert_for(proj, "BPCellsProject")
   assert_for(mat, "IterableMatrix")
@@ -154,6 +151,18 @@ align_cells.BPCellsDataset <- function(proj, align_fragments = FALSE) {
   cell_sets <- c()
   assert_for(align_fragments, c("logical", "NULL"))
   all_cells <- purrr::reduce(purrr::map(proj$matrices, colnames), intersect)
+  # Also check on fragments
+  if (align_fragments) {
+    cells_frags <- purrr::reduce(
+      purrr::map(proj$fragments, cellNames),
+      intersect
+    )
+    all_cells <- intersect(all_cells, cells_frags)
+    proj$fragsments <- purrr::map(
+      proj$fragments,
+      ~ subset_cells(.x, all_cells)
+    )
+  }
   proj$matrices <- purrr::map(proj$matrices, ~ .x[, all_cells])
   return(proj)
 }
@@ -161,10 +170,9 @@ align_cells.BPCellsDataset <- function(proj, align_fragments = FALSE) {
 #' Coerce all matrices in all projects to use the same cells
 #' @export
 align_cells.BPCellsProject <- function(
-  proj,
-  datasets = NULL,
-  align_fragments = FALSE
-) {
+    proj,
+    datasets = NULL,
+    align_fragments = FALSE) {
   assert_for(datasets, c("character", "NULL"))
   assert_for(align_fragments, c("logical", "NULL"))
   datasets <- ifelse(is(datasets, NULL), names(pproj$datasets), datasets)
@@ -193,7 +201,9 @@ validate_cell_alignment <- function(proj, ...) {
 #' @export
 validate_cell_alignment.BPCellsDataset <- function(proj) {
   # Datasets with one or less matrices are guaranteed to be cell-aligned
-  if (length(proj$matrices) < 2) return(TRUE)
+  if (length(proj$matrices) < 2) {
+    return(TRUE)
+  }
   mat_names <- names(proj$matrices)
   mat_1 <- proj$matrices[[1]]
 
@@ -216,11 +226,10 @@ validate_cell_alignment.BPCellsDataset <- function(proj) {
 #'  - `validate_cell_alignment.BPCellsProject`: If lazy is FALSE, also rewrite these entries in the project's
 #' @export
 validate_cell_alignment.BPCellsProject <- function(
-  proj,
-  datasets = NULL,
-  lazy = FALSE
-) {
-  assert_for(datasets, c('NULL', 'character'))
+    proj,
+    datasets = NULL,
+    lazy = FALSE) {
+  assert_for(datasets, c("NULL", "character"))
   if (is.null(datasets)) datasets <- names(proj$datasets)
   # Use stored information for cell alignment
   if (lazy) {
