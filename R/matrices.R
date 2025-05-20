@@ -30,6 +30,41 @@ qc_matrix <- function(
   return(res)
 }
 
+#' Get matrix qc metrics
+#' @param proj (BPCellsProject) The project to get the qc metrics from.
+#' @param dataset_name (character) The dataset that the matrix is in.
+#' @param mat_name (character) The name of the matrix to get the qc metrics from.
+#' @return (data.frame) A data frame with the qc metrics for the matrix.
+#' @export
+get_matrix_qc <- function(
+    proj,
+    dataset_name = character(0),
+    mat_name = character(0)) {
+  assert_for(proj, "BPCellsProject")
+  assert_for(dataset_name, "character")
+  assert_for(mat_name, "character")
+  assertthat::assert_that(length(dataset_name) == 1)
+  assertthat::assert_that(length(mat_name) == 1)
+
+  if (identical(dataset_name, character(0))) {
+    dataset_name <- names(proj$datasets)[1]
+  }
+  if (!(dataset_name %in% names(proj$datasets))) {
+    rlang::abort(sprintf(
+      "dataset %s not found in project",
+      dataset_name
+    ))
+  }
+  if (!(mat_name %in% names(proj$datasets[[dataset_name]]$qc_matrices))) {
+    rlang::abort(sprintf(
+      "matrix %s not found in dataset %s",
+      mat_name,
+      dataset_name
+    ))
+  }
+  return(proj$datasets[[dataset_name]]$qc_matrices[[mat_name]])
+}
+
 
 ########################################################################
 # add_matrix() method definition
@@ -140,48 +175,46 @@ add_matrix.BPCellsProject <- function(
 
 #' Coerce all matrices in datasets to use the same cells
 #' @export
-align_cells <- function(proj, align_fragments, ...) {
+align_cells <- function(proj, ...) {
   UseMethod("align_cells")
 }
 
 
 #' Coerce all matrices in dataset to use the same cells
 #' @export
-align_cells.BPCellsDataset <- function(proj, align_fragments = FALSE) {
+align_cells.BPCellsDataset <- function(proj) {
   cell_sets <- c()
-  assert_for(align_fragments, c("logical", "NULL"))
+  # Check matrices
   all_cells <- purrr::reduce(purrr::map(proj$matrices, colnames), intersect)
   # Also check on fragments
-  if (align_fragments) {
-    cells_frags <- purrr::reduce(
-      purrr::map(proj$fragments, cellNames),
-      intersect
-    )
-    all_cells <- intersect(all_cells, cells_frags)
-    proj$fragsments <- purrr::map(
-      proj$fragments,
-      ~ subset_cells(.x, all_cells)
-    )
-  }
+  cells_frags <- purrr::reduce(
+    purrr::map(proj$fragments, cellNames),
+    intersect
+  )
+  all_cells <- intersect(all_cells, cells_frags)
+  proj$fragsments <- purrr::map(
+    proj$fragments,
+    ~ subset_cells(.x, all_cells)
+  )
   proj$matrices <- purrr::map(proj$matrices, ~ .x[, all_cells])
   return(proj)
 }
 
-#' Coerce all matrices in all projects to use the same cells
+#' Coerce all matrices and fragments to all have matching cells within each dataset specified.
+#' @params datasets (character vector) A vector of dataset names to align.
 #' @export
 align_cells.BPCellsProject <- function(
     proj,
-    datasets = NULL,
-    align_fragments = FALSE) {
+    datasets = NULL) {
   assert_for(datasets, c("character", "NULL"))
-  assert_for(align_fragments, c("logical", "NULL"))
   datasets <- ifelse(is(datasets, NULL), names(pproj$datasets), datasets)
   proj$datasets[datasets] <- purrr::map(
     datasets,
-    ~ align_cells(proj$datasets[[.x]], align_fragments = align_fragments)
+    ~ align_cells(proj$datasets[[.x]])
   )
   return(proj)
 }
+
 
 ########################################################################
 # validate_cell_alignment() method definition
@@ -222,8 +255,8 @@ validate_cell_alignment.BPCellsDataset <- function(proj) {
 
 #' @param datasets (character vector) A vector of dataset names to check for alignment.
 #' If `NULL`, check all dataseets for alignment.
-#' @details
-#'  - `validate_cell_alignment.BPCellsProject`: If lazy is FALSE, also rewrite these entries in the project's
+#' @retirms (list) A named list, with names representing dataset names and values as TRUE/FALSE.
+#' @param lazy (logical) If TRUE, use the stored information for cell alignment, instead of recalculating.  Avoid if directly modifying dataset matrices and fragments.
 #' @export
 validate_cell_alignment.BPCellsProject <- function(
     proj,
@@ -238,9 +271,6 @@ validate_cell_alignment.BPCellsProject <- function(
   } else {
     # Recalculate cell alignment for datasets provided
     res <- purrr::map(datasets, ~ validate_cell_alignment(proj$datasets[[.x]]))
-    for (dataset_name in names(res)) {
-      proj$project_attr$cells_matching[[dataset_name]] <- res[[dataset_name]]
-    }
   }
   return(res)
 }

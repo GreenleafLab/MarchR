@@ -8,17 +8,15 @@ get_assay_names <- function(proj, ...) {
 }
 #' Get all assay names
 get_assay_names.BPCellsDataset <- function(
-  proj
-) {
+    proj) {
   return(names(proj$matrices))
 }
 
 #' Get all assay names
 #' @param dataset (character) Which datasets to retrieve assay names from.  If NULL return assay names within all datasets.
 get_assay_names.BPCellsProject <- function(
-  proj,
-  datasets = NULL
-) {
+    proj,
+    datasets = NULL) {
   assert_for(datasets, c("NULL", "character"))
   assay_names <- character(0)
   if (is(datasets, NULL)) {
@@ -54,6 +52,7 @@ align_assays <- function(proj, assays = NULL) {
   # Apply intersect to all matrices with the same assay name
   for (assay_name in assays) {
     feature_names <- list()
+    # First loop gets the feature names for each dataset
     for (dataset_name in names(proj$datasets)) {
       # Ignore missing matrices
       if (!(assay_name %in% names(proj$datasets[[dataset_name]]$matrices))) next
@@ -61,6 +60,7 @@ align_assays <- function(proj, assays = NULL) {
         dataset_name
       ]]$matrices[[assay_name]])
     }
+    # Second loop subsets the matrices to the intersect of all features.
     feature_names <- purrr::reduce(feature_names, intersect)
     for (dataset_name in names(proj$datasets)) {
       # Ignore missing matrices
@@ -71,9 +71,9 @@ align_assays <- function(proj, assays = NULL) {
     }
   }
   # Note in project object assays that have been aligned
-  for (assay_name in assays)
+  for (assay_name in assays) {
     proj$project_attr$feats_matching[[assay_name]] <- TRUE
-
+  }
   return(proj)
 }
 
