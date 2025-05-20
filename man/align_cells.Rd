@@ -4,7 +4,7 @@
 \alias{align_cells}
 \title{Coerce all matrices in datasets to use the same cells}
 \usage{
-align_cells(proj, align_fragments, ...)
+align_cells(proj, ...)
 }
 \description{
 Coerce all matrices in datasets to use the same cells

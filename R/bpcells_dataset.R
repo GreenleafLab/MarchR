@@ -12,10 +12,11 @@
 #' @param overwrite (logical) If TRUE, overwrite any dataset with the same name in the project.
 #' @export
 insert_dataset <- function(
-    proj,
-    dataset = BPCellsDataset(),
-    dataset_name = character(0),
-    overwrite = FALSE) {
+  proj,
+  dataset = BPCellsDataset(),
+  dataset_name = character(0),
+  overwrite = FALSE
+) {
   assert_for(proj, "BPCellsProject")
   assert_for(dataset, "BPCellsDataset")
   assert_for(dataset_name, "character")
@@ -37,10 +38,11 @@ subset_matrices <- function(proj, ...) {
 }
 #' @export
 subset_matrices.BPCellsDataset <- function(
-    proj,
-    feature_subset,
-    by_assay = TRUE,
-    values_only = FALSE) {
+  proj,
+  feature_subset,
+  by_assay = TRUE,
+  values_only = FALSE
+) {
   if (by_assay) {
     assert_for(feature_subset, c("character", "logical", "numeric"))
     proj$matrices <- proj$matrices[feature_subset]
@@ -83,8 +85,9 @@ subset_matrices.BPCellsDataset <- function(
 #' and the name of the dataset under `dataset_name`.
 #' @export
 select_dataset <- function(
-    proj,
-    dataset_name = character(0)) {
+  proj,
+  dataset_name = character(0)
+) {
   assert_for(proj, "BPCellsProject")
   assert_for(dataset_name, "character")
   # first level conditionals by number of datasets
@@ -103,7 +106,9 @@ select_dataset <- function(
     }
   } else {
     if (length(dataset_name) == 0) {
-      rlang::abort("multiple datasets in project, please specify a dataset name")
+      rlang::abort(
+        "multiple datasets in project, please specify a dataset name"
+      )
     }
     if (!(dataset_name %in% names(proj$datasets))) {
       rlang::abort(sprintf(
@@ -113,5 +118,9 @@ select_dataset <- function(
     }
   }
   # Getting here means that we were able to match the dataset name
-  return(list(dataset = proj$datasets[[dataset_name]], proj = proj, dataset_name = dataset_name))
+  return(list(
+    dataset = proj$datasets[[dataset_name]],
+    proj = proj,
+    dataset_name = dataset_name
+  ))
 }

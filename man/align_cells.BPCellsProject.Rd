@@ -2,10 +2,13 @@
 % Please edit documentation in R/matrices.R
 \name{align_cells.BPCellsProject}
 \alias{align_cells.BPCellsProject}
-\title{Coerce all matrices in all projects to use the same cells}
+\title{Coerce all matrices and fragments to all have matching cells within each dataset specified.}
 \usage{
-\method{align_cells}{BPCellsProject}(proj, datasets = NULL, align_fragments = FALSE)
+\method{align_cells}{BPCellsProject}(proj, datasets = NULL)
+}
+\arguments{
+\item{datasets}{(character vector) A vector of dataset names to align.}
 }
 \description{
-Coerce all matrices in all projects to use the same cells
+Coerce all matrices and fragments to all have matching cells within each dataset specified.
 }

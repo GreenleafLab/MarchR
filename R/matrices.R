@@ -10,8 +10,9 @@
 #' Returns both the filtered matrix and the qc metrics.
 #' @export
 qc_matrix <- function(
-    mat,
-    read_depth = 1000) {
+  mat,
+  read_depth = 1000
+) {
   assert_for(mat, "IterableMatrix")
   mat_qc <- tibble::tibble(
     cellName = colnames(mat),
@@ -37,9 +38,10 @@ qc_matrix <- function(
 #' @return (data.frame) A data frame with the qc metrics for the matrix.
 #' @export
 get_matrix_qc <- function(
-    proj,
-    dataset_name = character(0),
-    mat_name = character(0)) {
+  proj,
+  dataset_name = character(0),
+  mat_name = character(0)
+) {
   assert_for(proj, "BPCellsProject")
   assert_for(dataset_name, "character")
   assert_for(mat_name, "character")
@@ -79,12 +81,13 @@ add_matrix <- function(proj, ...) {
 #'
 #' @export
 add_matrix.BPCellsDataset <- function(
-    proj,
-    mat,
-    mat_name = character(0),
-    matrix_qc = qc_matrix,
-    align_cells = TRUE,
-    overwrite = FALSE) {
+  proj,
+  mat,
+  mat_name = character(0),
+  matrix_qc = qc_matrix,
+  align_cells = TRUE,
+  overwrite = FALSE
+) {
   assert_for(mat, "IterableMatrix")
   assert_for(mat_name, "character")
   assertthat::assert_that(length(mat_name) == 1)
@@ -117,14 +120,15 @@ add_matrix.BPCellsDataset <- function(
 #'
 #' @export
 add_matrix.BPCellsProject <- function(
-    proj,
-    mat,
-    mat_name = character(0),
-    dataset_name = character(0),
-    matrix_qc = qc_matrix,
-    align_cells = TRUE,
-    align_assay = TRUE,
-    overwrite = FALSE) {
+  proj,
+  mat,
+  mat_name = character(0),
+  dataset_name = character(0),
+  matrix_qc = qc_matrix,
+  align_cells = TRUE,
+  align_assay = TRUE,
+  overwrite = FALSE
+) {
   # Validate data
   assert_for(proj, "BPCellsProject")
   assert_for(mat, "IterableMatrix")
@@ -141,12 +145,12 @@ add_matrix.BPCellsProject <- function(
       dataset_name <- names(proj$datasets)[1]
     } else {
       dataset_name <- "dataset_1"
-      proj <- add_dataset(proj, dataset_name = dataset_name)
+      proj <- insert_dataset(proj, dataset_name = dataset_name)
     }
   }
   if (!(dataset_name %in% names(proj$datasets))) {
     dataset_name <- dataset_name
-    proj <- add_dataset(proj, dataset_name = dataset_name)
+    proj <- insert_dataset(proj, dataset_name = dataset_name)
   }
   proj$datasets[[dataset_name]] <- add_matrix(
     proj$datasets[[dataset_name]],
@@ -201,11 +205,12 @@ align_cells.BPCellsDataset <- function(proj) {
 }
 
 #' Coerce all matrices and fragments to all have matching cells within each dataset specified.
-#' @params datasets (character vector) A vector of dataset names to align.
+#' @param datasets (character vector) A vector of dataset names to align.
 #' @export
 align_cells.BPCellsProject <- function(
-    proj,
-    datasets = NULL) {
+  proj,
+  datasets = NULL
+) {
   assert_for(datasets, c("character", "NULL"))
   datasets <- ifelse(is(datasets, NULL), names(pproj$datasets), datasets)
   proj$datasets[datasets] <- purrr::map(
@@ -253,15 +258,17 @@ validate_cell_alignment.BPCellsDataset <- function(proj) {
   return(TRUE)
 }
 
+#' Validate cell alignment across datasets
 #' @param datasets (character vector) A vector of dataset names to check for alignment.
-#' If `NULL`, check all dataseets for alignment.
-#' @retirms (list) A named list, with names representing dataset names and values as TRUE/FALSE.
+#' If `NULL`, check all datasets for alignment.
+#' @returns (list) A named list, with names representing dataset names and values as TRUE/FALSE.
 #' @param lazy (logical) If TRUE, use the stored information for cell alignment, instead of recalculating.  Avoid if directly modifying dataset matrices and fragments.
 #' @export
 validate_cell_alignment.BPCellsProject <- function(
-    proj,
-    datasets = NULL,
-    lazy = FALSE) {
+  proj,
+  datasets = NULL,
+  lazy = FALSE
+) {
   assert_for(datasets, c("NULL", "character"))
   if (is.null(datasets)) datasets <- names(proj$datasets)
   # Use stored information for cell alignment

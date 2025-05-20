@@ -4,7 +4,7 @@
 \alias{align_cells.BPCellsDataset}
 \title{Coerce all matrices in dataset to use the same cells}
 \usage{
-\method{align_cells}{BPCellsDataset}(proj, align_fragments = FALSE)
+\method{align_cells}{BPCellsDataset}(proj)
 }
 \description{
 Coerce all matrices in dataset to use the same cells

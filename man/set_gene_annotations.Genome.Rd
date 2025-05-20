@@ -19,7 +19,8 @@
 GENCODE.  If "transcripts", read transcript models from gencode.}
 
 \item{name}{(character) The given name of the gene annotation within \code{x}.  If not given, will default
-to \code{annotation_type} value. Ignored if x is \code{NULL}.}
+to \code{annotation_type} value. Ignored if x is \code{NULL}.
+#' @param dir_name (character) Location to store gene annotations.}
 
 \item{...}{Additional arguments to be passed into \code{BPCells::read_gencode_genes()} or
 \code{BPCells::read_gencode_transcripts}.}

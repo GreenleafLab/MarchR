@@ -8,6 +8,7 @@
   x,
   annotation_type = c("transcripts", "genes"),
   name = character(0),
+  dir_name = character(0),
   ...
 )
 }
@@ -19,6 +20,8 @@ GENCODE.  If "transcripts", read transcript models from GENCODE.}
 
 \item{name}{(character) The given name of the gene annotation within \code{x}.  If not given, will default
 to \code{annotation_type} value.}
+
+\item{dir_name}{(character) Location to store gene annotations. Will be stored in project directory if not given.}
 
 \item{...}{Additional arguments to be passed into \code{BPCells::read_gencode_genes()} or
 \code{BPCells::read_gencode_transcripts}}
