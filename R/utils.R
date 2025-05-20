@@ -28,3 +28,29 @@ assert_for <- function(x, type) {
       msg = sprintf("values must be one of: %s", paste0(type, collapse = ', '))
     )
 }
+
+#' @export
+pretty_print_vector <- function(
+  x,
+  max_len = 3,
+  sep = ", ",
+  prefix = "",
+  empty = ""
+) {
+  # Print whole vector if possible, or else
+  # print first few, ellipsis, then the last one
+  # if x is length 0, just return the empty value
+  if (length(x) == 0) {
+    return(empty)
+  }
+
+  if (length(x) <= max_len) {
+    res <- paste0(x, collapse = sep)
+  } else {
+    res <- paste0(x[seq_len(max_len - 1)], collapse = sep)
+    res <- paste0(res, " ... ", x[length(x)], collapse = sep)
+  }
+
+  res <- paste0(prefix, res)
+  res
+}

@@ -44,18 +44,27 @@ Genome <- function(
 
 #' @export
 print.Genome <- function(x, ...) {
-  print("Genome object:")
+  cat("Genome object: \n")
   if (length(x$chromosome_size) > 0) {
-    print("\t Chromosome sizes:")
-    print(paste0("\t", paste(names(x$chromosome_size), collapse = ", ")))
+    cat("\t Chromosomes: \n")
+    cat(pretty_print_vector(
+      unique(proj$genome$chromosome_size$chr),
+      prefix = "\t\t "
+    ))
+    cat("\n")
   }
   if (length(x$annotations) > 0) {
-    print("\t Annotation names:")
-    print(paste0("\t", paste(names(x$annotations), collapse = ", ")))
+    cat("\t Annotation names: \n")
+    cat(pretty_print_vector(
+      names(x$annotations),
+      prefix = "\t\t "
+    ))
+    cat("\n")
   }
   if (length(x$sequence) > 0) {
-    print("\t Sequence:")
-    print(paste0("\t", x$sequence))
+    cat("\t Sequence: \n")
+    cat(paste0("\t ", x$sequence))
+    cat("\n")
   }
 }
 
