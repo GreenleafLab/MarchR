@@ -10,10 +10,9 @@
 # Genome Definition
 ########################################################################
 new_Genome <- function(
-  chromosome_size = list(),
-  annotations = list(),
-  sequence = character(0)
-) {
+    chromosome_size = list(),
+    annotations = list(),
+    sequence = character(0)) {
   genome_object <- list(
     chromosome_size = chromosome_size,
     annotations = annotations,
@@ -34,24 +33,38 @@ validate_Genome <- function(x) {
 }
 
 Genome <- function(
-  chromosome_size = list(),
-  annotations = list(),
-  sequence = character(0)
-) {
+    chromosome_size = list(),
+    annotations = list(),
+    sequence = character(0)) {
   genome_object <- new_Genome(chromosome_size, annotations, sequence)
   return(validate_Genome(genome_object))
+}
+
+print.Genome <- function(x, ...) {
+  print("Genome object:")
+  if (length(x$chromosome_size) > 0) {
+    print("\t Chromosome sizes:")
+    print(paste0("\t", paste(names(x$chromosome_size), collapse = ", ")))
+  }
+  if (length(x$annotations) > 0) {
+    print("\t Annotation names:")
+    print(paste0("\t", paste(names(x$annotations), collapse = ", ")))
+  }
+  if (length(x$sequence) > 0) {
+    print("\t Sequence:")
+    print(paste0("\t", x$sequence))
+  }
 }
 
 ########################################################################
 # BPCellsDataset Definition
 ########################################################################
 new_BPCellsDataset <- function(
-  matrices = list(),
-  fragments = list(),
-  cell_metadata = NULL,
-  qc_frags = list(),
-  qc_matrices = list()
-) {
+    matrices = list(),
+    fragments = list(),
+    cell_metadata = NULL,
+    qc_frags = list(),
+    qc_matrices = list()) {
   dataset_object <- list(
     matrices = matrices,
     fragments = fragments,
@@ -68,12 +81,11 @@ validate_BPCellsDataset <- function(x) {
 }
 
 BPCellsDataset <- function(
-  matrices = list(),
-  fragments = list(),
-  cell_metadata = NULL,
-  qc_frags = list(),
-  qc_matrices = list()
-) {
+    matrices = list(),
+    fragments = list(),
+    cell_metadata = NULL,
+    qc_frags = list(),
+    qc_matrices = list()) {
   bpcells_dataset_object <- new_BPCellsDataset(
     matrices = matrices,
     fragments = fragments,
@@ -88,12 +100,11 @@ BPCellsDataset <- function(
 # BPCellsProject Definition
 ########################################################################
 new_BPCellsProject <- function(
-  dir,
-  genome = Genome(),
-  datasets = list(),
-  feature_metadata = list(),
-  threads = numeric(0)
-) {
+    dir,
+    genome = Genome(),
+    datasets = list(),
+    feature_metadata = list(),
+    threads = numeric(0)) {
   project_object <- list(
     dir = dir,
     genome = genome,
@@ -118,12 +129,11 @@ validate_BPCellsProject <- function(x) {
 }
 
 BPCellsProject <- function(
-  dir = tempdir(),
-  genome = Genome(),
-  datasets = list(),
-  feature_metadata = list(),
-  threads = numeric(0)
-) {
+    dir = tempdir(),
+    genome = Genome(),
+    datasets = list(),
+    feature_metadata = list(),
+    threads = numeric(0)) {
   project_object <- new_BPCellsProject(
     dir = dir,
     genome = genome,
@@ -132,17 +142,4 @@ BPCellsProject <- function(
     threads = threads
   )
   return(validate_BPCellsProject(project_object))
-}
-
-#' Coerce all datasets within a BPCells to have the same features.
-#'
-#' Can be applied to one, or many assays.
-#' @param proj (BPCellsProject)
-#' @param features (character).  Name(s) of assays to be aligned.  Default is all assays.
-align_features <- function(
-  proj,
-  features = NULL
-) {
-  assert_for(proj, "BPCellsProject")
-  assert_for(features, c(NULL, "character"))
 }
