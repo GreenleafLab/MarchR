@@ -245,7 +245,7 @@ validate_cell_alignment.BPCellsDataset <- function(proj) {
   mat_names <- names(proj$matrices)
   mat_1 <- proj$matrices[[1]]
 
-  # Check cell intersection for every
+  # Check cell intersection for every matrix in dataset
   for (mat_name_idx in seq(2, length(mat_names))) {
     m <- mat_names[mat_name_idx]
     if (

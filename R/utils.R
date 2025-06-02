@@ -54,3 +54,19 @@ pretty_print_vector <- function(
   res <- paste0(prefix, res)
   res
 }
+
+
+# Helper function to convert logical/character indexing into numeric indexing
+# From BPCells core
+selection_index <- function(selection, dim_len, dimnames) {
+  if (!rlang::is_missing(selection)) {
+    indices <- seq_len(dim_len)
+    names(indices) <- dimnames
+    if (!is.logical(selection)) assert_distinct(selection, n = 2)
+    res <- vctrs::vec_slice(indices, selection)
+    names(res) <- NULL
+    return(res)
+  } else {
+    return(rlang::missing_arg())
+  }
+}

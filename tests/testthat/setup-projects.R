@@ -18,22 +18,9 @@ user_data_dir <- file.path(
 create_test_project <- function(add_genome = TRUE) {
   proj <- BPCellsProject()
   if (!add_genome) return(proj)
-  time <- Sys.time()
   proj <- set_gene_annotations(proj, dir_name = user_data_dir)
-  old <- Sys.time() - time
-  time <- Sys.time()
-  print("gene annotation time")
-  print(old)
   proj <- set_blacklist(proj, dir_name = user_data_dir)
-  old <- Sys.time() - time
-  time <- Sys.time()
-  print("blacklist time")
-  print(old)
   proj <- set_chrom_sizes(proj, dir_name = user_data_dir)
-  old <- Sys.time() - time
-  time <- Sys.time()
-  print('chrom size time')
-  print(old)
   return(proj)
 }
 

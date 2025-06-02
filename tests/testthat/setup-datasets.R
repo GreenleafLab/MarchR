@@ -1,0 +1,49 @@
+# Copyright 2025 BPCellsProjects contributors
+#
+# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
+# option. This file may not be copied, modified, or distributed
+# except according to those terms.
+
+#' Create a test matrix with parameterization for vals, dimensions, and row/colnames.
+#' @param nrow (numeric) Number of cols
+#' @param ncol (numeric) Number of rows
+#' @param vals (factor) "range" if wanting 1:(nrow*ncol) as vals.  "pois", if wanting poisson with mean of 1.
+#' "norm" if wanting unit norm.
+create_small_matrix <- function(
+  nrow = 5,
+  ncol = 5,
+  val_method = c('range', 'pois', 'norm'),
+  row_name_prefix = 'feat',
+  col_name_prefix = 'cell'
+) {
+  val_method <- match.arg(val_method)
+  if (val_method == 'range') vals <- 1:(nrow * ncol)
+  if (val_method == 'pois') vals <- rpois(nrow * ncol, 1)
+  if (val_method == 'norm') vals <- rnorm(nrow * ncol)
+
+  mat <- matrix(vals, nrow = nrow, ncol = ncol, dimnames = )
+  rownames(mat) <- paste0(row_name_prefix, '_', 1:nrow)
+  colnames(mat) <- paste0(col_name_prefix, '_', 1:ncol)
+  return(mat %>% as("IterableMatrix"))
+}
+
+#' Create a test dataset with RNA and ATAC matrices
+#' @param rna_features (numeric) Number of RNA features
+#' @param atac_features (numeric) Number of ATAC features  
+#' @param cells (numeric) Number of cells
+create_test_dataset <- function(rna_features = 5, atac_features = 6, cells = 5) {
+  # Create test matrices
+  mat_1 <- create_small_matrix(rna_features, cells, 'range', 'gene', 'cell')
+  mat_2 <- create_small_matrix(atac_features, cells, 'range', 'peak', 'cell')
+  
+  # Create a dataset
+  dataset <- BPCellsDataset()
+  dataset$matrices[['RNA']] <- mat_1
+  dataset$matrices[['ATAC']] <- mat_2
+  
+  return(dataset)
+}
+
+test_dataset <- create_test_dataset()
