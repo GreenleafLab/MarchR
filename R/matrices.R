@@ -100,9 +100,7 @@ add_matrix.BPCellsDataset <- function(
   }
 
   if (!is.null(matrix_qc)) {
-    qc_res <- matrix_qc(
-      mat
-    )
+    qc_res <- matrix_qc(mat)
     mat <- qc_res$mat
     qc <- qc_res$qc
     proj$qc_matrices[[mat_name]] <- qc
@@ -172,6 +170,51 @@ add_matrix.BPCellsProject <- function(
   return(proj)
 }
 
+########################################################################
+# get_values() method definition
+########################################################################
+
+#' Retrieve the concatenated matrix values for a given project or dataset.
+#' @param proj (BPCellsProject or BPCellsDataset) The project or dataset to retrieve values from.
+#' @param ... Additional arguments passed to specific methods.
+#' @return (IterableMatrix) A matrix containing the concatenated values from all matrices in the project or dataset.
+#' @export
+get_values <- function(proj, ...) {
+  UseMethod("get_values")
+}
+
+#' @export
+get_values.BPCellsDataset <- function(proj) {
+  # Concatenate all matrices in the dataset
+  if (length(proj$matrices) == 0) {
+    rlang::abort("No matrices found in dataset.")
+  }
+  if (!validate_cell_alignment(proj)) {
+    rlang::abort(
+      "Matrices in dataset are not aligned. Please run `align_cells()` first."
+    )
+  }
+  values <- do.call(
+    rbind,
+    proj$matrices
+  )
+  return(values)
+}
+
+#' @export
+get_values.BPCellsProject <- function(proj) {
+  # Concatenate all matrices in the project
+  if (length(proj$datasets) == 0) rlang::abort("No datasets found in project.")
+
+  if (!validate_assay_alignment(proj)) {
+    rlang::abort(
+      "Assays in project are not aligned. Please run align_assays() first."
+    )
+  }
+  values <- purrr::map(proj$datasets, get_values)
+  values <- do.call(cbind, values)
+  return(values)
+}
 
 ########################################################################
 # align_cells() method definition
@@ -225,10 +268,10 @@ align_cells.BPCellsProject <- function(
 # validate_cell_alignment() method definition
 ########################################################################
 
-#' Check matrices to see if they all have the same cells.
-#' For `BPCellsDataset`, this means checking every matrix for having the same cells.
+#' Check matrices and fragments to see if they all have the same cells.
+#' For `BPCellsDataset`, this means checking every matrix/fragments for having the same cells.
 #' For `BPCellsProject`, this means checking a specific dataset(s),
-#' or all datasets whether for each dataset, all matrices have the same cells.
+#' or all datasets that for each dataset, all matrices have the same cells.
 #' @return If proj is a `BPCellsDataset`, return TRUE if aligned, else FALSE.
 #' If proj is a `BPCellsProject` return a named list, with names as dataset names and values as TRUE/FALSE.
 #' @export
@@ -250,6 +293,16 @@ validate_cell_alignment.BPCellsDataset <- function(proj) {
     m <- mat_names[mat_name_idx]
     if (
       length(intersect(colnames(mat_1), colnames(proj$matrices[[m]]))) !=
+        length(colnames(mat_1))
+    ) {
+      return(FALSE)
+    }
+  }
+  # Do the same for fragments
+  for (frag_name in names(proj$fragments)) {
+    frag <- proj$fragments[[frag_name]]
+    if (
+      length(intersect(cellNames(frag), colnames(mat_1))) !=
         length(colnames(mat_1))
     ) {
       return(FALSE)

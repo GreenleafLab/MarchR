@@ -2,10 +2,10 @@
 % Please edit documentation in R/matrices.R
 \name{validate_cell_alignment}
 \alias{validate_cell_alignment}
-\title{Check matrices to see if they all have the same cells.
-For \code{BPCellsDataset}, this means checking every matrix for having the same cells.
+\title{Check matrices and fragments to see if they all have the same cells.
+For \code{BPCellsDataset}, this means checking every matrix/fragments for having the same cells.
 For \code{BPCellsProject}, this means checking a specific dataset(s),
-or all datasets whether for each dataset, all matrices have the same cells.}
+or all datasets that for each dataset, all matrices have the same cells.}
 \usage{
 validate_cell_alignment(proj, ...)
 }
@@ -14,8 +14,8 @@ If proj is a \code{BPCellsDataset}, return TRUE if aligned, else FALSE.
 If proj is a \code{BPCellsProject} return a named list, with names as dataset names and values as TRUE/FALSE.
 }
 \description{
-Check matrices to see if they all have the same cells.
-For \code{BPCellsDataset}, this means checking every matrix for having the same cells.
+Check matrices and fragments to see if they all have the same cells.
+For \code{BPCellsDataset}, this means checking every matrix/fragments for having the same cells.
 For \code{BPCellsProject}, this means checking a specific dataset(s),
-or all datasets whether for each dataset, all matrices have the same cells.
+or all datasets that for each dataset, all matrices have the same cells.
 }

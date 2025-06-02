@@ -19,8 +19,8 @@ If a list, each element should be a character vector of features to keep for eac
 
 \item{by_assay}{(logical) If TRUE, subset rows by matrix name.  If FALSE, subset by feature name.}
 
-\item{...}{Additional arguments passed to \code{subset_matrices.BPCellsDataset()}.}
+\item{...}{Additional arguments passed to \code{subset_project.BPCellsDataset()}.}
 }
 \description{
-Calls \code{subset_matrices.BPCellsDataset()} for the backend subsetting logic.
+Calls \code{subset_project.BPCellsDataset()} for the backend subsetting logic.
 }
