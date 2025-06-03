@@ -11,6 +11,7 @@
 #' @param x (any) object to check the type of.  If `x` is a vector or list, will check every element inside to compare against
 #' `type`.
 #' @param type (character) Either a single type, or a vector of types that x can be.
+#' @keywords internal
 assert_for <- function(x, type) {
   if (inherits(x, "list")) {
     for (y in x) {

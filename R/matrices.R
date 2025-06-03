@@ -67,6 +67,45 @@ get_matrix_qc <- function(
   return(proj$datasets[[dataset_name]]$qc_matrices[[mat_name]])
 }
 
+#' Zero fill a matrix to have all cells in `all_cells`, including ordering.
+#'
+#' @param mat (IterableMatrix) The matrix to zero fill.
+#' @param all_feats (character vector) A vector of all features that should be in the output matrix.
+#' If there are features in `all_feats` that are not in `mat`, they will be added with zero values.
+#' @param all_cells (character vector) A vector of all cells that should be in the output matrix.
+#' If there are cells in `all_cells` that are not in `mat`, they will be added with zero values.
+#' @return (IterableMatrix) The zero filled matrix.
+zero_fill_matrix <- function(mat, all_feats, all_cells) {
+  assert_for(mat, "IterableMatrix")
+  if (!rlang::is_missing(all_cells)) {
+    assert_for(all_cells, "character")
+    # Ensure all cells are in the matrix
+    missing_cells <- setdiff(all_cells, colnames(mat))
+    if (length(missing_cells) > 0) {
+      zeros <- matrix(0, nrow = nrow(mat), ncol = length(missing_cells)) %>%
+        as("IterableMatrix")
+      colnames(zeros) <- missing_cells
+      mat <- cbind(mat, zeros)
+    }
+    # reorder cols
+    mat <- mat[, all_cells, drop = FALSE]
+  }
+
+  if (!rlang::is_missing(all_feats)) {
+    assert_for(all_feats, "character")
+    # Ensure all features are in the matrix
+    missing_feats <- setdiff(all_feats, rownames(mat))
+    if (length(missing_feats) > 0) {
+      zeros <- matrix(0, nrow = length(missing_feats), ncol = ncol(mat)) %>%
+        as("IterableMatrix")
+      rownames(zeros) <- missing_feats
+      mat <- rbind(mat, zeros)
+    }
+    # reorder rows
+    mat <- mat[all_feats, drop = FALSE]
+  }
+  return(mat)
+}
 
 ########################################################################
 # add_matrix() method definition
@@ -214,123 +253,4 @@ get_values.BPCellsProject <- function(proj) {
   values <- purrr::map(proj$datasets, get_values)
   values <- do.call(cbind, values)
   return(values)
-}
-
-########################################################################
-# align_cells() method definition
-########################################################################
-
-#' Coerce all matrices in datasets to use the same cells
-#' @export
-align_cells <- function(proj, ...) {
-  UseMethod("align_cells")
-}
-
-
-#' Coerce all matrices in dataset to use the same cells
-#' @export
-align_cells.BPCellsDataset <- function(proj) {
-  cell_sets <- c()
-  # Check matrices
-  all_cells <- purrr::reduce(purrr::map(proj$matrices, colnames), intersect)
-  # Also check on fragments
-  cells_frags <- purrr::reduce(
-    purrr::map(proj$fragments, cellNames),
-    intersect
-  )
-  all_cells <- intersect(all_cells, cells_frags)
-  proj$fragsments <- purrr::map(
-    proj$fragments,
-    ~ subset_cells(.x, all_cells)
-  )
-  proj$matrices <- purrr::map(proj$matrices, ~ .x[, all_cells])
-  return(proj)
-}
-
-#' Coerce all matrices and fragments to all have matching cells within each dataset specified.
-#' @param datasets (character vector) A vector of dataset names to align.
-#' @export
-align_cells.BPCellsProject <- function(
-  proj,
-  datasets = NULL
-) {
-  assert_for(datasets, c("character", "NULL"))
-  datasets <- ifelse(is(datasets, NULL), names(pproj$datasets), datasets)
-  proj$datasets[datasets] <- purrr::map(
-    datasets,
-    ~ align_cells(proj$datasets[[.x]])
-  )
-  return(proj)
-}
-
-
-########################################################################
-# validate_cell_alignment() method definition
-########################################################################
-
-#' Check matrices and fragments to see if they all have the same cells.
-#' For `BPCellsDataset`, this means checking every matrix/fragments for having the same cells.
-#' For `BPCellsProject`, this means checking a specific dataset(s),
-#' or all datasets that for each dataset, all matrices have the same cells.
-#' @return If proj is a `BPCellsDataset`, return TRUE if aligned, else FALSE.
-#' If proj is a `BPCellsProject` return a named list, with names as dataset names and values as TRUE/FALSE.
-#' @export
-validate_cell_alignment <- function(proj, ...) {
-  UseMethod("validate_cell_alignment")
-}
-
-#' @export
-validate_cell_alignment.BPCellsDataset <- function(proj) {
-  # Datasets with one or less matrices are guaranteed to be cell-aligned
-  if (length(proj$matrices) < 2) {
-    return(TRUE)
-  }
-  mat_names <- names(proj$matrices)
-  mat_1 <- proj$matrices[[1]]
-
-  # Check cell intersection for every matrix in dataset
-  for (mat_name_idx in seq(2, length(mat_names))) {
-    m <- mat_names[mat_name_idx]
-    if (
-      length(intersect(colnames(mat_1), colnames(proj$matrices[[m]]))) !=
-        length(colnames(mat_1))
-    ) {
-      return(FALSE)
-    }
-  }
-  # Do the same for fragments
-  for (frag_name in names(proj$fragments)) {
-    frag <- proj$fragments[[frag_name]]
-    if (
-      length(intersect(cellNames(frag), colnames(mat_1))) !=
-        length(colnames(mat_1))
-    ) {
-      return(FALSE)
-    }
-  }
-  return(TRUE)
-}
-
-#' Validate cell alignment across datasets
-#' @param datasets (character vector) A vector of dataset names to check for alignment.
-#' If `NULL`, check all datasets for alignment.
-#' @returns (list) A named list, with names representing dataset names and values as TRUE/FALSE.
-#' @param lazy (logical) If TRUE, use the stored information for cell alignment, instead of recalculating.  Avoid if directly modifying dataset matrices and fragments.
-#' @export
-validate_cell_alignment.BPCellsProject <- function(
-  proj,
-  datasets = NULL,
-  lazy = FALSE
-) {
-  assert_for(datasets, c("NULL", "character"))
-  if (is.null(datasets)) datasets <- names(proj$datasets)
-  # Use stored information for cell alignment
-  if (lazy) {
-    res <- list()
-    res <- purrr::map(datasets, ~ proj$project_attr$cells_matching[[.x]])
-  } else {
-    # Recalculate cell alignment for datasets provided
-    res <- purrr::map(datasets, ~ validate_cell_alignment(proj$datasets[[.x]]))
-  }
-  return(res)
 }
