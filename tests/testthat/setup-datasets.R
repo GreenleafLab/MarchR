@@ -36,6 +36,7 @@ create_small_matrix <- function(
 create_test_dataset <- function(
   rna_features = 5,
   atac_features = 6,
+  include_fragments = FALSE,
   cells = 5
 ) {
   # Create test matrices
@@ -58,6 +59,24 @@ create_test_dataset <- function(
     matrix_qc = NULL,
     align_cells = FALSE
   )
+
+  # add fragments
+  if (include_fragments) {
+    cell_acc <- list()
+    for (cell_id in seq(cells)) {
+      frags <- tibble::tibble(
+        chr = 'chr1',
+        start = seq(1, 50, 4),
+        end = start + 2,
+        cell_id = paste0("cell_", cell_id)
+      )
+      cell_acc <- append(cell_acc, list(frags))
+    }
+    frags <- dplyr::bind_rows(cell_acc) %>% as("IterableFragments")
+    dataset <- add_fragments(dataset, frags, "fragments", fragment_qc = NULL)
+  }
   return(dataset)
 }
+
 test_dataset <- create_test_dataset()
+test_dataset_with_frags <- create_test_dataset(include_fragments = TRUE)
