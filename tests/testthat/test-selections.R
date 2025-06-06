@@ -11,18 +11,15 @@ test_that("subset_assays for BPCellsDataset works", {
   # only first matrix all features
   res_first_mat_all_feat <- rownames(dataset$matrices[[1]])
   # only first matrix reversed order
-  res_first_mat_all_feat_reversed <- rev_first_mat_all_feat[
-    length(rev_first_mat_all_feat),
-    1
-  ]
+  res_first_mat_all_feat_reversed <- rev(res_first_mat_all_feat)
   # only first matrix subset of features
-  res_first_mat_subset <- res_first_mat_all_feat[3, 1]
+  res_first_mat_subset <- res_first_mat_all_feat[c(3, 1)]
   # two matrices jumbled order
   res_two_matrix_jumbled <- c(
-    res_first_mat_all_feat[3, 1],
-    rownames(dataset$matrices[[4, 2]])
+    res_first_mat_all_feat[c(3, 1)],
+    rownames(dataset$matrices[["ATAC"]])[c(4, 2)]
   )
-  res <- c(
+  res <- list(
     res_first_mat_all_feat,
     res_first_mat_all_feat_reversed,
     res_first_mat_subset,
@@ -43,7 +40,7 @@ test_that("subset_assays for BPCellsDataset works", {
   selections_first_mat_subset <- list(
     c(3, 1),
     c("gene_3", "gene_1"),
-    c(TRUE, FALSE, TRUE, FALSE, FALSE),
+    c(c(TRUE, FALSE, TRUE, FALSE, FALSE), rep(FALSE, 6)),
     list(RNA = c(3, 1))
   )
   selections_two_matrix_jumbled <- list(
@@ -52,27 +49,31 @@ test_that("subset_assays for BPCellsDataset works", {
     c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, TRUE, FALSE, TRUE, FALSE, FALSE),
     list(RNA = c(3, 1), ATAC = c(4, 2))
   )
-  selections <- c(
+  selections <- list(
     selections_first_mat_all_feat,
-    selections_first_mat_all_reversed,
+    selections_first_mat_all_feat_reversed,
     selections_first_mat_subset,
     selections_two_matrix_jumbled
   )
+  # iterate through each test case given by result
   for (pair_idx in 1:length(selections)) {
-    selection <- selections[[pair_idx]]
     expected <- res[[pair_idx]]
-    result <- subset_assays(dataset, selection, by_assay = FALSE)
-    # check for existence for every element asked for
-    expect_equal(
-      sort(expected),
-      sort(unlist(purrr::map(result$matrices, rownames), use.names = FALSE))
-    )
-    # check for ordering
-    if (!is(selection, logical)) {
+    # holds every single supported data type for selection that correspond to a result
+    selections_for_one_result <- selections[[pair_idx]]
+    for (selection in selections_for_one_result) {
+      result <- subset_assays(dataset, selection, by_assay = FALSE)
+      # check for existence for every element asked for
       expect_equal(
-        expected,
-        unlist(purrr::map(result$matrices, rownames), use.names = FALSE)
+        sort(expected),
+        sort(unlist(purrr::map(result$matrices, rownames), use.names = FALSE))
       )
+      # check for ordering
+      if (!is(selection, "logical")) {
+        expect_equal(
+          expected,
+          unlist(purrr::map(result$matrices, rownames), use.names = FALSE)
+        )
+      }
     }
   }
 

@@ -124,35 +124,43 @@ subset_assays.BPCellsDataset <- function(
       msg = "Matrices requested that do not exist in the dataset"
     )
     proj$matrices <- proj$matrices[feature_subset]
-  } else if (is(feature_subset, "character")) {
-    all_names <- unlist(
-      purrr::map(proj$matrices, rownames),
-      use.names = FALSE
-    )
-    if (!all(feature_subset %in% all_names)) {
-      rlang::abort("Features requested that do not exist in a matrix")
-    }
-    for (matrix_name in names(proj$matrices)) {
-      proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][
-        rownames(proj$matrices[[matrix_name]]) %in% feature_subset
-      ]
-    }
   } else {
-    assert_for(feature_subset, c("logical", "numeric", "list"))
+    assert_for(feature_subset, c("logical", "numeric", "list", "character"))
     # Each case converts feature_subset into a list with names as matrices
     # and values as indices selected within each
-    if (is(feature_subset, "numeric")) {
+    if (is(feature_subset, "character")) {
+      all_names <- unlist(
+        purrr::map(proj$matrices, rownames),
+        use.names = FALSE
+      )
+      if (!all(feature_subset %in% all_names)) {
+        rlang::abort("Features requested that do not exist in a matrix")
+      }
+      feature_subset_new <- list()
+      for (matrix_name in names(proj$matrices)) {
+        feats <- which(feature_subset %in% rownames(proj$matrices[[matrix_name]]))
+        feature_subset_new[[matrix_name]] <- feature_subset[feats]
+        # if (sum(feats) == 0) {
+        #   proj$matrices[[matrix_name]] <- NULL
+        # } else {
+        #   proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][
+        #     rownames(proj$matrices[[matrix_name]]) %in% feature_subset
+        #   ]
+        # }
+      }
+      feature_subset <- feature_subset_new
+    } else if (is(feature_subset, "numeric")) {
       # for integer indexing
       sorted_indices <- sort(feature_subset)
       bins <- cumsum(purrr::map(proj$matrices, nrow))
       names(bins) <- names(proj$matrices)
-      # bin_map has keys of index and vals of which matrix it belongs to
+      # bin_map has keys of index and vals of name of  matrix it belongs to
       # convoluted way to ensure we don't lose original integer ordering they provide
       idx_map <- list()
       idx <- 1
       for (bin_idx in 1:length(bins)) {
-        while (sorted_indices[[idx]] <= bins[[bin_idx]]) {
-          idx_map[[sorted_indices[[idx]]]] <- bins[[bin_idx]]
+        while ((idx <= length(feature_subset)) && (sorted_indices[[idx]] <= bins[[bin_idx]])) {
+          idx_map[[sorted_indices[[idx]]]] <- names(bins)[[bin_idx]] #bins[[bin_idx]]
           idx <- idx + 1
         }
       }
@@ -160,7 +168,15 @@ subset_assays.BPCellsDataset <- function(
       # feature_subset_new has keys as matrix names, vals as pre-ordered index vals
       feature_subset_new <- list()
       for (idx in feature_subset) {
-        feature_subset_new[[idx_map[[idx]]]] <- c(feature_subset_new, idx)
+        feature_subset_new[[idx_map[[idx]]]] <- c(feature_subset_new[[idx_map[[idx]]]], idx)
+      }
+      # remove the offset from integer indices
+      offset <- 0
+      for (bin_name in names(bins)) {
+        if ((bin_name %in% names(feature_subset_new)) && (!length(feature_subset_new[[bin_name]]) == 0)) {
+          feature_subset_new[[bin_name]] <- feature_subset_new[[bin_name]] - offset
+        }
+        offset <- offset + bins[[bin_name]]
       }
       feature_subset <- feature_subset_new
     } else if (is(feature_subset, "logical")) {
@@ -172,18 +188,26 @@ subset_assays.BPCellsDataset <- function(
       feature_subset_new <- list()
       names(bins) <- names(proj$matrices)
       start <- 1
+      # offset <- 0
       for (end_idx_name in names(bins)) {
         end <- bins[[end_idx_name]]
-        feature_subset_new[[end_idx_name]] <- feature_subset[start:end]
-        start <- end
+        if (any(feature_subset[start:end])) {
+          feature_subset_new[[end_idx_name]] <- feature_subset[start:end] #- offset
+        }
+        start <- end + 1
+        # offset <- offset + bins[[end_idx_nam]]
       }
       feature_subset <- feature_subset_new
     }
     assert_that(all(names(feature_subset) %in% names(proj$matrices)))
-    for (matrix_name in names(feature_subset)) {
-      features <- feature_subset[[matrix_name]]
-      assert_for(features, c("character", "logical", "numeric"))
-      proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][features]
+    for (matrix_name in names(proj$matrices)) {
+      if (matrix_name %in% names(feature_subset)) {
+        features <- feature_subset[[matrix_name]]
+        assert_for(features, c("character", "logical", "numeric"))
+        proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][features]
+      } else {
+        proj$matrices[[matrix_name]] <- NULL
+      }
     }
   }
   return(proj)
