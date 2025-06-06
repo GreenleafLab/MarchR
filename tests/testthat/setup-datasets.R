@@ -31,19 +31,33 @@ create_small_matrix <- function(
 
 #' Create a test dataset with RNA and ATAC matrices
 #' @param rna_features (numeric) Number of RNA features
-#' @param atac_features (numeric) Number of ATAC features  
+#' @param atac_features (numeric) Number of ATAC features
 #' @param cells (numeric) Number of cells
-create_test_dataset <- function(rna_features = 5, atac_features = 6, cells = 5) {
+create_test_dataset <- function(
+  rna_features = 5,
+  atac_features = 6,
+  cells = 5
+) {
   # Create test matrices
   mat_1 <- create_small_matrix(rna_features, cells, 'range', 'gene', 'cell')
   mat_2 <- create_small_matrix(atac_features, cells, 'range', 'peak', 'cell')
-  
+
   # Create a dataset
   dataset <- BPCellsDataset()
-  dataset$matrices[['RNA']] <- mat_1
-  dataset$matrices[['ATAC']] <- mat_2
-  
+  dataset <- add_matrix(
+    dataset,
+    mat_1,
+    mat_name = "RNA",
+    matrix_qc = NULL,
+    align_cells = FALSE
+  )
+  dataset <- add_matrix(
+    dataset,
+    mat_2,
+    mat_name = "ATAC",
+    matrix_qc = NULL,
+    align_cells = FALSE
+  )
   return(dataset)
 }
-
 test_dataset <- create_test_dataset()

@@ -6,6 +6,83 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+test_that("subset_assays for BPCellsDataset works", {
+  dataset <- test_dataset
+  # only first matrix all features
+  res_first_mat_all_feat <- rownames(dataset$matrices[[1]])
+  # only first matrix reversed order
+  res_first_mat_all_feat_reversed <- rev_first_mat_all_feat[
+    length(rev_first_mat_all_feat),
+    1
+  ]
+  # only first matrix subset of features
+  res_first_mat_subset <- res_first_mat_all_feat[3, 1]
+  # two matrices jumbled order
+  res_two_matrix_jumbled <- c(
+    res_first_mat_all_feat[3, 1],
+    rownames(dataset$matrices[[4, 2]])
+  )
+  res <- c(
+    res_first_mat_all_feat,
+    res_first_mat_all_feat_reversed,
+    res_first_mat_subset,
+    res_two_matrix_jumbled
+  )
+  selections_first_mat_all_feat <- list(
+    c(1, 2, 3, 4, 5),
+    paste0("gene_", 1:5),
+    c(rep(TRUE, 5), rep(FALSE, 6)),
+    list(RNA = 1:5)
+  )
+  selections_first_mat_all_feat_reversed <- list(
+    c(5, 4, 3, 2, 1),
+    paste0("gene_", 5:1),
+    c(rep(TRUE, 5), rep(FALSE, 6)),
+    list(RNA = 5:1)
+  )
+  selections_first_mat_subset <- list(
+    c(3, 1),
+    c("gene_3", "gene_1"),
+    c(TRUE, FALSE, TRUE, FALSE, FALSE),
+    list(RNA = c(3, 1))
+  )
+  selections_two_matrix_jumbled <- list(
+    c(3, 1, 9, 7),
+    c("gene_3", "gene_1", "peak_4", "peak_2"),
+    c(TRUE, FALSE, TRUE, FALSE, FALSE, FALSE, TRUE, FALSE, TRUE, FALSE, FALSE),
+    list(RNA = c(3, 1), ATAC = c(4, 2))
+  )
+  selections <- c(
+    selections_first_mat_all_feat,
+    selections_first_mat_all_reversed,
+    selections_first_mat_subset,
+    selections_two_matrix_jumbled
+  )
+  for (pair_idx in 1:length(selections)) {
+    selection <- selections[[pair_idx]]
+    expected <- res[[pair_idx]]
+    result <- subset_assays(dataset, selection, by_assay = FALSE)
+    # check for existence for every element asked for
+    expect_equal(
+      sort(expected),
+      sort(unlist(purrr::map(result$matrices, rownames), use.names = FALSE))
+    )
+    # check for ordering
+    if (!is(selection, logical)) {
+      expect_equal(
+        expected,
+        unlist(purrr::map(result$matrices, rownames), use.names = FALSE)
+      )
+    }
+  }
+
+  # check with by_assay
+  expect_equal(
+    "RNA",
+    names(subset_assays(dataset, "RNA")$matrices)
+  )
+})
+
 test_that("Basic cell subsetting works", {
   dataset <- test_dataset
 

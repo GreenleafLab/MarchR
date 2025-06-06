@@ -10,17 +10,18 @@
 # subset_cells() definition
 ########################################################################
 
-#' @export
-subset_cells <- function(proj, ...) {
-  UseMethod("subset_cells")
-}
-#' Subset cells in a BPCellsDataset object.
-#' @param proj (BPCellsDataset) The dataset to subset.
+#' Subset cells in a BPCellsDataset/BPCellsProject object.
+#' @param proj (BPCellsDataset, BPCellsProject) The project/dataset to subset.
 #' @param cell_subset (character vector; logical vector; numeric vector) A subset of cells to keep in the matrices. Requires that
 #' the matrices are cell aligned if provided.
 #' @param subset_fragments (logical) If TRUE, subset fragments to only include the cells in `cell_subset`.
 #' @param subset_metadata (logical) If TRUE, subset metadata to only include the cells in `cell_subset`.
 #' @param values_only (logical) If TRUE, return the matrices concatenated together.
+#' @export
+subset_cells <- function(proj, ...) {
+  UseMethod("subset_cells")
+}
+#' @inheritParams subset_cells
 #' @export
 subset_cells.BPCellsDataset <- function(
   proj,
@@ -66,7 +67,23 @@ subset_cells.BPCellsDataset <- function(
   if (values_only) proj <- get_values(proj)
   return(proj)
 }
-
+#' @inheritParams subset_cells
+#' @export
+subset_cells.BPCellsProject <- function(
+  proj,
+  cell_subset,
+  subset_fragments = TRUE,
+  subset_metadata = TRUE,
+  values_only = FALSE
+) {
+  if (!rlang::is_missing(cell_subset))
+    assert_for(cell_subset, c("character", "logical", "numeric", "NULL"))
+  if (!validate_cell_alignment(proj)) {
+    rlang::abort(
+      "Matrices in dataset are not aligned.  Please run align_cells() first."
+    )
+  }
+}
 
 ########################################################################
 # subset_assays() definition
@@ -107,29 +124,66 @@ subset_assays.BPCellsDataset <- function(
       msg = "Matrices requested that do not exist in the dataset"
     )
     proj$matrices <- proj$matrices[feature_subset]
+  } else if (is(feature_subset, "character")) {
+    all_names <- unlist(
+      purrr::map(proj$matrices, rownames),
+      use.names = FALSE
+    )
+    if (!all(feature_subset %in% all_names)) {
+      rlang::abort("Features requested that do not exist in a matrix")
+    }
+    for (matrix_name in names(proj$matrices)) {
+      proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][
+        rownames(proj$matrices[[matrix_name]]) %in% feature_subset
+      ]
+    }
   } else {
-    assert_for(feature_subset, c("character", "logical", "numeric", "list"))
-    # Accomodate the list case where each matrix can be referred to by name
-    if (is(feature_subset, "list")) {
-      assert_that(all(names(feature_subset) %in% names(proj$matrices)))
-      for (matrix_name in names(feature_subset)) {
-        features <- feature_subset[[matrix_name]]
-        assert_for(features, c("character", "logical", "numeric"))
-        proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][features]
+    assert_for(feature_subset, c("logical", "numeric", "list"))
+    # Each case converts feature_subset into a list with names as matrices
+    # and values as indices selected within each
+    if (is(feature_subset, "numeric")) {
+      # for integer indexing
+      sorted_indices <- sort(feature_subset)
+      bins <- cumsum(purrr::map(proj$matrices, nrow))
+      names(bins) <- names(proj$matrices)
+      # bin_map has keys of index and vals of which matrix it belongs to
+      # convoluted way to ensure we don't lose original integer ordering they provide
+      idx_map <- list()
+      idx <- 1
+      for (bin_idx in 1:length(bins)) {
+        while (sorted_indices[[idx]] <= bins[[bin_idx]]) {
+          idx_map[[sorted_indices[[idx]]]] <- bins[[bin_idx]]
+          idx <- idx + 1
+        }
       }
-    } else {
-      all_names <- unlist(
-        purrr::map(proj$matrices, rownames),
-        use.names = FALSE
+      # now get integer indices for each matrix
+      # feature_subset_new has keys as matrix names, vals as pre-ordered index vals
+      feature_subset_new <- list()
+      for (idx in feature_subset) {
+        feature_subset_new[[idx_map[[idx]]]] <- c(feature_subset_new, idx)
+      }
+      feature_subset <- feature_subset_new
+    } else if (is(feature_subset, "logical")) {
+      assert_that(
+        length(feature_subset) ==
+          purrr::reduce(purrr::map(proj$matrices, nrow), sum)
       )
-      if (!all(feature_subset %in% all_names)) {
-        rlang::abort("Features requested that do not exist in a matrix")
+      bins <- cumsum(purrr::map(proj$matrices, nrow))
+      feature_subset_new <- list()
+      names(bins) <- names(proj$matrices)
+      start <- 1
+      for (end_idx_name in names(bins)) {
+        end <- bins[[end_idx_name]]
+        feature_subset_new[[end_idx_name]] <- feature_subset[start:end]
+        start <- end
       }
-      for (matrix_name in names(proj$matrices)) {
-        proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][
-          rownames(proj$matrices[[matrix_name]]) %in% feature_subset
-        ]
-      }
+      feature_subset <- feature_subset_new
+    }
+    assert_that(all(names(feature_subset) %in% names(proj$matrices)))
+    for (matrix_name in names(feature_subset)) {
+      features <- feature_subset[[matrix_name]]
+      assert_for(features, c("character", "logical", "numeric"))
+      proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][features]
     }
   }
   return(proj)
