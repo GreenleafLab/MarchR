@@ -30,8 +30,9 @@ subset_cells.BPCellsDataset <- function(
   subset_metadata = TRUE,
   values_only = FALSE
 ) {
-  if (!rlang::is_missing(cell_subset))
+  if (!rlang::is_missing(cell_subset)) {
     assert_for(cell_subset, c("character", "logical", "numeric", "NULL"))
+  }
   if (!validate_cell_alignment(proj)) {
     rlang::abort(
       "Matrices in dataset are not aligned.  Please run align_cells() first."
@@ -39,7 +40,9 @@ subset_cells.BPCellsDataset <- function(
   }
   # Skip if cell subset not given
   if (rlang::is_missing(cell_subset) || is.null(cell_subset)) {
-    if (values_only) proj <- get_values(proj)
+    if (values_only) {
+      proj <- get_values(proj)
+    }
     return(proj)
   }
   # logic for matrices
@@ -64,7 +67,9 @@ subset_cells.BPCellsDataset <- function(
       rlang::abort("cell_metadata must be a data frame to subset by cells")
     }
   }
-  if (values_only) proj <- get_values(proj)
+  if (values_only) {
+    proj <- get_values(proj)
+  }
   return(proj)
 }
 #' @inheritParams subset_cells
@@ -74,14 +79,24 @@ subset_cells.BPCellsProject <- function(
   cell_subset,
   subset_fragments = TRUE,
   subset_metadata = TRUE,
+  by_dataset = TRUE,
   values_only = FALSE
 ) {
-  if (!rlang::is_missing(cell_subset))
+  if (!rlang::is_missing(cell_subset)) {
     assert_for(cell_subset, c("character", "logical", "numeric", "NULL"))
+  }
   if (!validate_cell_alignment(proj)) {
     rlang::abort(
       "Matrices in dataset are not aligned.  Please run align_cells() first."
     )
+  }
+  if (by_dataset) {
+    assert_for(cell_subset, c("character", "logical", "numeric"))
+    assert_that(
+      all(cell_subset %in% names(proj$datasets)),
+      msg = "Datasets requested that do not exist in the dataset"
+    )
+    proj$matrices <- proj$matrices[feature_subset]
   }
 }
 
@@ -108,14 +123,17 @@ subset_assays.BPCellsDataset <- function(
   values_only = FALSE
 ) {
   # TODO: make multicore at some point
-  if (!rlang::is_missing(feature_subset))
+  if (!rlang::is_missing(feature_subset)) {
     assert_for(
       feature_subset,
       c("character", "logical", "numeric", "list", "NULL")
     )
+  }
   # Skip if feature subset not given
   if (rlang::is_missing(feature_subset) || is.null(feature_subset)) {
-    if (values_only) proj <- get_values(proj)
+    if (values_only) {
+      proj <- get_values(proj)
+    }
     return(proj)
   }
   if (by_assay) {
@@ -135,11 +153,16 @@ subset_assays.BPCellsDataset <- function(
         purrr::reduce(purrr::map(proj$matrices, rownames), union)
       )
       if (length(missing_feats)) {
-        rlang::abort("Features requested that do not exist: ", paste(missing_feats, collapse = ", "))
+        rlang::abort(
+          "Features requested that do not exist: ",
+          paste(missing_feats, collapse = ", ")
+        )
       }
       feature_subset_new <- list()
       for (matrix_name in names(proj$matrices)) {
-        feats <- which(feature_subset %in% rownames(proj$matrices[[matrix_name]]))
+        feats <- which(
+          feature_subset %in% rownames(proj$matrices[[matrix_name]])
+        )
         feature_subset_new[[matrix_name]] <- feature_subset[feats]
       }
       feature_subset <- feature_subset_new
@@ -150,48 +173,17 @@ subset_assays.BPCellsDataset <- function(
       bins <- cumsum(nfeats_vec)
       names(bins) <- names(proj$matrices)
       if (is(feature_subset, "numeric")) {
-        sorted_indices <- sort(feature_subset)
-        idx_map <- list()
-        idx <- 1
-        for (bin_idx in 1:length(bins)) {
-          while ((idx <= length(feature_subset)) && (sorted_indices[[idx]] <= bins[[bin_idx]])) {
-            idx_map[[sorted_indices[[idx]]]] <- names(bins)[[bin_idx]] #bins[[bin_idx]]
-            idx <- idx + 1
-          }
-        }
-        # now get integer indices for each matrix
-        # feature_subset_new has keys as matrix names, vals as pre-ordered index vals
-        feature_subset_new <- list()
-        for (idx in feature_subset) {
-          feature_subset_new[[idx_map[[idx]]]] <- c(feature_subset_new[[idx_map[[idx]]]], idx)
-        }
-        # remove the offset from integer indices
-        offset <- 0
-        for (bin_name in names(bins)) {
-          if ((bin_name %in% names(feature_subset_new)) && (!length(feature_subset_new[[bin_name]]) == 0)) {
-            feature_subset_new[[bin_name]] <- feature_subset_new[[bin_name]] - offset
-          }
-          offset <- offset + bins[[bin_name]]
-        }
-        feature_subset <- feature_subset_new
-      } else if (is(feature_subset, "logical")) {
-        assert_that(
-          length(feature_subset) ==
-            purrr::reduce(purrr::map(proj$matrices, nrow), sum)
+        feature_sums_rcpp <- purrr::map_int(proj$matrices, nrow)
+        feature_subset <- get_subset_from_integer_selection_rcpp(
+          feature_subset,
+          feature_sums_rcpp
         )
-        
-        starts <- c(1, bins[-length(bins)] + 1)
-        ends <- bins
-        feature_subset_new <- lapply(seq_along(nfeats_vec), function(j) {
-          chunk <- feature_subset[starts[j]:ends[j]]
-          if (!any(chunk)) {
-            integer(0)
-          } else {
-            which(chunk)
-          }
-        })
-        names(feature_subset_new) <- names(proj$matrices)
-        feature_subset <- feature_subset_new
+      } else if (is(feature_subset, "logical")) {
+        feature_sums_rcpp <- purrr::map_int(proj$matrices, nrow)
+        feature_subset <- get_subset_from_logical_selection_rcpp(
+          feature_subset,
+          feature_sums_rcpp
+        )
       }
     }
     assert_that(all(names(feature_subset) %in% names(proj$matrices)))
@@ -232,13 +224,15 @@ subset_project.BPCellsDataset <- function(
   by_assay = TRUE,
   values_only = FALSE
 ) {
-  if (!rlang::is_missing(cell_subset))
+  if (!rlang::is_missing(cell_subset)) {
     assert_for(cell_subset, c("character", "logical", "numeric", "NULL"))
-  if (!rlang::is_missing(feature_subset))
+  }
+  if (!rlang::is_missing(feature_subset)) {
     assert_for(
       feature_subset,
       c("character", "logical", "numeric", "list", "NULL")
     )
+  }
 
   # Subset cells
   if (!(rlang::is_missing(cell_subset)) && !(is.null(cell_subset))) {
@@ -266,7 +260,9 @@ subset_project.BPCellsDataset <- function(
     by_assay = by_assay
   )
   # If values_only is TRUE, return the matrices concatenated together
-  if (values_only) proj <- get_values(proj)
+  if (values_only) {
+    proj <- get_values(proj)
+  }
   return(proj)
 }
 

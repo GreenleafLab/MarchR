@@ -1,11 +1,13 @@
 Package: BPCellsProjects
+Type: Package
 Title: Multi-Assay Multi-Dataset Disk-Backed Analysis
 Version: 0.0.1
-Authors@R: 
-    person("Immanuel", "Abdi", "iabdi@stanford.edu", role = c("aut", "cre")),
-    person("Stanford University", role=c("cph", "fnd"))
+Authors@R: c(
+    person("Immanuel", "Abdi", , "iabdi@stanford.edu", role = c("aut", "cre")),
+    person("Stanford University", role=c("cph", "fnd")))
+Date: 2025-06-09
 Description: Multi-Assay Multi-Dataset Disk-Backed Analysis.
-License: Apache-2.0 or MIT
+License: GPL (>= 2)
 Encoding: UTF-8
 LazyData: true
 Roxygen: list(markdown = TRUE)
@@ -13,7 +15,8 @@ RoxygenNote: 7.3.2
 Imports:
     methods,
     assertthat,
-    magrittr
+    magrittr,
+    Rcpp (>= 1.0.13)
 Remotes:
     bnprks/BPCells/r
 Depends:
@@ -22,3 +25,7 @@ Depends:
 Suggests: 
     testthat (>= 3.0.0)
 Config/testthat/edition: 3
+LinkingTo: 
+    Rcpp
+Config/build/compilation-database: true
+SystemRequirements: C++20

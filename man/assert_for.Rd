@@ -17,3 +17,4 @@ assert_for(x, type)
 Allow for type checking of either single objects, or a list of objects
 whether they are of a certain type.  If x is a list, every item is checked to be that certain type.
 }
+\keyword{internal}

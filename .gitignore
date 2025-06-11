@@ -3,3 +3,5 @@
 bpcellsprojects.Rproj
 .vscode
 sandbox*
+compile_commands.json
+.cache
