@@ -5,3 +5,4 @@ bpcellsprojects.Rproj
 sandbox*
 compile_commands.json
 .cache
+.clang-format
