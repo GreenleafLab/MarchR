@@ -44,11 +44,24 @@ BEGIN_RCPP
     return rcpp_result_gen;
 END_RCPP
 }
+// get_subset_from_character_selection_rcpp
+List get_subset_from_character_selection_rcpp(const CharacterVector& selection, const List& dimension_names);
+RcppExport SEXP _BPCellsProjects_get_subset_from_character_selection_rcpp(SEXP selectionSEXP, SEXP dimension_namesSEXP) {
+BEGIN_RCPP
+    Rcpp::RObject rcpp_result_gen;
+    Rcpp::RNGScope rcpp_rngScope_gen;
+    Rcpp::traits::input_parameter< const CharacterVector& >::type selection(selectionSEXP);
+    Rcpp::traits::input_parameter< const List& >::type dimension_names(dimension_namesSEXP);
+    rcpp_result_gen = Rcpp::wrap(get_subset_from_character_selection_rcpp(selection, dimension_names));
+    return rcpp_result_gen;
+END_RCPP
+}
 
 static const R_CallMethodDef CallEntries[] = {
     {"_BPCellsProjects_rcpp_hello_world", (DL_FUNC) &_BPCellsProjects_rcpp_hello_world, 0},
     {"_BPCellsProjects_get_subset_from_logical_selection_rcpp", (DL_FUNC) &_BPCellsProjects_get_subset_from_logical_selection_rcpp, 2},
     {"_BPCellsProjects_get_subset_from_integer_selection_rcpp", (DL_FUNC) &_BPCellsProjects_get_subset_from_integer_selection_rcpp, 2},
+    {"_BPCellsProjects_get_subset_from_character_selection_rcpp", (DL_FUNC) &_BPCellsProjects_get_subset_from_character_selection_rcpp, 2},
     {NULL, NULL, 0}
 };
 

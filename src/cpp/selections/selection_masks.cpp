@@ -4,12 +4,17 @@
 // <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
 // option. This file may not be copied, modified, or distributed
 // except according to those terms.
+#include <Rcpp.h>
 
 #include <algorithm>
+#include <set>
 #include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
+
+#include "../utils/debug.cpp"
+using namespace Rcpp;
 
 // Generate a selection mask for each matrix from a flattened logical selection
 // vector.
@@ -24,8 +29,7 @@
 // selection masks (0/1 for each feature).
 std::unordered_map<std::string, std::vector<int>> subset_kernel_logical(
     std::span<const int> selection, std::span<const int> dims,
-    std::span<const char* const> names) 
-{
+    std::span<const char* const> names) {
     std::unordered_map<std::string, std::vector<int>> res;
     // Running start index
     std::size_t offset = 0;
@@ -60,11 +64,11 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_logical(
 // selection masks.
 std::unordered_map<std::string, std::vector<int>> subset_kernel_integer(
     std::span<const double> selection, std::span<const int> dims,
-    std::span<const char* const> names) 
-{
+    std::span<const char* const> names) {
     std::unordered_map<std::string, std::vector<int>> res;
 
-    // bins[n-1, n] holds the start and end position of indices held across the names
+    // bins[n-1, n] holds the start and end position of indices held across the
+    // names
     std::vector<int> bins(dims.size());
     int start = 0;
     for (int i = 0; i < dims.size(); i++) {
@@ -73,16 +77,18 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_integer(
     }
 
     // Create a bin offset map
-    // Used to correct the indices from global concat matrix, to individual matrix indices
+    // Used to correct the indices from global concat matrix, to individual
+    // matrix indices
     std::unordered_map<std::string, int> bin_offsets;
     int curr_offset = 0;
     for (int i = 0; i < names.size(); i++) {
         bin_offsets[names[i]] = curr_offset;
         curr_offset = bins[i];
     }
-    // Sort selections so we can iterate and match to a bin without with a two ptr approach, 
-    // rather than doing o(logN) searches for bin each time
-    // Can't sort in place due to it being in R memory land if passed from NumericVector
+    // Sort selections so we can iterate and match to a bin without with a two
+    // ptr approach, rather than doing o(logN) searches for bin each time Can't
+    // sort in place due to it being in R memory land if passed from
+    // NumericVector
     std::vector<double> sorted_selection{selection.begin(), selection.end()};
     std::sort(sorted_selection.begin(), sorted_selection.end());
 
@@ -94,19 +100,57 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_integer(
     // do this step to keep original selection ordering
     // bin_idx holds which matrix we are creating a selection mask for
     for (int bin_idx = 0; bin_idx < bins.size(); bin_idx++) {
-        while ((selection_idx < selection.size()) && (sorted_selection[selection_idx] <= bins[bin_idx])) {
+        while ((selection_idx < selection.size()) &&
+               (sorted_selection[selection_idx] <= bins[bin_idx])) {
             std::string curr_name = names[bin_idx];
-            selection_to_bin[static_cast<int>(sorted_selection[selection_idx])] = curr_name;
+            selection_to_bin[static_cast<int>(
+                sorted_selection[selection_idx])] = curr_name;
             selection_idx++;
         }
     }
-
     // Add these in non-sorted order to res
-    for (auto& sel: selection) {
+    for (auto& sel : selection) {
         int selection_int = static_cast<int>(sel);
         std::string curr_bin = selection_to_bin[selection_int];
         int offset = bin_offsets[curr_bin];
         res[curr_bin].push_back(selection_int - offset);
+    }
+    return res;
+}
+
+std::unordered_map<std::string, std::vector<std::string>>
+subset_kernel_character(std::span<const char* const> selection,
+                        std::vector<std::span<const char* const>> dims,
+                        std::span<const char* const> names) {
+    std::unordered_map<std::string, std::set<std::string>> dim_names;
+    std::set<std::string> all_features;
+    // Create set of all row/col names
+    // One as a long set to ensure that we can validate our selection
+    // Another as a hash map so we can see whether to throw an element into a
+    // matrices selection
+    for (size_t mat_idx = 0; mat_idx < names.size(); mat_idx++) {
+        std::span<const char* const> dim = dims[mat_idx];
+        for (std::size_t dim_idx = 0; dim_idx < dim.size(); dim_idx++) {
+            all_features.insert(dim[dim_idx]);
+            dim_names[names[mat_idx]].insert(dim[dim_idx]);
+        }
+    }
+    for (auto p : selection) {
+        if (!all_features.contains(p)) {
+            stop("row/col names found in selection that do not exist in "
+                 "matrices");
+        }
+    }
+
+    std::unordered_map<std::string, std::vector<std::string>> res;
+    // Build return map by looping through every selection and seeing if they
+    // exist in the row/col names of a matrix
+    for (auto& curr_name : names) {
+        for (auto& curr_sel : selection) {
+            if (dim_names[curr_name].contains(curr_sel)) {
+                res[curr_name].push_back(curr_sel);
+            }
+        }
     }
     return res;
 }

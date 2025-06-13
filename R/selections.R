@@ -72,6 +72,7 @@ subset_cells.BPCellsDataset <- function(
   }
   return(proj)
 }
+
 #' @inheritParams subset_cells
 #' @export
 subset_cells.BPCellsProject <- function(
@@ -90,13 +91,31 @@ subset_cells.BPCellsProject <- function(
       "Matrices in dataset are not aligned.  Please run align_cells() first."
     )
   }
+
+  if (rlang::is_missing(cell_subset) || is.null(cell_subset)) {
+    if (values_only) {
+      proj <- get_values(proj)
+    }
+    return(proj)
+  }
   if (by_dataset) {
     assert_for(cell_subset, c("character", "logical", "numeric"))
     assert_that(
       all(cell_subset %in% names(proj$datasets)),
       msg = "Datasets requested that do not exist in the dataset"
     )
-    proj$matrices <- proj$matrices[feature_subset]
+    for (dataset_name in names(proj$datasets)) {
+      proj$datasets[[dataset_name]] <- subset_cells(
+        proj$datasets[[dataset_name]],
+        cell_subset = cell_subset,
+        subset_fragments = subset_fragments,
+        subset_metadata = subset_metadata
+      )
+    }
+  } else {
+    assert_for(cell_subset, c("logical", "numeric", "list", "character"))
+    # Each case converts feature_subset into a list with names as matrices
+    # and values as indices selected within each matrix
   }
 }
 
@@ -148,38 +167,18 @@ subset_assays.BPCellsDataset <- function(
     # Each case converts feature_subset into a list with names as matrices
     # and values as indices selected within each matrix
     if (is(feature_subset, "character")) {
-      missing_feats <- setdiff(
+      feature_subset <- get_subset_from_character_selection_rcpp(
         feature_subset,
-        purrr::reduce(purrr::map(proj$matrices, rownames), union)
+        purrr::map(proj$matrices, rownames)
       )
-      if (length(missing_feats)) {
-        rlang::abort(
-          "Features requested that do not exist: ",
-          paste(missing_feats, collapse = ", ")
-        )
-      }
-      feature_subset_new <- list()
-      for (matrix_name in names(proj$matrices)) {
-        feats <- which(
-          feature_subset %in% rownames(proj$matrices[[matrix_name]])
-        )
-        feature_subset_new[[matrix_name]] <- feature_subset[feats]
-      }
-      feature_subset <- feature_subset_new
     } else {
-      # bins has keys of index and vals of name of  matrix it belongs to
-      # convoluted way to ensure we don't lose original integer ordering they provide
-      nfeats_vec <- vapply(proj$matrices, nrow, integer(1))
-      bins <- cumsum(nfeats_vec)
-      names(bins) <- names(proj$matrices)
+      feature_sums_rcpp <- purrr::map_int(proj$matrices, nrow)
       if (is(feature_subset, "numeric")) {
-        feature_sums_rcpp <- purrr::map_int(proj$matrices, nrow)
         feature_subset <- get_subset_from_integer_selection_rcpp(
           feature_subset,
           feature_sums_rcpp
         )
       } else if (is(feature_subset, "logical")) {
-        feature_sums_rcpp <- purrr::map_int(proj$matrices, nrow)
         feature_subset <- get_subset_from_logical_selection_rcpp(
           feature_subset,
           feature_sums_rcpp

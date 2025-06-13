@@ -6,7 +6,6 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-
 test_that("subset_cells for BPCellsDataset works", {
   dataset <- test_dataset_with_frags
   res_all_cells <- paste0("cell_", 1:5)
@@ -18,8 +17,16 @@ test_that("subset_cells for BPCellsDataset works", {
     res_cell_subset
   )
   selections_all_cells <- list(1:5, paste0("cell_", 1:5), rep(TRUE, 5))
-  selections_all_cells_reversed <- list(5:1, paste0("cell_", 5:1), c(TRUE, TRUE, TRUE, TRUE, TRUE))
-  selections_cell_subset <- list(c(1,3), c("cell_1", "cell_3"), c(TRUE, FALSE, TRUE, FALSE, FALSE)) 
+  selections_all_cells_reversed <- list(
+    5:1,
+    paste0("cell_", 5:1),
+    c(TRUE, TRUE, TRUE, TRUE, TRUE)
+  )
+  selections_cell_subset <- list(
+    c(1, 3),
+    c("cell_1", "cell_3"),
+    c(TRUE, FALSE, TRUE, FALSE, FALSE)
+  )
   selections <- list(
     selections_all_cells,
     selections_all_cells_reversed,
@@ -33,20 +40,23 @@ test_that("subset_cells for BPCellsDataset works", {
       result <- subset_cells(dataset, cell_subset = selection)
       # Check frags has cells
       frag_names <- cellNames(result$fragments[[1]])
-      if (is(selection, "logical")) expected <- sort(expected)
+      if (is(selection, "logical")) {
+        expected <- sort(expected)
+      }
       expect_identical(
-        expected, frag_names
+        expected,
+        frag_names
       )
       all_cell_names <- purrr::map(result$matrices, colnames)
       # Check each matrix has the same cells
       expect_true(all(sapply(all_cell_names, setequal, all_cell_names[[1]])))
       # Check equality of matrix cells to expected
       expect_identical(
-        expected, all_cell_names[[1]]
+        expected,
+        all_cell_names[[1]]
       )
     }
   }
-
 })
 test_that("subset_assays for BPCellsDataset works", {
   dataset <- test_dataset
@@ -175,7 +185,7 @@ test_that("Subsetting by feature names works", {
   # Check matrices
   expect_equal(nrow(result$matrices[["RNA"]]), 2)
   expect_equal(rownames(result$matrices[["RNA"]]), feature_subset)
-  expect_equal(nrow(result$matrices[["ATAC"]]), 0) # No matching features
+  expect_equal(nrow(result$matrices[["ATAC"]]), NULL) # No matching features
 })
 
 test_that("Subsetting with feature list works", {

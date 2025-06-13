@@ -13,3 +13,7 @@ get_subset_from_integer_selection_rcpp <- function(selection, dimension_sums) {
     .Call(`_BPCellsProjects_get_subset_from_integer_selection_rcpp`, selection, dimension_sums)
 }
 
+get_subset_from_character_selection_rcpp <- function(selection, dimension_names) {
+    .Call(`_BPCellsProjects_get_subset_from_character_selection_rcpp`, selection, dimension_names)
+}
+
