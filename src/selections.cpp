@@ -40,21 +40,19 @@ List rcpp_hello_world() {
 //     Order should be the same as `selection`
 // [[Rcpp::export]]
 List get_subset_from_logical_selection_rcpp(
-    const LogicalVector &selection, const NumericVector &dimension_sums) {
+    const LogicalVector &selection, const IntegerVector &dimension_sums) {
     // view over the flattened logical mask
     std::span sel(LOGICAL(selection), selection.size());
-
-    std::vector<int> dims = as<std::vector<int>>(dimension_sums);
     // view over the dimension-count buffer
-    std::span dims_span(dims);
+    std::span<const int> dims(dimension_sums.begin(), dimension_sums.size());
     std::vector<const char *> name_ptr  = make_cptr_array(dimension_sums.names());
-    std::span names_span(name_ptr);
+    std::span names(name_ptr);
 
     // make sure that the number of logicals match the number of feature
-    if (std::accumulate(dims.begin(), dims.end(), 0) != sel.size()) {
+    if (std::accumulate(dimension_sums.begin(), dimension_sums.end(), 0u) != sel.size()) {
         Rcerr << "Length of feature selection does not match total features";
     }
-    auto matrix_map = subset_kernel_logical(sel, dims_span, names_span);
+    auto matrix_map = subset_kernel_logical(sel, dims, names);
     // output list that will receive per-matrix masks
     List out;
     for (auto &kv : matrix_map) {
@@ -66,15 +64,14 @@ List get_subset_from_logical_selection_rcpp(
 
 //  [[Rcpp::export]]
 List get_subset_from_integer_selection_rcpp(
-    const NumericVector &selection, const NumericVector &dimension_sums) {
+    const IntegerVector &selection, const IntegerVector &dimension_sums) {
     // Numeric vectors are held internally as doubles, create internal representation as ints
-    std::span<const double> sel(selection.begin(), selection.size());
+    std::span<const int> sel(selection.begin(), selection.size());
     // view over the dimension-count buffer
-    std::vector<int> dims = as<std::vector<int>>(dimension_sums);
-    std::span dims_span(dims);
+    std::span dims(dimension_sums.begin(), dimension_sums.size());
     std::vector<const char *> name_ptr  = make_cptr_array(dimension_sums.names());
-    std::span names_span(name_ptr);
-    auto matrix_map = subset_kernel_integer(sel, dims_span, names_span);
+    std::span names(name_ptr);
+    auto matrix_map = subset_kernel_integer(sel, dims, names);
     List out;
     for (auto &kv : matrix_map) {
         out.push_back(NumericVector(kv.second.begin(), kv.second.end()),
@@ -89,17 +86,17 @@ List get_subset_from_integer_selection_rcpp(
 List get_subset_from_character_selection_rcpp(
     const CharacterVector &selection, const List &dimension_names) {
     std::vector<const char *> selection_ptr = make_cptr_array(selection);
-    std::span<const char* const> selection_span(selection_ptr);
+    std::span<const char* const> sel(selection_ptr);
     std::vector<std::vector<const char *>> dimension_buf; 
-    std::vector<std::span<const char* const>> dimension_span;
+    std::vector<std::span<const char* const>> dimensions;
     for (SEXP item : dimension_names) {
         auto cv = as<CharacterVector>(item);
         dimension_buf.push_back(make_cptr_array(cv));
-        dimension_span.emplace_back(dimension_buf.back());
+        dimensions.emplace_back(dimension_buf.back());
     }
     std::vector<const char *> name_ptr = make_cptr_array(dimension_names.names());
-    std::span names_span(name_ptr);
-    auto matrix_map = subset_kernel_character(selection_span, dimension_span, names_span);
+    std::span names(name_ptr);
+    auto matrix_map = subset_kernel_character(sel, dimensions, names);
     List out;
     for (auto &kv : matrix_map) {
         out.push_back(CharacterVector(kv.second.begin(), kv.second.end()), kv.first);

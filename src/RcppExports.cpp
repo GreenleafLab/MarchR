@@ -21,25 +21,25 @@ BEGIN_RCPP
 END_RCPP
 }
 // get_subset_from_logical_selection_rcpp
-List get_subset_from_logical_selection_rcpp(const LogicalVector& selection, const NumericVector& dimension_sums);
+List get_subset_from_logical_selection_rcpp(const LogicalVector& selection, const IntegerVector& dimension_sums);
 RcppExport SEXP _BPCellsProjects_get_subset_from_logical_selection_rcpp(SEXP selectionSEXP, SEXP dimension_sumsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
     Rcpp::traits::input_parameter< const LogicalVector& >::type selection(selectionSEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type dimension_sums(dimension_sumsSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type dimension_sums(dimension_sumsSEXP);
     rcpp_result_gen = Rcpp::wrap(get_subset_from_logical_selection_rcpp(selection, dimension_sums));
     return rcpp_result_gen;
 END_RCPP
 }
 // get_subset_from_integer_selection_rcpp
-List get_subset_from_integer_selection_rcpp(const NumericVector& selection, const NumericVector& dimension_sums);
+List get_subset_from_integer_selection_rcpp(const IntegerVector& selection, const IntegerVector& dimension_sums);
 RcppExport SEXP _BPCellsProjects_get_subset_from_integer_selection_rcpp(SEXP selectionSEXP, SEXP dimension_sumsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const NumericVector& >::type selection(selectionSEXP);
-    Rcpp::traits::input_parameter< const NumericVector& >::type dimension_sums(dimension_sumsSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type selection(selectionSEXP);
+    Rcpp::traits::input_parameter< const IntegerVector& >::type dimension_sums(dimension_sumsSEXP);
     rcpp_result_gen = Rcpp::wrap(get_subset_from_integer_selection_rcpp(selection, dimension_sums));
     return rcpp_result_gen;
 END_RCPP

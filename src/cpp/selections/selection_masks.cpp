@@ -33,9 +33,9 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_logical(
     std::unordered_map<std::string, std::vector<int>> res;
     // Running start index
     std::size_t offset = 0;
-    for (std::size_t i = 0; i < dims.size(); i++) {
+    for (auto i = 0u; i < dims.size(); i++) {
         // Number of rows in current matrix
-        std::size_t len = dims[i];
+        auto len = dims[i];
         // View onto current block
         auto view = selection.subspan(offset, len);
         // Check if any row is selected
@@ -63,7 +63,7 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_logical(
 // @return An unordered map mapping matrix names to integer vectors representing
 // selection masks.
 std::unordered_map<std::string, std::vector<int>> subset_kernel_integer(
-    std::span<const double> selection, std::span<const int> dims,
+    std::span<const int> selection, std::span<const int> dims,
     std::span<const char* const> names) {
     std::unordered_map<std::string, std::vector<int>> res;
 
@@ -71,7 +71,7 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_integer(
     // names
     std::vector<int> bins(dims.size());
     int start = 0;
-    for (int i = 0; i < dims.size(); i++) {
+    for (auto i = 0u; i < dims.size(); i++) {
         bins[i] = start + dims[i];
         start = bins[i];
     }
@@ -81,7 +81,7 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_integer(
     // matrix indices
     std::unordered_map<std::string, int> bin_offsets;
     int curr_offset = 0;
-    for (int i = 0; i < names.size(); i++) {
+    for (auto i = 0u; i < names.size(); i++) {
         bin_offsets[names[i]] = curr_offset;
         curr_offset = bins[i];
     }
@@ -93,13 +93,13 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_integer(
     std::sort(sorted_selection.begin(), sorted_selection.end());
 
     // holds the current integer selection
-    int selection_idx = 0;
+    auto selection_idx = 0u;
     // int offset = 0;
     std::unordered_map<int, std::string> selection_to_bin;
     // hold a mapping from selection to bin
     // do this step to keep original selection ordering
     // bin_idx holds which matrix we are creating a selection mask for
-    for (int bin_idx = 0; bin_idx < bins.size(); bin_idx++) {
+    for (auto bin_idx = 0u; bin_idx < bins.size(); bin_idx++) {
         while ((selection_idx < selection.size()) &&
                (sorted_selection[selection_idx] <= bins[bin_idx])) {
             std::string curr_name = names[bin_idx];
@@ -128,7 +128,7 @@ subset_kernel_character(std::span<const char* const> selection,
     // One as a long set to ensure that we can validate our selection
     // Another as a hash map so we can see whether to throw an element into a
     // matrices selection
-    for (size_t mat_idx = 0; mat_idx < names.size(); mat_idx++) {
+    for (auto mat_idx = 0u; mat_idx < names.size(); mat_idx++) {
         std::span<const char* const> dim = dims[mat_idx];
         for (std::size_t dim_idx = 0; dim_idx < dim.size(); dim_idx++) {
             all_features.insert(dim[dim_idx]);
