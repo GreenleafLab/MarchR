@@ -114,8 +114,13 @@ subset_cells.BPCellsProject <- function(
     }
   } else {
     assert_for(cell_subset, c("logical", "numeric", "list", "character"))
-    # Each case converts feature_subset into a list with names as matrices
-    # and values as indices selected within each matrix
+    if (is(cell_subset, "character")) {
+      unique_rownames <- proj %>%
+        purrr::map(~ attr(.x, "matrices")) %>%
+        purrr::map(~ map_chr(.x, ~ rownames(.x))) %>%
+        purrr::flatten_chr() %>%
+        unique()
+    }
   }
 }
 
