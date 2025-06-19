@@ -17,6 +17,7 @@
 #' @returns if proj is a `BPCellsDataset`, return a character vector with all cell names in the project.
 #' If proj is a `BPCellsProject`, return a named list with names corresponding to datasets, and values as a character vector with all
 #' cell names in a project.
+#' @details Requires cell alignment in proj
 #' @export
 cell_names <- function(
   proj,
@@ -34,11 +35,16 @@ cell_names.BPCellsDataset <- function(
   include_fragments = TRUE
 ) {
   res <- character(0)
+  if (!validate_cell_alignment(proj)) {
+    rlang::abort(
+      "Matrices in dataset are not aligned.  Please run align_cells() first."
+    )
+  }
   if (include_matrices) {
     matrix_cell_names <- purrr::map(
       ~ tryCatch(colnames(.x), error = function(e) character(0))
     ) %>%
-      flatten_chr() %>%
+      purrr::flatten_chr() %>%
       unique()
     res <- c(res, matrix_cell_names)
   }
@@ -46,7 +52,7 @@ cell_names.BPCellsDataset <- function(
     fragment_cell_names <- purrr::map(
       ~ tryCatch(cellNames(.x), error = function(e) character(0))
     ) %>%
-      flatten_chr() %>%
+      purrr::flatten_chr() %>%
       unique()
     res <- c(res, fragment_cell_names)
   }
@@ -59,6 +65,11 @@ cell_names.BPCellsProject <- function(
   include_matrices = TRUE,
   include_fragments = TRUE
 ) {
+  if (!validate_cell_alignment(proj)) {
+    rlang::abort(
+      "Matrices in dataset are not aligned.  Please run align_cells() first."
+    )
+  }
   return(
     purrr::map(
       proj$datasets,

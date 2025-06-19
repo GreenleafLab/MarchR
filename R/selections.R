@@ -88,10 +88,9 @@ subset_cells.BPCellsProject <- function(
   }
   if (!validate_cell_alignment(proj)) {
     rlang::abort(
-      "Matrices in dataset are not aligned.  Please run align_cells() first."
+      "Datasets in project are not aligned.  Please run align_cells() first."
     )
   }
-
   if (rlang::is_missing(cell_subset) || is.null(cell_subset)) {
     if (values_only) {
       proj <- get_values(proj)
@@ -113,15 +112,56 @@ subset_cells.BPCellsProject <- function(
       )
     }
   } else {
+    # Builds a list with names of each dataset, and values corresponding to which features to keep
     assert_for(cell_subset, c("logical", "numeric", "list", "character"))
+    all_cells <- cell_names(proj)
     if (is(cell_subset, "character")) {
-      unique_rownames <- proj %>%
-        purrr::map(~ attr(.x, "matrices")) %>%
-        purrr::map(~ map_chr(.x, ~ rownames(.x))) %>%
+      # Get a list with names as dataset names, and values as the selection vector
+      # used for subsetting a dataset
+      unique_colnames <- cell_names %>%
         purrr::flatten_chr() %>%
         unique()
+      assert_that(
+        length(setdiff(cell_subset, unique_colnames) == 0),
+        msg = "subset_cells(): Cells requested that do not exist in any dataset"
+      )
+      cell_subset <- get_subset_from_character_selection_rcpp(
+        cell_subset,
+        all_cells
+      )
+    } else {
+      cell_sums_rcpp <- purrr::map_int(all_cells, length)
+      if (is(feature_subset, "numeric")) {
+        cell_subset <- get_subset_from_integer_selection_rcpp(
+          cell_subset,
+          cell_sums_rcpp
+        )
+      } else if (is(feature_subset, "logical")) {
+        cell_subset <- get_subset_from_logical_selection_rcpp(
+          cell_subset,
+          cell_subset_rcpp
+        )
+      }
+    }
+    for (dataset_name in names(proj$datasets)) {
+      # Remove matrix if we do not keep any cells from that dataset
+      if (dataset_name %in% names(cell_subset)) {
+        cells <- cell_subset[[dataset_name]]
+        assert_for(features, c("character", "logical", "numeric"))
+        proj$datasets[[dataset_name]] <- subset_cells(
+          proj$datasets[[dataset_name]],
+          subset_fragments = subset_fragments,
+          subset_metadata = subset_metadata
+        )
+      } else {
+        proj$datasets[[dataset_name]] <- NULL
+      }
     }
   }
+  if (values_only) {
+    return(get_values(proj))
+  }
+  return(proj)
 }
 
 ########################################################################
@@ -192,6 +232,7 @@ subset_assays.BPCellsDataset <- function(
     }
     assert_that(all(names(feature_subset) %in% names(proj$matrices)))
     for (matrix_name in names(proj$matrices)) {
+      # We remove the matrix if we do not keep any features from that assay
       if (matrix_name %in% names(feature_subset)) {
         features <- feature_subset[[matrix_name]]
         assert_for(features, c("character", "logical", "numeric"))
@@ -200,6 +241,9 @@ subset_assays.BPCellsDataset <- function(
         proj$matrices[[matrix_name]] <- NULL
       }
     }
+  }
+  if (values_only) {
+    return(get_values(proj))
   }
   return(proj)
 }
