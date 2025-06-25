@@ -42,6 +42,7 @@ cell_names.BPCellsDataset <- function(
   }
   if (include_matrices) {
     matrix_cell_names <- purrr::map(
+      proj$matrices,
       ~ tryCatch(colnames(.x), error = function(e) character(0))
     ) %>%
       purrr::flatten_chr() %>%
@@ -50,11 +51,12 @@ cell_names.BPCellsDataset <- function(
   }
   if (include_fragments) {
     fragment_cell_names <- purrr::map(
+      proj$fragments,
       ~ tryCatch(cellNames(.x), error = function(e) character(0))
     ) %>%
       purrr::flatten_chr() %>%
       unique()
-    res <- c(res, fragment_cell_names)
+    res <- unique(c(res, fragment_cell_names))
   }
   return(res)
 }
@@ -65,7 +67,7 @@ cell_names.BPCellsProject <- function(
   include_matrices = TRUE,
   include_fragments = TRUE
 ) {
-  if (!validate_cell_alignment(proj)) {
+  if (!all(unlist(validate_cell_alignment(proj), use.names = FALSE))) {
     rlang::abort(
       "Matrices in dataset are not aligned.  Please run align_cells() first."
     )
