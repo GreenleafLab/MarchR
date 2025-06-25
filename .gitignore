@@ -6,3 +6,4 @@ sandbox*
 compile_commands.json
 .cache
 .clang-format
+*.code-workspace
