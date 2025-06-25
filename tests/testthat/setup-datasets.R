@@ -12,20 +12,19 @@
 #' @param vals (factor) "range" if wanting 1:(nrow*ncol) as vals.  "pois", if wanting poisson with mean of 1.
 #' "norm" if wanting unit norm.
 create_small_matrix <- function(
-  nrow = 5,
-  ncol = 5,
-  val_method = c('range', 'pois', 'norm'),
-  row_name_prefix = 'feat',
-  col_name_prefix = 'cell'
-) {
+    nrow = 5,
+    ncol = 5,
+    val_method = c("range", "pois", "norm"),
+    row_name_prefix = "feat",
+    col_name_prefix = "cell") {
   val_method <- match.arg(val_method)
-  if (val_method == 'range') vals <- 1:(nrow * ncol)
-  if (val_method == 'pois') vals <- rpois(nrow * ncol, 1)
-  if (val_method == 'norm') vals <- rnorm(nrow * ncol)
+  if (val_method == "range") vals <- 1:(nrow * ncol)
+  if (val_method == "pois") vals <- rpois(nrow * ncol, 1)
+  if (val_method == "norm") vals <- rnorm(nrow * ncol)
 
   mat <- matrix(vals, nrow = nrow, ncol = ncol, dimnames = )
-  rownames(mat) <- paste0(row_name_prefix, '_', 1:nrow)
-  colnames(mat) <- paste0(col_name_prefix, '_', 1:ncol)
+  rownames(mat) <- paste0(row_name_prefix, "_", 1:nrow)
+  colnames(mat) <- paste0(col_name_prefix, "_", 1:ncol)
   return(mat %>% as("IterableMatrix"))
 }
 
@@ -33,15 +32,28 @@ create_small_matrix <- function(
 #' @param rna_features (numeric) Number of RNA features
 #' @param atac_features (numeric) Number of ATAC features
 #' @param cells (numeric) Number of cells
+#' @param include_fragments (logical) Whether to include fragments in the dataset
+#' @param cell_prefix (character) Prefix for cell names
+#'
 create_test_dataset <- function(
-  rna_features = 5,
-  atac_features = 6,
-  include_fragments = FALSE,
-  cells = 5
-) {
+    rna_features = 5,
+    atac_features = 6,
+    include_fragments = FALSE,
+    cells = 5,
+    cell_prefix = "cell",
+    rna_val_method = "range",
+    atac_val_method = "range") {
   # Create test matrices
-  mat_1 <- create_small_matrix(rna_features, cells, 'range', 'gene', 'cell')
-  mat_2 <- create_small_matrix(atac_features, cells, 'range', 'peak', 'cell')
+  mat_1 <- create_small_matrix(
+    rna_features, cells,
+    row_name_prefix = "gene",
+    col_name_prefix = cell_prefix, val_method = rna_val_method
+  )
+  mat_2 <- create_small_matrix(
+    atac_features, cells,
+    row_name_prefix = "peak",
+    col_name_prefix = cell_prefix, val_method = atac_val_method
+  )
 
   # Create a dataset
   dataset <- BPCellsDataset()
@@ -65,7 +77,7 @@ create_test_dataset <- function(
     cell_acc <- list()
     for (cell_id in seq(cells)) {
       frags <- tibble::tibble(
-        chr = 'chr1',
+        chr = "chr1",
         start = seq(1, 50, 4),
         end = start + 2,
         cell_id = paste0("cell_", cell_id)
@@ -76,6 +88,35 @@ create_test_dataset <- function(
     dataset <- add_fragments(dataset, frags, "fragments", fragment_qc = NULL)
   }
   return(dataset)
+}
+
+#' Create a test project with assays RNA and ATAC.
+#' @param rna_features (numeric) Number of RNA features
+#' @param atac_features (numeric) Number of ATAC features
+#' @param cells (numeric) Number of cells for each dataset.  Numeric vector of n length.
+#' @details cells are named cell_<dataset_number>_<cell_number>
+create_test_project <- function(
+    rna_features = 5,
+    atac_features = 6,
+    cells = c(5, 5, 5),
+    cell_prefix = "cell",
+    rna_val_method = "range",
+    atac_val_method = "range") {
+  project <- BPCellsProject()
+
+  for (i in seq_along(cells)) {
+    dataset <- create_test_dataset(
+      rna_features = rna_features,
+      atac_features = atac_features,
+      cells = cells[i],
+      cell_prefix = paste0("cell", "_", i),
+      rna_val_method = rna_val_method,
+      atac_val_method = atac_val_method
+    )
+    project <- add_dataset(project, dataset, dataset_name = paste0("dataset_", i))
+  }
+
+  return(project)
 }
 
 test_dataset <- create_test_dataset()
