@@ -12,15 +12,22 @@
 #' @param vals (factor) "range" if wanting 1:(nrow*ncol) as vals.  "pois", if wanting poisson with mean of 1.
 #' "norm" if wanting unit norm.
 create_small_matrix <- function(
-    nrow = 5,
-    ncol = 5,
-    val_method = c("range", "pois", "norm"),
-    row_name_prefix = "feat",
-    col_name_prefix = "cell") {
+  nrow = 5,
+  ncol = 5,
+  val_method = c("range", "pois", "norm"),
+  row_name_prefix = "feat",
+  col_name_prefix = "cell"
+) {
   val_method <- match.arg(val_method)
-  if (val_method == "range") vals <- 1:(nrow * ncol)
-  if (val_method == "pois") vals <- rpois(nrow * ncol, 1)
-  if (val_method == "norm") vals <- rnorm(nrow * ncol)
+  if (val_method == "range") {
+    vals <- 1:(nrow * ncol)
+  }
+  if (val_method == "pois") {
+    vals <- rpois(nrow * ncol, 1)
+  }
+  if (val_method == "norm") {
+    vals <- rnorm(nrow * ncol)
+  }
 
   mat <- matrix(vals, nrow = nrow, ncol = ncol, dimnames = )
   rownames(mat) <- paste0(row_name_prefix, "_", 1:nrow)
@@ -36,23 +43,28 @@ create_small_matrix <- function(
 #' @param cell_prefix (character) Prefix for cell names
 #'
 create_test_dataset <- function(
-    rna_features = 5,
-    atac_features = 6,
-    include_fragments = FALSE,
-    cells = 5,
-    cell_prefix = "cell",
-    rna_val_method = "range",
-    atac_val_method = "range") {
+  rna_features = 5,
+  atac_features = 6,
+  include_fragments = FALSE,
+  cells = 5,
+  cell_prefix = "cell",
+  rna_val_method = "range",
+  atac_val_method = "range"
+) {
   # Create test matrices
   mat_1 <- create_small_matrix(
-    rna_features, cells,
+    rna_features,
+    cells,
     row_name_prefix = "gene",
-    col_name_prefix = cell_prefix, val_method = rna_val_method
+    col_name_prefix = cell_prefix,
+    val_method = rna_val_method
   )
   mat_2 <- create_small_matrix(
-    atac_features, cells,
+    atac_features,
+    cells,
     row_name_prefix = "peak",
-    col_name_prefix = cell_prefix, val_method = atac_val_method
+    col_name_prefix = cell_prefix,
+    val_method = atac_val_method
   )
 
   # Create a dataset
@@ -96,28 +108,35 @@ create_test_dataset <- function(
 #' @param cells (numeric) Number of cells for each dataset.  Numeric vector of n length.
 #' @details cells are named cell_<dataset_number>_<cell_number>
 create_test_project <- function(
-    rna_features = 5,
-    atac_features = 6,
-    cells = c(5, 5, 5),
-    cell_prefix = "cell",
-    rna_val_method = "range",
-    atac_val_method = "range") {
+  rna_features = 5,
+  atac_features = 6,
+  include_fragments = FALSE,
+  cells = c(5, 5, 5),
+  cell_prefix = "cell",
+  rna_val_method = "range",
+  atac_val_method = "range"
+) {
   project <- BPCellsProject()
 
   for (i in seq_along(cells)) {
     dataset <- create_test_dataset(
       rna_features = rna_features,
       atac_features = atac_features,
+      include_fragments = include_fragments,
       cells = cells[i],
       cell_prefix = paste0("cell", "_", i),
       rna_val_method = rna_val_method,
       atac_val_method = atac_val_method
     )
-    project <- add_dataset(project, dataset, dataset_name = paste0("dataset_", i))
+    project <- insert_dataset(
+      project,
+      dataset,
+      dataset_name = paste0("dataset_", i)
+    )
   }
-
   return(project)
 }
 
 test_dataset <- create_test_dataset()
 test_dataset_with_frags <- create_test_dataset(include_fragments = TRUE)
+test_project <- create_test_project()

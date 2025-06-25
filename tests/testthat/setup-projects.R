@@ -15,14 +15,16 @@ user_data_dir <- file.path(
 #' Create a small test project, with no datasets or assays.
 #' @param add_genome (logical) Whether to provide hg38 genome,
 #' with blacklist, chrom_sizes, and gene annotations
-create_test_project <- function(add_genome = TRUE) {
+create_demo_project <- function(add_genome = TRUE) {
   proj <- BPCellsProject()
-  if (!add_genome) return(proj)
+  if (!add_genome) {
+    return(proj)
+  }
   proj <- set_gene_annotations(proj, dir_name = user_data_dir)
   proj <- set_blacklist(proj, dir_name = user_data_dir)
   proj <- set_chrom_sizes(proj, dir_name = user_data_dir)
   return(proj)
 }
 
-test_project <- create_test_project(add_genome = FALSE)
-test_project_with_genome <- create_test_project()
+demo_project <- create_demo_project(add_genome = FALSE)
+demo_project_with_genome <- create_demo_project()

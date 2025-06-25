@@ -1,7 +1,7 @@
 test_that("Adding matrices to a project works", {
   mat_1 <- create_small_matrix(5, 5, 'range', 'rna')
   mat_2 <- create_small_matrix(6, 5, 'range', 'peak')
-  proj <- test_project_with_genome
+  proj <- demo_project_with_genome
   expect_true(length(proj$datasets) == 0)
   # Check if we can add without a dataset, causing a new dataset to be created
   proj <- add_matrix(

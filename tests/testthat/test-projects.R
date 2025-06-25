@@ -7,12 +7,12 @@
 # except according to those terms.
 
 test_that("Creating a project works", {
-  expect_true(!is.null(test_project$project_attr))
+  expect_true(!is.null(demo_project$project_attr))
 })
 
 test_that("Creating a test project with a genome works", {
-  expect_true(!is.null(test_project_with_genome$project_attr))
-  genome <- test_project_with_genome$genome
+  expect_true(!is.null(demo_project_with_genome$project_attr))
+  genome <- demo_project_with_genome$genome
   # Check for gene annotations
   expect_true(!is.null(genome$annotations[['transcripts']]))
   # Check chromosome size

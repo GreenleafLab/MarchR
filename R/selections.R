@@ -86,7 +86,7 @@ subset_cells.BPCellsProject <- function(
   if (!rlang::is_missing(cell_subset)) {
     assert_for(cell_subset, c("character", "logical", "numeric", "NULL"))
   }
-  if (!validate_cell_alignment(proj)) {
+  if (!all(unlist(validate_cell_alignment(proj), use.names = FALSE))) {
     rlang::abort(
       "Datasets in project are not aligned.  Please run align_cells() first."
     )
@@ -118,11 +118,11 @@ subset_cells.BPCellsProject <- function(
     if (is(cell_subset, "character")) {
       # Get a list with names as dataset names, and values as the selection vector
       # used for subsetting a dataset
-      unique_colnames <- cell_names %>%
+      unique_colnames <- all_cells %>%
         purrr::flatten_chr() %>%
         unique()
       assert_that(
-        length(setdiff(cell_subset, unique_colnames) == 0),
+        length(setdiff(cell_subset, unique_colnames)) == 0,
         msg = "subset_cells(): Cells requested that do not exist in any dataset"
       )
       cell_subset <- get_subset_from_character_selection_rcpp(
@@ -131,15 +131,15 @@ subset_cells.BPCellsProject <- function(
       )
     } else {
       cell_sums_rcpp <- purrr::map_int(all_cells, length)
-      if (is(feature_subset, "numeric")) {
+      if (is(cell_subset, "numeric")) {
         cell_subset <- get_subset_from_integer_selection_rcpp(
           cell_subset,
           cell_sums_rcpp
         )
-      } else if (is(feature_subset, "logical")) {
+      } else if (is(cell_subset, "logical")) {
         cell_subset <- get_subset_from_logical_selection_rcpp(
           cell_subset,
-          cell_subset_rcpp
+          cell_sums_rcpp
         )
       }
     }
@@ -147,7 +147,7 @@ subset_cells.BPCellsProject <- function(
       # Remove matrix if we do not keep any cells from that dataset
       if (dataset_name %in% names(cell_subset)) {
         cells <- cell_subset[[dataset_name]]
-        assert_for(features, c("character", "logical", "numeric"))
+        assert_for(cells, c("character", "logical", "numeric"))
         proj$datasets[[dataset_name]] <- subset_cells(
           proj$datasets[[dataset_name]],
           subset_fragments = subset_fragments,
