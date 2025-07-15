@@ -71,11 +71,14 @@ List get_subset_from_integer_selection_rcpp(
     std::span dims(dimension_sums.begin(), dimension_sums.size());
     std::vector<const char *> name_ptr  = make_cptr_array(dimension_sums.names());
     std::span names(name_ptr);
-    auto matrix_map = subset_kernel_integer(sel, dims, names);
+    std::vector<std::string> dataset_order;
+    auto matrix_map = subset_kernel_integer(sel, dims, names, dataset_order);
     List out;
-    for (auto &kv : matrix_map) {
-        out.push_back(NumericVector(kv.second.begin(), kv.second.end()),
-                      kv.first);
+    for (const auto &name : dataset_order) {
+        auto it = matrix_map.find(name);
+        if (it != matrix_map.end()) {
+            out.push_back(IntegerVector(it->second.begin(), it->second.end()), name);
+        }
     }
     return out;
 

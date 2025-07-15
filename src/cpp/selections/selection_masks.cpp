@@ -11,6 +11,7 @@
 #include <span>
 #include <string>
 #include <unordered_map>
+#include <map>
 #include <vector>
 
 #include "../utils/debug.cpp"
@@ -59,13 +60,15 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_logical(
 // @param dims An integer span specifying the number of rows/features in each
 // matrix. Order aligns with `selection`.
 // @param names A span of const char pointers holding the names for each matrix.
-//
+// @param names_order A vector of strings specifying the order in which
+// matrices should appear in the output map.  This is only used to ensure a
 // @return An unordered map mapping matrix names to integer vectors representing
 // selection masks.
-std::unordered_map<std::string, std::vector<int>> subset_kernel_integer(
+std::map<std::string, std::vector<int>> subset_kernel_integer(
     std::span<const int> selection, std::span<const int> dims,
-    std::span<const char* const> names) {
-    std::unordered_map<std::string, std::vector<int>> res;
+    std::span<const char* const> names, std::vector<std::string>& names_order
+) {
+    std::map<std::string, std::vector<int>> res;
 
     // bins[n-1, n] holds the start and end position of indices held across the
     // names
@@ -108,10 +111,15 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_integer(
             selection_idx++;
         }
     }
-    // Add these in non-sorted order to res
+    // Add these in original order to res
+
     for (auto& sel : selection) {
         int selection_int = static_cast<int>(sel);
         std::string curr_bin = selection_to_bin[selection_int];
+        // Also add this to names_order if not already present
+        if (res.find(curr_bin) == res.end()) {
+            names_order.push_back(curr_bin);
+        }
         int offset = bin_offsets[curr_bin];
         res[curr_bin].push_back(selection_int - offset);
     }

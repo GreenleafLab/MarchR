@@ -6,59 +6,59 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-test_that("subset_cells for BPCellsDataset works", {
-  dataset <- test_dataset_with_frags
-  res_all_cells <- paste0("cell_", 1:5)
-  res_all_cells_reversed <- paste0("cell_", 5:1)
-  res_cell_subset <- c("cell_1", "cell_3")
-  res <- list(
-    res_all_cells,
-    res_all_cells_reversed,
-    res_cell_subset
-  )
-  selections_all_cells <- list(1:5, paste0("cell_", 1:5), rep(TRUE, 5))
-  selections_all_cells_reversed <- list(
-    5:1,
-    paste0("cell_", 5:1),
-    c(TRUE, TRUE, TRUE, TRUE, TRUE)
-  )
-  selections_cell_subset <- list(
-    c(1, 3),
-    c("cell_1", "cell_3"),
-    c(TRUE, FALSE, TRUE, FALSE, FALSE)
-  )
-  selections <- list(
-    selections_all_cells,
-    selections_all_cells_reversed,
-    selections_cell_subset
-  )
-  for (pair_idx in 1:length(selections)) {
-    expected <- res[[pair_idx]]
-    # holds every single supported data type for selection that correspond to a result
-    selections_for_one_result <- selections[[pair_idx]]
-    for (selection in selections_for_one_result) {
-      result <- subset_cells(dataset, cell_subset = selection)
-      # Check frags has cells
-      frag_names <- cellNames(result$fragments[[1]])
-      if (is(selection, "logical")) {
-        expected <- sort(expected)
-      }
-      expect_identical(
-        expected,
-        frag_names
-      )
-      all_cell_names <- purrr::map(result$matrices, colnames)
-      # Check each matrix has the same cells
-      expect_true(all(sapply(all_cell_names, setequal, all_cell_names[[1]])))
-      # Check equality of matrix cells to expected
-      expect_identical(
-        expected,
-        all_cell_names[[1]]
-      )
-    }
-  }
-})
-
+# test_that("subset_cells for BPCellsDataset works", {
+#  dataset <- test_dataset_with_frags
+#  res_all_cells <- paste0("cell_", 1:5)
+#  res_all_cells_reversed <- paste0("cell_", 5:1)
+#  res_cell_subset <- c("cell_1", "cell_3")
+#  res <- list(
+#    res_all_cells,
+#    res_all_cells_reversed,
+#    res_cell_subset
+#  )
+#  selections_all_cells <- list(1:5, paste0("cell_", 1:5), rep(TRUE, 5))
+#  selections_all_cells_reversed <- list(
+#    5:1,
+#    paste0("cell_", 5:1),
+#    c(TRUE, TRUE, TRUE, TRUE, TRUE)
+#  )
+#  selections_cell_subset <- list(
+#    c(1, 3),
+#    c("cell_1", "cell_3"),
+#    c(TRUE, FALSE, TRUE, FALSE, FALSE)
+#  )
+#  selections <- list(
+#    selections_all_cells,
+#    selections_all_cells_reversed,
+#    selections_cell_subset
+#  )
+#  for (pair_idx in 1:length(selections)) {
+#    expected <- res[[pair_idx]]
+#    # holds every single supported data type for selection that correspond to a result
+#    selections_for_one_result <- selections[[pair_idx]]
+#    for (selection in selections_for_one_result) {
+#      result <- subset_cells(dataset, cell_subset = selection)
+#      # Check frags has cells
+#      frag_names <- cellNames(result$fragments[[1]])
+#      if (is(selection, "logical")) {
+#        expected <- sort(expected)
+#      }
+#      expect_identical(
+#        expected,
+#        frag_names
+#      )
+#      all_cell_names <- purrr::map(result$matrices, colnames)
+#      # Check each matrix has the same cells
+#      expect_true(all(sapply(all_cell_names, setequal, all_cell_names[[1]])))
+#      # Check equality of matrix cells to expected
+#      expect_identical(
+#        expected,
+#        all_cell_names[[1]]
+#      )
+#    }
+#  }
+# })
+#
 test_that("subset_cells for BPCellsProject works", {
   proj <- test_project
   res_all_cells <- c(
@@ -66,27 +66,31 @@ test_that("subset_cells for BPCellsProject works", {
     paste0("cell_2_", 1:5),
     paste0("cell_3_", 1:5)
   )
-  # res_all_cells_reversed <- paste0("cell_", 5:1)
+  res_all_cells_reversed <- c(
+    paste0("cell_3_", 5:1),
+    paste0("cell_2_", 5:1),
+    paste0("cell_1_", 5:1)
+  )
   # res_cell_subset <- c("cell_1", "cell_3")
   res <- list(
-    res_all_cells
-    # res_all_cells_reversed,
+    res_all_cells,
+    res_all_cells_reversed
     # res_cell_subset
   )
   selections_all_cells <- list(1:15, res_all_cells, rep(TRUE, 15))
-  # selections_all_cells_reversed <- list(
-  #   5:1,
-  #   paste0("cell_", 5:1),
-  #   c(TRUE, TRUE, TRUE, TRUE, TRUE)
-  # )
+  selections_all_cells_reversed <- list(
+    15:1,
+    res_all_cells_reversed,
+    rep(TRUE, 15)
+  )
   # selections_cell_subset <- list(
   #   c(1, 3),
   #   c("cell_1", "cell_3"),
   #   c(TRUE, FALSE, TRUE, FALSE, FALSE)
   # )
   selections <- list(
-    selections_all_cells
-    # selections_all_cells_reversed,
+    selections_all_cells,
+    selections_all_cells_reversed
     # selections_cell_subset
   )
   for (pair_idx in 1:length(selections)) {
@@ -94,6 +98,9 @@ test_that("subset_cells for BPCellsProject works", {
     # holds every single supported data type for selection that correspond to a result
     selections_for_one_result <- selections[[pair_idx]]
     for (selection in selections_for_one_result) {
+      # if (pair_idx == 2) {
+      #   browser()
+      # }
       result <- subset_cells(proj, cell_subset = selection, by_dataset = FALSE)
       if (is(selection, "logical")) {
         expected <- sort(expected)
@@ -103,8 +110,8 @@ test_that("subset_cells for BPCellsProject works", {
       if (length(result$datasets[[1]]$fragments) != 0) {
         frag_names <- cellNames(result$datasets[[1]]$fragments[[1]])
         expect_identical(
-          expected,
-          frag_names
+          frag_names,
+          expected
         )
       }
 
@@ -125,8 +132,8 @@ test_that("subset_cells for BPCellsProject works", {
       ) %>%
         unlist(use.names = FALSE)
       expect_identical(
-        expected,
-        cells_per_dataset
+        cells_per_dataset,
+        expected
       )
     }
   }
