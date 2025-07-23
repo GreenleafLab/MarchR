@@ -9,9 +9,9 @@
 \arguments{
 \item{proj}{(BPCellsDataset) The dataset to subset.}
 
-\item{feature_subset}{(character vector; logical vector; numeric vector; list) If \code{by_assay} is TRUE, which matrices to keep in the dataset.
-If \code{by_assay} is FALSE, a subset of features to keep in the matrices.
-If a list, each element should be a character vector of features to keep for each matrix.}
+\item{feature_subset}{(character vector; logical vector; numeric vector; list) If \code{by_assay} is TRUE,
+which matrices to keep in the dataset. If \code{by_assay} is FALSE, a subset of features to keep in the matrices.
+If a list, each element should be a character vector of features to keep for each matrix, named by the assay.}
 
 \item{by_assay}{(logical) If TRUE, subset rows by matrix name.  If FALSE, subset by feature name.}
 

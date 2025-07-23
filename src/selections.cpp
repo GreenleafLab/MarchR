@@ -52,12 +52,17 @@ List get_subset_from_logical_selection_rcpp(
     if (std::accumulate(dimension_sums.begin(), dimension_sums.end(), 0u) != sel.size()) {
         Rcerr << "Length of feature selection does not match total features";
     }
-    auto matrix_map = subset_kernel_logical(sel, dims, names);
+    std::vector<std::string> names_order;
+    auto matrix_map = subset_kernel_logical(sel, dims, names, names_order);
     // output list that will receive per-matrix masks
     List out;
-    for (auto &kv : matrix_map) {
-        out.push_back(LogicalVector(kv.second.begin(), kv.second.end()),
-                      kv.first);
+    for (const auto &name : names_order) {
+        // skip if no selection for this matrix
+        if (matrix_map.find(name) != matrix_map.end()) {
+            auto it = matrix_map.find(name);
+            out.push_back(LogicalVector(it->second.begin(), it->second.end()), name);
+        }
+        
     }
     return out;
 }
@@ -99,10 +104,14 @@ List get_subset_from_character_selection_rcpp(
     }
     std::vector<const char *> name_ptr = make_cptr_array(dimension_names.names());
     std::span names(name_ptr);
-    auto matrix_map = subset_kernel_character(sel, dimensions, names);
+    std::vector<std::string> names_order;
+    auto matrix_map = subset_kernel_character(sel, dimensions, names, names_order);
     List out;
-    for (auto &kv : matrix_map) {
-        out.push_back(CharacterVector(kv.second.begin(), kv.second.end()), kv.first);
+    for (const auto &name : names_order) {
+        auto it = matrix_map.find(name);
+        if (it != matrix_map.end()) {
+            out.push_back(CharacterVector(it->second.begin(), it->second.end()), name);
+        }
     }
     return out;
 }

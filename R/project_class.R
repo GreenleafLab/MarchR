@@ -26,7 +26,7 @@ validate_Genome <- function(x) {
   # Check chromosome_size
   chromosome_size <- x$chromosome_size
   assert_for(x$chromosome_size, "numeric")
-  if (length(x$chromosome_size > 0)) {
+  if (length(x$chromosome_size) > 0) {
     assertthat::assert_that(!is.null(names(x$chromosome_size)))
     assertthat::assert_that(all(x$chromosome_size > 0))
   }
@@ -48,7 +48,7 @@ print.Genome <- function(x, ...) {
   if (length(x$chromosome_size) > 0) {
     cat("\t Chromosomes: \n")
     cat(pretty_print_vector(
-      unique(proj$genome$chromosome_size$chr),
+      unique(x$genome$chromosome_size$chr),
       prefix = "\t\t "
     ))
     cat("\n")
@@ -140,6 +140,7 @@ validate_BPCellsProject <- function(x) {
 
   # Check datasets
   assert_for(x$datasets, "BPCellsDataset")
+  assert_for(x$feature_metadata, "list")
   return(x)
 }
 

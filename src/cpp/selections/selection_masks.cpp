@@ -25,12 +25,14 @@ using namespace Rcpp;
 // @param dims An integer span specifying the number of rows/features in each
 // matrix. Order aligns with `selection`.
 // @param names A span of const char pointers holding the names for each matrix.
-//
+// @param names_order A vector of strings specifying the order in which
+// matrices should appear in the output map.  This is only used to ensure a
+// consistent order of matrices in the output.
 // @return An unordered map mapping matrix names to integer vectors representing
 // selection masks (0/1 for each feature).
 std::unordered_map<std::string, std::vector<int>> subset_kernel_logical(
     std::span<const int> selection, std::span<const int> dims,
-    std::span<const char* const> names) {
+    std::span<const char* const> names, std::vector<std::string>& names_order) {
     std::unordered_map<std::string, std::vector<int>> res;
     // Running start index
     std::size_t offset = 0;
@@ -50,6 +52,7 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_logical(
         }
         offset += len;
     }
+    names_order = std::vector<std::string>(names.begin(), names.end());
     return res;
 }
 
@@ -62,6 +65,7 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_logical(
 // @param names A span of const char pointers holding the names for each matrix.
 // @param names_order A vector of strings specifying the order in which
 // matrices should appear in the output map.  This is only used to ensure a
+// consistent order of matrices in the output.
 // @return An unordered map mapping matrix names to integer vectors representing
 // selection masks.
 std::map<std::string, std::vector<int>> subset_kernel_integer(
@@ -129,7 +133,8 @@ std::map<std::string, std::vector<int>> subset_kernel_integer(
 std::unordered_map<std::string, std::vector<std::string>>
 subset_kernel_character(std::span<const char* const> selection,
                         std::vector<std::span<const char* const>> dims,
-                        std::span<const char* const> names) {
+                        std::span<const char* const> names,
+                        std::vector<std::string>& names_order) {
     std::unordered_map<std::string, std::set<std::string>> dim_names;
     std::set<std::string> all_features;
     // Create set of all row/col names
@@ -152,11 +157,19 @@ subset_kernel_character(std::span<const char* const> selection,
 
     std::unordered_map<std::string, std::vector<std::string>> res;
     // Build return map by looping through every selection and seeing if they
-    // exist in the row/col names of a matrix
-    for (auto& curr_name : names) {
-        for (auto& curr_sel : selection) {
-            if (dim_names[curr_name].contains(curr_sel)) {
-                res[curr_name].push_back(curr_sel);
+    // exist dim_names.  Add ordering to names_order if we haven't seen the dim yet.
+    std::unordered_set<std::string> seen_names;
+    for (auto sel : selection) {
+        std::string sel_str(sel);
+        for (auto& dim_name : dim_names) {
+            if (dim_name.second.contains(sel_str)) {
+                // If we haven't seen this matrix name before, add it to the
+                // names_order
+                if (seen_names.find(dim_name.first) == seen_names.end()) {
+                    names_order.push_back(dim_name.first);
+                    seen_names.insert(dim_name.first);
+                }
+                res[dim_name.first].push_back(sel_str);
             }
         }
     }
