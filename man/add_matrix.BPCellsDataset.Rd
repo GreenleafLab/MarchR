@@ -8,8 +8,8 @@
   proj,
   mat,
   mat_name = character(0),
-  matrix_qc = qc_matrix,
-  align_cells = TRUE,
+  matrix_qc = NULL,
+  align_cells = FALSE,
   overwrite = FALSE
 )
 }

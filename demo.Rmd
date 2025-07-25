@@ -1,0 +1,22 @@
+Load in all of the prerequisites for usage of BPCellsProjects
+
+```{r}
+devtools::load_all()
+```
+
+## Creating a simple project
+
+```{r}
+proj <- BPCellsProject()
+demo_mat <- get_demo_mat(filter_qc = FALSE, subset = FALSE)
+demo_frags <- get_demo_frags(filter_qc = FALSE, subset = FALSE)
+```
+
+```{r}
+proj <- add_matrix(proj, demo_mat, mat_name = 'demo_matrix')
+proj <- add_fragments(proj, demo_frags, frags_name = 'demo_fragments')
+```
+
+```{r}
+get_assay_names(proj)
+```

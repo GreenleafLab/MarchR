@@ -62,14 +62,14 @@ add_fragments <- function(proj, ...) {
 #' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
 #' @param frags_name (character) What `frags` will be named in `proj`.
 #' @param fragment_qc (function) Function that will filter for high-quality cells.  QC information will be written into
-#' `proj` as well.  If `fragment_qc` is `NULL`, frags will not be filtered.
+#' `proj` as well.  If `fragment_qc` is `NULL`, frags will not be filtered.  We recommend using qc_fragments for this step.
 #' @param genome (Genome) Genome that is used for fragment qc.  If fragment qc is `NULL`, this will be unused.
 #' @export
 add_fragments.BPCellsDataset <- function(
   proj,
   frags,
   frags_name,
-  fragment_qc = qc_fragments,
+  fragment_qc = NULL, # can be qc_fragments instead
   genome = NULL
 ) {
   # Validate data
@@ -119,7 +119,7 @@ add_fragments.BPCellsProject <- function(
   frags,
   frags_name,
   dataset_name = character(0),
-  fragment_qc = qc_fragments
+  fragment_qc = NULL # can be qc_fragments instead
 ) {
   # Validate data
   assert_for(proj, "BPCellsProject")

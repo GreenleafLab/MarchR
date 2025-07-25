@@ -15,19 +15,22 @@ get_assay_names <- function(proj, ...) {
   UseMethod("get_assay_names")
 }
 #' Get all assay names
+#' @export
 get_assay_names.BPCellsDataset <- function(
-    proj) {
+  proj
+) {
   return(names(proj$matrices))
 }
-
 #' Get all assay names
 #' @param dataset (character) Which datasets to retrieve assay names from.  If NULL return assay names within all datasets.
+#' @export
 get_assay_names.BPCellsProject <- function(
-    proj,
-    datasets = NULL) {
+  proj,
+  datasets = NULL
+) {
   assert_for(datasets, c("NULL", "character"))
   assay_names <- character(0)
-  if (is(datasets, NULL)) {
+  if (is(datasets, "NULL")) {
     datasets <- names(proj$datasets)
   }
   assay_names <- purrr::map(
@@ -63,7 +66,9 @@ align_assays <- function(proj, assays = NULL) {
     # First loop gets the feature names for each dataset
     for (dataset_name in names(proj$datasets)) {
       # Ignore missing matrices
-      if (!(assay_name %in% names(proj$datasets[[dataset_name]]$matrices))) next
+      if (!(assay_name %in% names(proj$datasets[[dataset_name]]$matrices))) {
+        next
+      }
       feature_names[[dataset_name]] <- rownames(proj$datasets[[
         dataset_name
       ]]$matrices[[assay_name]])
@@ -72,7 +77,9 @@ align_assays <- function(proj, assays = NULL) {
     feature_names <- purrr::reduce(feature_names, intersect)
     for (dataset_name in names(proj$datasets)) {
       # Ignore missing matrices
-      if (!(assay_name %in% names(proj$datasets[[dataset_name]]$matrices))) next
+      if (!(assay_name %in% names(proj$datasets[[dataset_name]]$matrices))) {
+        next
+      }
       proj$datasets[[dataset_name]]$matrices[[assay_name]] <- proj$datasets[[
         dataset_name
       ]]$matrices[[assay_name]][feature_names, ]
@@ -92,7 +99,16 @@ align_assays <- function(proj, assays = NULL) {
 validate_assay_alignment <- function(proj, assays = NULL) {
   assert_for(proj, "BPCellsProject")
   assert_for(assays, c("NULL", "character"))
-  if (is.null(assays)) assay_names <- get_assay_names(proj)
+  if (is.null(assays)) {
+    assays <- get_assay_names(proj)
+  }
+  #if (is(assays, "character") || is(assays, "list")) {
+  # if (is(assay, "list")) {
+  #   # Get unique assay names from the list of character vectors
+  #   assay <- unique(unlist(assays))
+  # }
+  #assays <- setNames(as.list(rep(FALSE, length(assays))), assays)
+  #}
   assay_lengths <- list()
   res <- list()
   # Check each assay across all datasets
@@ -103,7 +119,9 @@ validate_assay_alignment <- function(proj, assays = NULL) {
     first_matrix <- TRUE
     for (dset_name in names(proj$datasets)) {
       # Skip if a dataset doesn't have an assay
-      if (!(assay_name %in% names(proj$datasets[[dset_name]]$matrices))) next
+      if (!(assay_name %in% names(proj$datasets[[dset_name]]$matrices))) {
+        next
+      }
       curr_row_names <- rownames(proj$datasets[[dset_name]]$matrices[[
         assay_name
       ]])

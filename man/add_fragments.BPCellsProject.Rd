@@ -9,7 +9,7 @@
   frags,
   frags_name,
   dataset_name = character(0),
-  fragment_qc = qc_fragments
+  fragment_qc = NULL
 )
 }
 \arguments{

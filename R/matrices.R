@@ -123,8 +123,8 @@ add_matrix.BPCellsDataset <- function(
   proj,
   mat,
   mat_name = character(0),
-  matrix_qc = qc_matrix,
-  align_cells = TRUE,
+  matrix_qc = NULL, # can be qc_matrix instead
+  align_cells = FALSE,
   overwrite = FALSE
 ) {
   assert_for(mat, "IterableMatrix")
@@ -161,9 +161,9 @@ add_matrix.BPCellsProject <- function(
   mat,
   mat_name = character(0),
   dataset_name = character(0),
-  matrix_qc = qc_matrix,
-  align_cells = TRUE,
-  align_assay = TRUE,
+  matrix_qc = NULL, # can be qc_matrix instead
+  align_cells = FALSE,
+  align_assay = FALSE,
   overwrite = FALSE
 ) {
   # Validate data
@@ -243,9 +243,10 @@ get_values.BPCellsDataset <- function(proj) {
 #' @export
 get_values.BPCellsProject <- function(proj) {
   # Concatenate all matrices in the project
-  if (length(proj$datasets) == 0) rlang::abort("No datasets found in project.")
-
-  if (!validate_assay_alignment(proj)) {
+  if (length(proj$datasets) == 0) {
+    rlang::abort("No datasets found in project.")
+  }
+  if (!all(validate_assay_alignment(proj))) {
     rlang::abort(
       "Assays in project are not aligned. Please run align_assays() first."
     )

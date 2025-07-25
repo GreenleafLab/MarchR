@@ -9,9 +9,9 @@
   mat,
   mat_name = character(0),
   dataset_name = character(0),
-  matrix_qc = qc_matrix,
-  align_cells = TRUE,
-  align_assay = TRUE,
+  matrix_qc = NULL,
+  align_cells = FALSE,
+  align_assay = FALSE,
   overwrite = FALSE
 )
 }

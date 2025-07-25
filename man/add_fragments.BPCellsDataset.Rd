@@ -4,13 +4,7 @@
 \alias{add_fragments.BPCellsDataset}
 \title{Add fragments to a BPCellsDataset}
 \usage{
-\method{add_fragments}{BPCellsDataset}(
-  proj,
-  frags,
-  frags_name,
-  fragment_qc = qc_fragments,
-  genome = NULL
-)
+\method{add_fragments}{BPCellsDataset}(proj, frags, frags_name, fragment_qc = NULL, genome = NULL)
 }
 \arguments{
 \item{proj}{(BPCellsDataset) Object that frags will be added to.}
@@ -20,7 +14,7 @@
 \item{frags_name}{(character) What \code{frags} will be named in \code{proj}.}
 
 \item{fragment_qc}{(function) Function that will filter for high-quality cells.  QC information will be written into
-\code{proj} as well.  If \code{fragment_qc} is \code{NULL}, frags will not be filtered.}
+\code{proj} as well.  If \code{fragment_qc} is \code{NULL}, frags will not be filtered.  We recommend using qc_fragments for this step.}
 
 \item{genome}{(Genome) Genome that is used for fragment qc.  If fragment qc is \code{NULL}, this will be unused.}
 }
