@@ -7,8 +7,7 @@ test_that("Adding matrices to a project works", {
   proj <- add_matrix(
     proj,
     mat_1,
-    mat_name = "RNA",
-    matrix_qc = NULL
+    mat_name = "RNA"
   )
   expect_true(length(proj$datasets) == 1)
   # Check if the matrix is inside dataset
@@ -18,8 +17,7 @@ test_that("Adding matrices to a project works", {
   proj <- add_matrix(
     proj,
     mat_2,
-    mat_name = "PEAKS",
-    matrix_qc = NULL
+    mat_name = "PEAKS"
   )
   dset_auto_named <- proj$datasets[[names(proj$datasets)[[1]]]]
   expect_equal(dset_auto_named$matrices[['PEAKS']], mat_2)

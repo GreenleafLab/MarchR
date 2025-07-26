@@ -6,6 +6,62 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+#' Smart selection for an assay name in a BPCells{Project, Dataset} object.
+#' @param proj (BPCellsDataset | BPCellsProject) The project or dataset to select the assay from.
+#' @param assay_name (character) The name of the assay to select.
+#' If not provided, and there is only one assay in the project or dataset,
+#' that assay will be selected.
+#' @details
+#' Will error out in the following cases:
+#' - If there are multiple assays in the project or dataset and no assay name is provided.
+#' - If the provided assay name does not match any assay in the project or dataset
+#' - If there are no assays in the project or dataset
+#' @return (character) The name of the selected assay.
+#' @keywords internal
+#' @export
+select_assay_name <- function(
+  proj,
+  assay_name = character(0)
+) {
+  assert_for(proj, c("BPCellsDataset", "BPCellsProject"))
+  assert_for(assay_name, "character")
+  assertthat::assert_that(
+    length(assay_name) <= 1,
+    msg = "Can only select one assay at a time."
+  )
+  all_assays <- get_assay_names(proj)
+  if (is(proj, "BPCellsProject")) {
+    all_assays <- unique(unlist(all_assays))
+  }
+  if (length(all_assays) == 0) {
+    rlang::abort(
+      "No assays found in project or dataset. Please insert an assay first."
+    )
+  } else if (length(all_assays) > 1) {
+    if (assay_name == character(0)) {
+      rlang::abort(
+        "Multiple assays found in project or dataset. Please specify `assay_name`."
+      )
+    } else if (!(assay_name %in% all_assays)) {
+      rlang::abort(sprintf(
+        "Assay %s not found in project or dataset.",
+        assay_name
+      ))
+    }
+  } else if (length(all_assays) == 1) {
+    if (assay_name == character(0)) {
+      assay_name <- all_assays[1]
+    } else if (!(assay_name %in% all_assays)) {
+      rlang::abort(sprintf(
+        "Assay %s not found in project or dataset.",
+        assay_name
+      ))
+    }
+  }
+  return(assay_name)
+}
+
+
 ########################################################################
 # get_assay_names() method definition
 ########################################################################

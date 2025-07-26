@@ -9,7 +9,7 @@
 #' Run quality control on matrices based on read depth per cell.
 #' Returns both the filtered matrix and the qc metrics.
 #' @export
-qc_matrix <- function(
+run_matrix_qc <- function(
   mat,
   read_depth = 1000
 ) {
@@ -29,6 +29,50 @@ qc_matrix <- function(
   mat <- mat[, pass_qc]
   res <- list(mat = mat, qc = mat_qc)
   return(res)
+}
+
+#' @export
+qc_matrix <- function(proj, mat_name, ...) {
+  UseMethod("qc_matrix")
+}
+#' @export
+qc_matrix.BPCellsDataset <- function(
+  proj,
+  assay_name = character(0),
+  read_depth = 1000
+) {
+  assert_for(assay_name, "character")
+  # Choose which dataset to use
+  assay_name <- select_assay_name(proj, assay_name)
+  qc_res <- qc_matrix(
+    proj$matrices[[assay_name]],
+    read_depth = read_depth
+  )
+  proj$matrices[[assay_name]] <- qc_res$mat
+  proj$qc_matrices[[assay_name]] <- qc_res$qc
+  if (!validate_cell_alignment(proj)) {
+    proj$cells_matching <- FALSE
+  }
+  return(proj)
+}
+#' @export
+qc_matrix.BPCellsProject <- function(
+  proj,
+  assay_name = character(0),
+  dataset_name = character(0),
+  read_depth = 1000
+) {
+  assert_for(assay_name, "character")
+  assert_for(dataset_name, "character")
+  # Choose which dataset to use
+  dataset_name <- select_dataset_name(proj, dataset_name)
+  assay_name <- select_assay_name(proj$datasets[[dataset_name]], assay_name)
+  proj$datasets[[dataset_name]] <- qc_matrix(
+    proj$datasets[[dataset_name]],
+    assay_name = assay_name,
+    read_depth = read_depth
+  )
+  return(proj)
 }
 
 #' Get matrix qc metrics
@@ -123,7 +167,6 @@ add_matrix.BPCellsDataset <- function(
   proj,
   mat,
   mat_name = character(0),
-  matrix_qc = NULL, # can be qc_matrix instead
   align_cells = FALSE,
   overwrite = FALSE
 ) {
@@ -137,14 +180,6 @@ add_matrix.BPCellsDataset <- function(
       mat_name
     ))
   }
-
-  if (!is.null(matrix_qc)) {
-    qc_res <- matrix_qc(mat)
-    mat <- qc_res$mat
-    qc <- qc_res$qc
-    proj$qc_matrices[[mat_name]] <- qc
-  }
-
   proj$matrices[[mat_name]] <- mat
   # Check to see all matrices have the same cells, then make them align if `align_cells`
   if ((!validate_cell_alignment(proj)) && (align_cells)) {
@@ -161,7 +196,6 @@ add_matrix.BPCellsProject <- function(
   mat,
   mat_name = character(0),
   dataset_name = character(0),
-  matrix_qc = NULL, # can be qc_matrix instead
   align_cells = FALSE,
   align_assay = FALSE,
   overwrite = FALSE
@@ -193,7 +227,6 @@ add_matrix.BPCellsProject <- function(
     proj$datasets[[dataset_name]],
     mat,
     mat_name,
-    matrix_qc,
     align_cells = align_cells,
     overwrite = overwrite
   )
@@ -221,7 +254,6 @@ add_matrix.BPCellsProject <- function(
 get_values <- function(proj, ...) {
   UseMethod("get_values")
 }
-
 #' @export
 get_values.BPCellsDataset <- function(proj) {
   # Concatenate all matrices in the dataset
@@ -239,7 +271,6 @@ get_values.BPCellsDataset <- function(proj) {
   )
   return(values)
 }
-
 #' @export
 get_values.BPCellsProject <- function(proj) {
   # Concatenate all matrices in the project

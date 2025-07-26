@@ -6,7 +6,7 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-#' Smart selection for a dataset in a BPCellsProject object.
+#' Smart selection for a dataset name in a BPCellsProject object.
 #' @param proj (BPCellsProject) The project to select the dataset from.
 #' @param dataset_name (character) The name of the dataset to select.
 #' If not provided, and there is only one dataset in the project,
@@ -18,6 +18,7 @@
 #'  - If there are no datasets in the project
 #' @return (character) The name of the selected dataset.
 #' @keywords internal
+#' @export
 select_dataset_name <- function(
   proj,
   dataset_name = character(0)

@@ -73,14 +73,12 @@ create_test_dataset <- function(
     dataset,
     mat_1,
     mat_name = "RNA",
-    matrix_qc = NULL,
     align_cells = FALSE
   )
   dataset <- add_matrix(
     dataset,
     mat_2,
     mat_name = "ATAC",
-    matrix_qc = NULL,
     align_cells = FALSE
   )
 
