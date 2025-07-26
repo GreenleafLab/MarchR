@@ -38,7 +38,7 @@ select_assay_name <- function(
       "No assays found in project or dataset. Please insert an assay first."
     )
   } else if (length(all_assays) > 1) {
-    if (assay_name == character(0)) {
+    if (identical(assay_name, character(0))) {
       rlang::abort(
         "Multiple assays found in project or dataset. Please specify `assay_name`."
       )
@@ -49,7 +49,7 @@ select_assay_name <- function(
       ))
     }
   } else if (length(all_assays) == 1) {
-    if (assay_name == character(0)) {
+    if (identical(assay_name, character(0))) {
       assay_name <- all_assays[1]
     } else if (!(assay_name %in% all_assays)) {
       rlang::abort(sprintf(

@@ -4,14 +4,14 @@
 \alias{get_matrix_qc}
 \title{Get matrix qc metrics}
 \usage{
-get_matrix_qc(proj, dataset_name = character(0), mat_name = character(0))
+get_matrix_qc(proj, dataset_name = character(0), assay_name = character(0))
 }
 \arguments{
 \item{proj}{(BPCellsProject) The project to get the qc metrics from.}
 
 \item{dataset_name}{(character) The dataset that the matrix is in.}
 
-\item{mat_name}{(character) The name of the matrix to get the qc metrics from.}
+\item{assay_name}{(character) The name of the matrix to get the qc metrics from.}
 }
 \value{
 (data.frame) A data frame with the qc metrics for the matrix.

@@ -44,10 +44,11 @@ qc_matrix.BPCellsDataset <- function(
   assert_for(assay_name, "character")
   # Choose which dataset to use
   assay_name <- select_assay_name(proj, assay_name)
-  qc_res <- qc_matrix(
+  qc_res <- run_matrix_qc(
     proj$matrices[[assay_name]],
     read_depth = read_depth
   )
+
   proj$matrices[[assay_name]] <- qc_res$mat
   proj$qc_matrices[[assay_name]] <- qc_res$qc
   if (!validate_cell_alignment(proj)) {
@@ -78,37 +79,28 @@ qc_matrix.BPCellsProject <- function(
 #' Get matrix qc metrics
 #' @param proj (BPCellsProject) The project to get the qc metrics from.
 #' @param dataset_name (character) The dataset that the matrix is in.
-#' @param mat_name (character) The name of the matrix to get the qc metrics from.
+#' @param assay_name (character) The name of the matrix to get the qc metrics from.
 #' @return (data.frame) A data frame with the qc metrics for the matrix.
 #' @export
 get_matrix_qc <- function(
   proj,
   dataset_name = character(0),
-  mat_name = character(0)
+  assay_name = character(0)
 ) {
   assert_for(proj, "BPCellsProject")
   assert_for(dataset_name, "character")
-  assert_for(mat_name, "character")
-  assertthat::assert_that(length(dataset_name) == 1)
-  assertthat::assert_that(length(mat_name) == 1)
+  assert_for(assay_name, "character")
 
-  if (identical(dataset_name, character(0))) {
-    dataset_name <- names(proj$datasets)[1]
-  }
-  if (!(dataset_name %in% names(proj$datasets))) {
-    rlang::abort(sprintf(
-      "dataset %s not found in project",
-      dataset_name
-    ))
-  }
-  if (!(mat_name %in% names(proj$datasets[[dataset_name]]$qc_matrices))) {
+  assay_name <- select_assay_name(proj, assay_name)
+  dataset_name <- select_dataset_name(proj, dataset_name)
+  if (!(assay_name %in% names(proj$datasets[[dataset_name]]$qc_matrices))) {
     rlang::abort(sprintf(
       "matrix %s not found in dataset %s",
-      mat_name,
+      assay_name,
       dataset_name
     ))
   }
-  return(proj$datasets[[dataset_name]]$qc_matrices[[mat_name]])
+  return(proj$datasets[[dataset_name]]$qc_matrices[[assay_name]])
 }
 
 #' Zero fill a matrix to have all cells in `all_cells`, including ordering.
@@ -149,6 +141,34 @@ zero_fill_matrix <- function(mat, all_feats, all_cells) {
     mat <- mat[all_feats, drop = FALSE]
   }
   return(mat)
+}
+
+#' Plots QC read count rank vs. number of reads on a log-log scale.
+#'
+#' Caller to `BPCells::plot_read_count_knee()`.
+#' @param values (data.frame; numeric vector) A data frame with read counts in column `readDepth`.
+#' Can be obtained from running `get_matrix_qc()` on a Project/Dataset after running `qc_matrix()`.
+#' Can also be a numeric vector of read counts.
+#' @param return_data (logical) If `TRUE`, return data from just before plotting rather than a plot.
+#' @param apply_styling (logical) If `FALSE`, return a plot without pretty styling applied
+#' @export
+plot_knee <- function(values, return_data = FALSE, apply_styling = TRUE) {
+  assert_for(values, c("data.frame", "numeric"))
+  if (is.data.frame(values)) {
+    assertthat::assert_that(
+      "readDepth" %in% colnames(values),
+      msg = "values must contain a column named 'readDepth'"
+    )
+    values <- values$readDepth
+  }
+  assert_for(values, "numeric")
+
+  res <- BPCells::plot_read_count_knee(
+    values,
+    return_data = return_data,
+    apply_styling = apply_styling
+  )
+  return(res)
 }
 
 ########################################################################

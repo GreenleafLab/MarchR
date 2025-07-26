@@ -30,7 +30,7 @@ select_dataset_name <- function(
       "No datasets found in project. Please insert a dataset first."
     )
   } else if (length(proj$datasets) > 1) {
-    if (dataset_name == character(0)) {
+    if (identical(dataset_name, character(0))) {
       rlang::abort(
         "Multiple datasets found in project. Please specify `dataset_name`."
       )
@@ -42,7 +42,7 @@ select_dataset_name <- function(
       ))
     }
   } else if (length(proj$datasets) == 1) {
-    if (dataset_name == character(0)) {
+    if (identical(dataset_name, character(0))) {
       dataset_name <- names(proj$datasets)[1]
     } else if (!(dataset_name %in% names(proj$datasets))) {
       rlang::abort(sprintf(
