@@ -45,13 +45,7 @@
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># S3 method for class 'BPCellsDataset'</span></span>
-<span><span class="fu">add_fragments</span><span class="op">(</span></span>
-<span>  <span class="va">proj</span>,</span>
-<span>  <span class="va">frags</span>,</span>
-<span>  <span class="va">frags_name</span>,</span>
-<span>  fragment_qc <span class="op">=</span> <span class="va">qc_fragments</span>,</span>
-<span>  genome <span class="op">=</span> <span class="cn">NULL</span></span>
-<span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">add_fragments</span><span class="op">(</span><span class="va">proj</span>, <span class="va">frags</span>, <span class="va">frags_name</span>, genome <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
@@ -68,11 +62,6 @@
 
 <dt id="arg-frags-name">frags_name<a class="anchor" aria-label="anchor" href="#arg-frags-name"></a></dt>
 <dd><p>(character) What <code>frags</code> will be named in <code>proj</code>.</p></dd>
-
-
-<dt id="arg-fragment-qc">fragment_qc<a class="anchor" aria-label="anchor" href="#arg-fragment-qc"></a></dt>
-<dd><p>(function) Function that will filter for high-quality cells.  QC information will be written into
-<code>proj</code> as well.  If <code>fragment_qc</code> is <code>NULL</code>, frags will not be filtered.</p></dd>
 
 
 <dt id="arg-genome">genome<a class="anchor" aria-label="anchor" href="#arg-genome"></a></dt>

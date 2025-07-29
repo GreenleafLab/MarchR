@@ -45,15 +45,19 @@
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># S3 method for class 'BPCellsProject'</span></span>
-<span><span class="fu">get_assay_names</span><span class="op">(</span><span class="va">proj</span>, datasets <span class="op">=</span> <span class="cn">NULL</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">get_assay_names</span><span class="op">(</span><span class="va">proj</span>, datasets <span class="op">=</span> <span class="cn">NULL</span>, as_list <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
     <div class="section level2">
     <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
 
 
-<dl><dt id="arg-dataset">dataset<a class="anchor" aria-label="anchor" href="#arg-dataset"></a></dt>
+<dl><dt id="arg-datasets">datasets<a class="anchor" aria-label="anchor" href="#arg-datasets"></a></dt>
 <dd><p>(character) Which datasets to retrieve assay names from.  If NULL return assay names within all datasets.</p></dd>
+
+
+<dt id="arg-as-list">as_list<a class="anchor" aria-label="anchor" href="#arg-as-list"></a></dt>
+<dd><p>(logical) If TRUE, return a list of assay names for each dataset.  Else, return a single vector of unique assay names across all datasets.</p></dd>
 
 </dl></div>
 

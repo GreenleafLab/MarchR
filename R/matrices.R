@@ -161,23 +161,27 @@ zero_fill_matrix <- function(mat, all_feats, all_cells) {
 #' Plots QC read count rank vs. number of reads on a log-log scale.
 #'
 #' Caller to `BPCells::plot_read_count_knee()`.
-#' @param values (data.frame; numeric vector) A data frame with read counts in column `readDepth`.
+#' @param values (data.frame; numeric vector; BPCells) A data frame with read counts in column `readDepth`.
 #' Can be obtained from running `get_matrix_qc()` on a Project/Dataset after running `qc_matrix()`.
 #' Can also be a numeric vector of read counts.
 #' @param return_data (logical) If `TRUE`, return data from just before plotting rather than a plot.
 #' @param apply_styling (logical) If `FALSE`, return a plot without pretty styling applied
 #' @export
-plot_knee <- function(values, return_data = FALSE, apply_styling = TRUE) {
-  assert_for(values, c("data.frame", "numeric"))
-  if (is.data.frame(values)) {
-    assertthat::assert_that(
-      "readDepth" %in% colnames(values),
-      msg = "values must contain a column named 'readDepth'"
-    )
-    values <- values$readDepth
-  }
-  assert_for(values, "numeric")
-
+plot_knee <- function(
+  values,
+  return_data = FALSE,
+  apply_styling = TRUE,
+  ...
+) {
+  UseMethod("plot_knee")
+}
+#' @export
+plot_knee.numeric <- function(
+  values,
+  return_data = FALSE,
+  apply_styling = TRUE,
+  ...
+) {
   res <- BPCells::plot_read_count_knee(
     values,
     return_data = return_data,
@@ -185,6 +189,68 @@ plot_knee <- function(values, return_data = FALSE, apply_styling = TRUE) {
   )
   return(res)
 }
+#' @export
+plot_knee.data.frame <- function(
+  x,
+  return_data = FALSE,
+  apply_styling = TRUE,
+  ...
+) {
+  assertthat::assert_that(
+    "readDepth" %in% colnames(x),
+    msg = "values must contain a column named 'readDepth'"
+  )
+  x <- x$readDepth
+  res <- plot_knee(
+    x,
+    return_data = return_data,
+    apply_styling = apply_styling,
+    ...
+  )
+  return(res)
+}
+#' @export
+plot_knee.BPCellsDataset <- function(
+  x,
+  assay_name = character(0),
+  return_data = FALSE,
+  apply_styling = TRUE,
+  ...
+) {
+  assert_for(assay_name, "character")
+  # Choose which dataset to use
+  assay_name <- select_assay_name(x, assay_name)
+  x <- get_matrix_qc(x, assay_name = assay_name)
+  res <- plot_knee(
+    x,
+    return_data = return_data,
+    apply_styling = apply_styling,
+    ...
+  )
+  return(res)
+}
+#' @export
+plot_knee.BPCellsProject <- function(
+  x,
+  assay_name = character(0),
+  dataset_name = character(0),
+  return_data = FALSE,
+  apply_styling = TRUE,
+  ...
+) {
+  assert_for(assay_name, "character")
+  assert_for(dataset_name, "character")
+  dataset_name <- select_dataset_name(x, dataset_name)
+  res <- plot_knee(
+    x$datasets[[dataset_name]],
+    assay_name = assay_name,
+    return_data = return_data,
+    apply_styling = apply_styling,
+    ...
+  )
+  return(res)
+}
+
 
 ########################################################################
 # add_matrix() method definition
@@ -194,7 +260,6 @@ plot_knee <- function(values, return_data = FALSE, apply_styling = TRUE) {
 add_matrix <- function(proj, ...) {
   UseMethod("add_matrix")
 }
-
 #' Add a matrix to a BPCellsDataset
 #'
 #' @export

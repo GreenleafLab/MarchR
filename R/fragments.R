@@ -274,13 +274,13 @@ add_fragments.BPCellsProject <- function(
 
 
 ########################################################################
-# get_fragments_names() method definition
+# get_fragment_names() method definition
 ########################################################################
 
 #' Get all fragment names
 #' @export
 get_fragment_names <- function(proj, ...) {
-  UseMethod("get_fragments_names")
+  UseMethod("get_fragment_names")
 }
 #' Get all fragment names from a BPCellsDataset
 #' @export
@@ -375,4 +375,92 @@ select_fragment_name <- function(
     }
   }
   return(frags_name)
+}
+
+
+#' TSS Enrichment vs. Fragment Counts plot
+#'
+#' Density scatter plot with log10(fragment_count) on the x-axis and TSS enrichment on the y-axis.
+#' This plot is most useful to select which cell barcodes in an experiment correspond to high-quality cells
+#' @param values (data.frame | BPCellsProject | BPCellsDataset).
+#' If a data frame, has columns `nFrags` and `TSSEnrichment`. If a BPCellsProject or BPCellsDataset, must have
+#' qc information for the fragments given by `qc_fragments()`.
+#' @inheritParams BPCells::plot_tss_scatter
+#' @details Wrapper around `BPCells::plot_tss_enrichment()`.
+#' @rdname plot_tss
+#' @export
+plot_tss <- function(
+  values,
+  min_frags = 1000,
+  min_tss = 10,
+  ...
+) {
+  UseMethod("plot_tss")
+}
+#' @export
+#' @rdname plot_tss
+plot_tss.data.frame <- function(
+  values,
+  min_frags = 1000,
+  min_tss = 10,
+  ...
+) {
+  assert_for(min_frags, "numeric")
+  assert_for(min_tss, "numeric")
+  assertthat::assert_that(
+    all(c("nFrags", "TSSEnrichment") %in% colnames(values)),
+    msg = "values must have columns nFrags and TSSEnrichment"
+  )
+  return(BPCells::plot_tss_enrichment(
+    values,
+    min_frags = min_frags,
+    min_tss = min_tss,
+    ...
+  ))
+}
+#' @export
+#' @param frags_name (character) The name of the fragments to plot.
+#' If not provided, will select the first fragment in the dataset.
+#' @rdname plot_tss
+plot_tss.BPCellsDataset <- function(
+  values,
+  frags_name = character(0),
+  min_frags = 1000,
+  min_tss = 10,
+  ...
+) {
+  assert_for(values, "BPCellsDataset")
+  frags_name <- select_fragment_name(values, frags_name)
+  qc_frags <- get_fragment_qc(values, frags_name)
+  return(BPCells::plot_tss_scatter(
+    qc_frags,
+    min_frags = min_frags,
+    min_tss = min_tss,
+    ...
+  ))
+}
+#' @rdname plot_tss
+#' @param dataset_name (character) The name of the dataset to plot the fragments from.
+#' @export
+plot_tss.BPCellsProject <- function(
+  values,
+  dataset_name = character(0),
+  frags_name = character(0),
+  min_frags = 1000,
+  min_tss = 10,
+  ...
+) {
+  assert_for(values, "BPCellsProject")
+  dataset_name <- select_dataset_name(values, dataset_name)
+  frags_name <- select_fragment_name(
+    values$datasets[[dataset_name]],
+    frags_name
+  )
+  qc_frags <- get_fragment_qc(values, dataset_name, frags_name)
+  return(BPCells::plot_tss_scatter(
+    qc_frags,
+    min_frags = min_frags,
+    min_tss = min_tss,
+    ...
+  ))
 }

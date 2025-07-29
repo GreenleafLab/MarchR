@@ -53,5 +53,5 @@ proj <- add_fragments(proj, demo_frags, frags_name = 'demo_fragments')
 
 ```{r}
 # Run fragment QC
-proj <- qc_fragments(proj, assay = 'demo_fragments')
+proj <- qc_fragments(proj, frags_name = 'demo_fragments')
 ```

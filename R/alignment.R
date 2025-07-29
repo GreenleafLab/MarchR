@@ -11,13 +11,19 @@
 ########################################################################
 
 #' Coerce all matrices in datasets to use the same cells
+#' @rdname align_cells
+#' @param proj (BPCellsDataset or BPCellsProject) The project or dataset to align cells in.
+#' @param how (character) Method to align cells. One of `intersect` or `zero_fill`.
+#' `intersect` will keep only cells that are present in all matrices and fragments.
+#' `zero_fill` will fill in missing cells with zeros.
+#' @param ... Additional arguments for future extensibility.
+#' @return (proj) The project or dataset with aligned cells.
+#' @seealso `validate_cell_alignment()` `zero_fill_matrix()`
 #' @export
-align_cells <- function(proj, ...) {
+align_cells <- function(proj, how = c("intersect", "zero_fill"), ...) {
   UseMethod("align_cells")
 }
-
-
-#' Coerce all matrices in dataset to use the same cells
+#' @rdname align_cells
 #' @export
 align_cells.BPCellsDataset <- function(
   proj,
@@ -71,13 +77,13 @@ align_cells.BPCellsDataset <- function(
   proj$matrices <- purrr::map(proj$matrices, ~ .x[, all_cells])
   return(proj)
 }
-
-#' Coerce all matrices and fragments to all have matching cells within each dataset specified.
+#' @rdname align_cells
 #' @param datasets (character vector) A vector of dataset names to align.
 #' @export
 align_cells.BPCellsProject <- function(
   proj,
-  datasets = NULL
+  datasets = NULL,
+  how = c("intersect", "zero_fill")
 ) {
   assert_for(datasets, c("character", "NULL"))
   datasets <- ifelse(is(datasets, NULL), names(pproj$datasets), datasets)
@@ -94,18 +100,23 @@ align_cells.BPCellsProject <- function(
 ########################################################################
 
 #' Check matrices and fragments to see if they all have the same cells.
+#'
 #' For `BPCellsDataset`, this means checking every matrix/fragments for having the same cells.
 #' For `BPCellsProject`, this means checking a specific dataset(s),
 #' or all datasets that for each dataset, all matrices have the same cells.
+#' @param proj (BPCellsDataset or BPCellsProject) The project or dataset to check for cell alignment.
+#' @param lazy (logical) If TRUE, use the stored information for cell alignment, instead of recalculating.
+#' Avoid if directly modifying dataset matrices and fragments.
 #' @return If proj is a `BPCellsDataset`, return TRUE if aligned, else FALSE.
 #' If proj is a `BPCellsProject` return a named list, with names as dataset names and values as TRUE/FALSE.
 #' @export
-validate_cell_alignment <- function(proj, ...) {
+#' @rdname validate_cell_alignment
+validate_cell_alignment <- function(proj, lazy = FALSE, ...) {
   UseMethod("validate_cell_alignment")
 }
-
+#' @rdname validate_cell_alignment
 #' @export
-validate_cell_alignment.BPCellsDataset <- function(proj) {
+validate_cell_alignment.BPCellsDataset <- function(proj, lazy = FALSE, ...) {
   # Datasets with one or less matrices are guaranteed to be cell-aligned
   if (length(proj$matrices) < 2) {
     return(TRUE)
@@ -135,21 +146,20 @@ validate_cell_alignment.BPCellsDataset <- function(proj) {
   }
   return(TRUE)
 }
-
-#' Validate cell alignment across datasets
+#' @rdname validate_cell_alignment
 #' @param datasets (character vector) A vector of dataset names to check for alignment.
-#' If `NULL`, check all datasets for alignment.
-#' @returns (list) A named list, with names representing dataset names and values as TRUE/FALSE.
-#' @param lazy (logical) If TRUE, use the stored information for cell alignment, instead of recalculating.
-#' Avoid if directly modifying dataset matrices and fragments.
+#' If `datasets` is empty, check all datasets in the project.
 #' @export
 validate_cell_alignment.BPCellsProject <- function(
   proj,
-  datasets = NULL,
-  lazy = FALSE
+  lazy = FALSE,
+  datasets = character(0),
+  ...
 ) {
-  assert_for(datasets, c("NULL", "character"))
-  if (is.null(datasets)) datasets <- names(proj$datasets)
+  assert_for(datasets, c("character"))
+  if (length(datasets) == 0) {
+    datasets <- names(proj$datasets)
+  }
   # Use stored information for cell alignment
   if (lazy) {
     res <- list()

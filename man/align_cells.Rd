@@ -2,10 +2,33 @@
 % Please edit documentation in R/alignment.R
 \name{align_cells}
 \alias{align_cells}
+\alias{align_cells.BPCellsDataset}
+\alias{align_cells.BPCellsProject}
 \title{Coerce all matrices in datasets to use the same cells}
 \usage{
-align_cells(proj, ...)
+align_cells(proj, how = c("intersect", "zero_fill"), ...)
+
+\method{align_cells}{BPCellsDataset}(proj, how = c("intersect", "zero_fill"))
+
+\method{align_cells}{BPCellsProject}(proj, datasets = NULL, how = c("intersect", "zero_fill"))
+}
+\arguments{
+\item{proj}{(BPCellsDataset or BPCellsProject) The project or dataset to align cells in.}
+
+\item{how}{(character) Method to align cells. One of \code{intersect} or \code{zero_fill}.
+\code{intersect} will keep only cells that are present in all matrices and fragments.
+\code{zero_fill} will fill in missing cells with zeros.}
+
+\item{...}{Additional arguments for future extensibility.}
+
+\item{datasets}{(character vector) A vector of dataset names to align.}
+}
+\value{
+(proj) The project or dataset with aligned cells.
 }
 \description{
 Coerce all matrices in datasets to use the same cells
+}
+\seealso{
+\code{validate_cell_alignment()} \code{zero_fill_matrix()}
 }

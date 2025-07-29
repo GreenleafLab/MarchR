@@ -3,3 +3,51 @@ template:
   light-switch: true
   theme: gruvbox-light
   theme-dark: gruvbox-dark
+reference:
+- title: All functions
+  contents:
+  - BPCellsProjects
+  - add_fragments.BPCellsDataset
+  - add_fragments.BPCellsProject
+  - add_matrix.BPCellsDataset
+  - add_matrix.BPCellsProject
+  - '`anRpackage-package`'
+  - cell_names
+  - get_assay_names.BPCellsDataset
+  - get_assay_names.BPCellsProject
+  - get_fragment_names.BPCellsDataset
+  - get_fragment_names.BPCellsProject
+  - get_fragment_names
+  - get_fragment_qc.BPCellsProject
+  - get_fragment_qc
+  - get_matrix_qc.BPCellsProject
+  - get_values
+  - insert_dataset
+  - normalize_log
+  - rcpp_hello_world
+  - run_fragment_qc
+  - run_matrix_qc
+  - select_dataset
+  - set_gene_annotations.BPCellsProject
+  - set_gene_annotations.Genome
+  - '`[.BPCellsDataset`'
+  - '`[.BPCellsProject`'
+  - '`[[.BPCellsDataset`'
+  - '`[[.BPCellsProject`'
+  - subset_assays.BPCellsDataset
+  - subset_assays.BPCellsProject
+  - subset_cells
+  - subset_project.BPCellsDataset
+  - subset_project.BPCellsProject
+  - zero_fill_matrix
+- title: Alignment
+  contents:
+  - align_cells
+  - validate_cell_alignment.BPCellsProject
+  - validate_cell_alignment
+  - validate_cell_alignment.BPCellsDataset
+  - validate_assay_alignment
+- title: Plotting
+  contents:
+  - plot_knee
+  - plot_tss

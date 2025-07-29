@@ -79,24 +79,6 @@
         <dd>Add a matrix to a BPCellsProject</dd>
       </dl><dl><dt>
 
-          <code><a href="align_cells.BPCellsDataset.html">align_cells(<i>&lt;BPCellsDataset&gt;</i>)</a></code>
-
-        </dt>
-        <dd>Coerce all matrices in dataset to use the same cells</dd>
-      </dl><dl><dt>
-
-          <code><a href="align_cells.BPCellsProject.html">align_cells(<i>&lt;BPCellsProject&gt;</i>)</a></code>
-
-        </dt>
-        <dd>Coerce all matrices and fragments to all have matching cells within each dataset specified.</dd>
-      </dl><dl><dt>
-
-          <code><a href="align_cells.html">align_cells()</a></code>
-
-        </dt>
-        <dd>Coerce all matrices in datasets to use the same cells</dd>
-      </dl><dl><dt>
-
           <code><a href="anRpackage-package.html">anRpackage-package</a></code> <code><a href="anRpackage-package.html">anRpackage</a></code>
 
         </dt>
@@ -121,7 +103,37 @@
         <dd>Get all assay names</dd>
       </dl><dl><dt>
 
-          <code><a href="get_matrix_qc.html">get_matrix_qc()</a></code>
+          <code><a href="get_fragment_names.BPCellsDataset.html">get_fragment_names(<i>&lt;BPCellsDataset&gt;</i>)</a></code>
+
+        </dt>
+        <dd>Get all fragment names from a BPCellsDataset</dd>
+      </dl><dl><dt>
+
+          <code><a href="get_fragment_names.BPCellsProject.html">get_fragment_names(<i>&lt;BPCellsProject&gt;</i>)</a></code>
+
+        </dt>
+        <dd>Get all fragment names from a BPCellsProject</dd>
+      </dl><dl><dt>
+
+          <code><a href="get_fragment_names.html">get_fragment_names()</a></code>
+
+        </dt>
+        <dd>Get all fragment names</dd>
+      </dl><dl><dt>
+
+          <code><a href="get_fragment_qc.BPCellsProject.html">get_fragment_qc(<i>&lt;BPCellsProject&gt;</i>)</a></code>
+
+        </dt>
+        <dd>Get fragment qc metrics</dd>
+      </dl><dl><dt>
+
+          <code><a href="get_fragment_qc.html">get_fragment_qc()</a></code>
+
+        </dt>
+        <dd>Get fragment qc metrics</dd>
+      </dl><dl><dt>
+
+          <code><a href="get_matrix_qc.BPCellsProject.html">get_matrix_qc(<i>&lt;BPCellsProject&gt;</i>)</a></code>
 
         </dt>
         <dd>Get matrix qc metrics</dd>
@@ -139,22 +151,28 @@
         <dd>Insert a dataset to a BPCellsProject object.</dd>
       </dl><dl><dt>
 
-          <code><a href="qc_fragments.html">qc_fragments()</a></code>
+          <code><a href="normalize.html">normalize_log()</a></code> <code><a href="normalize.html">normalize_tfidf()</a></code>
 
         </dt>
-        <dd>Run pre-defined quality controls on frags that filters based on the number of frags and tss enrichment on each cell. Returns both the filtered fragments and the qc metrics.</dd>
-      </dl><dl><dt>
-
-          <code><a href="qc_matrix.html">qc_matrix()</a></code>
-
-        </dt>
-        <dd>Run quality control on matrices based on read depth per cell. Returns both the filtered matrix and the qc metrics.</dd>
+        <dd>Normalization helper functions</dd>
       </dl><dl><dt>
 
           <code><a href="rcpp_hello_world.html">rcpp_hello_world()</a></code>
 
         </dt>
         <dd>Simple function using Rcpp</dd>
+      </dl><dl><dt>
+
+          <code><a href="run_fragment_qc.html">run_fragment_qc()</a></code>
+
+        </dt>
+        <dd>Run pre-defined quality controls on frags that filters based on the number of frags and tss enrichment on each cell. Returns both the filtered fragments and the qc metrics.</dd>
+      </dl><dl><dt>
+
+          <code><a href="run_matrix_qc.html">run_matrix_qc()</a></code>
+
+        </dt>
+        <dd>Run quality control on matrices based on read depth per cell. Returns both the filtered matrix and the qc metrics.</dd>
       </dl><dl><dt>
 
           <code><a href="select_dataset.html">select_dataset()</a></code>
@@ -229,30 +247,65 @@
         <dd>Subset matrices in a BPCellsProject object.</dd>
       </dl><dl><dt>
 
-          <code><a href="validate_assay_alignment.html">validate_assay_alignment()</a></code>
+          <code><a href="zero_fill_matrix.html">zero_fill_matrix()</a></code>
 
         </dt>
-        <dd>Check whether assays in a BPCellsProject have the same features</dd>
-      </dl><dl><dt>
+        <dd>Zero fill a matrix to have all cells in <code>all_cells</code>, including ordering.</dd>
+      </dl></div><div class="section level2">
+      <h2 id="alignment">Alignment<a class="anchor" aria-label="anchor" href="#alignment"></a></h2>
 
-          <code><a href="validate_cell_alignment.BPCellsProject.html">validate_cell_alignment(<i>&lt;BPCellsProject&gt;</i>)</a></code>
+
+
+
+    </div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="align_cells.html">align_cells()</a></code>
 
         </dt>
-        <dd>Validate cell alignment across datasets</dd>
+        <dd>Coerce all matrices in datasets to use the same cells</dd>
       </dl><dl><dt>
 
           <code><a href="validate_cell_alignment.html">validate_cell_alignment()</a></code>
 
         </dt>
-        <dd>Check matrices and fragments to see if they all have the same cells. For <code>BPCellsDataset</code>, this means checking every matrix/fragments for having the same cells. For <code>BPCellsProject</code>, this means checking a specific dataset(s), or all datasets that for each dataset, all matrices have the same cells.</dd>
+        <dd>Check matrices and fragments to see if they all have the same cells.</dd>
       </dl><dl><dt>
 
-          <code><a href="zero_fill_matrix.html">zero_fill_matrix()</a></code>
+          <code><a href="validate_assay_alignment.html">validate_assay_alignment()</a></code>
 
         </dt>
-        <dd>Zero fill a matrix to have all cells in <code>all_cells</code>, including ordering.</dd>
+        <dd>Check whether assays in a BPCellsProject have the same features</dd>
+      </dl></div><div class="section level2">
+      <h2 id="plotting">Plotting<a class="anchor" aria-label="anchor" href="#plotting"></a></h2>
+
+
+
+
+    </div><div class="section level2">
+
+
+
+
+      <dl><dt>
+
+          <code><a href="plot_knee.html">plot_knee()</a></code>
+
+        </dt>
+        <dd>Plots QC read count rank vs. number of reads on a log-log scale.</dd>
+      </dl><dl><dt>
+
+          <code><a href="plot_tss.html">plot_tss()</a></code>
+
+        </dt>
+        <dd>TSS Enrichment vs. Fragment Counts plot</dd>
       </dl></div>
-  </main></div>
+  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
+    </nav></aside></div>
 
 
     <footer><div class="pkgdown-footer-left">
