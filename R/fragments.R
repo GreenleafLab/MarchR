@@ -6,6 +6,10 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+########################################################################
+# QC
+########################################################################
+
 #' Run pre-defined quality controls on frags that filters based on the number of frags and
 #' tss enrichment on each cell.  Returns both the filtered fragments and the qc metrics.
 #' @param frags (IterableFragments) Fragments to be filtered.
@@ -15,7 +19,7 @@
 #' @param n_frags (numeric) Minimum threshold number of fragments in each cell for filtering `frags`.
 #' @param tss_enrichment (numeric) Minimum threshold tss enrichment in each cell for filtering `frags`.
 #' @export
-qc_fragments <- function(
+run_fragment_qc <- function(
   frags,
   gene_annotations,
   blacklist,
@@ -47,6 +51,144 @@ qc_fragments <- function(
   return(res)
 }
 
+#' @export
+qc_fragments <- function(proj, frags_name, ...) {
+  UseMethod("qc_fragments")
+}
+#' @export
+qc_fragments.BPCellsDataset <- function(
+  proj,
+  frags_name = character(0),
+  gene_annotations,
+  blacklist,
+  n_frags = 1000,
+  tss_enrichment = 10
+) {
+  assert_for(frags_name, "character")
+  assert_for(gene_annotations, "data.frame")
+  assert_for(blacklist, "data.frame")
+  assert_for(n_frags, "numeric")
+  assert_for(tss_enrichment, "numeric")
+
+  frags_name <- select_fragment_name(proj, frags_name)
+  assertthat::assert_that(
+    frags_name %in% names(proj$fragments),
+    msg = sprintf(
+      "Fragments %s not found in dataset",
+      frags_name
+    )
+  )
+  qc_res <- run_fragment_qc(
+    proj$fragments[[frags_name]],
+    gene_annotations,
+    blacklist,
+    n_frags,
+    tss_enrichment
+  )
+
+  proj$fragments[[frags_name]] <- qc_res$frags
+  proj$qc_frags[[frags_name]] <- qc_res$qc
+  if (!validate_cell_alignment(proj)) {
+    proj$cells_matching <- FALSE
+  }
+  return(proj)
+}
+#' @export
+qc_fragments.BPCellsProject <- function(
+  proj,
+  dataset_name = character(0),
+  frags_name = character(0),
+  gene_annotations = NULL,
+  blacklist = NULL,
+  n_frags = 1000,
+  tss_enrichment = 10
+) {
+  assert_for(dataset_name, "character")
+  assert_for(frags_name, "character")
+  assert_for(n_frags, "numeric")
+  assert_for(tss_enrichment, "numeric")
+
+  dataset_name <- select_dataset_name(proj, dataset_name)
+  frags_name <- select_fragment_name(proj$datasets[[dataset_name]], frags_name)
+  if (is.null(gene_annotations)) {
+    assertthat::assert_that(
+      "transcripts" %in% names(proj$genome$annotations),
+      msg = "Project genome does not have gene annotations.  Please run `add_gene_annotations()` first, or 
+      provide a `gene_annotations` data.frame."
+    )
+    gene_annotations <- proj$genome$annotations$transcripts
+  }
+  if (is.null(blacklist)) {
+    assertthat::assert_that(
+      "blacklist" %in% names(proj$genome$annotations),
+      msg = "Project genome does not have a blacklist.  Please run `add_blacklist()` first, or provide a `blacklist` data.frame."
+    )
+    blacklist <- proj$genome$annotations$blacklist
+  }
+  proj$datasets[[dataset_name]] <- qc_fragments(
+    proj$datasets[[dataset_name]],
+    frags_name,
+    gene_annotations,
+    blacklist,
+    n_frags,
+    tss_enrichment
+  )
+  return(proj)
+}
+
+#' Get fragment qc metrics
+#' @export
+get_fragment_qc <- function(
+  proj,
+  ...
+) {
+  UseMethod("get_fragment_qc")
+}
+#' @export
+get_fragment_qc.BPCellsDataset <- function(
+  proj,
+  frags_name = character(0)
+) {
+  assert_for(frags_name, "character")
+
+  frags_name <- select_fragment_name(proj, frags_name)
+  assertthat::assert_that(
+    frags_name %in% names(proj$qc_frags),
+    msg = sprintf(
+      "QC information for fragments %s not found in dataset",
+      frags_name
+    )
+  )
+  return(proj$qc_frags[[frags_name]])
+}
+#' Get fragment qc metrics
+#' @param proj (BPCellsProject) The project to get the qc metrics from.
+#' @param dataset_name (character) The dataset that the fragments are in.
+#' @param frags_name (character) The name of the fragments to get the qc metrics from.
+#' @return (data.frame) A data frame with the qc metrics for the fragments.
+#' @export
+get_fragment_qc.BPCellsProject <- function(
+  proj,
+  dataset_name = character(0),
+  frags_name = character(0)
+) {
+  assert_for(proj, "BPCellsProject")
+  assert_for(dataset_name, "character")
+  assert_for(frags_name, "character")
+
+  dataset_name <- select_dataset_name(proj, dataset_name)
+  frags_name <- select_fragment_name(proj, frags_name)
+  assertthat::assert_that(
+    frags_name %in% names(proj$datasets[[dataset_name]]$qc_frags),
+    msg = sprintf(
+      "QC information for fragments %s not found in dataset %s",
+      frags_name,
+      dataset_name
+    )
+  )
+  return(proj$datasets[[dataset_name]]$qc_frags[[frags_name]])
+}
+
 
 ########################################################################
 # add_fragments() method definition
@@ -61,15 +203,12 @@ add_fragments <- function(proj, ...) {
 #' @param proj (BPCellsDataset) Object that frags will be added to.
 #' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
 #' @param frags_name (character) What `frags` will be named in `proj`.
-#' @param fragment_qc (function) Function that will filter for high-quality cells.  QC information will be written into
-#' `proj` as well.  If `fragment_qc` is `NULL`, frags will not be filtered.  We recommend using qc_fragments for this step.
 #' @param genome (Genome) Genome that is used for fragment qc.  If fragment qc is `NULL`, this will be unused.
 #' @export
 add_fragments.BPCellsDataset <- function(
   proj,
   frags,
   frags_name,
-  fragment_qc = NULL, # can be qc_fragments instead
   genome = NULL
 ) {
   # Validate data
@@ -77,37 +216,18 @@ add_fragments.BPCellsDataset <- function(
   assertthat::assert_that(
     (is(frags_name, "character")) && length(frags_name == 1)
   )
-  assert_for(fragment_qc, c("function", "NULL"))
-  if (is.function(fragment_qc)) {
-    assert_for(genome, "Genome")
-  }
-
-  # Filter cells based on QC
-  if (!is.null(fragment_qc)) {
-    qc_res <- fragment_qc(
-      frags,
-      genome$annotations$transcripts,
-      genome$annotations$blacklist
-    )
-    frags <- qc_res$frags
-    qc <- qc_res$qc
-    proj$qc_frags[[frags_name]] <- qc
-  }
-
   # Add fragments to the dataset
   proj$fragments[[frags_name]] <- frags
-
-  validate_BPCellsDataset(proj)
+  if (!validate_cell_alignment(proj)) {
+    proj$cells_matching <- FALSE
+  }
   return(proj)
 }
-
 #' Add fragments to a BPCellsProject or a BPCellsDataset
 #' @param proj (BPCellsProject, BPCellsDataset) Object that frags will be added to.
 #' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
 #' @param dataset_name (character) Which dataset in a BPCellsProject that the fragments will be added to.  Ignored if
 #' `proj` is a `BPCellsDataset`
-#' @param fragment_qc (function) Function that will filter for high-quality cells.  QC information will be written into
-#' `proj` as well.  If `fragment_qc` is `NULL`, frags will not be filtered.
 #' @details
 #' ** Fragment dataset placement **
 #' `add_fragments()` attempts to route to the dataset with the same name as `dataset_name`.  In the case
@@ -118,15 +238,13 @@ add_fragments.BPCellsProject <- function(
   proj,
   frags,
   frags_name,
-  dataset_name = character(0),
-  fragment_qc = NULL # can be qc_fragments instead
+  dataset_name = character(0)
 ) {
   # Validate data
   assert_for(proj, "BPCellsProject")
   assert_for(frags, "IterableFragments")
   assert_for(frags_name, "character")
   assert_for(dataset_name, "character")
-  # assert_for(fragment_qc, c("function", "NULL"))
   # Determine which dataset to use
   if (identical(dataset_name, character(0))) {
     assertthat::assert_that(
@@ -148,9 +266,113 @@ add_fragments.BPCellsProject <- function(
     proj$datasets[[dataset_name]],
     frags,
     frags_name,
-    fragment_qc,
     proj$genome
   )
   validate_BPCellsProject(proj)
   return(proj)
+}
+
+
+########################################################################
+# get_fragments_names() method definition
+########################################################################
+
+#' Get all fragment names
+#' @export
+get_fragment_names <- function(proj, ...) {
+  UseMethod("get_fragments_names")
+}
+#' Get all fragment names from a BPCellsDataset
+#' @export
+get_fragment_names.BPCellsDataset <- function(
+  proj
+) {
+  return(names(proj$fragments))
+}
+#' Get all fragment names from a BPCellsProject
+#' @param as_list (logical) If `TRUE`, return a list of fragment names for each dataset.  If `FALSE`, return a single vector of fragment names.
+#' @export
+get_fragment_names.BPCellsProject <- function(
+  proj,
+  datasets = character(0),
+  as_list = FALSE
+) {
+  assert_for(datasets, "character")
+  frags_names <- character(0)
+  if (length(datasets) == 0) {
+    datasets <- names(proj$datasets)
+  } else {
+    assertthat::assert_that(
+      all(datasets %in% names(proj$datasets)),
+      msg = sprintf(
+        "datasets %s not found in project",
+        pretty_print_vector(datasets, max_len = 5)
+      )
+    )
+  }
+  frags_names <- purrr::map(
+    datasets,
+    ~ get_fragment_names(proj$datasets[[.x]])
+  )
+  if (as_list) {
+    return(frags_names)
+  }
+  frags_names <- frags_names %>%
+    unlist(use.names = FALSE) %>%
+    unique()
+  return(frags_names)
+}
+
+
+#' Smart selection for an fragment name in a BPCells{Project, Dataset} object.
+#' @param proj (BPCellsDataset | BPCellsProject) The project or dataset to select the assay from.
+#' @param frags_name (character) The name of the fragments to select.
+#' @details
+#' Will error out in the following cases:
+#' - If there are multiple fragments in the project or dataset and no fragment name is provided.
+#' - If the provided fragment name does not match any fragment in the project or dataset
+#' - If there are no fragments in the project or dataset
+#' @return (character) The name of the selected fragments.
+#' @keywords internal
+#' @export
+select_fragment_name <- function(
+  proj,
+  frags_name = character(0)
+) {
+  assert_for(proj, c("BPCellsDataset", "BPCellsProject"))
+  assert_for(frags_name, "character")
+  assertthat::assert_that(
+    length(frags_name) <= 1,
+    msg = "Can only select one fragment at a time."
+  )
+  all_frags <- get_fragment_names(proj)
+  if (is(proj, "BPCellsProject")) {
+    all_frags <- unique(unlist(all_frags))
+  }
+  if (length(all_frags) == 0) {
+    rlang::abort(
+      "No fragments found in project or dataset. Please insert fragments first."
+    )
+  } else if (length(all_frags) > 1) {
+    if (identical(frags_name, character(0))) {
+      rlang::abort(
+        "Multiple fragments found in project or dataset. Please specify `frags_name`."
+      )
+    } else if (!(frags_name %in% all_frags)) {
+      rlang::abort(sprintf(
+        "Fragments %s not found in project or dataset.",
+        frags_name
+      ))
+    }
+  } else if (length(all_frags) == 1) {
+    if (identical(frags_name, character(0))) {
+      frags_name <- all_frags[1]
+    } else if (!(frags_name %in% all_frags)) {
+      rlang::abort(sprintf(
+        "Fragments %s not found in project or dataset.",
+        frags_name
+      ))
+    }
+  }
+  return(frags_name)
 }

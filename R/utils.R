@@ -23,11 +23,12 @@ assert_for <- function(x, type) {
         )
       )
     }
-  } else
+  } else {
     assertthat::assert_that(
       any(purrr::map_vec(type, ~ is(x, .x))),
       msg = sprintf("values must be one of: %s", paste0(type, collapse = ', '))
     )
+  }
 }
 
 #' @export
@@ -56,18 +57,137 @@ pretty_print_vector <- function(
   res
 }
 
-
 # Helper function to convert logical/character indexing into numeric indexing
 # From BPCells core
 selection_index <- function(selection, dim_len, dimnames) {
   if (!rlang::is_missing(selection)) {
     indices <- seq_len(dim_len)
     names(indices) <- dimnames
-    if (!is.logical(selection)) assert_distinct(selection, n = 2)
+    if (!is.logical(selection)) {
+      assert_distinct(selection, n = 2)
+    }
     res <- vctrs::vec_slice(indices, selection)
     names(res) <- NULL
     return(res)
   } else {
     return(rlang::missing_arg())
+  }
+}
+
+#################
+# Assertion helpers from BPCells
+#################
+
+argument_name <- function(arg, n) {
+  arg_name <- substitute(arg)
+  for (f in seq_len(n)) {
+    arg_name <- do.call(substitute, list(arg_name, parent.frame(f)))
+  }
+  arg_name <- deparse(arg_name)
+  return(arg_name)
+}
+
+pretty_error <- function(arg, msg, n) {
+  arg_name <- argument_name(arg, n + 1)
+
+  fn_name <- rlang::call_name(sys.call(-(1 + n)))
+
+  trace <- paste0(
+    format(rlang::trace_back(bottom = parent.frame(n))),
+    collapse = "\n"
+  )
+
+  message <- sprintf(
+    "In function %s: \"%s\" %s\n%s",
+    fn_name,
+    arg_name,
+    msg,
+    trace
+  )
+
+  stop(message, call. = FALSE)
+}
+
+assert_distinct <- function(vector, n = 1) {
+  if (anyDuplicated(vector)) {
+    pretty_error(vector, "must not have duplicated values", n)
+  }
+}
+
+assert_greater_than_zero <- function(vector, n = 1) {
+  assert_is_numeric(vector, n + 1)
+  if (any(vector <= 0)) pretty_error(vector, "must be greater than zero", n)
+}
+assert_is_numeric <- function(x, n = 1) {
+  if (!is.numeric(x)) pretty_error(x, "must be numeric", n)
+}
+
+assert_is_character <- function(x, n = 1) {
+  if (!is.character(x)) pretty_error(x, "must be a character vector", n)
+}
+
+assert_len <- function(x, len, n = 1) {
+  if (length(x) != len) pretty_error(x, sprintf("must have length %s", len), n)
+}
+
+assert_is_wholenumber <- function(x, n = 1) {
+  assert_is_numeric(x, n + 1)
+  # Taken from documentation for is.integer
+  if (any(abs(x - round(x)) >= .Machine$double.eps^0.5)) {
+    pretty_error(x, "must be a whole number", n)
+  }
+}
+assert_is_mat <- function(object, n = 1) {
+  # matrices have length set to row*col instead of being 1, so we need to check dim as well
+  if (!canCoerce(object, "IterableMatrix")) {
+    pretty_error(
+      object,
+      "must either be an IterableMatrix or coercible to an IterableMatrix",
+      n
+    )
+  }
+}
+assert_true <- function(expr, n = 1) {
+  if (!expr) pretty_error(expr, "is not true", n)
+}
+
+assert_has_names <- function(x, names, n = 1) {
+  if (!all(names %in% names(x))) {
+    pretty_error(
+      x,
+      sprintf("is missing names: %s", toString(setdiff(names, names(x)))),
+      n
+    )
+  }
+}
+
+assert_not_na <- function(x, n = 1) {
+  if (anyNA(x)) pretty_error(x, "has NA entries", n)
+}
+
+assert_not_null <- function(x, n = 1) {
+  if (is.null(x)) pretty_error(x, "is NULL", n)
+}
+
+normalize_length <- function(x, len, n = 1) {
+  if (length(x) == 1) {
+    return(rep(x, len))
+  }
+  assert_len(x, len, n + 1)
+  return(x)
+}
+
+assert_has_package <- function(packages, n = 1) {
+  missing <- c()
+  for (p in packages) {
+    if (!requireNamespace(p, quietly = TRUE)) {
+      missing <- c(missing, p)
+    }
+  }
+  if (length(missing) > 0) {
+    stop(
+      sprintf("Missing required package(s): %s", toString(missing)),
+      .call = FALSE
+    )
   }
 }

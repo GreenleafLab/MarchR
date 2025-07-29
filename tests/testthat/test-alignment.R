@@ -24,8 +24,8 @@ test_that("align_cells intersect works", {
   )
   colnames(m2) <- c("c_2", "c_3", "c_4", "c_1")
   ds <- BPCellsDataset()
-  ds <- add_matrix(ds, m1, "RNA", align_cells = FALSE)
-  ds <- add_matrix(ds, m2, "ATAC", align_cells = FALSE)
+  ds <- add_matrix(ds, m1, "RNA")
+  ds <- add_matrix(ds, m2, "ATAC")
   out <- align_cells(ds, how = "intersect")
 
   expected <- intersect(colnames(m1), colnames(m2))
@@ -51,8 +51,8 @@ test_that("align_cells zero_fill adds union of cells and zeros missing entries",
     col_name_prefix = "c"
   )
   ds <- BPCellsDataset()
-  ds <- add_matrix(ds, m1, "RNA", align_cells = FALSE)
-  ds <- add_matrix(ds, m2, "ATAC", align_cells = FALSE)
+  ds <- add_matrix(ds, m1, "RNA")
+  ds <- add_matrix(ds, m2, "ATAC")
   out <- align_cells(ds, how = "zero_fill")
 
   # union of columns = c1, c2, c3, c4

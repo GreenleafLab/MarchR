@@ -9,8 +9,6 @@
   mat,
   mat_name = character(0),
   dataset_name = character(0),
-  align_cells = FALSE,
-  align_assay = FALSE,
   overwrite = FALSE
 )
 }

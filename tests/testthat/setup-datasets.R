@@ -72,14 +72,12 @@ create_test_dataset <- function(
   dataset <- add_matrix(
     dataset,
     mat_1,
-    mat_name = "RNA",
-    align_cells = FALSE
+    mat_name = "RNA"
   )
   dataset <- add_matrix(
     dataset,
     mat_2,
-    mat_name = "ATAC",
-    align_cells = FALSE
+    mat_name = "ATAC"
   )
 
   # add fragments
@@ -95,7 +93,7 @@ create_test_dataset <- function(
       cell_acc <- append(cell_acc, list(frags))
     }
     frags <- dplyr::bind_rows(cell_acc) %>% as("IterableFragments")
-    dataset <- add_fragments(dataset, frags, "fragments", fragment_qc = NULL)
+    dataset <- add_fragments(dataset, frags, "fragments")
   }
   return(dataset)
 }

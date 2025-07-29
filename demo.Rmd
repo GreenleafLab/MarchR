@@ -20,3 +20,38 @@ proj <- add_fragments(proj, demo_frags, frags_name = 'demo_fragments')
 ```{r}
 get_assay_names(proj)
 ```
+
+```{r}
+proj <- qc_matrix(proj, assay = 'demo_matrix')
+```
+
+```{r}
+get_matrix_qc(proj, assay = 'demo_matrix')
+```
+
+```{r}
+plot_knee(get_matrix_qc(proj, assay = 'demo_matrix'))
+```
+
+
+```{r}
+# Add genome object that contains gene annotations, blacklist, and chromosome sizes
+user_data_dir <- file.path(
+  tools::R_user_dir("BPcells", which = "data"),
+  'test_data'
+)
+proj <- set_gene_annotations(proj, dir_name = user_data_dir)
+proj <- set_blacklist(proj, dir_name = user_data_dir)
+proj <- set_chrom_sizes(proj, dir_name = user_data_dir)
+```
+
+```{r}
+# Add fragments
+proj <- add_fragments(proj, demo_frags, frags_name = 'demo_fragments')
+```
+
+
+```{r}
+# Run fragment QC
+proj <- qc_fragments(proj, assay = 'demo_fragments')
+```

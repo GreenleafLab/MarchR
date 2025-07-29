@@ -76,13 +76,33 @@ qc_matrix.BPCellsProject <- function(
   return(proj)
 }
 
+
+#' @export
+get_matrix_qc <- function(proj, ...) {
+  UseMethod("get_matrix_qc")
+}
+#' @export
+get_matrix_qc.BPCellsDataset <- function(
+  proj,
+  assay_name = character(0)
+) {
+  assert_for(assay_name, "character")
+  assay_name <- select_assay_name(proj, assay_name)
+  if (!(assay_name %in% names(proj$qc_matrices))) {
+    rlang::abort(sprintf(
+      "matrix %s not found in dataset",
+      assay_name
+    ))
+  }
+  return(proj$qc_matrices[[assay_name]])
+}
 #' Get matrix qc metrics
 #' @param proj (BPCellsProject) The project to get the qc metrics from.
 #' @param dataset_name (character) The dataset that the matrix is in.
 #' @param assay_name (character) The name of the matrix to get the qc metrics from.
 #' @return (data.frame) A data frame with the qc metrics for the matrix.
 #' @export
-get_matrix_qc <- function(
+get_matrix_qc.BPCellsProject <- function(
   proj,
   dataset_name = character(0),
   assay_name = character(0)
@@ -91,16 +111,11 @@ get_matrix_qc <- function(
   assert_for(dataset_name, "character")
   assert_for(assay_name, "character")
 
-  assay_name <- select_assay_name(proj, assay_name)
   dataset_name <- select_dataset_name(proj, dataset_name)
-  if (!(assay_name %in% names(proj$datasets[[dataset_name]]$qc_matrices))) {
-    rlang::abort(sprintf(
-      "matrix %s not found in dataset %s",
-      assay_name,
-      dataset_name
-    ))
-  }
-  return(proj$datasets[[dataset_name]]$qc_matrices[[assay_name]])
+  return(get_matrix_qc(
+    proj$datasets[[dataset_name]],
+    assay_name = assay_name
+  ))
 }
 
 #' Zero fill a matrix to have all cells in `all_cells`, including ordering.
@@ -187,7 +202,6 @@ add_matrix.BPCellsDataset <- function(
   proj,
   mat,
   mat_name = character(0),
-  align_cells = FALSE,
   overwrite = FALSE
 ) {
   assert_for(mat, "IterableMatrix")
@@ -201,9 +215,9 @@ add_matrix.BPCellsDataset <- function(
     ))
   }
   proj$matrices[[mat_name]] <- mat
-  # Check to see all matrices have the same cells, then make them align if `align_cells`
-  if ((!validate_cell_alignment(proj)) && (align_cells)) {
-    proj <- align_cells(proj)
+  # Check to see all matrices have the same cells, then set cells_matching
+  if (!validate_cell_alignment(proj)) {
+    proj$cells_matching <- FALSE
   }
   return(proj)
 }
@@ -216,8 +230,6 @@ add_matrix.BPCellsProject <- function(
   mat,
   mat_name = character(0),
   dataset_name = character(0),
-  align_cells = FALSE,
-  align_assay = FALSE,
   overwrite = FALSE
 ) {
   # Validate data
@@ -247,17 +259,16 @@ add_matrix.BPCellsProject <- function(
     proj$datasets[[dataset_name]],
     mat,
     mat_name,
-    align_cells = align_cells,
     overwrite = overwrite
   )
-  # Align all matrices across datasets with the same assay name
+  # Check alignment status of cells and assays
+  cells_matching <- validate_cell_alignment(proj)[[dataset_name]]
+  proj$datasets[[dataset_name]]$cells_matching <- cells_matching
+  proj$project_attr$cells_matching[[dataset_name]] <- cells_matching
   assays_aligned <- validate_assay_alignment(proj, assays = mat_name)[[
     mat_name
   ]]
   proj$project_attr$feats_matching[[mat_name]] <- assays_aligned
-  if ((!proj$project_attr$feats_matching[[mat_name]]) && align_assay) {
-    proj <- align_assays(proj, assays = mat_name)
-  }
   validate_BPCellsProject(proj)
   return(proj)
 }

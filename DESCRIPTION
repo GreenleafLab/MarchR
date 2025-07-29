@@ -18,7 +18,7 @@ Imports:
     magrittr,
     Rcpp (>= 1.0.13)
 Remotes:
-    bnprks/BPCells/r
+    github::bnprks/BPCells/r@ia/partials-and-clustering-changes
 Depends:
     R (>= 4.0.0),
     BPCells

@@ -4,13 +4,7 @@
 \alias{add_matrix.BPCellsDataset}
 \title{Add a matrix to a BPCellsDataset}
 \usage{
-\method{add_matrix}{BPCellsDataset}(
-  proj,
-  mat,
-  mat_name = character(0),
-  align_cells = FALSE,
-  overwrite = FALSE
-)
+\method{add_matrix}{BPCellsDataset}(proj, mat, mat_name = character(0), overwrite = FALSE)
 }
 \description{
 Add a matrix to a BPCellsDataset

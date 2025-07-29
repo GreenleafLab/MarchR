@@ -78,11 +78,13 @@ get_assay_names.BPCellsDataset <- function(
   return(names(proj$matrices))
 }
 #' Get all assay names
-#' @param dataset (character) Which datasets to retrieve assay names from.  If NULL return assay names within all datasets.
+#' @param datasets (character) Which datasets to retrieve assay names from.  If NULL return assay names within all datasets.
+#' @param as_list (logical) If TRUE, return a list of assay names for each dataset.  Else, return a single vector of unique assay names across all datasets.
 #' @export
 get_assay_names.BPCellsProject <- function(
   proj,
-  datasets = NULL
+  datasets = NULL,
+  as_list = FALSE
 ) {
   assert_for(datasets, c("NULL", "character"))
   assay_names <- character(0)
@@ -92,12 +94,15 @@ get_assay_names.BPCellsProject <- function(
   assay_names <- purrr::map(
     datasets,
     ~ get_assay_names(proj$datasets[[.x]])
-  ) %>%
-    unlist(use.names = FALSE)
-  assay_names <- unique(assay_names)
+  )
+  if (as_list) {
+    return(assay_names)
+  }
+  assay_names <- assay_names %>%
+    unlist(use.names = FALSE) %>%
+    unique()
   return(assay_names)
 }
-
 
 ########################################################################
 # align_assays() method definition
@@ -115,7 +120,6 @@ align_assays <- function(proj, assays = NULL) {
       msg = "Assay names not found in project."
     )
   }
-
   # Apply intersect to all matrices with the same assay name
   for (assay_name in assays) {
     feature_names <- list()
