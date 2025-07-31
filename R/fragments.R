@@ -137,14 +137,21 @@ qc_fragments.BPCellsProject <- function(
 }
 
 #' Get fragment qc metrics
+#' @param proj (BPCellsProject; BPCellsDataset) The project to get the qc metrics from.
+#' @param frags_name (character) The name of the fragments to get the qc metrics from.
+#' @return (data.frame) A data frame with the qc metrics for the fragments.
+#' @rdname get_fragment_qc
 #' @export
 get_fragment_qc <- function(
   proj,
+  frags_name = character(0),
   ...
 ) {
   UseMethod("get_fragment_qc")
 }
 #' @export
+#' @rdname get_fragment_qc
+#' @method get_fragment_qc BPCellsDataset
 get_fragment_qc.BPCellsDataset <- function(
   proj,
   frags_name = character(0)
@@ -161,11 +168,9 @@ get_fragment_qc.BPCellsDataset <- function(
   )
   return(proj$qc_frags[[frags_name]])
 }
-#' Get fragment qc metrics
-#' @param proj (BPCellsProject) The project to get the qc metrics from.
 #' @param dataset_name (character) The dataset that the fragments are in.
-#' @param frags_name (character) The name of the fragments to get the qc metrics from.
-#' @return (data.frame) A data frame with the qc metrics for the fragments.
+#' @rdname get_fragment_qc
+#' @method get_fragment_qc BPCellsProject
 #' @export
 get_fragment_qc.BPCellsProject <- function(
   proj,
@@ -194,22 +199,21 @@ get_fragment_qc.BPCellsProject <- function(
 # add_fragments() method definition
 ########################################################################
 
-#' @export
+#' Add fragments to a BPCellsDataset or a BPCellsProject
+#' @param proj (BPCellsDataset; BPCellsProject) Object that frags will be added to.
+#' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
+#' @param frags_name (character) What `frags` will be named in `proj`.
+#' @rdname add_fragments
 add_fragments <- function(proj, ...) {
   UseMethod("add_fragments")
 }
-
-#' Add fragments to a BPCellsDataset
-#' @param proj (BPCellsDataset) Object that frags will be added to.
-#' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
-#' @param frags_name (character) What `frags` will be named in `proj`.
-#' @param genome (Genome) Genome that is used for fragment qc.  If fragment qc is `NULL`, this will be unused.
+#' @rdname add_fragments
 #' @export
 add_fragments.BPCellsDataset <- function(
   proj,
   frags,
   frags_name,
-  genome = NULL
+  ...
 ) {
   # Validate data
   assert_for(frags, "IterableFragments")
@@ -223,11 +227,8 @@ add_fragments.BPCellsDataset <- function(
   }
   return(proj)
 }
-#' Add fragments to a BPCellsProject or a BPCellsDataset
-#' @param proj (BPCellsProject, BPCellsDataset) Object that frags will be added to.
-#' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
-#' @param dataset_name (character) Which dataset in a BPCellsProject that the fragments will be added to.  Ignored if
-#' `proj` is a `BPCellsDataset`
+#' @rdname add_fragments
+#' @param dataset_name (character) Which dataset in a BPCellsProject that the fragments will be added to.
 #' @details
 #' ** Fragment dataset placement **
 #' `add_fragments()` attempts to route to the dataset with the same name as `dataset_name`.  In the case
@@ -238,7 +239,8 @@ add_fragments.BPCellsProject <- function(
   proj,
   frags,
   frags_name,
-  dataset_name = character(0)
+  dataset_name = character(0),
+  ...
 ) {
   # Validate data
   assert_for(proj, "BPCellsProject")
@@ -249,7 +251,7 @@ add_fragments.BPCellsProject <- function(
   if (identical(dataset_name, character(0))) {
     assertthat::assert_that(
       length(proj$datasets) < 2,
-      msg = "`frags_name` must be defined if there is more than one dataset in `proj`"
+      msg = "`dataset_name` must be defined if there is more than one dataset in `proj`"
     )
     if (length(proj$datasets) == 1) {
       dataset_name = names(proj$datasets)[1]

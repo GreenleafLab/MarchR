@@ -36,7 +36,7 @@ align_cells.BPCellsDataset <- function(
     all_cells <- purrr::map(proj$matrices, colnames)
     # Do this so we don't crash while reducing
     if (length(unlist(all_cells)) == 0) {
-      all_cells <- unlist(all_cells, use.nmaes = FALSE)
+      all_cells <- unlist(all_cells, use.names = FALSE)
     } else {
       all_cells <- purrr::reduce(all_cells, intersect)
     }

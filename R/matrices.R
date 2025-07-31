@@ -75,12 +75,17 @@ qc_matrix.BPCellsProject <- function(
   )
   return(proj)
 }
+#' Get matrix qc metrics
+#' @param proj (BPCellsProject; BPCellsDataset) The project/dataset to get the qc metrics from.
 
-
+#' @param assay_name (character) The name of the matrix to get the qc metrics from.
+#' @return (data.frame) A data frame with the qc metrics for the matrix.
+#' @rdname get_matrix_qc
 #' @export
 get_matrix_qc <- function(proj, ...) {
   UseMethod("get_matrix_qc")
 }
+#' @rdname get_matrix_qc
 #' @export
 get_matrix_qc.BPCellsDataset <- function(
   proj,
@@ -96,11 +101,8 @@ get_matrix_qc.BPCellsDataset <- function(
   }
   return(proj$qc_matrices[[assay_name]])
 }
-#' Get matrix qc metrics
-#' @param proj (BPCellsProject) The project to get the qc metrics from.
+#' @rdname get_matrix_qc
 #' @param dataset_name (character) The dataset that the matrix is in.
-#' @param assay_name (character) The name of the matrix to get the qc metrics from.
-#' @return (data.frame) A data frame with the qc metrics for the matrix.
 #' @export
 get_matrix_qc.BPCellsProject <- function(
   proj,
@@ -382,3 +384,22 @@ get_values.BPCellsProject <- function(proj) {
   values <- do.call(cbind, values)
   return(values)
 }
+
+# subtitle: Matrix Operations for BPCellsProject
+# contents:
+# - BPCellsProjects
+# - get_assay_names.BPCellsProject
+# - add_matrix.BPCellsProject
+# - cell_names
+# - get_matrix_qc.BPCellsProject
+# - get_fragment_qc.BPCellsProject
+# - plot_knee
+# - plot_tss
+# subtitle: Subsetting Operations for BPCellsProject
+# contents:
+# - subset_project.BPCellsProject
+# - subset_assays.BPCellsProject
+# - subset_cells
+# - select_dataset
+# - '`[.BPCellsProject`'
+# - '`[[.BPCellsProject`'
