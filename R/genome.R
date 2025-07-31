@@ -35,8 +35,12 @@ set_gene_annotations.Genome <- function(
   # Validate inputs
   annotation_type <- match.arg(annotation_type)
   assert_for(name, "character")
-  if (length(name) == 0) name <- annotation_type
-  if (is.null(dir_name)) dir_name <- tempdir()
+  if (length(name) == 0) {
+    name <- annotation_type
+  }
+  if (is.null(dir_name)) {
+    dir_name <- tempdir()
+  }
 
   # Get gene annotations
   if (annotation_type == "transcripts") {
@@ -45,11 +49,16 @@ set_gene_annotations.Genome <- function(
       features = 'transcript',
       ...
     )
-  } else gene_annotation <- BPCells::read_gencode_genes(dir = dir_name, ...)
+  } else {
+    gene_annotation <- BPCells::read_gencode_genes(dir = dir_name, ...)
+  }
 
   # Add `gene_annotation` to `annotations`
-  if (is(x, "Genome")) x$annotations[[name]] <- gene_annotation else
+  if (is(x, "Genome")) {
+    x$annotations[[name]] <- gene_annotation
+  } else {
     x$genome$annotations[[name]] <- gene_annotation
+  }
   return(x)
 }
 
@@ -74,7 +83,9 @@ set_gene_annotations.BPCellsProject <- function(
   # Validate inputs
   assert_for(name, "character")
   annotation_type <- match.arg(annotation_type)
-  if (length(name) == 0) name <- annotation_type
+  if (length(name) == 0) {
+    name <- annotation_type
+  }
   dir_name <- ifelse(identical(dir_name, character(0)), x$dir, dir_name)
 
   # Add gene annotations to project
@@ -92,11 +103,26 @@ set_gene_annotations.BPCellsProject <- function(
 # set_blacklist() method definition
 ########################################################################
 
+#' Add a blacklist to an object
+#' @param x (Genome or BPCellsProject) The object to add the blacklist to.
+#' @param genome (character) The genome assembly to use. Default is "hg38".
+#' @param name (character) The name of the blacklist. Default is "blacklist".
+#' @param dir_name (character) The directory where the blacklist file is stored.
+#' If not provided, defaults to a temporary directory.
+#' @param ... Additional arguments for future extensibility.
 #' @export
-set_blacklist <- function(x, ...) {
+#' @rdname set_blacklist
+set_blacklist <- function(
+  x,
+  genome = 'hg38',
+  name = 'blacklist',
+  dir_name = character(0),
+  ...
+) {
   UseMethod("set_blacklist")
 }
 #' @export
+#' @rdname set_blacklist
 set_blacklist.Genome <- function(
   x,
   genome = "hg38",
@@ -112,6 +138,7 @@ set_blacklist.Genome <- function(
   return(x)
 }
 #' @export
+#' @rdname set_blacklist
 set_blacklist.BPCellsProject <- function(
   x,
   genome = "hg38",
@@ -134,10 +161,19 @@ set_blacklist.BPCellsProject <- function(
 ########################################################################
 # set_chrom_sizes() method definition
 ########################################################################
+#' Set chromosome sizes for a Genome or BPCellsProject object
+#' @param x (Genome or BPCellsProject) The object to set chromosome sizes for.
+#' @param genome (character) The genome assembly to use. Default is "hg38".
+#' @param dir_name (character) The directory where the chromosome sizes file is stored.
+#' If not provided, defaults to a temporary directory.
+#' @param ... Additional arguments for future extensibility.
+#' @details Wraps `BPCells::read_ucsc_chrom_sizes()`.
+#' @rdname set_chrom_sizes
 #' @export
-set_chrom_sizes <- function(x, ...) {
+set_chrom_sizes <- function(x, genome = 'hg38', dir_name = character(0), ...) {
   UseMethod("set_chrom_sizes")
 }
+#' @rdname set_chrom_sizes
 #' @export
 set_chrom_sizes.Genome <- function(
   x,
@@ -151,6 +187,7 @@ set_chrom_sizes.Genome <- function(
   x$chromosome_size <- BPCells::read_ucsc_chrom_sizes(dir_name, genome)
   return(x)
 }
+#' @rdname set_chrom_sizes
 #' @export
 set_chrom_sizes.BPCellsProject <- function(
   x,

@@ -20,10 +20,11 @@ reference:
   contents:
   - set_gene_annotations.BPCellsProject
   - set_gene_annotations.Genome
+  - set_blacklist
+  - set_chrom_sizes
 - subtitle: Matrix Operations
   contents:
-  - add_matrix.BPCellsDataset
-  - add_matrix.BPCellsProject
+  - add_matrix
   - get_assay_names.BPCellsDataset
   - get_assay_names.BPCellsProject
   - get_values
@@ -38,8 +39,7 @@ reference:
   contents:
   - select_dataset
   - subset_cells
-  - subset_assays.BPCellsDataset
-  - subset_assays.BPCellsProject
+  - subset_assays
   - subset_project.BPCellsDataset
   - subset_project.BPCellsProject
   - subset_cells
@@ -57,8 +57,6 @@ reference:
 - subtitle: Fragment operations
   contents: 
   - add_fragments
-  - get_fragment_names.BPCellsDataset
-  - get_fragment_names.BPCellsProject
   - get_fragment_names
 - subtitle: Plotting
   contents:
@@ -75,6 +73,11 @@ reference:
   - insert_dataset
   - cell_names
   - set_gene_annotations.BPCellsProject
+- subtitle: Genome Methods for BPCellsProject
+- contents:
+  - set_gene_annotations.BPCellsProject
+  - set_blacklist.BPCellsProject
+  - set_chrom_sizes.BPCellsProject
 - subtitle: Fragment Operations for BPCellsProject
 - contents:
   - add_fragments
@@ -91,7 +94,6 @@ reference:
   - subset_project.BPCellsProject
   - '`[.BPCellsProject`'
   - '`[[.BPCellsProject`'
-  - subset_assays.BPCellsProject
 - subtitle: Quality Control for BPCellsProject
 - contents:
   - get_matrix_qc
@@ -122,7 +124,6 @@ reference:
   - get_fragment_qc.BPCellsDataset
 - subtitle: Subsetting Operations for BPCellsDataset
 - contents:
-  - select_dataset
   - subset_assays.BPCellsDataset
   - subset_project.BPCellsDataset
   - subset_cells

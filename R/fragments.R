@@ -274,6 +274,9 @@ add_fragments.BPCellsProject <- function(
   return(proj)
 }
 
+########################################################################
+# get_fragments() method definition
+########################################################################
 
 ########################################################################
 # get_fragment_names() method definition
@@ -281,18 +284,25 @@ add_fragments.BPCellsProject <- function(
 
 #' Get all fragment names
 #' @export
+#' @rdname get_fragment_names
 get_fragment_names <- function(proj, ...) {
   UseMethod("get_fragment_names")
 }
-#' Get all fragment names from a BPCellsDataset
+#' @return
+#'  **get_fragment_names<BPCellsDataset>**: A character vector of fragment names in the dataset.
 #' @export
+#' @rdname get_fragment_names
 get_fragment_names.BPCellsDataset <- function(
   proj
 ) {
   return(names(proj$fragments))
 }
-#' Get all fragment names from a BPCellsProject
+#' @param datasets (character) A vector of dataset names to get fragment names from
 #' @param as_list (logical) If `TRUE`, return a list of fragment names for each dataset.  If `FALSE`, return a single vector of fragment names.
+#' @return
+#' **get_fragment_names<BPCellsProject>**: If `as_list = FALSE`, a character vector of all fragment names in the project.
+#' If `as_list = TRUE`, a named list with dataset names as keys and character vectors of fragment names as values.
+#' @rdname get_fragment_names
 #' @export
 get_fragment_names.BPCellsProject <- function(
   proj,

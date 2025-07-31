@@ -45,11 +45,36 @@
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">get_fragment_names</span><span class="op">(</span><span class="va">proj</span>, <span class="va">...</span><span class="op">)</span></span></code></pre></div>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">get_fragment_names</span><span class="op">(</span><span class="va">proj</span>, <span class="va">...</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># S3 method for class 'BPCellsDataset'</span></span>
+<span><span class="fu">get_fragment_names</span><span class="op">(</span><span class="va">proj</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># S3 method for class 'BPCellsProject'</span></span>
+<span><span class="fu">get_fragment_names</span><span class="op">(</span><span class="va">proj</span>, datasets <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>, as_list <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span></code></pre></div>
     </div>
 
+    <div class="section level2">
+    <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
 
-  </main></div>
+
+<dl><dt id="arg-datasets">datasets<a class="anchor" aria-label="anchor" href="#arg-datasets"></a></dt>
+<dd><p>(character) A vector of dataset names to get fragment names from</p></dd>
+
+
+<dt id="arg-as-list">as_list<a class="anchor" aria-label="anchor" href="#arg-as-list"></a></dt>
+<dd><p>(logical) If <code>TRUE</code>, return a list of fragment names for each dataset.  If <code>FALSE</code>, return a single vector of fragment names.</p></dd>
+
+</dl></div>
+    <div class="section level2">
+    <h2 id="value">Value<a class="anchor" aria-label="anchor" href="#value"></a></h2>
+    <p><strong>get_fragment_names<bpcellsdataset></bpcellsdataset></strong>: A character vector of fragment names in the dataset.</p>
+<p><strong>get_fragment_names<bpcellsproject></bpcellsproject></strong>: If <code>as_list = FALSE</code>, a character vector of all fragment names in the project.
+If <code>as_list = TRUE</code>, a named list with dataset names as keys and character vectors of fragment names as values.</p>
+    </div>
+
+  </main><aside class="col-md-3"><nav id="toc" aria-label="Table of contents"><h2>On this page</h2>
+    </nav></aside></div>
 
 
     <footer><div class="pkgdown-footer-left">

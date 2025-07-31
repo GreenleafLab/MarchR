@@ -258,13 +258,19 @@ plot_knee.BPCellsProject <- function(
 # add_matrix() method definition
 ########################################################################
 
+#' Add a matrix.
+#' @param proj (BPCellsProject or BPCellsDataset) The project or dataset to add the matrix to.
+#' @param mat (IterableMatrix) The matrix to add.
+#' @param mat_name (character) The name of the matrix to add.
+#' @param overwrite (logical) If `TRUE`, overwrite the matrix if it already exists.
+#' If `FALSE`, an error will be raised if the matrix already exists.
 #' @export
-add_matrix <- function(proj, ...) {
+#' @rdname add_matrix
+add_matrix <- function(proj, mat, mat_name, overwrite = FALSE, ...) {
   UseMethod("add_matrix")
 }
-#' Add a matrix to a BPCellsDataset
-#'
 #' @export
+#' @rdname add_matrix
 add_matrix.BPCellsDataset <- function(
   proj,
   mat,
@@ -288,9 +294,7 @@ add_matrix.BPCellsDataset <- function(
   }
   return(proj)
 }
-
-#' Add a matrix to a BPCellsProject
-#'
+#' @rdname add_matrix
 #' @export
 add_matrix.BPCellsProject <- function(
   proj,
@@ -384,22 +388,3 @@ get_values.BPCellsProject <- function(proj) {
   values <- do.call(cbind, values)
   return(values)
 }
-
-# subtitle: Matrix Operations for BPCellsProject
-# contents:
-# - BPCellsProjects
-# - get_assay_names.BPCellsProject
-# - add_matrix.BPCellsProject
-# - cell_names
-# - get_matrix_qc.BPCellsProject
-# - get_fragment_qc.BPCellsProject
-# - plot_knee
-# - plot_tss
-# subtitle: Subsetting Operations for BPCellsProject
-# contents:
-# - subset_project.BPCellsProject
-# - subset_assays.BPCellsProject
-# - subset_cells
-# - select_dataset
-# - '`[.BPCellsProject`'
-# - '`[[.BPCellsProject`'

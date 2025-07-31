@@ -2,9 +2,26 @@
 % Please edit documentation in R/fragments.R
 \name{get_fragment_names}
 \alias{get_fragment_names}
+\alias{get_fragment_names.BPCellsDataset}
+\alias{get_fragment_names.BPCellsProject}
 \title{Get all fragment names}
 \usage{
 get_fragment_names(proj, ...)
+
+\method{get_fragment_names}{BPCellsDataset}(proj)
+
+\method{get_fragment_names}{BPCellsProject}(proj, datasets = character(0), as_list = FALSE)
+}
+\arguments{
+\item{datasets}{(character) A vector of dataset names to get fragment names from}
+
+\item{as_list}{(logical) If \code{TRUE}, return a list of fragment names for each dataset.  If \code{FALSE}, return a single vector of fragment names.}
+}
+\value{
+\strong{get_fragment_names\if{html}{\out{<BPCellsDataset>}}}: A character vector of fragment names in the dataset.
+
+\strong{get_fragment_names\if{html}{\out{<BPCellsProject>}}}: If \code{as_list = FALSE}, a character vector of all fragment names in the project.
+If \code{as_list = TRUE}, a named list with dataset names as keys and character vectors of fragment names as values.
 }
 \description{
 Get all fragment names
