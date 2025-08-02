@@ -15,7 +15,6 @@
 #' @param cell_subset (character vector; logical vector; numeric vector) A subset of cells to keep in the matrices. Requires that
 #' the matrices are cell aligned if provided.
 #' @param subset_fragments (logical) If TRUE, subset fragments to only include the cells in `cell_subset`.
-#' @param subset_metadata (logical) If TRUE, subset metadata to only include the cells in `cell_subset`.
 #' @param values_only (logical) If TRUE, return the matrices concatenated together.
 #' @export
 subset_cells <- function(proj, ...) {
@@ -27,7 +26,6 @@ subset_cells.BPCellsDataset <- function(
   proj,
   cell_subset,
   subset_fragments = TRUE,
-  subset_metadata = TRUE,
   values_only = FALSE
 ) {
   if (!rlang::is_missing(cell_subset)) {
@@ -60,12 +58,10 @@ subset_cells.BPCellsDataset <- function(
     }
   }
   # metadata subsetting
-  if (subset_metadata) {
-    if (is.data.frame(proj$cell_metadata) || is.matrix(proj$cell_metadata)) {
-      proj$cell_metadata <- proj$cell_metadata[, cell_subset, drop = FALSE]
-    } else if (!is.null(proj$cell_metadata)) {
-      rlang::abort("cell_metadata must be a data frame to subset by cells")
-    }
+  if (is.data.frame(proj$cell_metadata) || is.matrix(proj$cell_metadata)) {
+    proj$cell_metadata <- proj$cell_metadata[, cell_subset, drop = FALSE]
+  } else if (!is.null(proj$cell_metadata)) {
+    rlang::abort("cell_metadata must be a data frame to subset by cells")
   }
   if (values_only) {
     proj <- get_values(proj)
@@ -79,7 +75,6 @@ subset_cells.BPCellsProject <- function(
   proj,
   cell_subset,
   subset_fragments = TRUE,
-  subset_metadata = TRUE,
   by_dataset = TRUE,
   values_only = FALSE
 ) {
@@ -145,8 +140,7 @@ subset_cells.BPCellsProject <- function(
       proj$datasets[[dataset_name]] <- subset_cells(
         proj$datasets[[dataset_name]],
         cell_subset = cells,
-        subset_fragments = subset_fragments,
-        subset_metadata = subset_metadata
+        subset_fragments = subset_fragments
       )
     }
     # Leave any datasets not in cell_subsets out
@@ -370,8 +364,7 @@ subset_project.BPCellsDataset <- function(
       proj <- subset_cells(
         proj,
         cell_subset = cell_subset,
-        subset_fragments = FALSE,
-        subset_metadata = FALSE
+        subset_fragments = FALSE
       )
     } else {
       proj <- subset_cells(

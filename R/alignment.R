@@ -86,7 +86,7 @@ align_cells.BPCellsProject <- function(
   how = c("intersect", "zero_fill")
 ) {
   assert_for(datasets, c("character", "NULL"))
-  datasets <- ifelse(is(datasets, NULL), names(pproj$datasets), datasets)
+  datasets <- ifelse(is(datasets, NULL), names(proj$datasets), datasets)
   proj$datasets[datasets] <- purrr::map(
     datasets,
     ~ align_cells(proj$datasets[[.x]])
