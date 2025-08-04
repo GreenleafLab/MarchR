@@ -19,4 +19,4 @@ devtools::install_github(
 )
 
 # Install BPCellsProjects from the local directory (adjust path if needed)
-devtools::install_local(".", dependencies = TRUE)
+devtools::load_all(".", dependencies = TRUE)

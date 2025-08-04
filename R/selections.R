@@ -134,7 +134,7 @@ subset_cells.BPCellsProject <- function(
     }
     for (dataset_name in names(cell_subset)) {
       # Remove matrix if we do not keep any cells from that dataset
-      # TODO: Accounts for subset that causes order of dataset to chantge
+      # TODO: Accounts for subset that causes order of datasets to chantge
       cells <- cell_subset[[dataset_name]]
       assert_for(cells, c("character", "logical", "numeric"))
       proj$datasets[[dataset_name]] <- subset_cells(
