@@ -14,8 +14,6 @@ the matrices are cell aligned if provided.}
 
 \item{subset_fragments}{(logical) If TRUE, subset fragments to only include the cells in \code{cell_subset}.}
 
-\item{subset_metadata}{(logical) If TRUE, subset metadata to only include the cells in \code{cell_subset}.}
-
 \item{values_only}{(logical) If TRUE, return the matrices concatenated together.}
 }
 \description{

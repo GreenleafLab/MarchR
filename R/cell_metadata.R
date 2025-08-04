@@ -126,3 +126,76 @@ remove_cell_metadata.BPCellsProject <- function(
   )
   return(proj)
 }
+
+
+########################################################################
+# get_cell_metadata() method definition
+########################################################################
+
+#' Get cell metadata
+#'
+#' @param proj (BPCellsDataset or BPCellsProject) Object to get metadata from.
+#' @return (data.frame or matrix) Cell metadata.  If proj is a BPCellsProject,
+#' returns metadata concatted across all datasets.
+#' @details
+#' Requires the metadata from every dataset to have the same feature names.
+#' @export
+#' @rdname get_cell_metadata
+get_cell_metadata <- function(proj, ...) {
+  UseMethod("get_cell_metadata")
+}
+#' @export
+#' @rdname get_cell_metadata
+get_cell_metadata.BPCellsDataset <- function(proj) {
+  if (is.null(proj$cell_metadata)) {
+    return(NULL)
+  }
+  assert_for(proj$cell_metadata, c("data.frame", "matrix"))
+  return(proj$cell_metadata)
+}
+#' @param dataset_names (character) Names of datasets to get metadata from.
+#' If not given, all datasets are used.
+#' @param append_dataset_names (logical) If TRUE, append dataset names to cell names.  Helps to distinguish cells with
+#' the same name across datasets.
+#' @rdname get_cell_metadata
+get_cell_metadata.BPCellsProject <- function(
+  proj,
+  dataset_names = character(0),
+  append_dataset_names = FALSE
+) {
+  assert_for(dataset_names, "character")
+  if (length(dataset_names) == 0) {
+    dataset_names <- names(proj$datasets)
+  } else {
+    # Make sure that all dataset_names are in the project
+    assertthat::assert_that(
+      all(dataset_names %in% names(proj$datasets)),
+      msg = "Some dataset names are not in the project."
+    )
+  }
+  res <- purrr::map(
+    dataset_names,
+    ~ get_cell_metadata(proj$datasets[[.x]])
+  )
+  # Add dataset name to each metadata data.frame as a feature
+  for (dset_name in seq_along(res)) {
+    if (is.null(res[[dset_name]])) {
+      res[[dset_name]] <- NULL
+    } else {
+      res[[dset_name]]$dataset_name <- dset_name
+    }
+  }
+  if (append_dataset_names) {
+    for (dset_name in seq_along(res)) {
+      colnames(res[[dset_name]]) <- paste0(
+        names(res)[dset_name],
+        "_",
+        colnames(res[[dset_name]])
+      )
+    }
+  }
+  res <- do.call(cbind, res)
+  if (is.null(res)) {
+    return(NULL)
+  }
+}

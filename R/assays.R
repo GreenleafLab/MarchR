@@ -61,23 +61,106 @@ select_assay_name <- function(
   return(assay_name)
 }
 
+########################################################################
+# get_feature_names() method definition
+########################################################################
+
+#' Get all feature names
+#' @param proj (BPCellsDataset or BPCellsProject) Object to get feature names from.
+#' @param assay_names (character) Names of assays to get feature names from. If empty, all assays are used.
+#' @return A list of feature names for each assay in the project or dataset.
+#' with names as dataset names and values as feature names for each assay.
+#' @export
+#' @details
+#' Requires the matrices in the project or dataset to have the same feature names, if they have the same assay name.
+#' @rdname get_feature_names
+get_feature_names <- function(proj, assay_names = character(0), ...) {
+  UseMethod("get_feature_names")
+}
+#' @export
+get_feature_names.BPCellsDataset <- function(
+  proj,
+  assay_names = character(0)
+) {
+  assert_for(assay_names, c("character"))
+  # If assay_names is empty, use all assays in the dataset
+  if (length(assay_names) == 0) {
+    assay_names <- get_assay_names(proj)
+  } else {
+    # Check that all assay names are valid
+    assertthat::assert_that(
+      all(assay_names %in% get_assay_names(proj)),
+      msg = "Assay names not found in dataset."
+    )
+  }
+  # Get feature names for each assay
+  feature_names <- purrr::map(
+    assay_names,
+    ~ rownames(proj$matrices[[.x]])
+  )
+  return(feature_names)
+}
+#' @export
+get_feature_names.BPCellsProject <- function(proj, assay_names = character(0)) {
+  assert_for(assay_names, "character")
+  if (length(assay_names) == 0) {
+    assay_names <- get_assay_names(proj)
+  } else {
+    # Check that all assay names are valid
+    assertthat::assert_that(
+      all(assay_names %in% get_assay_names(proj)),
+      msg = "Assay names not found in dataset."
+    )
+  }
+  # Some assays will be missing in some datasets, so we need to check all
+  # datasets to get the feature names of each assay.
+  # If two datasets have matrices with the same assay name, they should have the same feature names.
+  # We can skip the checking and just use the first non-empty dataset's feature names after validating assay alignment.
+  if (!validate_assay_alignment(proj, assay_names)) {
+    rlang::abort(
+      "Assays are not aligned across datasets. Please align assays first."
+    )
+  }
+  feature_names <- list()
+  for (assay_name in assay_names) {
+    for (dataset_name in names(proj$datasets)) {
+      # Check if the dataset has the
+      # assay_name in its matrices
+      if (assay_name %in% names(proj$datasets[[dataset_name]]$matrices)) {
+        feature_names[[assay_name]] <- rownames(
+          proj$datasets[[dataset_name]]$matrices[[assay_name]]
+        )
+        break # We can stop checking other datasets for this assay
+      }
+    }
+    # If no feature names were found for this assay, return an error
+    if (is.null(feature_names[[assay_name]])) {
+      rlang::abort(sprintf(
+        "Assay '%s' not found in any dataset.",
+        assay_name
+      ))
+    }
+  }
+  return(feature_names)
+}
 
 ########################################################################
 # get_assay_names() method definition
 ########################################################################
 
+#' Get assay names from a BPCellsProject or BPCellsDataset.
 #' @export
+#' @rdname get_assay_names
 get_assay_names <- function(proj, ...) {
   UseMethod("get_assay_names")
 }
-#' Get all assay names
 #' @export
+#' @rdname get_assay_names
 get_assay_names.BPCellsDataset <- function(
   proj
 ) {
   return(names(proj$matrices))
 }
-#' Get all assay names
 #' @param datasets (character) Which datasets to retrieve assay names from.  If NULL return assay names within all datasets.
 #' @param as_list (logical) If TRUE, return a list of assay names for each dataset.  Else, return a single vector of unique assay names across all datasets.
 #' @export
@@ -108,6 +191,7 @@ get_assay_names.BPCellsProject <- function(
 # align_assays() method definition
 ########################################################################
 
+#' Align assays in a BPCellsProject.
 #' @export
 align_assays <- function(proj, assays = NULL) {
   assert_for(assays, c("NULL", "character"))
