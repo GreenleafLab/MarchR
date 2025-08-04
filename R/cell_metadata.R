@@ -1,27 +1,5 @@
 # Functions for managing cell metadata
 
-# internal helper to align cell metadata columns to a set of cells
-.update_cell_metadata_cols <- function(dataset, cells) {
-  if (is.null(dataset$cell_metadata)) {
-    return(dataset)
-  }
-  assert_for(dataset$cell_metadata, c("data.frame", "matrix"))
-  # add missing columns
-  missing <- setdiff(cells, colnames(dataset$cell_metadata))
-  if (length(missing) > 0) {
-    na_mat <- matrix(
-      NA,
-      nrow = nrow(dataset$cell_metadata),
-      ncol = length(missing)
-    )
-    colnames(na_mat) <- missing
-    dataset$cell_metadata <- cbind(dataset$cell_metadata, na_mat)
-  }
-  dataset$cell_metadata <- dataset$cell_metadata[, cells, drop = FALSE]
-  return(dataset)
-}
-
-
 ########################################################################
 # add_cell_metadata() method definition
 ########################################################################
@@ -61,14 +39,21 @@ add_cell_metadata.BPCellsDataset <- function(
       "Cells must be aligned across matrices and fragments before adding metadata."
     )
   }
-
   assert_for(metadata, c("data.frame", "matrix"))
   cells <- cell_names(proj)
   # Check that at least one of the metadata columns is a cell name
   if (!any(colnames(metadata) %in% cells)) {
-    stop("Metadata must contain at least one column with cell names.")
+    stop(
+      "Metadata must contain at least one column that exists in the cell names of the datasxet."
+    )
   }
-
+  # Check for overwriting
+  if ((!overwrite) && !(is.null(proj$cell_metadata))) {
+    stop(
+      "Metadata already exists. Set `overwrite = TRUE` to overwrite existing metadata."
+    )
+  }
+  # Handle cells that exist in metadata but not in dataset
   missing <- setdiff(cells, colnames(dataset$cell_metadata))
   if (length(missing) > 0) {
     na_mat <- matrix(NA, nrow = nrow(metadata), ncol = length(missing))
@@ -77,7 +62,8 @@ add_cell_metadata.BPCellsDataset <- function(
   }
   # Make metadata cells match dataset cell ordering
   metadata <- metadata[, cells, drop = FALSE]
-  # continue working on this
+  proj$cell_metadata <- metadata
+  return(proj)
 }
 
 #' @export
