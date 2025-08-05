@@ -10,7 +10,7 @@ repo:
     issue: https://github.com/bpcells/MarchR/issues
     user: https://github.com/
 reference:
-- title: Main
+- title: All functions
 - subtitle: Package Overview
   contents:
   - MarchR

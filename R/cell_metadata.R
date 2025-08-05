@@ -33,7 +33,6 @@ add_cell_metadata.MarchRDataset <- function(
   metadata,
   overwrite = FALSE
 ) {
-  assert_for(metadata_name, "character")
   if (!validate_cell_alignment(proj)) {
     stop(
       "Cells must be aligned across matrices and fragments before adding metadata."
@@ -54,7 +53,7 @@ add_cell_metadata.MarchRDataset <- function(
     )
   }
   # Handle cells that exist in metadata but not in dataset
-  missing <- setdiff(cells, colnames(dataset$cell_metadata))
+  missing <- setdiff(cells, colnames(proj$cell_metadata))
   if (length(missing) > 0) {
     na_mat <- matrix(NA, nrow = nrow(metadata), ncol = length(missing))
     colnames(na_mat) <- missing
@@ -70,7 +69,6 @@ add_cell_metadata.MarchRDataset <- function(
 add_cell_metadata.MarchRProject <- function(
   proj,
   metadata,
-  metadata_name,
   dataset_name = character(0),
   overwrite = FALSE
 ) {
@@ -78,7 +76,6 @@ add_cell_metadata.MarchRProject <- function(
   proj$datasets[[dataset_name]] <- add_cell_metadata(
     proj$datasets[[dataset_name]],
     metadata,
-    metadata_name,
     overwrite = overwrite
   )
   return(proj)
@@ -161,6 +158,7 @@ get_cell_metadata.MarchRDataset <- function(proj) {
 get_cell_metadata.MarchRProject <- function(
   proj,
   dataset_names = character(0),
+  add_dataset_column = TRUE,
   append_dataset_names = FALSE
 ) {
   assert_for(dataset_names, "character")
@@ -182,7 +180,10 @@ get_cell_metadata.MarchRProject <- function(
     if (is.null(res[[dset_name]])) {
       res[[dset_name]] <- NULL
     } else {
-      res[[dset_name]]$dataset_name <- dset_name
+      res[[dset_name]] <- as.data.frame(res[[dset_name]])
+      if (add_dataset_column) {
+        res[[dset_name]]$dataset_name <- dset_name
+      }
     }
   }
   if (append_dataset_names) {
@@ -198,4 +199,5 @@ get_cell_metadata.MarchRProject <- function(
   if (is.null(res)) {
     return(NULL)
   }
+  return(res)
 }
