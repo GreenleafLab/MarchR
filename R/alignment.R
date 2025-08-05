@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -12,7 +12,7 @@
 
 #' Coerce all matrices in datasets to use the same cells
 #' @rdname align_cells
-#' @param proj (BPCellsDataset or BPCellsProject) The project or dataset to align cells in.
+#' @param proj (MarchRDataset or MarchRProject) The project or dataset to align cells in.
 #' @param how (character) Method to align cells. One of `intersect` or `zero_fill`.
 #' `intersect` will keep only cells that are present in all matrices and fragments.
 #' `zero_fill` will fill in missing cells with zeros.
@@ -25,7 +25,7 @@ align_cells <- function(proj, how = c("intersect", "zero_fill"), ...) {
 }
 #' @rdname align_cells
 #' @export
-align_cells.BPCellsDataset <- function(
+align_cells.MarchRDataset <- function(
   proj,
   how = c("intersect", "zero_fill")
 ) {
@@ -80,7 +80,7 @@ align_cells.BPCellsDataset <- function(
 #' @rdname align_cells
 #' @param datasets (character vector) A vector of dataset names to align.
 #' @export
-align_cells.BPCellsProject <- function(
+align_cells.MarchRProject <- function(
   proj,
   datasets = NULL,
   how = c("intersect", "zero_fill")
@@ -101,14 +101,14 @@ align_cells.BPCellsProject <- function(
 
 #' Check matrices and fragments to see if they all have the same cells.
 #'
-#' For `BPCellsDataset`, this means checking every matrix/fragments for having the same cells.
-#' For `BPCellsProject`, this means checking a specific dataset(s),
+#' For `MarchRDataset`, this means checking every matrix/fragments for having the same cells.
+#' For `MarchRProject`, this means checking a specific dataset(s),
 #' or all datasets that for each dataset, all matrices have the same cells.
-#' @param proj (BPCellsDataset or BPCellsProject) The project or dataset to check for cell alignment.
+#' @param proj (MarchRDataset or MarchRProject) The project or dataset to check for cell alignment.
 #' @param lazy (logical) If TRUE, use the stored information for cell alignment, instead of recalculating.
 #' Avoid if directly modifying dataset matrices and fragments.
-#' @return If proj is a `BPCellsDataset`, return TRUE if aligned, else FALSE.
-#' If proj is a `BPCellsProject` return a named list, with names as dataset names and values as TRUE/FALSE.
+#' @return If proj is a `MarchRDataset`, return TRUE if aligned, else FALSE.
+#' If proj is a `MarchRProject` return a named list, with names as dataset names and values as TRUE/FALSE.
 #' @export
 #' @rdname validate_cell_alignment
 validate_cell_alignment <- function(proj, lazy = FALSE, ...) {
@@ -116,7 +116,7 @@ validate_cell_alignment <- function(proj, lazy = FALSE, ...) {
 }
 #' @rdname validate_cell_alignment
 #' @export
-validate_cell_alignment.BPCellsDataset <- function(proj, lazy = FALSE, ...) {
+validate_cell_alignment.MarchRDataset <- function(proj, lazy = FALSE, ...) {
   # Datasets with one or less matrices are guaranteed to be cell-aligned
   if (length(proj$matrices) < 2) {
     return(TRUE)
@@ -150,7 +150,7 @@ validate_cell_alignment.BPCellsDataset <- function(proj, lazy = FALSE, ...) {
 #' @param datasets (character vector) A vector of dataset names to check for alignment.
 #' If `datasets` is empty, check all datasets in the project.
 #' @export
-validate_cell_alignment.BPCellsProject <- function(
+validate_cell_alignment.MarchRProject <- function(
   proj,
   lazy = FALSE,
   datasets = character(0),

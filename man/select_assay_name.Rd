@@ -7,7 +7,7 @@
 select_assay_name(proj, assay_name = character(0))
 }
 \arguments{
-\item{proj}{(BPCellsDataset | BPCellsProject) The project or dataset to select the assay from.}
+\item{proj}{(MarchRDataset | MarchRProject) The project or dataset to select the assay from.}
 
 \item{assay_name}{(character) The name of the assay to select.
 If not provided, and there is only one assay in the project or dataset,

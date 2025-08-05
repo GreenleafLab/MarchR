@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -62,7 +62,7 @@ set_gene_annotations.Genome <- function(
   return(x)
 }
 
-#' Add gene annotations to a BPCellsProject.
+#' Add gene annotations to a MarchRProject.
 #' @param x (Genome) Object that the gene annotations will be inserted into.
 #' @param annotation_type (character) One of "transcripts" or "genes".  If "genes", read gene annotations from
 #' GENCODE.  If "transcripts", read transcript models from GENCODE.
@@ -73,7 +73,7 @@ set_gene_annotations.Genome <- function(
 #' `BPCells::read_gencode_transcripts`
 #' @export
 #' @seealso BPCells::read_gencode_transcripts BPCells::read_gencode_genes
-set_gene_annotations.BPCellsProject <- function(
+set_gene_annotations.MarchRProject <- function(
   x,
   annotation_type = c("transcripts", "genes"),
   name = character(0),
@@ -104,7 +104,7 @@ set_gene_annotations.BPCellsProject <- function(
 ########################################################################
 
 #' Add a blacklist to an object
-#' @param x (Genome or BPCellsProject) The object to add the blacklist to.
+#' @param x (Genome or MarchRProject) The object to add the blacklist to.
 #' @param genome (character) The genome assembly to use. Default is "hg38".
 #' @param name (character) The name of the blacklist. Default is "blacklist".
 #' @param dir_name (character) The directory where the blacklist file is stored.
@@ -139,7 +139,7 @@ set_blacklist.Genome <- function(
 }
 #' @export
 #' @rdname set_blacklist
-set_blacklist.BPCellsProject <- function(
+set_blacklist.MarchRProject <- function(
   x,
   genome = "hg38",
   name = "blacklist",
@@ -161,8 +161,8 @@ set_blacklist.BPCellsProject <- function(
 ########################################################################
 # set_chrom_sizes() method definition
 ########################################################################
-#' Set chromosome sizes for a Genome or BPCellsProject object
-#' @param x (Genome or BPCellsProject) The object to set chromosome sizes for.
+#' Set chromosome sizes for a Genome or MarchRProject object
+#' @param x (Genome or MarchRProject) The object to set chromosome sizes for.
 #' @param genome (character) The genome assembly to use. Default is "hg38".
 #' @param dir_name (character) The directory where the chromosome sizes file is stored.
 #' If not provided, defaults to a temporary directory.
@@ -189,7 +189,7 @@ set_chrom_sizes.Genome <- function(
 }
 #' @rdname set_chrom_sizes
 #' @export
-set_chrom_sizes.BPCellsProject <- function(
+set_chrom_sizes.MarchRProject <- function(
   x,
   genome = "hg38",
   dir_name = character(0)

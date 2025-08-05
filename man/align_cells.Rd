@@ -2,18 +2,18 @@
 % Please edit documentation in R/alignment.R
 \name{align_cells}
 \alias{align_cells}
-\alias{align_cells.BPCellsDataset}
-\alias{align_cells.BPCellsProject}
+\alias{align_cells.MarchRDataset}
+\alias{align_cells.MarchRProject}
 \title{Coerce all matrices in datasets to use the same cells}
 \usage{
 align_cells(proj, how = c("intersect", "zero_fill"), ...)
 
-\method{align_cells}{BPCellsDataset}(proj, how = c("intersect", "zero_fill"))
+\method{align_cells}{MarchRDataset}(proj, how = c("intersect", "zero_fill"))
 
-\method{align_cells}{BPCellsProject}(proj, datasets = NULL, how = c("intersect", "zero_fill"))
+\method{align_cells}{MarchRProject}(proj, datasets = NULL, how = c("intersect", "zero_fill"))
 }
 \arguments{
-\item{proj}{(BPCellsDataset or BPCellsProject) The project or dataset to align cells in.}
+\item{proj}{(MarchRDataset or MarchRProject) The project or dataset to align cells in.}
 
 \item{how}{(character) Method to align cells. One of \code{intersect} or \code{zero_fill}.
 \code{intersect} will keep only cells that are present in all matrices and fragments.

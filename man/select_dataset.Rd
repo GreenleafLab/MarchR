@@ -2,12 +2,12 @@
 % Please edit documentation in R/bpcells_dataset.R
 \name{select_dataset}
 \alias{select_dataset}
-\title{Select a dataset from a BPCellsProject.}
+\title{Select a dataset from a MarchRProject.}
 \usage{
 select_dataset(proj, dataset_name = character(0))
 }
 \arguments{
-\item{proj}{(BPCellsProject) The project to select the dataset from.}
+\item{proj}{(MarchRProject) The project to select the dataset from.}
 
 \item{dataset_name}{(character) The name of the dataset to select. If not provided, and there is only one dataset in the project,
 that dataset will be selected.  If there are multiple datasets, an error will be thrown.}
@@ -17,9 +17,9 @@ that dataset will be selected.  If there are multiple datasets, an error will be
 and the name of the dataset under \code{dataset_name}.
 }
 \description{
-Select a dataset from a BPCellsProject.
+Select a dataset from a MarchRProject.
 }
 \details{
-Select a dataset from a BPCellsProject.  If there are no datasets in the project,
+Select a dataset from a MarchRProject.  If there are no datasets in the project,
 create a new dataset with the name \code{dataset_1}.
 }

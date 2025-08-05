@@ -18,5 +18,5 @@ devtools::install_github(
   ref = "ia/partials-and-clustering-changes"
 )
 
-# Install BPCellsProjects from the local directory (adjust path if needed)
+# Install MarchRProjects from the local directory (adjust path if needed)
 devtools::load_all(".", dependencies = TRUE)

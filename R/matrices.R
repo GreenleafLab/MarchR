@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -36,7 +36,7 @@ qc_matrix <- function(proj, mat_name, ...) {
   UseMethod("qc_matrix")
 }
 #' @export
-qc_matrix.BPCellsDataset <- function(
+qc_matrix.MarchRDataset <- function(
   proj,
   assay_name = character(0),
   read_depth = 1000
@@ -57,7 +57,7 @@ qc_matrix.BPCellsDataset <- function(
   return(proj)
 }
 #' @export
-qc_matrix.BPCellsProject <- function(
+qc_matrix.MarchRProject <- function(
   proj,
   assay_name = character(0),
   dataset_name = character(0),
@@ -76,7 +76,7 @@ qc_matrix.BPCellsProject <- function(
   return(proj)
 }
 #' Get matrix qc metrics
-#' @param proj (BPCellsProject; BPCellsDataset) The project/dataset to get the qc metrics from.
+#' @param proj (MarchRProject; MarchRDataset) The project/dataset to get the qc metrics from.
 
 #' @param assay_name (character) The name of the matrix to get the qc metrics from.
 #' @return (data.frame) A data frame with the qc metrics for the matrix.
@@ -87,7 +87,7 @@ get_matrix_qc <- function(proj, ...) {
 }
 #' @rdname get_matrix_qc
 #' @export
-get_matrix_qc.BPCellsDataset <- function(
+get_matrix_qc.MarchRDataset <- function(
   proj,
   assay_name = character(0)
 ) {
@@ -104,12 +104,12 @@ get_matrix_qc.BPCellsDataset <- function(
 #' @rdname get_matrix_qc
 #' @param dataset_name (character) The dataset that the matrix is in.
 #' @export
-get_matrix_qc.BPCellsProject <- function(
+get_matrix_qc.MarchRProject <- function(
   proj,
   dataset_name = character(0),
   assay_name = character(0)
 ) {
-  assert_for(proj, "BPCellsProject")
+  assert_for(proj, "MarchRProject")
   assert_for(dataset_name, "character")
   assert_for(assay_name, "character")
 
@@ -212,7 +212,7 @@ plot_knee.data.frame <- function(
   return(res)
 }
 #' @export
-plot_knee.BPCellsDataset <- function(
+plot_knee.MarchRDataset <- function(
   x,
   assay_name = character(0),
   return_data = FALSE,
@@ -232,7 +232,7 @@ plot_knee.BPCellsDataset <- function(
   return(res)
 }
 #' @export
-plot_knee.BPCellsProject <- function(
+plot_knee.MarchRProject <- function(
   x,
   assay_name = character(0),
   dataset_name = character(0),
@@ -259,7 +259,7 @@ plot_knee.BPCellsProject <- function(
 ########################################################################
 
 #' Add a matrix.
-#' @param proj (BPCellsProject or BPCellsDataset) The project or dataset to add the matrix to.
+#' @param proj (MarchRProject or MarchRDataset) The project or dataset to add the matrix to.
 #' @param mat (IterableMatrix) The matrix to add.
 #' @param mat_name (character) The name of the matrix to add.
 #' @param overwrite (logical) If `TRUE`, overwrite the matrix if it already exists.
@@ -271,7 +271,7 @@ add_matrix <- function(proj, mat, mat_name, overwrite = FALSE, ...) {
 }
 #' @export
 #' @rdname add_matrix
-add_matrix.BPCellsDataset <- function(
+add_matrix.MarchRDataset <- function(
   proj,
   mat,
   mat_name = character(0),
@@ -296,7 +296,7 @@ add_matrix.BPCellsDataset <- function(
 }
 #' @rdname add_matrix
 #' @export
-add_matrix.BPCellsProject <- function(
+add_matrix.MarchRProject <- function(
   proj,
   mat,
   mat_name = character(0),
@@ -304,7 +304,7 @@ add_matrix.BPCellsProject <- function(
   overwrite = FALSE
 ) {
   # Validate data
-  assert_for(proj, "BPCellsProject")
+  assert_for(proj, "MarchRProject")
   assert_for(mat, "IterableMatrix")
   assert_for(mat_name, "character")
   assert_for(dataset_name, "character")
@@ -340,7 +340,7 @@ add_matrix.BPCellsProject <- function(
     mat_name
   ]]
   proj$project_attr$feats_matching[[mat_name]] <- assays_aligned
-  validate_BPCellsProject(proj)
+  validate_MarchRProject(proj)
   return(proj)
 }
 
@@ -349,7 +349,7 @@ add_matrix.BPCellsProject <- function(
 ########################################################################
 
 #' Retrieve the concatenated matrix values for a given project or dataset.
-#' @param proj (BPCellsProject or BPCellsDataset) The project or dataset to retrieve values from.
+#' @param proj (MarchRProject or MarchRDataset) The project or dataset to retrieve values from.
 #' @param ... Additional arguments passed to specific methods.
 #' @return (IterableMatrix) A matrix containing the concatenated values from all matrices in the project or dataset.
 #' @export
@@ -357,7 +357,7 @@ get_values <- function(proj, ...) {
   UseMethod("get_values")
 }
 #' @export
-get_values.BPCellsDataset <- function(proj) {
+get_values.MarchRDataset <- function(proj) {
   # Concatenate all matrices in the dataset
   if (length(proj$matrices) == 0) {
     rlang::abort("No matrices found in dataset.")
@@ -374,7 +374,7 @@ get_values.BPCellsDataset <- function(proj) {
   return(values)
 }
 #' @export
-get_values.BPCellsProject <- function(proj) {
+get_values.MarchRProject <- function(proj) {
   # Concatenate all matrices in the project
   if (length(proj$datasets) == 0) {
     rlang::abort("No datasets found in project.")

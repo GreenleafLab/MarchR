@@ -7,7 +7,7 @@
 get_values(proj, ...)
 }
 \arguments{
-\item{proj}{(BPCellsProject or BPCellsDataset) The project or dataset to retrieve values from.}
+\item{proj}{(MarchRProject or MarchRDataset) The project or dataset to retrieve values from.}
 
 \item{...}{Additional arguments passed to specific methods.}
 }

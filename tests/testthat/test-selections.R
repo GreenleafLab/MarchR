@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -6,7 +6,7 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-test_that("subset_cells for BPCellsDataset works", {
+test_that("subset_cells for MarchRDataset works", {
   dataset <- test_dataset_with_frags
   res_all_cells <- paste0("cell_", 1:5)
   res_all_cells_reversed <- paste0("cell_", 5:1)
@@ -59,7 +59,7 @@ test_that("subset_cells for BPCellsDataset works", {
   }
 })
 
-test_that("subset_cells for BPCellsProject works", {
+test_that("subset_cells for MarchRProject works", {
   proj <- test_project
   res_all_cells <- c(
     paste0("cell_1_", 1:5),
@@ -135,7 +135,7 @@ test_that("subset_cells for BPCellsProject works", {
   }
 })
 
-test_that("subset_assays for BPCellsDataset works", {
+test_that("subset_assays for MarchRDataset works", {
   dataset <- test_dataset
   # only first matrix all features
   res_first_mat_all_feat <- rownames(dataset$matrices[[1]])
@@ -300,13 +300,13 @@ test_that("Single bracket operator works", {
   result <- dataset[cell_subset, ]
 
   # Check type and dimensions
-  expect_s3_class(result, "BPCellsDataset")
+  expect_s3_class(result, "MarchRDataset")
   expect_equal(ncol(result$matrices[["RNA"]]), 2)
   expect_equal(colnames(result$matrices[["RNA"]]), cell_subset)
 
   # Use bracket operator for assay subsetting
   result <- dataset[, "RNA", by_assay = TRUE]
-  expect_s3_class(result, "BPCellsDataset")
+  expect_s3_class(result, "MarchRDataset")
   expect_equal(length(result$matrices), 1)
   expect_true("RNA" %in% names(result$matrices))
 })

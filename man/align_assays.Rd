@@ -2,10 +2,10 @@
 % Please edit documentation in R/assays.R
 \name{align_assays}
 \alias{align_assays}
-\title{Align assays in a BPCellsProject.}
+\title{Align assays in a MarchRProject.}
 \usage{
 align_assays(proj, assays = NULL)
 }
 \description{
-Align assays in a BPCellsProject.
+Align assays in a MarchRProject.
 }

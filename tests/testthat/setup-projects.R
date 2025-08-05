@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -16,7 +16,7 @@ user_data_dir <- file.path(
 #' @param add_genome (logical) Whether to provide hg38 genome,
 #' with blacklist, chrom_sizes, and gene annotations
 create_demo_project <- function(add_genome = TRUE) {
-  proj <- BPCellsProject()
+  proj <- MarchRProject()
   if (!add_genome) {
     return(proj)
   }

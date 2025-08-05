@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -68,7 +68,7 @@ create_test_dataset <- function(
   )
 
   # Create a dataset
-  dataset <- BPCellsDataset()
+  dataset <- MarchRDataset()
   dataset <- add_matrix(
     dataset,
     mat_1,
@@ -112,7 +112,7 @@ create_test_project <- function(
   rna_val_method = "range",
   atac_val_method = "range"
 ) {
-  project <- BPCellsProject()
+  project <- MarchRProject()
 
   for (i in seq_along(cells)) {
     dataset <- create_test_dataset(

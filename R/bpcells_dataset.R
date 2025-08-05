@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -6,8 +6,8 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-#' Smart selection for a dataset name in a BPCellsProject object.
-#' @param proj (BPCellsProject) The project to select the dataset from.
+#' Smart selection for a dataset name in a MarchRProject object.
+#' @param proj (MarchRProject) The project to select the dataset from.
 #' @param dataset_name (character) The name of the dataset to select.
 #' If not provided, and there is only one dataset in the project,
 #' that dataset will be selected.
@@ -23,7 +23,7 @@ select_dataset_name <- function(
   proj,
   dataset_name = character(0)
 ) {
-  assert_for(proj, "BPCellsProject")
+  assert_for(proj, "MarchRProject")
   assert_for(dataset_name, "character")
   if (length(proj$datasets) == 0) {
     rlang::abort(
@@ -54,19 +54,19 @@ select_dataset_name <- function(
   return(dataset_name)
 }
 
-#' Insert a dataset to a BPCellsProject object.
-#' @param dataset (BPCellsDataset) The dataset to insert.
+#' Insert a dataset to a MarchRProject object.
+#' @param dataset (MarchRDataset) The dataset to insert.
 #' @param dataset_name (character) The name of the dataset to insert.
 #' @param overwrite (logical) If TRUE, overwrite any dataset with the same name in the project.
 #' @export
 insert_dataset <- function(
   proj,
-  dataset = BPCellsDataset(),
+  dataset = MarchRDataset(),
   dataset_name = character(0),
   overwrite = FALSE
 ) {
-  assert_for(proj, "BPCellsProject")
-  assert_for(dataset, "BPCellsDataset")
+  assert_for(proj, "MarchRProject")
+  assert_for(dataset, "MarchRDataset")
   assert_for(dataset_name, "character")
   if ((dataset_name %in% names(proj$datasets)) && (!overwrite)) {
     rlang::abort(sprintf(
@@ -79,12 +79,12 @@ insert_dataset <- function(
 }
 
 
-#' Select a dataset from a BPCellsProject.
-#' @param proj (BPCellsProject) The project to select the dataset from.
+#' Select a dataset from a MarchRProject.
+#' @param proj (MarchRProject) The project to select the dataset from.
 #' @param dataset_name (character) The name of the dataset to select. If not provided, and there is only one dataset in the project,
 #' that dataset will be selected.  If there are multiple datasets, an error will be thrown.
 #' @details
-#' Select a dataset from a BPCellsProject.  If there are no datasets in the project,
+#' Select a dataset from a MarchRProject.  If there are no datasets in the project,
 #' create a new dataset with the name `dataset_1`.
 #' @return (list) A list containing the selected dataset under `dataset`, the project with any changes made under `proj`,
 #' and the name of the dataset under `dataset_name`.
@@ -93,13 +93,13 @@ select_dataset <- function(
   proj,
   dataset_name = character(0)
 ) {
-  assert_for(proj, "BPCellsProject")
+  assert_for(proj, "MarchRProject")
   assert_for(dataset_name, "character")
   if (length(proj$datasets) == 0) {
     if (length(dataset_name) == 0) {
       dataset_name <- "dataset_1"
     }
-    proj$datasets[[dataset_name]] <- BPCellsDataset()
+    proj$datasets[[dataset_name]] <- MarchRDataset()
   } else if (length(proj$datasets) == 1) {
     if ((dataset_name %in% names(proj$datasets) || length(dataset_name) == 0)) {
       dataset_name <- names(proj$datasets)[1]

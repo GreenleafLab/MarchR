@@ -1,6 +1,6 @@
 .Rproj.user
 .Rbuildignore
-bpcellsprojects.Rproj
+MarchRProjects.Rproj
 .vscode
 sandbox*
 compile_commands.json

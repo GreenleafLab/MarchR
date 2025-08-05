@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -18,10 +18,10 @@ get_fragment_names <- function(proj, ...) {
 }
 
 #' @return
-#'  **get_fragment_names<BPCellsDataset>**: A character vector of fragment names in the dataset.
+#'  **get_fragment_names<MarchRDataset>**: A character vector of fragment names in the dataset.
 #' @export
 #' @rdname get_fragment_names
-get_fragment_names.BPCellsDataset <- function(
+get_fragment_names.MarchRDataset <- function(
   proj
 ) {
   return(names(proj$fragments))
@@ -29,11 +29,11 @@ get_fragment_names.BPCellsDataset <- function(
 #' @param datasets (character) A vector of dataset names to get fragment names from
 #' @param as_list (logical) If `TRUE`, return a list of fragment names for each dataset.  If `FALSE`, return a single vector of fragment names.
 #' @return
-#' **get_fragment_names<BPCellsProject>**: If `as_list = FALSE`, a character vector of all fragment names in the project.
+#' **get_fragment_names<MarchRProject>**: If `as_list = FALSE`, a character vector of all fragment names in the project.
 #' If `as_list = TRUE`, a named list with dataset names as keys and character vectors of fragment names as values.
 #' @rdname get_fragment_names
 #' @export
-get_fragment_names.BPCellsProject <- function(
+get_fragment_names.MarchRProject <- function(
   proj,
   datasets = character(0),
   as_list = FALSE
@@ -66,7 +66,7 @@ get_fragment_names.BPCellsProject <- function(
 
 
 #' Smart selection for an fragment name in a BPCells{Project, Dataset} object.
-#' @param proj (BPCellsDataset | BPCellsProject) The project or dataset to select the assay from.
+#' @param proj (MarchRDataset | MarchRProject) The project or dataset to select the assay from.
 #' @param frags_name (character) The name of the fragments to select.
 #' @details
 #' Will error out in the following cases:
@@ -80,14 +80,14 @@ select_fragment_name <- function(
   proj,
   frags_name = character(0)
 ) {
-  assert_for(proj, c("BPCellsDataset", "BPCellsProject"))
+  assert_for(proj, c("MarchRDataset", "MarchRProject"))
   assert_for(frags_name, "character")
   assertthat::assert_that(
     length(frags_name) <= 1,
     msg = "Can only select one fragment at a time."
   )
   all_frags <- get_fragment_names(proj)
-  if (is(proj, "BPCellsProject")) {
+  if (is(proj, "MarchRProject")) {
     all_frags <- unique(unlist(all_frags))
   }
   if (length(all_frags) == 0) {
@@ -169,7 +169,7 @@ qc_fragments <- function(proj, frags_name, ...) {
   UseMethod("qc_fragments")
 }
 #' @export
-qc_fragments.BPCellsDataset <- function(
+qc_fragments.MarchRDataset <- function(
   proj,
   frags_name = character(0),
   gene_annotations,
@@ -207,7 +207,7 @@ qc_fragments.BPCellsDataset <- function(
   return(proj)
 }
 #' @export
-qc_fragments.BPCellsProject <- function(
+qc_fragments.MarchRProject <- function(
   proj,
   dataset_name = character(0),
   frags_name = character(0),
@@ -250,7 +250,7 @@ qc_fragments.BPCellsProject <- function(
 }
 
 #' Get fragment qc metrics
-#' @param proj (BPCellsProject; BPCellsDataset) The project to get the qc metrics from.
+#' @param proj (MarchRProject; MarchRDataset) The project to get the qc metrics from.
 #' @param frags_name (character) The name of the fragments to get the qc metrics from.
 #' @return (data.frame) A data frame with the qc metrics for the fragments.
 #' @rdname get_fragment_qc
@@ -264,8 +264,8 @@ get_fragment_qc <- function(
 }
 #' @export
 #' @rdname get_fragment_qc
-#' @method get_fragment_qc BPCellsDataset
-get_fragment_qc.BPCellsDataset <- function(
+#' @method get_fragment_qc MarchRDataset
+get_fragment_qc.MarchRDataset <- function(
   proj,
   frags_name = character(0)
 ) {
@@ -283,14 +283,14 @@ get_fragment_qc.BPCellsDataset <- function(
 }
 #' @param dataset_name (character) The dataset that the fragments are in.
 #' @rdname get_fragment_qc
-#' @method get_fragment_qc BPCellsProject
+#' @method get_fragment_qc MarchRProject
 #' @export
-get_fragment_qc.BPCellsProject <- function(
+get_fragment_qc.MarchRProject <- function(
   proj,
   dataset_name = character(0),
   frags_name = character(0)
 ) {
-  assert_for(proj, "BPCellsProject")
+  assert_for(proj, "MarchRProject")
   assert_for(dataset_name, "character")
   assert_for(frags_name, "character")
 
@@ -312,8 +312,8 @@ get_fragment_qc.BPCellsProject <- function(
 # add_fragments() method definition
 ########################################################################
 
-#' Add fragments to a BPCellsDataset or a BPCellsProject
-#' @param proj (BPCellsDataset; BPCellsProject) Object that frags will be added to.
+#' Add fragments to a MarchRDataset or a MarchRProject
+#' @param proj (MarchRDataset; MarchRProject) Object that frags will be added to.
 #' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
 #' @param frags_name (character) What `frags` will be named in `proj`.
 #' @rdname add_fragments
@@ -322,7 +322,7 @@ add_fragments <- function(proj, ...) {
 }
 #' @rdname add_fragments
 #' @export
-add_fragments.BPCellsDataset <- function(
+add_fragments.MarchRDataset <- function(
   proj,
   frags,
   frags_name,
@@ -341,14 +341,14 @@ add_fragments.BPCellsDataset <- function(
   return(proj)
 }
 #' @rdname add_fragments
-#' @param dataset_name (character) Which dataset in a BPCellsProject that the fragments will be added to.
+#' @param dataset_name (character) Which dataset in a MarchRProject that the fragments will be added to.
 #' @details
 #' ** Fragment dataset placement **
 #' `add_fragments()` attempts to route to the dataset with the same name as `dataset_name`.  In the case
 #' that this dataset doesn't exist, this function will add in an empty dataset with name `dataset_name` for the frags
 #' to be added to.  However, if dataset_name is `character(0)`, a new dataset will be created with a default name instead.
 #' @export
-add_fragments.BPCellsProject <- function(
+add_fragments.MarchRProject <- function(
   proj,
   frags,
   frags_name,
@@ -356,7 +356,7 @@ add_fragments.BPCellsProject <- function(
   ...
 ) {
   # Validate data
-  assert_for(proj, "BPCellsProject")
+  assert_for(proj, "MarchRProject")
   assert_for(frags, "IterableFragments")
   assert_for(frags_name, "character")
   assert_for(dataset_name, "character")
@@ -370,12 +370,12 @@ add_fragments.BPCellsProject <- function(
       dataset_name = names(proj$datasets)[1]
     } else {
       dataset_name <- "dataset_1"
-      proj$datasets[[dataset_name]] <- BPCellsDataset()
+      proj$datasets[[dataset_name]] <- MarchRDataset()
     }
   }
   if (!(dataset_name %in% names(proj$datasets))) {
     dataset_name <- dataset_name
-    proj$datasets[[dataset_name]] <- BPCellsDataset()
+    proj$datasets[[dataset_name]] <- MarchRDataset()
   }
   proj$datasets[[dataset_name]] <- add_fragments(
     proj$datasets[[dataset_name]],
@@ -383,7 +383,7 @@ add_fragments.BPCellsProject <- function(
     frags_name,
     proj$genome
   )
-  validate_BPCellsProject(proj)
+  validate_MarchRProject(proj)
   return(proj)
 }
 
@@ -391,8 +391,8 @@ add_fragments.BPCellsProject <- function(
 # get_fragments() method definition
 ########################################################################
 
-#' Get a fragment object from a BPCellsDataset or BPCellsProject
-#' @param proj (BPCellsDataset; BPCellsProject) The project or dataset to get the fragments from.
+#' Get a fragment object from a MarchRDataset or MarchRProject
+#' @param proj (MarchRDataset; MarchRProject) The project or dataset to get the fragments from.
 #' @param frags_name (character) The name of the fragments to get.
 #' @return (IterableFragments) The fragments object.
 #' @rdname get_fragments
@@ -402,7 +402,7 @@ get_fragments <- function(proj, frags_name = character(0), ...) {
 }
 #' @rdname get_fragments
 #' @export
-get_fragments.BPCellsDataset <- function(
+get_fragments.MarchRDataset <- function(
   proj,
   frags_name = character(0)
 ) {
@@ -413,12 +413,12 @@ get_fragments.BPCellsDataset <- function(
 #' @rdname get_fragments
 #' @param dataset_name (character) The name of the dataset to get the fragments from.
 #' @export
-get_fragments.BPCellsProject <- function(
+get_fragments.MarchRProject <- function(
   proj,
   dataset_name = character(0),
   frags_name = character(0)
 ) {
-  assert_for(proj, "BPCellsProject")
+  assert_for(proj, "MarchRProject")
   assert_for(dataset_name, "character")
   assert_for(frags_name, "character")
 
@@ -432,8 +432,8 @@ get_fragments.BPCellsProject <- function(
 # remove_fragments() method definition
 ########################################################################
 
-#' Remove fragments from a BPCellsDataset or BPCellsProject
-#' @param proj (BPCellsDataset; BPCellsProject) The project or dataset to remove the fragments from.
+#' Remove fragments from a MarchRDataset or MarchRProject
+#' @param proj (MarchRDataset; MarchRProject) The project or dataset to remove the fragments from.
 #' @param frags_name (character) The name of the fragments to remove.
 #' @rdname remove_fragments
 #' @export
@@ -442,7 +442,7 @@ remove_fragments <- function(proj, frags_name = character(0), ...) {
 }
 #' @rdname remove_fragments
 #' @export
-remove_fragments.BPCellsDataset <- function(
+remove_fragments.MarchRDataset <- function(
   proj,
   frags_name = character(0)
 ) {
@@ -458,12 +458,12 @@ remove_fragments.BPCellsDataset <- function(
 #' @rdname remove_fragments
 #' @param dataset_name (character) The name of the dataset to remove the fragments from.
 #' @export
-remove_fragments.BPCellsProject <- function(
+remove_fragments.MarchRProject <- function(
   proj,
   dataset_name = character(0),
   frags_name = character(0)
 ) {
-  assert_for(proj, "BPCellsProject")
+  assert_for(proj, "MarchRProject")
   assert_for(dataset_name, "character")
   assert_for(frags_name, "character")
 
@@ -488,8 +488,8 @@ remove_fragments.BPCellsProject <- function(
 #'
 #' Density scatter plot with log10(fragment_count) on the x-axis and TSS enrichment on the y-axis.
 #' This plot is most useful to select which cell barcodes in an experiment correspond to high-quality cells
-#' @param values (data.frame | BPCellsProject | BPCellsDataset).
-#' If a data frame, has columns `nFrags` and `TSSEnrichment`. If a BPCellsProject or BPCellsDataset, must have
+#' @param values (data.frame | MarchRProject | MarchRDataset).
+#' If a data frame, has columns `nFrags` and `TSSEnrichment`. If a MarchRProject or MarchRDataset, must have
 #' qc information for the fragments given by `qc_fragments()`.
 #' @inheritParams BPCells::plot_tss_scatter
 #' @details Wrapper around `BPCells::plot_tss_enrichment()`.
@@ -528,14 +528,14 @@ plot_tss.data.frame <- function(
 #' @param frags_name (character) The name of the fragments to plot.
 #' If not provided, will select the first fragment in the dataset.
 #' @rdname plot_tss
-plot_tss.BPCellsDataset <- function(
+plot_tss.MarchRDataset <- function(
   values,
   frags_name = character(0),
   min_frags = 1000,
   min_tss = 10,
   ...
 ) {
-  assert_for(values, "BPCellsDataset")
+  assert_for(values, "MarchRDataset")
   frags_name <- select_fragment_name(values, frags_name)
   qc_frags <- get_fragment_qc(values, frags_name)
   return(BPCells::plot_tss_scatter(
@@ -548,7 +548,7 @@ plot_tss.BPCellsDataset <- function(
 #' @rdname plot_tss
 #' @param dataset_name (character) The name of the dataset to plot the fragments from.
 #' @export
-plot_tss.BPCellsProject <- function(
+plot_tss.MarchRProject <- function(
   values,
   dataset_name = character(0),
   frags_name = character(0),
@@ -556,7 +556,7 @@ plot_tss.BPCellsProject <- function(
   min_tss = 10,
   ...
 ) {
-  assert_for(values, "BPCellsProject")
+  assert_for(values, "MarchRProject")
   dataset_name <- select_dataset_name(values, dataset_name)
   frags_name <- select_fragment_name(
     values$datasets[[dataset_name]],

@@ -2,18 +2,18 @@
 % Please edit documentation in R/alignment.R
 \name{validate_cell_alignment}
 \alias{validate_cell_alignment}
-\alias{validate_cell_alignment.BPCellsDataset}
-\alias{validate_cell_alignment.BPCellsProject}
+\alias{validate_cell_alignment.MarchRDataset}
+\alias{validate_cell_alignment.MarchRProject}
 \title{Check matrices and fragments to see if they all have the same cells.}
 \usage{
 validate_cell_alignment(proj, lazy = FALSE, ...)
 
-\method{validate_cell_alignment}{BPCellsDataset}(proj, lazy = FALSE, ...)
+\method{validate_cell_alignment}{MarchRDataset}(proj, lazy = FALSE, ...)
 
-\method{validate_cell_alignment}{BPCellsProject}(proj, lazy = FALSE, datasets = character(0), ...)
+\method{validate_cell_alignment}{MarchRProject}(proj, lazy = FALSE, datasets = character(0), ...)
 }
 \arguments{
-\item{proj}{(BPCellsDataset or BPCellsProject) The project or dataset to check for cell alignment.}
+\item{proj}{(MarchRDataset or MarchRProject) The project or dataset to check for cell alignment.}
 
 \item{lazy}{(logical) If TRUE, use the stored information for cell alignment, instead of recalculating.
 Avoid if directly modifying dataset matrices and fragments.}
@@ -22,11 +22,11 @@ Avoid if directly modifying dataset matrices and fragments.}
 If \code{datasets} is empty, check all datasets in the project.}
 }
 \value{
-If proj is a \code{BPCellsDataset}, return TRUE if aligned, else FALSE.
-If proj is a \code{BPCellsProject} return a named list, with names as dataset names and values as TRUE/FALSE.
+If proj is a \code{MarchRDataset}, return TRUE if aligned, else FALSE.
+If proj is a \code{MarchRProject} return a named list, with names as dataset names and values as TRUE/FALSE.
 }
 \description{
-For \code{BPCellsDataset}, this means checking every matrix/fragments for having the same cells.
-For \code{BPCellsProject}, this means checking a specific dataset(s),
+For \code{MarchRDataset}, this means checking every matrix/fragments for having the same cells.
+For \code{MarchRProject}, this means checking a specific dataset(s),
 or all datasets that for each dataset, all matrices have the same cells.
 }

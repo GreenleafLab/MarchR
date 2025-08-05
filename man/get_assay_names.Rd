@@ -2,13 +2,21 @@
 % Please edit documentation in R/assays.R
 \name{get_assay_names}
 \alias{get_assay_names}
-\alias{get_assay_names.BPCellsDataset}
-\title{Get assay names from a BPCellsProject or BPCellsDataset.}
+\alias{get_assay_names.MarchRDataset}
+\alias{get_assay_names.MarchRProject}
+\title{Get assay names from a MarchRProject or MarchRDataset.}
 \usage{
 get_assay_names(proj, ...)
 
-\method{get_assay_names}{BPCellsDataset}(proj)
+\method{get_assay_names}{MarchRDataset}(proj)
+
+\method{get_assay_names}{MarchRProject}(proj, datasets = NULL, as_list = FALSE)
+}
+\arguments{
+\item{datasets}{(character) Which datasets to retrieve assay names from.  If NULL return assay names within all datasets.}
+
+\item{as_list}{(logical) If TRUE, return a list of assay names for each dataset.  Else, return a single vector of unique assay names across all datasets.}
 }
 \description{
-Get assay names from a BPCellsProject or BPCellsDataset.
+Get assay names from a MarchRProject or MarchRDataset.
 }

@@ -2,22 +2,22 @@
 % Please edit documentation in R/cell_metadata.R
 \name{get_cell_metadata}
 \alias{get_cell_metadata}
-\alias{get_cell_metadata.BPCellsDataset}
-\alias{get_cell_metadata.BPCellsProject}
+\alias{get_cell_metadata.MarchRDataset}
+\alias{get_cell_metadata.MarchRProject}
 \title{Get cell metadata}
 \usage{
 get_cell_metadata(proj, ...)
 
-\method{get_cell_metadata}{BPCellsDataset}(proj)
+\method{get_cell_metadata}{MarchRDataset}(proj)
 
-\method{get_cell_metadata}{BPCellsProject}(
+\method{get_cell_metadata}{MarchRProject}(
   proj,
   dataset_names = character(0),
   append_dataset_names = FALSE
 )
 }
 \arguments{
-\item{proj}{(BPCellsDataset or BPCellsProject) Object to get metadata from.}
+\item{proj}{(MarchRDataset or MarchRProject) Object to get metadata from.}
 
 \item{dataset_names}{(character) Names of datasets to get metadata from.
 If not given, all datasets are used.}
@@ -26,7 +26,7 @@ If not given, all datasets are used.}
 the same name across datasets.}
 }
 \value{
-(data.frame or matrix) Cell metadata.  If proj is a BPCellsProject,
+(data.frame or matrix) Cell metadata.  If proj is a MarchRProject,
 returns metadata concatted across all datasets.
 }
 \description{

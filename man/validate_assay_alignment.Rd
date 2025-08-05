@@ -2,15 +2,15 @@
 % Please edit documentation in R/assays.R
 \name{validate_assay_alignment}
 \alias{validate_assay_alignment}
-\title{Check whether assays in a BPCellsProject have the same features}
+\title{Check whether assays in a MarchRProject have the same features}
 \usage{
 validate_assay_alignment(proj, assays = NULL)
 }
 \arguments{
-\item{proj}{(BPCellsProject) Object with matrices inserted into datasets.}
+\item{proj}{(MarchRProject) Object with matrices inserted into datasets.}
 
 \item{assays}{(character) Vector of assay names to check.}
 }
 \description{
-Check whether assays in a BPCellsProject have the same features
+Check whether assays in a MarchRProject have the same features
 }

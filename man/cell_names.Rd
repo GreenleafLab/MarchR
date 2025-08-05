@@ -7,15 +7,15 @@
 cell_names(proj, include_matrices = TRUE, include_fragments = TRUE, ...)
 }
 \arguments{
-\item{proj}{(BPCellsDataset, BPCellsProject) The project/dataset of interest.}
+\item{proj}{(MarchRDataset, MarchRProject) The project/dataset of interest.}
 
 \item{include_matrices}{(logical) Whether to include matrices in cell name search.}
 
 \item{include_fragments}{(logical) Whether to include fragments in cell names search.}
 }
 \value{
-if proj is a \code{BPCellsDataset}, return a character vector with all cell names in the project.
-If proj is a \code{BPCellsProject}, return a named list with names corresponding to datasets, and values as a character vector with all
+if proj is a \code{MarchRDataset}, return a character vector with all cell names in the project.
+If proj is a \code{MarchRProject}, return a named list with names corresponding to datasets, and values as a character vector with all
 cell names in a project.
 }
 \description{

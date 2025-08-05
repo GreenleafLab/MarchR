@@ -2,18 +2,18 @@
 % Please edit documentation in R/fragments.R
 \name{get_fragment_qc}
 \alias{get_fragment_qc}
-\alias{get_fragment_qc.BPCellsDataset}
-\alias{get_fragment_qc.BPCellsProject}
+\alias{get_fragment_qc.MarchRDataset}
+\alias{get_fragment_qc.MarchRProject}
 \title{Get fragment qc metrics}
 \usage{
 get_fragment_qc(proj, frags_name = character(0), ...)
 
-\method{get_fragment_qc}{BPCellsDataset}(proj, frags_name = character(0))
+\method{get_fragment_qc}{MarchRDataset}(proj, frags_name = character(0))
 
-\method{get_fragment_qc}{BPCellsProject}(proj, dataset_name = character(0), frags_name = character(0))
+\method{get_fragment_qc}{MarchRProject}(proj, dataset_name = character(0), frags_name = character(0))
 }
 \arguments{
-\item{proj}{(BPCellsProject; BPCellsDataset) The project to get the qc metrics from.}
+\item{proj}{(MarchRProject; MarchRDataset) The project to get the qc metrics from.}
 
 \item{frags_name}{(character) The name of the fragments to get the qc metrics from.}
 

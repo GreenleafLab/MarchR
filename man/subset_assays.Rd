@@ -2,18 +2,18 @@
 % Please edit documentation in R/selections.R
 \name{subset_assays}
 \alias{subset_assays}
-\alias{subset_assays.BPCellsDataset}
-\alias{subset_assays.BPCellsProject}
-\title{Subset assays in a BPCellsDataset/BPCellsProject object.}
+\alias{subset_assays.MarchRDataset}
+\alias{subset_assays.MarchRProject}
+\title{Subset assays in a MarchRDataset/MarchRProject object.}
 \usage{
 subset_assays(proj, feature_subset, by_assay = TRUE, values_only = FALSE, ...)
 
-\method{subset_assays}{BPCellsDataset}(proj, feature_subset, by_assay = TRUE, values_only = FALSE)
+\method{subset_assays}{MarchRDataset}(proj, feature_subset, by_assay = TRUE, values_only = FALSE)
 
-\method{subset_assays}{BPCellsProject}(proj, feature_subset, by_assay = TRUE, values_only = FALSE)
+\method{subset_assays}{MarchRProject}(proj, feature_subset, by_assay = TRUE, values_only = FALSE)
 }
 \arguments{
-\item{proj}{(BPCellsDataset, BPCellsProject) The project/dataset to subset.}
+\item{proj}{(MarchRDataset, MarchRProject) The project/dataset to subset.}
 
 \item{feature_subset}{(character vector; logical vector; numeric vector; list) If \code{by_assay} is TRUE,
 which matrices to keep in the object. If \code{by_assay} is FALSE, a subset of features to keep in the matrices.
@@ -24,5 +24,5 @@ If a list, each element should be a character vector of features to keep for eac
 \item{values_only}{(logical) If TRUE, return the matrices concatenated together.}
 }
 \description{
-Subset assays in a BPCellsDataset/BPCellsProject object.
+Subset assays in a MarchRDataset/MarchRProject object.
 }

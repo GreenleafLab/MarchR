@@ -2,7 +2,7 @@
 % Please edit documentation in R/feature_metadata.R
 \name{add_feature_metadata}
 \alias{add_feature_metadata}
-\alias{add_feature_metadata.BPCellsProject}
+\alias{add_feature_metadata.MarchRProject}
 \title{Add feature metadata to a  project.}
 \usage{
 add_feature_metadata(
@@ -13,7 +13,7 @@ add_feature_metadata(
   ...
 )
 
-\method{add_feature_metadata}{BPCellsProject}(
+\method{add_feature_metadata}{MarchRProject}(
   proj,
   metadata,
   assay_name = character(0),
@@ -21,7 +21,7 @@ add_feature_metadata(
 )
 }
 \arguments{
-\item{proj}{(BPCellsDataset or BPCellsProject) Object to add metadata to.}
+\item{proj}{(MarchRDataset or MarchRProject) Object to add metadata to.}
 
 \item{metadata}{(data.frame or matrix) Metadata to add.}
 

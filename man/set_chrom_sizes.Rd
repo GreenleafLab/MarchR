@@ -3,17 +3,17 @@
 \name{set_chrom_sizes}
 \alias{set_chrom_sizes}
 \alias{set_chrom_sizes.Genome}
-\alias{set_chrom_sizes.BPCellsProject}
-\title{Set chromosome sizes for a Genome or BPCellsProject object}
+\alias{set_chrom_sizes.MarchRProject}
+\title{Set chromosome sizes for a Genome or MarchRProject object}
 \usage{
 set_chrom_sizes(x, genome = "hg38", dir_name = character(0), ...)
 
 \method{set_chrom_sizes}{Genome}(x, genome = "hg38", dir_name = character(0))
 
-\method{set_chrom_sizes}{BPCellsProject}(x, genome = "hg38", dir_name = character(0))
+\method{set_chrom_sizes}{MarchRProject}(x, genome = "hg38", dir_name = character(0))
 }
 \arguments{
-\item{x}{(Genome or BPCellsProject) The object to set chromosome sizes for.}
+\item{x}{(Genome or MarchRProject) The object to set chromosome sizes for.}
 
 \item{genome}{(character) The genome assembly to use. Default is "hg38".}
 
@@ -23,7 +23,7 @@ If not provided, defaults to a temporary directory.}
 \item{...}{Additional arguments for future extensibility.}
 }
 \description{
-Set chromosome sizes for a Genome or BPCellsProject object
+Set chromosome sizes for a Genome or MarchRProject object
 }
 \details{
 Wraps \code{BPCells::read_ucsc_chrom_sizes()}.

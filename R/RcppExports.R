@@ -2,18 +2,18 @@
 # Generator token: 10BE3573-1514-4C36-9D1C-5A225CD40393
 
 rcpp_hello_world <- function() {
-    .Call(`_BPCellsProjects_rcpp_hello_world`)
+    .Call(`_MarchR_rcpp_hello_world`)
 }
 
 get_subset_from_logical_selection_rcpp <- function(selection, dimension_sums) {
-    .Call(`_BPCellsProjects_get_subset_from_logical_selection_rcpp`, selection, dimension_sums)
+    .Call(`_MarchR_get_subset_from_logical_selection_rcpp`, selection, dimension_sums)
 }
 
 get_subset_from_integer_selection_rcpp <- function(selection, dimension_sums) {
-    .Call(`_BPCellsProjects_get_subset_from_integer_selection_rcpp`, selection, dimension_sums)
+    .Call(`_MarchR_get_subset_from_integer_selection_rcpp`, selection, dimension_sums)
 }
 
 get_subset_from_character_selection_rcpp <- function(selection, dimension_names) {
-    .Call(`_BPCellsProjects_get_subset_from_character_selection_rcpp`, selection, dimension_names)
+    .Call(`_MarchR_get_subset_from_character_selection_rcpp`, selection, dimension_names)
 }
 

@@ -2,18 +2,18 @@
 % Please edit documentation in R/matrices.R
 \name{get_matrix_qc}
 \alias{get_matrix_qc}
-\alias{get_matrix_qc.BPCellsDataset}
-\alias{get_matrix_qc.BPCellsProject}
+\alias{get_matrix_qc.MarchRDataset}
+\alias{get_matrix_qc.MarchRProject}
 \title{Get matrix qc metrics}
 \usage{
 get_matrix_qc(proj, ...)
 
-\method{get_matrix_qc}{BPCellsDataset}(proj, assay_name = character(0))
+\method{get_matrix_qc}{MarchRDataset}(proj, assay_name = character(0))
 
-\method{get_matrix_qc}{BPCellsProject}(proj, dataset_name = character(0), assay_name = character(0))
+\method{get_matrix_qc}{MarchRProject}(proj, dataset_name = character(0), assay_name = character(0))
 }
 \arguments{
-\item{proj}{(BPCellsProject; BPCellsDataset) The project/dataset to get the qc metrics from.}
+\item{proj}{(MarchRProject; MarchRDataset) The project/dataset to get the qc metrics from.}
 
 \item{assay_name}{(character) The name of the matrix to get the qc metrics from.}
 

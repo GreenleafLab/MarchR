@@ -2,23 +2,23 @@
 % Please edit documentation in R/fragments.R
 \name{remove_fragments}
 \alias{remove_fragments}
-\alias{remove_fragments.BPCellsDataset}
-\alias{remove_fragments.BPCellsProject}
-\title{Remove fragments from a BPCellsDataset or BPCellsProject}
+\alias{remove_fragments.MarchRDataset}
+\alias{remove_fragments.MarchRProject}
+\title{Remove fragments from a MarchRDataset or MarchRProject}
 \usage{
 remove_fragments(proj, frags_name = character(0), ...)
 
-\method{remove_fragments}{BPCellsDataset}(proj, frags_name = character(0))
+\method{remove_fragments}{MarchRDataset}(proj, frags_name = character(0))
 
-\method{remove_fragments}{BPCellsProject}(proj, dataset_name = character(0), frags_name = character(0))
+\method{remove_fragments}{MarchRProject}(proj, dataset_name = character(0), frags_name = character(0))
 }
 \arguments{
-\item{proj}{(BPCellsDataset; BPCellsProject) The project or dataset to remove the fragments from.}
+\item{proj}{(MarchRDataset; MarchRProject) The project or dataset to remove the fragments from.}
 
 \item{frags_name}{(character) The name of the fragments to remove.}
 
 \item{dataset_name}{(character) The name of the dataset to remove the fragments from.}
 }
 \description{
-Remove fragments from a BPCellsDataset or BPCellsProject
+Remove fragments from a MarchRDataset or MarchRProject
 }

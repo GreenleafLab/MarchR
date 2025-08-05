@@ -2,15 +2,15 @@
 % Please edit documentation in R/matrices.R
 \name{add_matrix}
 \alias{add_matrix}
-\alias{add_matrix.BPCellsDataset}
-\alias{add_matrix.BPCellsProject}
+\alias{add_matrix.MarchRDataset}
+\alias{add_matrix.MarchRProject}
 \title{Add a matrix.}
 \usage{
 add_matrix(proj, mat, mat_name, overwrite = FALSE, ...)
 
-\method{add_matrix}{BPCellsDataset}(proj, mat, mat_name = character(0), overwrite = FALSE)
+\method{add_matrix}{MarchRDataset}(proj, mat, mat_name = character(0), overwrite = FALSE)
 
-\method{add_matrix}{BPCellsProject}(
+\method{add_matrix}{MarchRProject}(
   proj,
   mat,
   mat_name = character(0),
@@ -19,7 +19,7 @@ add_matrix(proj, mat, mat_name, overwrite = FALSE, ...)
 )
 }
 \arguments{
-\item{proj}{(BPCellsProject or BPCellsDataset) The project or dataset to add the matrix to.}
+\item{proj}{(MarchRProject or MarchRDataset) The project or dataset to add the matrix to.}
 
 \item{mat}{(IterableMatrix) The matrix to add.}
 

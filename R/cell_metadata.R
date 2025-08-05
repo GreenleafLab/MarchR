@@ -6,7 +6,7 @@
 
 #' Add cell metadata
 #'
-#' @param proj (BPCellsDataset or BPCellsProject) Object to add metadata to.
+#' @param proj (MarchRDataset or MarchRProject) Object to add metadata to.
 #' @param metadata (data.frame or matrix) Metadata to add, with one row per
 #' metadata entry and one column per cell.
 #' @param ... Additional arguments passed to specific methods.
@@ -28,7 +28,7 @@ add_cell_metadata <- function(
 }
 #' @rdname add_cell_metadata
 #' @export
-add_cell_metadata.BPCellsDataset <- function(
+add_cell_metadata.MarchRDataset <- function(
   proj,
   metadata,
   overwrite = FALSE
@@ -67,7 +67,7 @@ add_cell_metadata.BPCellsDataset <- function(
 }
 
 #' @export
-add_cell_metadata.BPCellsProject <- function(
+add_cell_metadata.MarchRProject <- function(
   proj,
   metadata,
   metadata_name,
@@ -90,7 +90,7 @@ add_cell_metadata.BPCellsProject <- function(
 
 #' Remove cell metadata
 #'
-#' @param proj (BPCellsDataset or BPCellsProject) Object to remove metadata from.
+#' @param proj (MarchRDataset or MarchRProject) Object to remove metadata from.
 #' @param metadata_name (character) Metadata rows to remove.
 #' @param ... Additional arguments passed to specific methods.
 #' @export
@@ -99,7 +99,7 @@ remove_cell_metadata <- function(proj, metadata_name, ...) {
 }
 
 #' @export
-remove_cell_metadata.BPCellsDataset <- function(
+remove_cell_metadata.MarchRDataset <- function(
   proj,
   metadata_name
 ) {
@@ -114,7 +114,7 @@ remove_cell_metadata.BPCellsDataset <- function(
 }
 
 #' @export
-remove_cell_metadata.BPCellsProject <- function(
+remove_cell_metadata.MarchRProject <- function(
   proj,
   metadata_name,
   dataset_name = character(0)
@@ -134,8 +134,8 @@ remove_cell_metadata.BPCellsProject <- function(
 
 #' Get cell metadata
 #'
-#' @param proj (BPCellsDataset or BPCellsProject) Object to get metadata from.
-#' @return (data.frame or matrix) Cell metadata.  If proj is a BPCellsProject,
+#' @param proj (MarchRDataset or MarchRProject) Object to get metadata from.
+#' @return (data.frame or matrix) Cell metadata.  If proj is a MarchRProject,
 #' returns metadata concatted across all datasets.
 #' @details
 #' Requires the metadata from every dataset to have the same feature names.
@@ -146,7 +146,7 @@ get_cell_metadata <- function(proj, ...) {
 }
 #' @export
 #' @rdname get_cell_metadata
-get_cell_metadata.BPCellsDataset <- function(proj) {
+get_cell_metadata.MarchRDataset <- function(proj) {
   if (is.null(proj$cell_metadata)) {
     return(NULL)
   }
@@ -158,7 +158,7 @@ get_cell_metadata.BPCellsDataset <- function(proj) {
 #' @param append_dataset_names (logical) If TRUE, append dataset names to cell names.  Helps to distinguish cells with
 #' the same name across datasets.
 #' @rdname get_cell_metadata
-get_cell_metadata.BPCellsProject <- function(
+get_cell_metadata.MarchRProject <- function(
   proj,
   dataset_names = character(0),
   append_dataset_names = FALSE

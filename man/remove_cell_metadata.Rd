@@ -7,7 +7,7 @@
 remove_cell_metadata(proj, metadata_name, ...)
 }
 \arguments{
-\item{proj}{(BPCellsDataset or BPCellsProject) Object to remove metadata from.}
+\item{proj}{(MarchRDataset or MarchRProject) Object to remove metadata from.}
 
 \item{metadata_name}{(character) Metadata rows to remove.}
 

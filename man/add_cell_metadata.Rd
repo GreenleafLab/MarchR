@@ -2,15 +2,15 @@
 % Please edit documentation in R/cell_metadata.R
 \name{add_cell_metadata}
 \alias{add_cell_metadata}
-\alias{add_cell_metadata.BPCellsDataset}
+\alias{add_cell_metadata.MarchRDataset}
 \title{Add cell metadata}
 \usage{
 add_cell_metadata(proj, metadata, overwrite = FALSE, ...)
 
-\method{add_cell_metadata}{BPCellsDataset}(proj, metadata, overwrite = FALSE)
+\method{add_cell_metadata}{MarchRDataset}(proj, metadata, overwrite = FALSE)
 }
 \arguments{
-\item{proj}{(BPCellsDataset or BPCellsProject) Object to add metadata to.}
+\item{proj}{(MarchRDataset or MarchRProject) Object to add metadata to.}
 
 \item{metadata}{(data.frame or matrix) Metadata to add, with one row per
 metadata entry and one column per cell.}

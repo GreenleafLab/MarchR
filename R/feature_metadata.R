@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -11,7 +11,7 @@
 ########################################################################
 
 #' Add feature metadata to a  project.
-#' @param proj (BPCellsDataset or BPCellsProject) Object to add metadata to.
+#' @param proj (MarchRDataset or MarchRProject) Object to add metadata to.
 #' @param metadata (data.frame or matrix) Metadata to add.
 #' @param overwrite (logical) Whether to overwrite existing metadata with the same names.
 #' @param ... Additional arguments passed to specific methods.
@@ -28,7 +28,7 @@ add_feature_metadata <- function(
 }
 #' @export
 #' @rdname add_feature_metadata
-add_feature_metadata.BPCellsProject <- function(
+add_feature_metadata.MarchRProject <- function(
   proj,
   metadata,
   assay_name = character(0),

@@ -1,4 +1,4 @@
-// Copyright 2025 BPCellsProjects contributors
+// Copyright 2025 MarchRProjects contributors
 // Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 // https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
 // <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
@@ -6,11 +6,8 @@
 // except according to those terms.
 
 #include <Rcpp.h>
-
 #include <vector>
-
 #include "cpp/selections/selection_masks.cpp"
-
 using namespace Rcpp;
 
 

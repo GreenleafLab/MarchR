@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -23,7 +23,7 @@ test_that("align_cells intersect works", {
     col_name_prefix = "c"
   )
   colnames(m2) <- c("c_2", "c_3", "c_4", "c_1")
-  ds <- BPCellsDataset()
+  ds <- MarchRDataset()
   ds <- add_matrix(ds, m1, "RNA")
   ds <- add_matrix(ds, m2, "ATAC")
   out <- align_cells(ds, how = "intersect")
@@ -50,7 +50,7 @@ test_that("align_cells zero_fill adds union of cells and zeros missing entries",
     row_name_prefix = "p",
     col_name_prefix = "c"
   )
-  ds <- BPCellsDataset()
+  ds <- MarchRDataset()
   ds <- add_matrix(ds, m1, "RNA")
   ds <- add_matrix(ds, m2, "ATAC")
   out <- align_cells(ds, how = "zero_fill")

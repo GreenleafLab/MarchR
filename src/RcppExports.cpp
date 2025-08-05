@@ -12,7 +12,7 @@ Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 
 // rcpp_hello_world
 List rcpp_hello_world();
-RcppExport SEXP _BPCellsProjects_rcpp_hello_world() {
+RcppExport SEXP _MarchR_rcpp_hello_world() {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -22,7 +22,7 @@ END_RCPP
 }
 // get_subset_from_logical_selection_rcpp
 List get_subset_from_logical_selection_rcpp(const LogicalVector& selection, const IntegerVector& dimension_sums);
-RcppExport SEXP _BPCellsProjects_get_subset_from_logical_selection_rcpp(SEXP selectionSEXP, SEXP dimension_sumsSEXP) {
+RcppExport SEXP _MarchR_get_subset_from_logical_selection_rcpp(SEXP selectionSEXP, SEXP dimension_sumsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -34,7 +34,7 @@ END_RCPP
 }
 // get_subset_from_integer_selection_rcpp
 List get_subset_from_integer_selection_rcpp(const IntegerVector& selection, const IntegerVector& dimension_sums);
-RcppExport SEXP _BPCellsProjects_get_subset_from_integer_selection_rcpp(SEXP selectionSEXP, SEXP dimension_sumsSEXP) {
+RcppExport SEXP _MarchR_get_subset_from_integer_selection_rcpp(SEXP selectionSEXP, SEXP dimension_sumsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -46,7 +46,7 @@ END_RCPP
 }
 // get_subset_from_character_selection_rcpp
 List get_subset_from_character_selection_rcpp(const CharacterVector& selection, const List& dimension_names);
-RcppExport SEXP _BPCellsProjects_get_subset_from_character_selection_rcpp(SEXP selectionSEXP, SEXP dimension_namesSEXP) {
+RcppExport SEXP _MarchR_get_subset_from_character_selection_rcpp(SEXP selectionSEXP, SEXP dimension_namesSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
@@ -58,14 +58,14 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_BPCellsProjects_rcpp_hello_world", (DL_FUNC) &_BPCellsProjects_rcpp_hello_world, 0},
-    {"_BPCellsProjects_get_subset_from_logical_selection_rcpp", (DL_FUNC) &_BPCellsProjects_get_subset_from_logical_selection_rcpp, 2},
-    {"_BPCellsProjects_get_subset_from_integer_selection_rcpp", (DL_FUNC) &_BPCellsProjects_get_subset_from_integer_selection_rcpp, 2},
-    {"_BPCellsProjects_get_subset_from_character_selection_rcpp", (DL_FUNC) &_BPCellsProjects_get_subset_from_character_selection_rcpp, 2},
+    {"_MarchR_rcpp_hello_world", (DL_FUNC) &_MarchR_rcpp_hello_world, 0},
+    {"_MarchR_get_subset_from_logical_selection_rcpp", (DL_FUNC) &_MarchR_get_subset_from_logical_selection_rcpp, 2},
+    {"_MarchR_get_subset_from_integer_selection_rcpp", (DL_FUNC) &_MarchR_get_subset_from_integer_selection_rcpp, 2},
+    {"_MarchR_get_subset_from_character_selection_rcpp", (DL_FUNC) &_MarchR_get_subset_from_character_selection_rcpp, 2},
     {NULL, NULL, 0}
 };
 
-RcppExport void R_init_BPCellsProjects(DllInfo *dll) {
+RcppExport void R_init_MarchR(DllInfo *dll) {
     R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);
     R_useDynamicSymbols(dll, FALSE);
 }

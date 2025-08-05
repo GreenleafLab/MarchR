@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -11,11 +11,11 @@
 ########################################################################
 
 #' Get all cell names in an aligned dataset/project.
-#' @param proj (BPCellsDataset, BPCellsProject) The project/dataset of interest.
+#' @param proj (MarchRDataset, MarchRProject) The project/dataset of interest.
 #' @param include_matrices (logical) Whether to include matrices in cell name search.
 #' @param include_fragments (logical) Whether to include fragments in cell names search.
-#' @returns if proj is a `BPCellsDataset`, return a character vector with all cell names in the project.
-#' If proj is a `BPCellsProject`, return a named list with names corresponding to datasets, and values as a character vector with all
+#' @returns if proj is a `MarchRDataset`, return a character vector with all cell names in the project.
+#' If proj is a `MarchRProject`, return a named list with names corresponding to datasets, and values as a character vector with all
 #' cell names in a project.
 #' @details Requires cell alignment in proj
 #' @export
@@ -29,7 +29,7 @@ cell_names <- function(
 }
 #' @inheritParams subset_cells
 #' @export
-cell_names.BPCellsDataset <- function(
+cell_names.MarchRDataset <- function(
   proj,
   include_matrices = TRUE,
   include_fragments = TRUE
@@ -62,7 +62,7 @@ cell_names.BPCellsDataset <- function(
 }
 #' @inheritParams cell_names
 #' @export
-cell_names.BPCellsProject <- function(
+cell_names.MarchRProject <- function(
   proj,
   include_matrices = TRUE,
   include_fragments = TRUE

@@ -7,6 +7,6 @@
 # * https://testthat.r-lib.org/articles/special-files.html
 
 library(testthat)
-library(BPCellsProjects)
+library(MarchRProjects)
 
-test_check("BPCellsProjects")
+test_check("MarchRProjects")

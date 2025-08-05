@@ -7,7 +7,7 @@
 get_feature_names(proj, assay_names = character(0), ...)
 }
 \arguments{
-\item{proj}{(BPCellsDataset or BPCellsProject) Object to get feature names from.}
+\item{proj}{(MarchRDataset or MarchRProject) Object to get feature names from.}
 
 \item{assay_names}{(character) Names of assays to get feature names from. If empty, all assays are used.}
 }

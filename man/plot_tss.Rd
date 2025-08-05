@@ -3,15 +3,15 @@
 \name{plot_tss}
 \alias{plot_tss}
 \alias{plot_tss.data.frame}
-\alias{plot_tss.BPCellsDataset}
-\alias{plot_tss.BPCellsProject}
+\alias{plot_tss.MarchRDataset}
+\alias{plot_tss.MarchRProject}
 \title{TSS Enrichment vs. Fragment Counts plot}
 \usage{
 plot_tss(values, min_frags = 1000, min_tss = 10, ...)
 
 \method{plot_tss}{data.frame}(values, min_frags = 1000, min_tss = 10, ...)
 
-\method{plot_tss}{BPCellsDataset}(
+\method{plot_tss}{MarchRDataset}(
   values,
   frags_name = character(0),
   min_frags = 1000,
@@ -19,7 +19,7 @@ plot_tss(values, min_frags = 1000, min_tss = 10, ...)
   ...
 )
 
-\method{plot_tss}{BPCellsProject}(
+\method{plot_tss}{MarchRProject}(
   values,
   dataset_name = character(0),
   frags_name = character(0),
@@ -29,8 +29,8 @@ plot_tss(values, min_frags = 1000, min_tss = 10, ...)
 )
 }
 \arguments{
-\item{values}{(data.frame | BPCellsProject | BPCellsDataset).
-If a data frame, has columns \code{nFrags} and \code{TSSEnrichment}. If a BPCellsProject or BPCellsDataset, must have
+\item{values}{(data.frame | MarchRProject | MarchRDataset).
+If a data frame, has columns \code{nFrags} and \code{TSSEnrichment}. If a MarchRProject or MarchRDataset, must have
 qc information for the fragments given by \code{qc_fragments()}.}
 
 \item{min_frags}{Minimum fragment count cutoff}

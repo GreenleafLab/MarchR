@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -69,9 +69,9 @@ print.Genome <- function(x, ...) {
 }
 
 ########################################################################
-# BPCellsDataset Definition
+# MarchRDataset Definition
 ########################################################################
-new_BPCellsDataset <- function(
+new_MarchRDataset <- function(
   matrices = list(),
   fragments = list(),
   cell_metadata = NULL,
@@ -86,34 +86,34 @@ new_BPCellsDataset <- function(
     qc_matrices = qc_matrices,
     cells_matching = TRUE
   )
-  return(structure(dataset_object, class = c("BPCellsDataset")))
+  return(structure(dataset_object, class = c("MarchRDataset")))
 }
 
-validate_BPCellsDataset <- function(x) {
+validate_MarchRDataset <- function(x) {
   x
 }
 
-BPCellsDataset <- function(
+MarchRDataset <- function(
   matrices = list(),
   fragments = list(),
   cell_metadata = NULL,
   qc_frags = list(),
   qc_matrices = list()
 ) {
-  bpcells_dataset_object <- new_BPCellsDataset(
+  bpcells_dataset_object <- new_MarchRDataset(
     matrices = matrices,
     fragments = fragments,
     cell_metadata = cell_metadata,
     qc_frags = qc_frags,
     qc_matrices = qc_matrices
   )
-  return(validate_BPCellsDataset(bpcells_dataset_object))
+  return(validate_MarchRDataset(bpcells_dataset_object))
 }
 
 ########################################################################
-# BPCellsProject Definition
+# MarchRProject Definition
 ########################################################################
-new_BPCellsProject <- function(
+new_MarchRProject <- function(
   dir,
   genome = Genome(),
   datasets = list(),
@@ -131,32 +131,32 @@ new_BPCellsProject <- function(
       feats_matching = list()
     )
   )
-  return(structure(project_object, class = c("BPCellsProject")))
+  return(structure(project_object, class = c("MarchRProject")))
 }
 
-validate_BPCellsProject <- function(x) {
+validate_MarchRProject <- function(x) {
   # Check genomes
   assert_for(x$genome, c("Genome", "NULL"))
 
   # Check datasets
-  assert_for(x$datasets, "BPCellsDataset")
+  assert_for(x$datasets, "MarchRDataset")
   assert_for(x$feature_metadata, "list")
   return(x)
 }
 
-BPCellsProject <- function(
+MarchRProject <- function(
   dir = tempdir(),
   genome = Genome(),
   datasets = list(),
   feature_metadata = list(),
   threads = numeric(0)
 ) {
-  project_object <- new_BPCellsProject(
+  project_object <- new_MarchRProject(
     dir = dir,
     genome = genome,
     datasets = datasets,
     feature_metadata = feature_metadata,
     threads = threads
   )
-  return(validate_BPCellsProject(project_object))
+  return(validate_MarchRProject(project_object))
 }

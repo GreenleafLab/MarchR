@@ -3,7 +3,7 @@
 \name{set_blacklist}
 \alias{set_blacklist}
 \alias{set_blacklist.Genome}
-\alias{set_blacklist.BPCellsProject}
+\alias{set_blacklist.MarchRProject}
 \title{Add a blacklist to an object}
 \usage{
 set_blacklist(
@@ -16,10 +16,10 @@ set_blacklist(
 
 \method{set_blacklist}{Genome}(x, genome = "hg38", name = "blacklist", dir_name = character(0))
 
-\method{set_blacklist}{BPCellsProject}(x, genome = "hg38", name = "blacklist", dir_name = character(0))
+\method{set_blacklist}{MarchRProject}(x, genome = "hg38", name = "blacklist", dir_name = character(0))
 }
 \arguments{
-\item{x}{(Genome or BPCellsProject) The object to add the blacklist to.}
+\item{x}{(Genome or MarchRProject) The object to add the blacklist to.}
 
 \item{genome}{(character) The genome assembly to use. Default is "hg38".}
 

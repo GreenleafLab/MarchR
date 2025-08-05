@@ -2,18 +2,18 @@
 % Please edit documentation in R/fragments.R
 \name{get_fragments}
 \alias{get_fragments}
-\alias{get_fragments.BPCellsDataset}
-\alias{get_fragments.BPCellsProject}
-\title{Get a fragment object from a BPCellsDataset or BPCellsProject}
+\alias{get_fragments.MarchRDataset}
+\alias{get_fragments.MarchRProject}
+\title{Get a fragment object from a MarchRDataset or MarchRProject}
 \usage{
 get_fragments(proj, frags_name = character(0), ...)
 
-\method{get_fragments}{BPCellsDataset}(proj, frags_name = character(0))
+\method{get_fragments}{MarchRDataset}(proj, frags_name = character(0))
 
-\method{get_fragments}{BPCellsProject}(proj, dataset_name = character(0), frags_name = character(0))
+\method{get_fragments}{MarchRProject}(proj, dataset_name = character(0), frags_name = character(0))
 }
 \arguments{
-\item{proj}{(BPCellsDataset; BPCellsProject) The project or dataset to get the fragments from.}
+\item{proj}{(MarchRDataset; MarchRProject) The project or dataset to get the fragments from.}
 
 \item{frags_name}{(character) The name of the fragments to get.}
 
@@ -23,5 +23,5 @@ get_fragments(proj, frags_name = character(0), ...)
 (IterableFragments) The fragments object.
 }
 \description{
-Get a fragment object from a BPCellsDataset or BPCellsProject
+Get a fragment object from a MarchRDataset or MarchRProject
 }

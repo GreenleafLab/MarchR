@@ -7,7 +7,7 @@
 select_fragment_name(proj, frags_name = character(0))
 }
 \arguments{
-\item{proj}{(BPCellsDataset | BPCellsProject) The project or dataset to select the assay from.}
+\item{proj}{(MarchRDataset | MarchRProject) The project or dataset to select the assay from.}
 
 \item{frags_name}{(character) The name of the fragments to select.}
 }

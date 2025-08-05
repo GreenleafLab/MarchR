@@ -2,12 +2,12 @@
 % Please edit documentation in R/bpcells_dataset.R
 \name{select_dataset_name}
 \alias{select_dataset_name}
-\title{Smart selection for a dataset name in a BPCellsProject object.}
+\title{Smart selection for a dataset name in a MarchRProject object.}
 \usage{
 select_dataset_name(proj, dataset_name = character(0))
 }
 \arguments{
-\item{proj}{(BPCellsProject) The project to select the dataset from.}
+\item{proj}{(MarchRProject) The project to select the dataset from.}
 
 \item{dataset_name}{(character) The name of the dataset to select.
 If not provided, and there is only one dataset in the project,
@@ -17,7 +17,7 @@ that dataset will be selected.}
 (character) The name of the selected dataset.
 }
 \description{
-Smart selection for a dataset name in a BPCellsProject object.
+Smart selection for a dataset name in a MarchRProject object.
 }
 \details{
 Will error out in the following cases:

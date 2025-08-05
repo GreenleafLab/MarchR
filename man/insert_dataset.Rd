@@ -2,22 +2,22 @@
 % Please edit documentation in R/bpcells_dataset.R
 \name{insert_dataset}
 \alias{insert_dataset}
-\title{Insert a dataset to a BPCellsProject object.}
+\title{Insert a dataset to a MarchRProject object.}
 \usage{
 insert_dataset(
   proj,
-  dataset = BPCellsDataset(),
+  dataset = MarchRDataset(),
   dataset_name = character(0),
   overwrite = FALSE
 )
 }
 \arguments{
-\item{dataset}{(BPCellsDataset) The dataset to insert.}
+\item{dataset}{(MarchRDataset) The dataset to insert.}
 
 \item{dataset_name}{(character) The name of the dataset to insert.}
 
 \item{overwrite}{(logical) If TRUE, overwrite any dataset with the same name in the project.}
 }
 \description{
-Insert a dataset to a BPCellsProject object.
+Insert a dataset to a MarchRProject object.
 }

@@ -2,12 +2,12 @@
 % Please edit documentation in R/selections.R
 \name{subset_cells}
 \alias{subset_cells}
-\title{Subset cells in a BPCellsDataset/BPCellsProject object.}
+\title{Subset cells in a MarchRDataset/MarchRProject object.}
 \usage{
 subset_cells(proj, ...)
 }
 \arguments{
-\item{proj}{(BPCellsDataset, BPCellsProject) The project/dataset to subset.}
+\item{proj}{(MarchRDataset, MarchRProject) The project/dataset to subset.}
 
 \item{cell_subset}{(character vector; logical vector; numeric vector) A subset of cells to keep in the matrices. Requires that
 the matrices are cell aligned if provided.}
@@ -17,5 +17,5 @@ the matrices are cell aligned if provided.}
 \item{values_only}{(logical) If TRUE, return the matrices concatenated together.}
 }
 \description{
-Subset cells in a BPCellsDataset/BPCellsProject object.
+Subset cells in a MarchRDataset/MarchRProject object.
 }

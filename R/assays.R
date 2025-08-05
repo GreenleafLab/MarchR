@@ -1,4 +1,4 @@
-# Copyright 2025 BPCellsProjects contributors
+# Copyright 2025 MarchRProjects contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -7,7 +7,7 @@
 # except according to those terms.
 
 #' Smart selection for an assay name in a BPCells{Project, Dataset} object.
-#' @param proj (BPCellsDataset | BPCellsProject) The project or dataset to select the assay from.
+#' @param proj (MarchRDataset | MarchRProject) The project or dataset to select the assay from.
 #' @param assay_name (character) The name of the assay to select.
 #' If not provided, and there is only one assay in the project or dataset,
 #' that assay will be selected.
@@ -23,14 +23,14 @@ select_assay_name <- function(
   proj,
   assay_name = character(0)
 ) {
-  assert_for(proj, c("BPCellsDataset", "BPCellsProject"))
+  assert_for(proj, c("MarchRDataset", "MarchRProject"))
   assert_for(assay_name, "character")
   assertthat::assert_that(
     length(assay_name) <= 1,
     msg = "Can only select one assay at a time."
   )
   all_assays <- get_assay_names(proj)
-  if (is(proj, "BPCellsProject")) {
+  if (is(proj, "MarchRProject")) {
     all_assays <- unique(unlist(all_assays))
   }
   if (length(all_assays) == 0) {
@@ -66,7 +66,7 @@ select_assay_name <- function(
 ########################################################################
 
 #' Get all feature names
-#' @param proj (BPCellsDataset or BPCellsProject) Object to get feature names from.
+#' @param proj (MarchRDataset or MarchRProject) Object to get feature names from.
 #' @param assay_names (character) Names of assays to get feature names from. If empty, all assays are used.
 #' @return A list of feature names for each assay in the project or dataset.
 #' with names as dataset names and values as feature names for each assay.
@@ -78,7 +78,7 @@ get_feature_names <- function(proj, assay_names = character(0), ...) {
   UseMethod("get_feature_names")
 }
 #' @export
-get_feature_names.BPCellsDataset <- function(
+get_feature_names.MarchRDataset <- function(
   proj,
   assay_names = character(0)
 ) {
@@ -101,7 +101,7 @@ get_feature_names.BPCellsDataset <- function(
   return(feature_names)
 }
 #' @export
-get_feature_names.BPCellsProject <- function(proj, assay_names = character(0)) {
+get_feature_names.MarchRProject <- function(proj, assay_names = character(0)) {
   assert_for(assay_names, "character")
   if (length(assay_names) == 0) {
     assay_names <- get_assay_names(proj)
@@ -148,7 +148,7 @@ get_feature_names.BPCellsProject <- function(proj, assay_names = character(0)) {
 # get_assay_names() method definition
 ########################################################################
 
-#' Get assay names from a BPCellsProject or BPCellsDataset.
+#' Get assay names from a MarchRProject or MarchRDataset.
 #' @export
 #' @rdname get_assay_names
 get_assay_names <- function(proj, ...) {
@@ -156,7 +156,7 @@ get_assay_names <- function(proj, ...) {
 }
 #' @export
 #' @rdname get_assay_names
-get_assay_names.BPCellsDataset <- function(
+get_assay_names.MarchRDataset <- function(
   proj
 ) {
   return(names(proj$matrices))
@@ -164,7 +164,8 @@ get_assay_names.BPCellsDataset <- function(
 #' @param datasets (character) Which datasets to retrieve assay names from.  If NULL return assay names within all datasets.
 #' @param as_list (logical) If TRUE, return a list of assay names for each dataset.  Else, return a single vector of unique assay names across all datasets.
 #' @export
-get_assay_names.BPCellsProject <- function(
+#' @rdname get_assay_names
+get_assay_names.MarchRProject <- function(
   proj,
   datasets = NULL,
   as_list = FALSE
@@ -191,7 +192,7 @@ get_assay_names.BPCellsProject <- function(
 # align_assays() method definition
 ########################################################################
 
-#' Align assays in a BPCellsProject.
+#' Align assays in a MarchRProject.
 #' @export
 align_assays <- function(proj, assays = NULL) {
   assert_for(assays, c("NULL", "character"))
@@ -237,11 +238,11 @@ align_assays <- function(proj, assays = NULL) {
 }
 
 
-#' Check whether assays in a BPCellsProject have the same features
-#' @param proj (BPCellsProject) Object with matrices inserted into datasets.
+#' Check whether assays in a MarchRProject have the same features
+#' @param proj (MarchRProject) Object with matrices inserted into datasets.
 #' @param assays (character) Vector of assay names to check.
 validate_assay_alignment <- function(proj, assays = NULL) {
-  assert_for(proj, "BPCellsProject")
+  assert_for(proj, "MarchRProject")
   assert_for(assays, c("NULL", "character"))
   if (is.null(assays)) {
     assays <- get_assay_names(proj)

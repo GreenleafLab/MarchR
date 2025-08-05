@@ -2,27 +2,27 @@
 % Please edit documentation in R/fragments.R
 \name{add_fragments}
 \alias{add_fragments}
-\alias{add_fragments.BPCellsDataset}
-\alias{add_fragments.BPCellsProject}
-\title{Add fragments to a BPCellsDataset or a BPCellsProject}
+\alias{add_fragments.MarchRDataset}
+\alias{add_fragments.MarchRProject}
+\title{Add fragments to a MarchRDataset or a MarchRProject}
 \usage{
 add_fragments(proj, ...)
 
-\method{add_fragments}{BPCellsDataset}(proj, frags, frags_name, ...)
+\method{add_fragments}{MarchRDataset}(proj, frags, frags_name, ...)
 
-\method{add_fragments}{BPCellsProject}(proj, frags, frags_name, dataset_name = character(0), ...)
+\method{add_fragments}{MarchRProject}(proj, frags, frags_name, dataset_name = character(0), ...)
 }
 \arguments{
-\item{proj}{(BPCellsDataset; BPCellsProject) Object that frags will be added to.}
+\item{proj}{(MarchRDataset; MarchRProject) Object that frags will be added to.}
 
 \item{frags}{(IterableFragments) Pre-read fragments object that will be added to the object.}
 
 \item{frags_name}{(character) What \code{frags} will be named in \code{proj}.}
 
-\item{dataset_name}{(character) Which dataset in a BPCellsProject that the fragments will be added to.}
+\item{dataset_name}{(character) Which dataset in a MarchRProject that the fragments will be added to.}
 }
 \description{
-Add fragments to a BPCellsDataset or a BPCellsProject
+Add fragments to a MarchRDataset or a MarchRProject
 }
 \details{
 ** Fragment dataset placement **

@@ -3085,18 +3085,18 @@ vertical-align: -.125em;
 
 
 
-<p>Load in all of the prerequisites for usage of BPCellsProjects</p>
+<p>Load in all of the prerequisites for usage of MarchRProjects</p>
 <div class="cell">
 <div class="sourceCode cell-code" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>devtools<span class="sc">::</span><span class="fu">load_all</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 <div class="cell-output cell-output-stderr">
-<pre><code>ℹ Loading BPCellsProjects
+<pre><code>ℹ Loading MarchRProjects
 Loading required package: BPCells</code></pre>
 </div>
 </div>
 <section id="creating-a-simple-project" class="level2">
 <h2 class="anchored" data-anchor-id="creating-a-simple-project">Creating a simple project</h2>
 <div class="cell">
-<div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>proj <span class="ot">&lt;-</span> <span class="fu">BPCellsProject</span>()</span>
+<div class="sourceCode cell-code" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>proj <span class="ot">&lt;-</span> <span class="fu">MarchRProject</span>()</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a>demo_mat <span class="ot">&lt;-</span> <span class="fu">get_demo_mat</span>(<span class="at">filter_qc =</span> <span class="cn">FALSE</span>, <span class="at">subset =</span> <span class="cn">FALSE</span>)</span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a>demo_frags <span class="ot">&lt;-</span> <span class="fu">get_demo_frags</span>(<span class="at">filter_qc =</span> <span class="cn">FALSE</span>, <span class="at">subset =</span> <span class="cn">FALSE</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 </div>

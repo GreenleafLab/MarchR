@@ -1,4 +1,4 @@
-Load in all of the prerequisites for usage of BPCellsProjects
+Load in all of the prerequisites for usage of MarchRProjects
 
 ```{r}
 devtools::load_all()
@@ -7,7 +7,7 @@ devtools::load_all()
 ## Creating a simple project
 
 ```{r}
-proj <- BPCellsProject()
+proj <- MarchRProject()
 demo_mat <- get_demo_mat(filter_qc = FALSE, subset = FALSE)
 demo_frags <- get_demo_frags(filter_qc = FALSE, subset = FALSE)
 ```
@@ -79,7 +79,7 @@ get_fragments_qc(proj, frags_name = 'demo_fragments')
 However, we can also use the project directly for plotting:
 ```{r}
 plot_tss(proj, frags_name = 'demo_fragments')
-# Note, BPCellsProjects tries to automatically detect object name and dataset name smartly.  If we only have one dataset and one fragments object, we don't need to specify the dataset or fragments name.
+# Note, MarchRProjects tries to automatically detect object name and dataset name smartly.  If we only have one dataset and one fragments object, we don't need to specify the dataset or fragments name.
 # ie, the following command would also work:
 # plot_tss(proj)
 ```
