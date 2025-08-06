@@ -297,7 +297,7 @@ test_that("Single bracket operator works", {
 
   # Use bracket operator for cell subsetting
   cell_subset <- c("cell_1", "cell_3")
-  result <- dataset[cell_subset, ]
+  result <- dataset[, cell_subset]
 
   # Check type and dimensions
   expect_s3_class(result, "MarchRDataset")
@@ -305,7 +305,7 @@ test_that("Single bracket operator works", {
   expect_equal(colnames(result$matrices[["RNA"]]), cell_subset)
 
   # Use bracket operator for assay subsetting
-  result <- dataset[, "RNA", by_assay = TRUE]
+  result <- dataset["RNA", , by_assay = TRUE]
   expect_s3_class(result, "MarchRDataset")
   expect_equal(length(result$matrices), 1)
   expect_true("RNA" %in% names(result$matrices))
@@ -315,7 +315,7 @@ test_that("Double bracket operator works", {
   dataset <- test_dataset
 
   # Use double bracket operator
-  result <- dataset[[, c("RNA", "ATAC")]]
+  result <- dataset[[c("RNA", "ATAC"), ]]
 
   # Check result is concatenated matrices
   expect_true(is.matrix(result) || inherits(result, "IterableMatrix"))
@@ -326,7 +326,7 @@ test_that("Double bracket operator works", {
   expect_equal(ncol(result), ncol(dataset$matrices[["RNA"]]))
 
   # Test with cell subsetting
-  result <- dataset[[c("cell_1", "cell_2"), c("RNA")]]
+  result <- dataset[[c("RNA"), c("cell_1", "cell_2")]]
   expect_equal(ncol(result), 2)
   expect_equal(nrow(result), nrow(dataset$matrices[["RNA"]]))
 })

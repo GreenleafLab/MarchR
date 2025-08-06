@@ -9,13 +9,13 @@
 \arguments{
 \item{x}{(MarchRProject) The project to subset.}
 
-\item{i}{(character | logical | numeric | list) Cell selection.
-If \code{by_dataset = TRUE}, supply dataset names (character / logical / numeric).
-Otherwise, supply a list mapping dataset names to cell selections.}
-
-\item{j}{(character | logical | numeric | list) Feature selection.
+\item{i}{(character | logical | numeric | list) Feature selection.
 If \code{by_assay = TRUE}, supply assay names.
 Otherwise, supply a list mapping assay names to feature selections.}
+
+\item{j}{(character | logical | numeric | list) Cell selection.
+If \code{by_dataset = TRUE}, supply dataset names (character / logical / numeric).
+Otherwise, supply a list mapping dataset names to cell selections.}
 
 \item{by_assay}{(logical) Subset rows by assay (matrix) name (\code{TRUE}) or by
 feature name (\code{FALSE}).  Passed through to \code{subset_project()}.}

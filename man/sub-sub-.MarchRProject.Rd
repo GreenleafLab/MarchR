@@ -9,14 +9,14 @@
 \arguments{
 \item{x}{(MarchRProject) The project to subset.}
 
-\item{i}{(character vector; logical vector; numeric vector; list) A subset of cells to keep in the matrices.
-If \code{by_dataset} is TRUE, a vector indicating which datasets to keep.
-Else, a list with names as dataset names and values as the selection vector for each dataset.}
-
-\item{j}{(character vector; logical vector; numeric vector; list) If \code{by_assay} is TRUE,
+\item{i}{(character vector; logical vector; numeric vector; list) If \code{by_assay} is TRUE,
 a vector indicating which assays to keep in the project.
 Else, a list with names as assay names and values
 as the selection vector for features in each assay.}
+
+\item{j}{(character vector; logical vector; numeric vector; list) A subset of cells to keep in the matrices.
+If \code{by_dataset} is TRUE, a vector indicating which datasets to keep.
+Else, a list with names as dataset names and values as the selection vector for each dataset.}
 
 \item{by_assay}{(logical) If TRUE, subset rows by matrix name.  If FALSE, subset by feature name.}
 
