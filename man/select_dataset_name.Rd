@@ -2,9 +2,12 @@
 % Please edit documentation in R/marchr_dataset.R
 \name{select_dataset_name}
 \alias{select_dataset_name}
+\alias{select_dataset_names}
 \title{Smart selection for a dataset name in a MarchRProject object.}
 \usage{
 select_dataset_name(proj, dataset_name = character(0))
+
+select_dataset_names(proj, dataset_names = character(0))
 }
 \arguments{
 \item{proj}{(MarchRProject) The project to select the dataset from.}
@@ -12,18 +15,33 @@ select_dataset_name(proj, dataset_name = character(0))
 \item{dataset_name}{(character) The name of the dataset to select.
 If not provided, and there is only one dataset in the project,
 that dataset will be selected.}
+
+\item{dataset_names}{(character) The names of the datasets to select.
+If not provided, all dataset names in the project will be selected.}
 }
 \value{
 (character) The name of the selected dataset.
+
+(character) The names of the selected datasets.
 }
 \description{
 Smart selection for a dataset name in a MarchRProject object.
+
+Smart selection for multiple dataset names.
 }
 \details{
+\code{select_dataset_name()}:
 Will error out in the following cases:
 \itemize{
 \item If there are multiple datasets in the project and no dataset name is provided.
 \item If the provided dataset name does not match any dataset in the project
+\item If there are no datasets in the project
+}
+
+\code{select_dataset_names()}:
+Will error out in the following cases:
+\itemize{
+\item If any of the provided dataset names do not match any dataset in the project
 \item If there are no datasets in the project
 }
 }

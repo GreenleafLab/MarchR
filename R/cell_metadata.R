@@ -154,6 +154,7 @@ get_cell_metadata.MarchRDataset <- function(proj) {
 #' If not given, all datasets are used.
 #' @param append_dataset_names (logical) If TRUE, append dataset names to cell names.  Helps to distinguish cells with
 #' the same name across datasets.
+#' @param add_dataset_column (logical) If TRUE, add a column with the dataset name to the metadata.
 #' @rdname get_cell_metadata
 get_cell_metadata.MarchRProject <- function(
   proj,

@@ -12,12 +12,14 @@
 #' If not provided, and there is only one dataset in the project,
 #' that dataset will be selected.
 #' @details
+#' `select_dataset_name()`:
 #' Will error out in the following cases:
 #'  - If there are multiple datasets in the project and no dataset name is provided.
 #'  - If the provided dataset name does not match any dataset in the project
 #'  - If there are no datasets in the project
 #' @return (character) The name of the selected dataset.
 #' @keywords internal
+#' @rdname select_dataset_name
 #' @export
 select_dataset_name <- function(
   proj,
@@ -52,6 +54,42 @@ select_dataset_name <- function(
     }
   }
   return(dataset_name)
+}
+
+#' Smart selection for multiple dataset names.
+#'
+#' @param dataset_names (character) The names of the datasets to select.
+#' If not provided, all dataset names in the project will be selected.
+#' @details
+#' `select_dataset_names()`:
+#' Will error out in the following cases:
+#' - If any of the provided dataset names do not match any dataset in the project
+#' - If there are no datasets in the project
+#' @return (character) The names of the selected datasets.
+#' @rdname select_dataset_name
+select_dataset_names <- function(
+  proj,
+  dataset_names = character(0)
+) {
+  assert_for(proj, "MarchRProject")
+  assert_for(dataset_names, "character")
+  if (length(proj$datasets) == 0) {
+    rlang::abort(
+      "No datasets found in project. Please insert a dataset first."
+    )
+  }
+  if (length(dataset_names) == 0) {
+    dataset_names <- names(proj$datasets)
+  } else {
+    not_found <- dataset_names[!(dataset_names %in% names(proj$datasets))]
+    if (length(not_found) > 0) {
+      rlang::abort(sprintf(
+        "Datasets not found in project: %s",
+        paste0(not_found, collapse = ", ")
+      ))
+    }
+  }
+  return(dataset_names)
 }
 
 #' Insert a dataset to a MarchRProject object.

@@ -13,6 +13,7 @@ get_cell_metadata(proj, ...)
 \method{get_cell_metadata}{MarchRProject}(
   proj,
   dataset_names = character(0),
+  add_dataset_column = TRUE,
   append_dataset_names = FALSE
 )
 }
