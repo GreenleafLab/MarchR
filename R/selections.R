@@ -270,11 +270,6 @@ subset_assays.MarchRProject <- function(
       "Datasets in project are not aligned.  Please run align_assays() first."
     )
   }
-  if (values_only && !validate_cell_alignment(proj)) {
-    rlang::abort(
-      "Matrices in dataset are not cell aligned.  Please run align_cells() first."
-    )
-  }
   # Skip if feature subset not given
   if (rlang::is_missing(feature_subset) || is.null(feature_subset)) {
     if (values_only) {
@@ -287,7 +282,7 @@ subset_assays.MarchRProject <- function(
       proj$datasets[[dataset_name]],
       feature_subset = feature_subset,
       by_assay = by_assay,
-      values_only = values_only
+      values_only = FALSE
     )
   }
   if (values_only) {
