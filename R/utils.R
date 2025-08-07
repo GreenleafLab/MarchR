@@ -191,3 +191,75 @@ assert_has_package <- function(packages, n = 1) {
     )
   }
 }
+
+
+#' @keywords internal
+make_s3_partial <- function(generic_name = NULL, ...) {
+  # Detect generic name if not passed
+  if (is.null(generic_name)) {
+    generic_name <- as.character(rlang::caller_call()[[1]])
+  }
+
+  # Capture args from caller if not explicitly passed to make_s3_partial
+  if (missing(...) || !length(list(...))) {
+    env <- rlang::caller_env()
+    fn <- rlang::caller_fn()
+
+    # Get everything from caller formals except x and ...
+    formal_names <- setdiff(names(formals(fn)), c("x", "..."))
+    args <- list()
+    for (nm in formal_names) {
+      if (!rlang::is_missing(env[[nm]])) {
+        args[[nm]] <- env[[nm]]
+      }
+    }
+
+    # Capture any extra arguments passed in the call
+    call_args <- as.list(rlang::caller_call())[-1] # remove function name
+    call_args <- call_args[!names(call_args) %in% c("x", "...", "")]
+    for (nm in names(call_args)) {
+      if (!nm %in% names(args)) {
+        args[[nm]] <- eval(call_args[[nm]], env)
+      }
+    }
+  } else {
+    args <- list(...)
+  }
+
+  # Build the pretty call
+  fn_call <- as.call(c(
+    list(as.name(generic_name)),
+    args,
+    quote(...)
+  ))
+
+  # Create the function with pretty body
+  pretty_fn <- eval(call("function", as.pairlist(alist(... = )), fn_call))
+
+  structure(
+    pretty_fn,
+    class = c(
+      "bpcells_s3_partial",
+      "bpcells_partial",
+      "purrr_function_partial",
+      "function"
+    ),
+    args = args,
+    generic_name = generic_name
+  )
+}
+#' @keywords internal
+#' @export
+print.bpcells_partial <- function(x, ...) {
+  # Keep a copy of attributes in case you want them restored after printing
+  saved_attrs <- attributes(x)
+
+  # Strip all attributes (including class)
+  attributes(x) <- NULL
+
+  # Now it's a plain function with no extra attrs
+  print(x, ...)
+  # Restore attributes invisibly
+  attributes(x) <- saved_attrs
+  invisible(x)
+}
