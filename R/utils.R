@@ -199,12 +199,10 @@ make_s3_partial <- function(generic_name = NULL, ...) {
   if (is.null(generic_name)) {
     generic_name <- as.character(rlang::caller_call()[[1]])
   }
-
   # Capture args from caller if not explicitly passed to make_s3_partial
   if (missing(...) || !length(list(...))) {
     env <- rlang::caller_env()
     fn <- rlang::caller_fn()
-
     # Get everything from caller formals except x and ...
     formal_names <- setdiff(names(formals(fn)), c("x", "..."))
     args <- list()
@@ -213,7 +211,6 @@ make_s3_partial <- function(generic_name = NULL, ...) {
         args[[nm]] <- env[[nm]]
       }
     }
-
     # Capture any extra arguments passed in the call
     call_args <- as.list(rlang::caller_call())[-1] # remove function name
     call_args <- call_args[!names(call_args) %in% c("x", "...", "")]
@@ -225,17 +222,14 @@ make_s3_partial <- function(generic_name = NULL, ...) {
   } else {
     args <- list(...)
   }
-
   # Build the pretty call
   fn_call <- as.call(c(
     list(as.name(generic_name)),
     args,
     quote(...)
   ))
-
   # Create the function with pretty body
   pretty_fn <- eval(call("function", as.pairlist(alist(... = )), fn_call))
-
   structure(
     pretty_fn,
     class = c(
@@ -253,7 +247,6 @@ make_s3_partial <- function(generic_name = NULL, ...) {
 print.bpcells_partial <- function(x, ...) {
   # Keep a copy of attributes in case you want them restored after printing
   saved_attrs <- attributes(x)
-
   # Strip all attributes (including class)
   attributes(x) <- NULL
 

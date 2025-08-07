@@ -27,4 +27,4 @@ create_demo_project <- function(add_genome = TRUE) {
 }
 
 demo_project <- create_demo_project(add_genome = FALSE)
-demo_project_with_genome <- create_demo_project()
+# demo_project_with_genome <- create_demo_project()

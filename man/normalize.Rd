@@ -2,35 +2,81 @@
 % Please edit documentation in R/transforms.R
 \name{normalize_log}
 \alias{normalize_log}
+\alias{normalize_log.Matrix}
+\alias{normalize_log.matrix}
+\alias{normalize_log.IterableMatrix}
+\alias{normalize_log.MarchRDataset}
+\alias{normalize_log.MarchRProject}
 \alias{normalize_tfidf}
 \title{Normalization helper functions}
 \usage{
-normalize_log(mat, scale_factor = 10000, threads = 1L)
+normalize_log(x, scale_factor = 10000, threads = 1L, ...)
 
-normalize_tfidf(mat, feature_means = NULL, scale_factor = 10000, threads = 1L)
+\method{normalize_log}{Matrix}(x, scale_factor = 10000, threads = 1L)
+
+\method{normalize_log}{matrix}(x, scale_factor = 10000, threads = 1L)
+
+\method{normalize_log}{IterableMatrix}(x, scale_factor = 10000, threads = 1L)
+
+\method{normalize_log}{MarchRDataset}(
+  x,
+  assay_name = character(0),
+  output_assay_name = character(0),
+  scale_factor = 10000,
+  return_matrix = FALSE,
+  threads = 1L
+)
+
+\method{normalize_log}{MarchRProject}(
+  x,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = character(0),
+  scale_factor = 10000,
+  return_matrix = FALSE,
+  threads = 1L
+)
+
+normalize_tfidf(x, feature_means = NULL, scale_factor = 10000, threads = 1L)
 }
 \arguments{
-\item{mat}{(Matrix-like) Counts matrix with dimensions \verb{(features x cells)}. Can be type \code{IterableMatrix}, \code{base::matrix}, or \code{Matrix::dgCMatrix}.}
+\item{x}{(Matrix-like; \code{MarchR::MarchRDataset}, or \code{MarchR::MarchRProject}) Input to normalize.
+
+If Matrix-like, Counts matrix with dimensions \verb{(features x cells)}.
+
+If \code{MarchRDataset} or \code{MarchRProject}, objects with a matrix assay.}
 
 \item{scale_factor}{(numeric) Scaling factor to multiply matrix by during normalization (see formulas below).}
 
 \item{threads}{(integer) Number of threads to use.}
+
+\item{assay_name}{(character) Name of the assay to normalize. If not provided, defaults to the first assay in the dataset.}
+
+\item{output_assay_name}{(character) Name of the assay to store the normalized data in.
+If not provided, overwrites the original assay with the normalized data.}
+
+\item{return_matrix}{(logical) If \code{TRUE}, returns the normalized matrix instead of modifying the dataset.}
+
+\item{dataset_names}{(character) Names of the datasets to normalize.  If not provided, defaults to all datasets in the project.}
 
 \item{feature_means}{(numeric, optional) Pre-calculated means of the features to normalize by (\code{rowMeans(mat)} by default).
 If \code{feature_means} has names and \code{mat} has row names, match values by name.
 Otherwise, assume \code{feature_means} has the same length and ordering as the matrix rows.}
 }
 \value{
-Normalized matrix with the same dimensions and type as the input matrix \code{mat}. If the input matrix \code{mat} is missing, returns
+Normalized matrix with the same dimensions and type as the input matrix \code{x}. If the input matrix \code{x} is missing, returns
 a copy of the original function with the other arguments pre-defined (see Details).
 
 \strong{Normalization equations}
 
-Let \eqn{x_{ij}} be the value of \code{mat} in row (feature) \eqn{i} and column (cell) \eqn{j}.
+Let \eqn{x_{ij}} be the value of \code{x} in row (feature) \eqn{i} and column (cell) \eqn{j}.
 Then the corresponding normalized value of the output \eqn{\tilde{x}_{ij}} is calculated as:
 \itemize{
 \item \code{normalize_log}: \eqn{\tilde{x}_{ij} = \log(\frac{x_{ij} \cdot \text{scaleFactor}}{\text{colSum}_j} + 1)}
 }
+
+If \code{return_matrix = TRUE},  returns a named list of normalized matrices, with names corresponding to the datasets.
+If \code{return_matrix = FALSE}, returns the modified \code{MarchRProject} object with normalized assays.
 
 \itemize{
 \item \code{normalize_tfidf}: \eqn{\tilde{x}_{ij} = \log(\frac{x_{ij} \cdot \text{scaleFactor}}{\text{rowMean}_i\cdot \text{colSum}_j} + 1)}
@@ -44,8 +90,8 @@ Apply standard normalizations to a \verb{(features x cells)} counts matrix.
 
 Other BPCells functions like \code{select_features_variance()} take a \code{normalize_method} argument, which can be set to \code{normalize_log} to
 perform log-normalization with default arguments prior to feature selection. If non-default arguments are required, it is possible to
-omit the \code{mat} argument but set custom parameters as desired. For instance \code{normalize_log(scale_factor=1e5)} is roughly equivalent to
-\code{function(mat) normalize_log(mat, scale_factor=1e5)}. This works because when the \code{mat} argument is missing, the return value is a
+omit the \code{x} argument but set custom parameters as desired. For instance \code{normalize_log(scale_factor=1e5)} is roughly equivalent to
+\code{function(x) normalize_log(x, scale_factor=1e5)}. This works because when the \code{x} argument is missing, the return value is a
 copy of the original function with all other arguments pre-defined (an example of partial function application in computer science terms).
 
 \strong{Related functions from other packages}
@@ -54,12 +100,13 @@ copy of the original function with all other arguments pre-defined (an example o
 }
 
 \itemize{
-\item \code{normalize_tfidf}: This follows the formula from Stuart, Butler et al. 2019, matching the default behavior of \code{Signac::RunTFIDF()}. This also matches the normalization used within \code{ArchR::addIterativeLSI()}, but with \code{binarize = FALSE}.
+\item \code{normalize_tfidf}: This follows the formula from Stuart, Butler et al. 2019, matching the default behavior of \code{Signac::RunTFIDF()}.
+This also matches the normalization used within \code{ArchR::addIterativeLSI()}, but with \code{binarize = FALSE}.
 }
 }
 \examples{
 set.seed(12345)
-base_r_mat <- matrix(rpois(4*5, lambda=1), nrow=4, ncol=5)
+base_r_mat <- matrix(rpois(4 * 5, lambda = 1), nrow = 4, ncol = 5)
 base_r_mat
 
 mat <- as(base_r_mat, "IterableMatrix")
@@ -74,11 +121,13 @@ normalize_log(as(mat, "dgCMatrix"))
 
 normalize_log(base_r_mat)
 
+
 ## normalization functions can also be called with partial arguments
-partial_log <- normalize_log(scale_factor = 1e5)
+partial_log <- normalize_log(scale_factor = 1e3)
 partial_log
 
 partial_log(mat)
+
 
 #######################################################################
 ## normalize_tfidf() example

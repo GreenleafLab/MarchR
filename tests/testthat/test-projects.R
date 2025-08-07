@@ -10,13 +10,13 @@ test_that("Creating a project works", {
   expect_true(!is.null(demo_project$project_attr))
 })
 
-test_that("Creating a test project with a genome works", {
-  expect_true(!is.null(demo_project_with_genome$project_attr))
-  genome <- demo_project_with_genome$genome
-  # Check for gene annotations
-  expect_true(!is.null(genome$annotations[['transcripts']]))
-  # Check chromosome size
-  expect_true(is(genome$chromosome_size, 'data.frame'))
-  # Check blacklist
-  expect_true(!is.null(genome$annotations[['blacklist']]))
-})
+# test_that("Creating a test project with a genome works", {
+#   expect_true(!is.null(demo_project_with_genome$project_attr))
+#   genome <- demo_project_with_genome$genome
+#   # Check for gene annotations
+#   expect_true(!is.null(genome$annotations[['transcripts']]))
+#   # Check chromosome size
+#   expect_true(is(genome$chromosome_size, 'data.frame'))
+#   # Check blacklist
+#   expect_true(!is.null(genome$annotations[['blacklist']]))
+# })

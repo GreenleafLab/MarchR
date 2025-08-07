@@ -379,7 +379,7 @@ get_values.MarchRProject <- function(proj) {
   if (length(proj$datasets) == 0) {
     rlang::abort("No datasets found in project.")
   }
-  if (!all(validate_assay_alignment(proj))) {
+  if (!all(unlist(validate_assay_alignment(proj)))) {
     rlang::abort(
       "Assays in project are not aligned. Please run align_assays() first."
     )
