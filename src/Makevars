@@ -1,4 +1,0 @@
-CXX = clang++
-CXX20 = clang++ -std=c++20
-PKG_CXXFLAGS += -fPIC -g3 -O0
-CXX_STD = CXX20
