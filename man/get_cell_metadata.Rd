@@ -23,6 +23,8 @@ get_cell_metadata(proj, ...)
 \item{dataset_names}{(character) Names of datasets to get metadata from.
 If not given, all datasets are used.}
 
+\item{add_dataset_column}{(logical) If TRUE, add a column with the dataset name to the metadata.}
+
 \item{append_dataset_names}{(logical) If TRUE, append dataset names to cell names.  Helps to distinguish cells with
 the same name across datasets.}
 }

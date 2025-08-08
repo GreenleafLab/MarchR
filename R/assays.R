@@ -241,6 +241,8 @@ align_assays <- function(proj, assays = NULL) {
 #' Check whether assays in a MarchRProject have the same features
 #' @param proj (MarchRProject) Object with matrices inserted into datasets.
 #' @param assays (character) Vector of assay names to check.
+#' @return (list) A list with assay names as keys and boolean values
+#' indicating whether the assays are aligned.
 validate_assay_alignment <- function(proj, assays = NULL) {
   assert_for(proj, "MarchRProject")
   assert_for(assays, c("NULL", "character"))

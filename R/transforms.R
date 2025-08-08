@@ -6,6 +6,132 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
+#' Apply a function to matrices in an assay
+#'
+#' Can either return the modified dataset/project with the new assay, or return the resulting matrices.
+#' Helps to provide a consistent interface with operations that can be applied across entire assays, such as normalizations.
+#' @param x (`MarchR::MarchRDataset`, or `MarchR::MarchRProject`) Input to apply the function to.
+#' @param FUN (function) Function to apply to the matrices in the assay.
+#' The function should take a matrix as input and return a matrix.
+#' @param assay_name (character) Name of the assay to apply the function to. If not provided, defaults to the first assay in the dataset.
+#' @param output_assay_name (character) Name of the assay to store the results in.
+#' If not provided, overwrites the original assay with the results.
+#' @param dataset_names (character) Names of the datasets to apply the function to. If not provided, defaults to all datasets in the project.
+#' @param return_matrix (logical) If `TRUE`, returns the resulting matrices instead of modifying the dataset/project
+#' @rdname apply_to_assay
+#' @keywords internal
+#' @export
+apply_to_assay <- function(
+  x,
+  FUN,
+  assay_name = character(0),
+  output_assay_name = character(0),
+  return_matrix = FALSE,
+  ...
+) {
+  UseMethod("apply_to_assay")
+}
+#' @rdname apply_to_assay
+#' @export
+#' @keywords internal
+apply_to_assay.MarchRDataset <- function(
+  x,
+  FUN,
+  assay_name = character(0),
+  output_assay_name = character(0),
+  return_matrix = FALSE,
+  ...
+) {
+  assay_name <- select_assay_name(x, assay_name)
+  if (length(output_assay_name) == 0) {
+    output_assay_name <- assay_name
+  }
+  mat <- x[[assay_name, ]]
+  res_mat <- FUN(mat, ...)
+  if (return_matrix) {
+    return(res_mat)
+  }
+  x <- x %>%
+    add_matrix(res_mat, mat_name = output_assay_name, overwrite = TRUE)
+  return(x)
+}
+#' @rdname apply_to_assay
+#' @param dataset_names (character) Names of the datasets to apply the function to. If not provided, defaults to all datasets in the project.
+#' @param apply_as_single_matrix  (logical) If `TRUE`, applies `FUN` on the entire assay as a single matrix, rather than being applied on each matrix
+#' separately.  This is useful for functions that require information across multiple matrices in an assay such as `rowMeans` or `rowVars`.
+#' Requires all specified datasets for the assay to have the same features (rows).
+#' @keywords internal
+#' @export
+apply_to_assay.MarchRProject <- function(
+  x,
+  FUN,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = character(0),
+  return_matrix = FALSE,
+  apply_as_single_matrix = FALSE,
+  ...
+) {
+  assert_is_character(dataset_names)
+  dataset_names <- select_dataset_names(x, dataset_names)
+  if (length(assay_name) == 0) {
+    assay_name <- get_assay_names(x)[1]
+  }
+  input_matrices <- x$datasets[names(x$datasets) %in% dataset_names] %>%
+    purrr::map(
+      # only Grab the assay if it exists in the dataset, otherwise return NULL
+      ~ tryCatch(.x[[assay_name, ]], error = function(e) NULL)
+    )
+  if (length(output_assay_name) == 0) {
+    output_assay_name <- assay_name
+  }
+  if (apply_as_single_matrix) {
+    assertthat::assert_that(
+      all(unlist(validate_assay_alignment(x, assay_name))),
+      msg = paste(
+        "All matrices in an assay across specified datasets must be aligned"
+      )
+    )
+    # Get the lengths of input matrices
+    input_lengths <- purrr::map_int(input_matrices, ncol)
+    ends <- cumsum(input_lengths)
+    starts <- c(1, head(ends, -1) + 1)
+    # note: I think this only works if we are doing normalizations,
+    # or ops that don't change cell dim
+    input_mat <- do.call(cbind, input_matrices)
+    res_mat <- FUN(input_mat, ...)
+    # Split the result back into the list of matrices
+    res_matrices <- purrr::map2(
+      starts,
+      ends,
+      ~ res_mat[, .x:.y, drop = FALSE]
+    )
+    names(res_matrices) <- names(input_matrices)
+  } else {
+    res_matrices <- list()
+    res_matrices <- purrr::map(
+      input_matrices,
+      function(mat) {
+        FUN(mat, ...)
+      }
+    )
+  }
+  if (return_matrix) {
+    return(res_matrices)
+  }
+  for (dset_name in names(res_matrices)) {
+    x <- add_matrix(
+      x,
+      res_matrices[[dset_name]],
+      mat_name = output_assay_name,
+      dataset_name = dset_name,
+      overwrite = TRUE
+    )
+  }
+  return(x)
+}
+
+
 #################
 # Normalizations
 #################
@@ -99,14 +225,13 @@ normalize_log.Matrix <- function(
 #' @rdname normalize
 #' @export
 normalize_log.matrix <- normalize_log.Matrix
+
 #' @rdname normalize
 #' @export
 normalize_log.IterableMatrix <- normalize_log.Matrix
 
-#' @param assay_name (character) Name of the assay to normalize. If not provided, defaults to the first assay in the dataset.
-#' @param output_assay_name (character) Name of the assay to store the normalized data in.
-#' If not provided, overwrites the original assay with the normalized data.
-#' @param return_matrix (logical) If `TRUE`, returns the normalized matrix instead of modifying the dataset.
+
+#' @inheritParams apply_to_assay
 #' @rdname normalize
 #' @export
 normalize_log.MarchRDataset <- function(
@@ -120,29 +245,18 @@ normalize_log.MarchRDataset <- function(
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
 
-  # See how the partials framework works with datasets instead of matrices
-  # if (rlang::is_missing(x)) {
-  #   return(BPCells:::create_partial())
-  # }
-  assay_name <- select_assay_name(x, assay_name)
-  if (length(output_assay_name) == 0) {
-    output_assay_name <- assay_name
-  }
-
-  mat <- x[[assay_name, ]]
-  norm_mat <- normalize_log(
-    mat,
+  res <- apply_to_assay(
+    x,
+    FUN = normalize_log,
+    assay_name = assay_name,
+    output_assay_name = output_assay_name,
+    return_matrix = return_matrix,
     scale_factor = scale_factor,
     threads = threads
   )
-  if (return_matrix) {
-    return(norm_mat)
-  }
-  x <- x %>%
-    add_matrix(norm_mat, mat_name = output_assay_name, overwrite = TRUE)
-  return(x)
+  return(res)
 }
-#' @param dataset_names (character) Names of the datasets to normalize.  If not provided, defaults to all datasets in the project.
+#' @inheritParams apply_to_assay.MarchRProject
 #' @return If `return_matrix = TRUE`,  returns a named list of normalized matrices, with names corresponding to the datasets.
 #' If `return_matrix = FALSE`, returns the modified `MarchRProject` object with normalized assays.
 #' @rdname normalize
@@ -158,36 +272,17 @@ normalize_log.MarchRProject <- function(
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
-  assay_name <- select_assay_name(x, assay_name)
-  dataset_name <- select_dataset_names(x, dataset_names)
-  input_matrices <- x$datasets[names(x$datasets) %in% dataset_name] %>%
-    purrr::map(
-      # only Grab the assay if it exists in the dataset, otherwise return NULL
-      ~ tryCatch(.x[[assay_name, ]], error = function(e) NULL)
-    )
-  res_matrices <- purrr::map(
-    input_matrices,
-    ~ normalize_log(
-      .x,
-      scale_factor = scale_factor,
-      threads = threads
-    )
-  )
 
-  if (return_matrix) {
-    return(res_matrices)
-  }
-  if (length(output_assay_name) == 0) {
-    output_assay_name <- assay_name
-  }
-  for (dset_name in names(res_matrices)) {
-    x$datasets[[dset_name]] <- x$datasets[[dset_name]] %>%
-      add_matrix(
-        res_matrices[[dset_name]],
-        mat_name = output_assay_name,
-        overwrite = TRUE
-      )
-  }
+  x <- apply_to_assay(
+    x,
+    FUN = normalize_log,
+    assay_name = assay_name,
+    dataset_names = dataset_names,
+    output_assay_name = output_assay_name,
+    return_matrix = return_matrix,
+    scale_factor = scale_factor,
+    threads = threads
+  )
   return(x)
 }
 
@@ -210,13 +305,24 @@ normalize_tfidf <- function(
   x,
   feature_means = NULL,
   scale_factor = 1e4,
+  threads = 1L,
+  ...
+) {
+  if (rlang::is_missing(x)) {
+    return(make_s3_partial())
+  }
+  UseMethod("normalize_tfidf")
+}
+#' @rdname normalize
+#' @export
+normalize_tfidf.Matrix <- function(
+  x,
+  feature_means = NULL,
+  scale_factor = 1e4,
   threads = 1L
 ) {
   BPCells:::assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
-  if (rlang::is_missing(x)) {
-    return(BPCells:::create_partial())
-  }
   assert_is_mat(x)
   # If feature means are passed in, only need to calculate term frequency
   if (is.null(feature_means)) {
@@ -250,4 +356,66 @@ normalize_tfidf <- function(
   idf <- 1 / feature_means
   tf_idf_mat <- tf %>% multiply_rows(idf)
   return(log1p(tf_idf_mat * scale_factor))
+}
+#' @rdname normalize
+#' @export
+normalize_tfidf.matrix <- normalize_tfidf.Matrix
+#' @rdname normalize
+#' @export
+normalize_tfidf.IterableMatrix <- normalize_tfidf.Matrix
+
+#' @inheritParams normalize_log.MarchRDataset
+#' @rdname normalize
+#' @export
+normalize_tfidf.MarchRDataset <- function(
+  x,
+  assay_name = character(0),
+  output_assay_name = character(0),
+  feature_means = NULL,
+  scale_factor = 1e4,
+  return_matrix = FALSE,
+  threads = 1L
+) {
+  assert_greater_than_zero(scale_factor)
+  assert_is_wholenumber(threads)
+
+  res <- apply_to_assay(
+    x,
+    FUN = normalize_tfidf,
+    assay_name = assay_name,
+    output_assay_name = output_assay_name,
+    return_matrix = return_matrix,
+    feature_means = feature_means,
+    scale_factor = scale_factor,
+    threads = threads
+  )
+  return(res)
+}
+#' @inheritParams normalize_log.MarchRProject
+#' @rdname normalize
+#' @export
+normalize_tfidf.MarchRProject <- function(
+  x,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = character(0),
+  feature_means = NULL,
+  scale_factor = 1e4,
+  return_matrix = FALSE,
+  threads = 1L
+) {
+  assert_greater_than_zero(scale_factor)
+  assert_is_wholenumber(threads)
+  x <- apply_to_assay(
+    x,
+    FUN = normalize_tfidf,
+    assay_name = assay_name,
+    dataset_names = dataset_names,
+    output_assay_name = output_assay_name,
+    return_matrix = return_matrix,
+    apply_as_single_matrix = TRUE,
+    feature_means = feature_means,
+    scale_factor = scale_factor,
+    threads = threads
+  )
 }

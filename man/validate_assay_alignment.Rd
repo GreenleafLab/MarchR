@@ -11,6 +11,10 @@ validate_assay_alignment(proj, assays = NULL)
 
 \item{assays}{(character) Vector of assay names to check.}
 }
+\value{
+(list) A list with assay names as keys and boolean values
+indicating whether the assays are aligned.
+}
 \description{
 Check whether assays in a MarchRProject have the same features
 }

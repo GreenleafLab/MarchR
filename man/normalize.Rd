@@ -8,6 +8,11 @@
 \alias{normalize_log.MarchRDataset}
 \alias{normalize_log.MarchRProject}
 \alias{normalize_tfidf}
+\alias{normalize_tfidf.Matrix}
+\alias{normalize_tfidf.matrix}
+\alias{normalize_tfidf.IterableMatrix}
+\alias{normalize_tfidf.MarchRDataset}
+\alias{normalize_tfidf.MarchRProject}
 \title{Normalization helper functions}
 \usage{
 normalize_log(x, scale_factor = 10000, threads = 1L, ...)
@@ -37,7 +42,40 @@ normalize_log(x, scale_factor = 10000, threads = 1L, ...)
   threads = 1L
 )
 
-normalize_tfidf(x, feature_means = NULL, scale_factor = 10000, threads = 1L)
+normalize_tfidf(
+  x,
+  feature_means = NULL,
+  scale_factor = 10000,
+  threads = 1L,
+  ...
+)
+
+\method{normalize_tfidf}{Matrix}(x, feature_means = NULL, scale_factor = 10000, threads = 1L)
+
+\method{normalize_tfidf}{matrix}(x, feature_means = NULL, scale_factor = 10000, threads = 1L)
+
+\method{normalize_tfidf}{IterableMatrix}(x, feature_means = NULL, scale_factor = 10000, threads = 1L)
+
+\method{normalize_tfidf}{MarchRDataset}(
+  x,
+  assay_name = character(0),
+  output_assay_name = character(0),
+  feature_means = NULL,
+  scale_factor = 10000,
+  return_matrix = FALSE,
+  threads = 1L
+)
+
+\method{normalize_tfidf}{MarchRProject}(
+  x,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = character(0),
+  feature_means = NULL,
+  scale_factor = 10000,
+  return_matrix = FALSE,
+  threads = 1L
+)
 }
 \arguments{
 \item{x}{(Matrix-like; \code{MarchR::MarchRDataset}, or \code{MarchR::MarchRProject}) Input to normalize.
@@ -50,14 +88,14 @@ If \code{MarchRDataset} or \code{MarchRProject}, objects with a matrix assay.}
 
 \item{threads}{(integer) Number of threads to use.}
 
-\item{assay_name}{(character) Name of the assay to normalize. If not provided, defaults to the first assay in the dataset.}
+\item{assay_name}{(character) Name of the assay to apply the function to. If not provided, defaults to the first assay in the dataset.}
 
-\item{output_assay_name}{(character) Name of the assay to store the normalized data in.
-If not provided, overwrites the original assay with the normalized data.}
+\item{output_assay_name}{(character) Name of the assay to store the results in.
+If not provided, overwrites the original assay with the results.}
 
-\item{return_matrix}{(logical) If \code{TRUE}, returns the normalized matrix instead of modifying the dataset.}
+\item{return_matrix}{(logical) If \code{TRUE}, returns the resulting matrices instead of modifying the dataset/project}
 
-\item{dataset_names}{(character) Names of the datasets to normalize.  If not provided, defaults to all datasets in the project.}
+\item{dataset_names}{(character) Names of the datasets to apply the function to. If not provided, defaults to all datasets in the project.}
 
 \item{feature_means}{(numeric, optional) Pre-calculated means of the features to normalize by (\code{rowMeans(mat)} by default).
 If \code{feature_means} has names and \code{mat} has row names, match values by name.
