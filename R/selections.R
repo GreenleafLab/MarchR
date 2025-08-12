@@ -298,22 +298,17 @@ subset_assays.MarchRProject <- function(
       feature_subset[which(feature_subset %in% names(proj$feature_metadata))]
     ]
   } else if (length(proj$datasets) > 0) {
-    # take the first dataset, get the rownames and subset the feature metadata
-    # should be safe because we already checked that the matrices are aligned
-    first_dataset <- proj$datasets[[1]]
-    features_to_keep <- first_dataset$matrices %>%
-      purrr::map(rownames)
-    # Only keep assays in feature_to_keep that are in feature_metadata
-    features_to_keep <- features_to_keep[
-      names(features_to_keep) %in% names(proj$feature_metadata)
+    # To avoid duplicate work, get assays and features, and subset feature metadata
+    feature_names <- get_feature_names(proj)
+    proj$feature_metadata <- proj$feature_metadata[
+      names(proj$feature_metadata) %in% feature_names
     ]
-    for (assay_name in names(features_to_keep)) {
+    # Subset feature metadata in each assay to only include the features in feature_subset
+    for (assay_name in names(proj$feature_metadata)) {
+      features_to_keep <- feature_subset[[assay_name]]
       proj$feature_metadata[[assay_name]] <- proj$feature_metadata[[
         assay_name
-      ]][,
-        features_to_keep[[assay_name]],
-        drop = FALSE
-      ]
+      ]][features_to_keep, , drop = FALSE]
     }
   }
   return(proj)
