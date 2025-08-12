@@ -32,6 +32,9 @@ reference:
   - set_gene_annotations.Genome
   - set_blacklist
   - set_chrom_sizes
+  - get_gene_annotations
+  - get_blacklist
+  - get_chrom_sizes
 - subtitle: Matrix Operations
   contents:
   - add_matrix
@@ -78,6 +81,7 @@ reference:
   - get_fragments
   - get_fragment_names
   - remove_fragments
+  - add_tile_matrix
 - subtitle: Plotting
   contents:
   - plot_knee

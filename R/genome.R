@@ -68,7 +68,7 @@ set_gene_annotations.Genome <- function(
 #' GENCODE.  If "transcripts", read transcript models from GENCODE.
 #' @param dir_name (character) Location to store gene annotations. Will be stored in project directory if not given.
 #' @param name (character) The given name of the gene annotation within `x`.  If not given, will default
-#' to `annotation_type` value.
+#' to "`annotation_type` value."
 #' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
 #' `BPCells::read_gencode_transcripts`
 #' @export
@@ -97,6 +97,45 @@ set_gene_annotations.MarchRProject <- function(
     ...
   )
   return(x)
+}
+
+########################################################################
+# get_gene_annotations() method definition
+########################################################################
+
+#' Get gene annotations from a Genome or MarchRProject object.
+#' @param x (Genome or MarchRProject) The object to get gene annotations from.
+#' @param name (character) The name of the gene annotations to retrieve.
+#' If not given, will first check for "transcripts" and then "genes".
+#' @rdname get_gene_annotations
+#' @export
+get_gene_annotations <- function(x, name = character(0), ...) {
+  UseMethod("get_gene_annotations")
+}
+#' @rdname get_gene_annotations
+#' @export
+get_gene_annotations.Genome <- function(x, name = character(0), ...) {
+  # Validate inputs
+  assert_for(name, "character")
+  if (length(name) == 0) {
+    if ("transcripts" %in% names(x$annotations)) {
+      name <- "transcripts"
+    } else if ("genes" %in% names(x$annotations)) {
+      name <- "genes"
+    } else {
+      stop("No gene annotations found in the Genome object.")
+    }
+  }
+  if (!name %in% names(x$annotations)) {
+    stop(paste("No gene annotations found with name:", name))
+  }
+  return(x$annotations[[name]])
+}
+#' @rdname get_gene_annotations
+#' @export
+get_gene_annotations.MarchRProject <- function(x, name = character(0), ...) {
+  # Validate inputs
+  return(get_gene_annotations(x$genome, name = name, ...))
 }
 
 ########################################################################
@@ -159,6 +198,39 @@ set_blacklist.MarchRProject <- function(
 }
 
 ########################################################################
+#' get_blacklist() method definition
+########################################################################
+
+#' Get the blacklist from a Genome or MarchRProject object.
+#' @param x (Genome or MarchRProject) The object to get the blacklist from.
+#' @param name (character) The name of the blacklist to retrieve.
+#' @export
+#' @rdname get_blacklist
+get_blacklist <- function(x, name = "blacklist", ...) {
+  UseMethod("blacklist")
+}
+#' @export
+#' @rdname get_blacklist
+get_blacklist.Genome <- function(x, name = "blacklist", ...) {
+  # Validate inputs
+  assert_for(name, "character")
+  if (!name %in% names(x$annotations)) {
+    stop(paste("No blacklist found with name:", name))
+  }
+  return(x$annotations[[name]])
+}
+#' @export
+#' @rdname get_blacklist
+get_blacklist.MarchRProject <- function(x, name = "blacklist", ...) {
+  # Validate inputs
+  assert_for(name, "character")
+  if (!name %in% names(x$genome$annotations)) {
+    stop(paste("No blacklist found with name:", name))
+  }
+  return(x$genome$annotations[[name]])
+}
+
+########################################################################
 # set_chrom_sizes() method definition
 ########################################################################
 #' Set chromosome sizes for a Genome or MarchRProject object
@@ -200,4 +272,32 @@ set_chrom_sizes.MarchRProject <- function(
   dir_name <- ifelse(identical(dir_name, character(0)), x$dir, dir_name)
   x$genome <- set_chrom_sizes(x$genome, genome = genome, dir_name = x$dir)
   return(x)
+}
+
+########################################################################
+# get_chrom_sizes() method definition
+########################################################################
+
+#' Get chromosome sizes from a Genome or MarchRProject object
+#' @param x (Genome or MarchRProject) The object to get chromosome sizes from.
+#' @rdname get_chrom_sizes
+#' @export
+get_chrom_sizes <- function(x, ...) {
+  UseMethod("get_chrom_sizes")
+}
+#' @rdname get_chrom_sizes
+#' @export
+get_chrom_sizes.Genome <- function(x, ...) {
+  if (is.null(x$chromosome_size)) {
+    stop("No chromosome sizes found in the Genome object.")
+  }
+  return(x$chromosome_size)
+}
+#' @rdname get_chrom_sizes
+#' @export
+get_chrom_sizes.MarchRProject <- function(x, ...) {
+  if (is.null(x$genome$chromosome_size)) {
+    stop("No chromosome sizes found in the MarchRProject object.")
+  }
+  return(x$genome$chromosome_size)
 }
