@@ -198,7 +198,7 @@ set_blacklist.MarchRProject <- function(
 }
 
 ########################################################################
-#' get_blacklist() method definition
+# get_blacklist() method definition
 ########################################################################
 
 #' Get the blacklist from a Genome or MarchRProject object.
