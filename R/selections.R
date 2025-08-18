@@ -93,6 +93,7 @@ subset_cells.MarchRProject <- function(
     return(proj)
   }
   if (by_dataset) {
+    # TODO: Create support for selection via logical and numeric
     assert_for(cell_subset, c("character", "logical", "numeric"))
     assert_that(
       all(cell_subset %in% names(proj$datasets)),

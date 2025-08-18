@@ -4,8 +4,7 @@
 \alias{get_blacklist}
 \alias{get_blacklist.Genome}
 \alias{get_blacklist.MarchRProject}
-\title{get_blacklist() method definition
-Get the blacklist from a Genome or MarchRProject object.}
+\title{Get the blacklist from a Genome or MarchRProject object.}
 \usage{
 get_blacklist(x, name = "blacklist", ...)
 
@@ -19,6 +18,5 @@ get_blacklist(x, name = "blacklist", ...)
 \item{name}{(character) The name of the blacklist to retrieve.}
 }
 \description{
-get_blacklist() method definition
 Get the blacklist from a Genome or MarchRProject object.
 }

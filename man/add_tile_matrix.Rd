@@ -3,6 +3,7 @@
 \name{add_tile_matrix}
 \alias{add_tile_matrix}
 \alias{add_tile_matrix.MarchRDataset}
+\alias{add_tile_matrix.MarchRProject}
 \title{Add a tile matrix/matrices given specified fragments}
 \usage{
 add_tile_matrix(
@@ -11,8 +12,9 @@ add_tile_matrix(
   blacklist = TRUE,
   chrom_sizes = NULL,
   exclude_chr = c("chrM", "chrY"),
-  tile_size = 1000,
+  tile_size = 500,
   mode = c("insertions", "fragments"),
+  return_matrix = FALSE,
   ...
 )
 
@@ -20,12 +22,29 @@ add_tile_matrix(
   proj,
   frags_name = NULL,
   output_assay_name = "TileMatrix",
+  genome = NULL,
   ranges = NULL,
   blacklist = TRUE,
   chrom_sizes = NULL,
   exclude_chr = c("chrM", "chrY"),
-  tile_size = 1000,
+  tile_size = 500,
   mode = c("insertions", "fragments"),
+  return_matrix = FALSE,
+  ...
+)
+
+\method{add_tile_matrix}{MarchRProject}(
+  proj,
+  frags_name = NULL,
+  dataset_names = character(0),
+  output_assay_name = "TileMatrix",
+  ranges = NULL,
+  blacklist = TRUE,
+  chrom_sizes = NULL,
+  exclude_chr = c("chrM", "chrY"),
+  tile_size = 500,
+  mode = c("insertions", "fragments"),
+  return_matrix = FALSE,
   ...
 )
 }
@@ -48,14 +67,27 @@ If not provided, uses the chromosome sizes from the \code{Genome} object in the 
 \item{mode}{(factor) One of \code{insertions} or \code{fragments}.  If \code{insertions}, start and end coordinates are separately overlapped with
 each tile.  If \code{fragments}, the each fragment can contribute at most 1 count to each tile, even if both the start and end coordinates overlap.}
 
+\item{return_matrix}{(boolean) If \code{TRUE}, returns the tile matrix as a \code{IterableMatrix} objects instead of adding it to the project/dataset.
+Within the MarchRProject context, this will instead return a names list of \code{IterableMatrix} objects, one for each dataset.}
+
+\item{...}{Additional arguments passed to \code{BPCells::tile_matrix()}.}
+
 \item{frags_name}{(character) The name of the fragment assay to use for the tile matrix.
 If there is only one fragment assay in the dataset/project and \code{frag_name} is not provided, it will be used.
 If there are multiple fragment assays, \code{frag_name} must be provided.}
 
 \item{output_assay_name}{(character) Name of the assay to store the tile matrix in.
 If not provided, defaults to "TileMatrix".}
+
+\item{genome}{(Genome; optional) The genome object to use for grabbing chromosome sizes, and blacklist regions.}
+
+\item{dataset_names}{(character) A vector of dataset names to take the fragments from, and to
+add the tile matrix to.  If not provided, uses all datasets in the project.}
 }
 \value{
+If \code{return_matrix} is \code{TRUE}, returns a \code{IterableMatrix} object containing the tile matrix. or a list of \code{IterableMatrix} objects if
+proj is a \code{MarchRProject}.  Otherwise, returns \code{proj} with the tile matrix/matrices added as an assay.
+
 A \code{MarchRDataset}/\code{MarchRProject} object with a new assay containing the tile matrix.
 }
 \description{
