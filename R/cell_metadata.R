@@ -64,7 +64,9 @@ add_cell_metadata.MarchRDataset <- function(
   proj$cell_metadata <- metadata
   return(proj)
 }
-
+#' @param dataset_name (character) Name of the dataset to add metadata to.
+#' If not given, the first dataset in the project is used.
+#' @rdname add_cell_metadata
 #' @export
 add_cell_metadata.MarchRProject <- function(
   proj,
