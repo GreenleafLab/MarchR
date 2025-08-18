@@ -244,7 +244,7 @@ make_s3_partial <- function(generic_name = NULL, ...) {
 }
 #' @keywords internal
 #' @export
-print.bpcells_partial <- function(x, ...) {
+print.bpcells_s3_partial <- function(x, ...) {
   # Keep a copy of attributes in case you want them restored after printing
   saved_attrs <- attributes(x)
   # Strip all attributes (including class)
