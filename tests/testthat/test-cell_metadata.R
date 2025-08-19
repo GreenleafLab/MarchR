@@ -52,6 +52,14 @@ test_that("Cell metadata can be added and retrieved", {
     nrow(returned_metadata_2),
     11
   )
+  # Make sure we can do reordering operations without it breaking
+  proj_reordered <- proj[c("ATAC", "RNA"), c("dataset_2", "dataset_1")]
+  returned_metadata_swapped <- get_cell_metadata(
+    proj,
+    dataset_names = "dataset_2",
+    add_dataset_column = FALSE
+  )
+  expect_equal(returned_metadata_swapped, returned_metadata_2)
 })
 
 

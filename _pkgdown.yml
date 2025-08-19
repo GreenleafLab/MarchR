@@ -67,6 +67,7 @@ reference:
   - get_cell_metadata
   - remove_cell_metadata
   - add_feature_metadata
+  - get_feature_metadata
 - subtitle: Alignment
   contents:
   - align_cells

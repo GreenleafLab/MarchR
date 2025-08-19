@@ -169,7 +169,7 @@ print.MarchRDataset <- function(x) {
   }
   if (!is.null(x$cell_metadata)) {
     cat(paste0("Metadata with ", ncol(x$cell_metadata), " features\n"))
-    cat(paste0("\t", pretty_print_vector(colnames(x$cell_metadata), "\n")))
+    cat(paste0("\t", pretty_print_vector(colnames(x$cell_metadata)), "\n"))
   }
 }
 

@@ -116,7 +116,7 @@ get_feature_names.MarchRProject <- function(proj, assay_names = character(0)) {
   # datasets to get the feature names of each assay.
   # If two datasets have matrices with the same assay name, they should have the same feature names.
   # We can skip the checking and just use the first non-empty dataset's feature names after validating assay alignment.
-  if (!validate_assay_alignment(proj, assay_names)) {
+  if (!all(unlist(validate_assay_alignment(proj, assay_names)))) {
     rlang::abort(
       "Assays are not aligned across datasets. Please align assays first."
     )
