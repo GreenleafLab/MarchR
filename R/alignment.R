@@ -54,7 +54,7 @@ align_cells.MarchRDataset <- function(
     }
     proj$fragments <- purrr::map(
       proj$fragments,
-      ~ subset_cells(.x, all_cells)
+      ~ select_cells(.x, all_cells)
     )
   } else if (how == "zero_fill") {
     # Get all cells from all matrices
@@ -118,7 +118,7 @@ validate_cell_alignment <- function(proj, lazy = FALSE, ...) {
 #' @export
 validate_cell_alignment.MarchRDataset <- function(proj, lazy = FALSE, ...) {
   # Datasets with one or less matrices are guaranteed to be cell-aligned
-  if (length(proj$matrices) < 2) {
+  if ((length(proj$matrices) + length(proj$fragments)) < 2) {
     return(TRUE)
   }
   mat_names <- names(proj$matrices)
