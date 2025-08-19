@@ -41,7 +41,7 @@ add_cell_metadata.MarchRDataset <- function(
   assert_for(metadata, c("data.frame", "matrix"))
   cells <- cell_names(proj)
   # Check that at least one of the metadata columns is a cell name
-  if (!any(colnames(metadata) %in% cells)) {
+  if (!any(rownames(metadata) %in% cells)) {
     stop(
       "Metadata must contain at least one column that exists in the cell names of the datasxet."
     )
@@ -52,15 +52,16 @@ add_cell_metadata.MarchRDataset <- function(
       "Metadata already exists. Set `overwrite = TRUE` to overwrite existing metadata."
     )
   }
-  # Handle cells that exist in metadata but not in dataset
-  missing <- setdiff(cells, colnames(proj$cell_metadata))
+  # Handle cells that exist in dataset but not in metadata
+  missing <- setdiff(cells, rownames(metadata))
   if (length(missing) > 0) {
-    na_mat <- matrix(NA, nrow = nrow(metadata), ncol = length(missing))
-    colnames(na_mat) <- missing
-    metadata <- cbind(metadata, na_mat)
+    na_mat <- matrix(NA, ncol = ncol(metadata), nrow = length(missing))
+    rownames(na_mat) <- missing
+    colnames(na_mat) <- colnames(metadata)
+    metadata <- rbind(metadata, na_mat)
   }
   # Make metadata cells match dataset cell ordering
-  metadata <- metadata[, cells, drop = FALSE]
+  metadata <- metadata[cells, , drop = FALSE]
   proj$cell_metadata <- metadata
   return(proj)
 }
@@ -90,7 +91,7 @@ add_cell_metadata.MarchRProject <- function(
 #' Remove cell metadata
 #'
 #' @param proj (MarchRDataset or MarchRProject) Object to remove metadata from.
-#' @param metadata_name (character) Metadata rows to remove.
+#' @param metadata_name (character) Metadata cols to remove.
 #' @param ... Additional arguments passed to specific methods.
 #' @export
 remove_cell_metadata <- function(proj, metadata_name, ...) {
@@ -108,7 +109,7 @@ remove_cell_metadata.MarchRDataset <- function(
   }
   assert_for(proj$cell_metadata, c("data.frame", "matrix"))
   keep <- setdiff(rownames(proj$cell_metadata), metadata_name)
-  proj$cell_metadata <- proj$cell_metadata[keep, , drop = FALSE]
+  proj$cell_metadata <- proj$cell_metadata[, keep, drop = FALSE]
   return(proj)
 }
 
@@ -191,10 +192,10 @@ get_cell_metadata.MarchRProject <- function(
   }
   if (append_dataset_names) {
     for (dset_name in seq_along(res)) {
-      colnames(res[[dset_name]]) <- paste0(
-        names(res)[dset_name],
+      rownames(res[[dset_name]]) <- paste0(
+        rownames(res[[dset_name]]),
         "_",
-        colnames(res[[dset_name]])
+        dset_name
       )
     }
   }

@@ -133,37 +133,7 @@ select_dataset <- function(
 ) {
   assert_for(proj, "MarchRProject")
   assert_for(dataset_name, "character")
-  if (length(proj$datasets) == 0) {
-    if (length(dataset_name) == 0) {
-      dataset_name <- "dataset_1"
-    }
-    proj$datasets[[dataset_name]] <- MarchRDataset()
-  } else if (length(proj$datasets) == 1) {
-    if ((dataset_name %in% names(proj$datasets) || length(dataset_name) == 0)) {
-      dataset_name <- names(proj$datasets)[1]
-    } else {
-      rlang::abort(sprintf(
-        "dataset %s not found in project",
-        dataset_name
-      ))
-    }
-  } else {
-    if (length(dataset_name) == 0) {
-      rlang::abort(
-        "multiple datasets in project, please specify a dataset name"
-      )
-    }
-    if (!(dataset_name %in% names(proj$datasets))) {
-      rlang::abort(sprintf(
-        "dataset %s not found in project",
-        dataset_name
-      ))
-    }
-  }
+  dataset_name <- select_dataset_name(proj, dataset_name)
   # Getting here means that we were able to match the dataset name
-  return(list(
-    dataset = proj$datasets[[dataset_name]],
-    proj = proj,
-    dataset_name = dataset_name
-  ))
+  return(proj$datasets[[dataset_name]])
 }

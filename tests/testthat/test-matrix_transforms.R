@@ -12,6 +12,7 @@ generate_sparse_matrix <- function(
   fraction_nonzero = 0.5,
   max_val = 10
 ) {
+  withr::local_seed(123)
   m <- matrix(
     rbinom(nrow * ncol, 1, fraction_nonzero) *
       sample.int(max_val, nrow * ncol, replace = TRUE),
@@ -175,7 +176,7 @@ test_that('normalize_log works on projects', {
         select_dataset(
           res_project_single_dataset,
           "dataset_1"
-        )$dataset
+        )
       )
   )
   expect_false(
@@ -184,7 +185,7 @@ test_that('normalize_log works on projects', {
         select_dataset(
           res_project_single_dataset,
           "dataset_2"
-        )$dataset
+        )
       )
   )
   expect_equal(
@@ -203,7 +204,7 @@ test_that('normalize_log works on projects', {
         select_dataset(
           res_project_multiple_datasets,
           "dataset_3"
-        )$dataset
+        )
       )
   )
   expect_false(
@@ -212,7 +213,7 @@ test_that('normalize_log works on projects', {
         select_dataset(
           res_project_multiple_datasets,
           "dataset_2"
-        )$dataset
+        )
       )
   )
 })
@@ -396,15 +397,15 @@ test_that("normalize_tfidf on MarchRProject respects dataset_names subset", {
   # Only selected datasets should have the new assay
   expect_true(
     "RNA_tfidf" %in%
-      get_assay_names(select_dataset(proj_sub, "dataset_1")$dataset)
+      get_assay_names(select_dataset(proj_sub, "dataset_1"))
   )
   expect_true(
     "RNA_tfidf" %in%
-      get_assay_names(select_dataset(proj_sub, "dataset_3")$dataset)
+      get_assay_names(select_dataset(proj_sub, "dataset_3"))
   )
   expect_false(
     "RNA_tfidf" %in%
-      get_assay_names(select_dataset(proj_sub, "dataset_2")$dataset)
+      get_assay_names(select_dataset(proj_sub, "dataset_2"))
   )
 
   # Combined across just the subset should equal subset_truth
@@ -460,6 +461,7 @@ test_that("normalize_tfidf on MarchRProject with single dataset in dataset_names
   ds_name <- "dataset_1"
 
   # Ground truth: dataset-level normalization for that dataset
+
   ds_truth <- normalize_tfidf(proj[["RNA", ds_name]])
 
   proj_one <- normalize_tfidf(
@@ -471,7 +473,7 @@ test_that("normalize_tfidf on MarchRProject with single dataset in dataset_names
 
   expect_true(
     "RNA_tfidf" %in%
-      get_assay_names(select_dataset(proj_one, ds_name)$dataset)
+      get_assay_names(select_dataset(proj_one, ds_name))
   )
   expect_equal(
     as(proj_one[["RNA_tfidf", ds_name]], "dgCMatrix"),
