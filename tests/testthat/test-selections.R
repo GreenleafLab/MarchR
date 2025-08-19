@@ -63,12 +63,12 @@ test_that("subset_cells for MarchRProject works", {
   proj <- test_project
   res_all_cells <- c(
     paste0("cell_1_", 1:5),
-    paste0("cell_2_", 1:5),
+    paste0("cell_2_", 1:6),
     paste0("cell_3_", 1:5)
   )
   res_all_cells_reversed <- c(
     paste0("cell_3_", 5:1),
-    paste0("cell_2_", 5:1),
+    paste0("cell_2_", 6:1),
     paste0("cell_1_", 5:1)
   )
   # res_cell_subset <- c("cell_1", "cell_3")
@@ -77,11 +77,11 @@ test_that("subset_cells for MarchRProject works", {
     res_all_cells_reversed
     # res_cell_subset
   )
-  selections_all_cells <- list(1:15, res_all_cells, rep(TRUE, 15))
+  selections_all_cells <- list(1:16, res_all_cells, rep(TRUE, 16))
   selections_all_cells_reversed <- list(
-    15:1,
+    16:1,
     res_all_cells_reversed,
-    rep(TRUE, 15)
+    rep(TRUE, 16)
   )
   # selections_cell_subset <- list(
   #   c(1, 3),

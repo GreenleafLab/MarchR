@@ -88,7 +88,7 @@ create_test_dataset <- function(
         chr = "chr1",
         start = seq(1, 50, 4),
         end = start + 2,
-        cell_id = paste0("cell_", cell_id)
+        cell_id = paste0(celL_prefix, "_", cell_id)
       )
       cell_acc <- append(cell_acc, list(frags))
     }
@@ -107,7 +107,7 @@ create_test_project <- function(
   rna_features = 5,
   atac_features = 6,
   include_fragments = FALSE,
-  cells = c(5, 5, 5),
+  cells = c(5, 6, 5),
   cell_prefix = "cell",
   rna_val_method = "range",
   atac_val_method = "range"
