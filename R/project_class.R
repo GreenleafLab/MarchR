@@ -110,6 +110,69 @@ MarchRDataset <- function(
   return(validate_MarchRDataset(bpcells_dataset_object))
 }
 
+#' @export
+print.MarchRDataset <- function(x) {
+  cat("MarchRDataset Object\n")
+  # Return the number of cells in the dataset
+  cell_alignment_status <- validate_cell_alignment(x)
+  if (!cell_alignment_status) {
+    cat("Cells unaligned, consider using `align_matrix()` \n")
+  } else {
+    cat(paste0(length(cell_names(x)), " cells:\n"))
+    cat(paste0("  ", pretty_print_vector(cell_names(x), max_len = 5), "\n"))
+  }
+  cat(paste0(
+    length(x$matrices),
+    " Assays",
+    ifelse(length(x$matrices) > 0, ":", ""),
+    "\n"
+  ))
+  # If assays is defined
+  if (length(x$matrices) > 0) {
+    for (mat_name in names(x$matrices)) {
+      cat(sprintf(
+        "  %s: %s features %s\n",
+        mat_name,
+        nrow(x$matrices[[mat_name]]),
+        ifelse(
+          cell_alignment_status,
+          "",
+          paste0("with ", ncol(x$matrices[[mat_name]]), " cells")
+        )
+      ))
+    }
+  }
+  cat(paste0(
+    length(x$fragments),
+    ifelse(length(x$fragments) == 1, " Fragment object", " Fragment objects"),
+    ifelse(length(x$fragments) > 0, ":", ""),
+    "\n"
+  ))
+  if (length(x$fragments) > 0) {
+    for (frags_name in names(x$fragments)) {
+      cat(sprintf(
+        "  %s: %s chromosome%s %s\n",
+        mat_name,
+        length(chrNames(x$fragments[[frags_name]])),
+        ifelse(length(chrNames(x$fragments[[frags_name]])) == 1, "", "s"),
+        ifelse(
+          cell_alignment_status,
+          "",
+          paste0(
+            "with ",
+            length(cellNames(x$fragments[[frags_name]])),
+            " cells"
+          )
+        )
+      ))
+    }
+  }
+  if (!is.null(x$cell_metadata)) {
+    cat(paste0("Metadata with ", ncol(x$cell_metadata), " features\n"))
+    cat(paste0("\t", pretty_print_vector(colnames(x$cell_metadata), "\n")))
+  }
+}
+
 ########################################################################
 # MarchRProject Definition
 ########################################################################

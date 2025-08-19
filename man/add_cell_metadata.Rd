@@ -3,11 +3,19 @@
 \name{add_cell_metadata}
 \alias{add_cell_metadata}
 \alias{add_cell_metadata.MarchRDataset}
+\alias{add_cell_metadata.MarchRProject}
 \title{Add cell metadata}
 \usage{
 add_cell_metadata(proj, metadata, overwrite = FALSE, ...)
 
 \method{add_cell_metadata}{MarchRDataset}(proj, metadata, overwrite = FALSE)
+
+\method{add_cell_metadata}{MarchRProject}(
+  proj,
+  metadata,
+  dataset_name = character(0),
+  overwrite = FALSE
+)
 }
 \arguments{
 \item{proj}{(MarchRDataset or MarchRProject) Object to add metadata to.}
@@ -19,6 +27,9 @@ metadata entry and one column per cell.}
 name.}
 
 \item{...}{Additional arguments passed to specific methods.}
+
+\item{dataset_name}{(character) Name of the dataset to add metadata to.
+If not given, the first dataset in the project is used.}
 }
 \description{
 Add cell metadata

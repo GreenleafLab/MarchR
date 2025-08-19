@@ -9,7 +9,7 @@ remove_cell_metadata(proj, metadata_name, ...)
 \arguments{
 \item{proj}{(MarchRDataset or MarchRProject) Object to remove metadata from.}
 
-\item{metadata_name}{(character) Metadata rows to remove.}
+\item{metadata_name}{(character) Metadata cols to remove.}
 
 \item{...}{Additional arguments passed to specific methods.}
 }
