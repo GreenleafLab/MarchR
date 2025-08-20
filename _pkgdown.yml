@@ -94,6 +94,7 @@ reference:
 - subtitle: General Methods for MarchRProject
 - contents:
   - MarchR
+  - create_example_project
   - get_assay_names.MarchRProject
   - insert_dataset
   - cell_names

@@ -166,7 +166,7 @@ validate_cell_alignment.MarchRProject <- function(
     res <- purrr::map(datasets, ~ proj$project_attr$cells_matching[[.x]])
   } else {
     # Recalculate cell alignment for datasets provided
-    res <- purrr::map(datasets, ~ validate_cell_alignment(proj$datasets[[.x]]))
+    res <- purrr::map(proj$datasets, validate_cell_alignment)
   }
   return(res)
 }

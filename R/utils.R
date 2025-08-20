@@ -256,3 +256,206 @@ print.bpcells_s3_partial <- function(x, ...) {
   attributes(x) <- saved_attrs
   invisible(x)
 }
+
+#' Create a comprehensive example MarchR project with cell and feature metadata
+#'
+#' This function creates a complete MarchRProject with multiple datasets, 
+#' both cell and feature metadata, and genome information. It replicates the 
+#' structure used in the "Complete project with both cell and feature metadata works" test.
+#'
+#' @param dir Character string specifying the project directory. Defaults to a temporary directory.
+#' @return A MarchRProject object with 3 datasets, cell metadata, feature metadata, and genome information
+#' @export
+#' @examples
+#' # Create an example project
+#' proj <- create_example_project()
+#' print(proj)
+create_example_project <- function(dir = tempdir()) {
+  # Create the base project structure using test helper functions
+  proj <- create_test_project_base(
+    rna_features = 8,
+    atac_features = 10,
+    include_fragments = TRUE,
+    cells = c(12, 8, 15),
+    dir = dir
+  )
+  
+  # Create and add cell metadata for each dataset
+  cell_metadata_1 <- data.frame(
+    condition = rep(c("control", "treatment"), length.out = 12),
+    batch = sample(c("batch1", "batch2", "batch3"), 12, replace = TRUE),
+    cell_type = sample(c("T_cell", "B_cell", "NK_cell"), 12, replace = TRUE),
+    nUMI = rnorm(12, 5000, 1000),
+    percent_mito = runif(12, 0.05, 0.15),
+    stringsAsFactors = FALSE
+  )
+  rownames(cell_metadata_1) <- paste0("cell_1_", 1:12)
+  
+  cell_metadata_2 <- data.frame(
+    condition = rep(c("control", "treatment"), length.out = 8),
+    batch = sample(c("batch1", "batch2"), 8, replace = TRUE),
+    cell_type = sample(c("Monocyte", "Dendritic"), 8, replace = TRUE),
+    nUMI = rnorm(8, 4500, 800),
+    stringsAsFactors = FALSE
+  )
+  rownames(cell_metadata_2) <- paste0("cell_2_", 1:8)
+  
+  cell_metadata_3 <- data.frame(
+    condition = rep(c("control", "treatment"), length.out = 15),
+    cell_type = sample(c("Fibroblast", "Endothelial"), 15, replace = TRUE),
+    stringsAsFactors = FALSE
+  )
+  rownames(cell_metadata_3) <- paste0("cell_3_", 1:15)
+  
+  # Add cell metadata
+  proj <- add_cell_metadata(proj, cell_metadata_1, dataset_name = "dataset_1")
+  proj <- add_cell_metadata(proj, cell_metadata_2, dataset_name = "dataset_2")
+  proj <- add_cell_metadata(proj, cell_metadata_3, dataset_name = "dataset_3")
+  
+  # Create feature metadata
+  rna_feature_metadata <- data.frame(
+    gene_type = sample(
+      c("protein_coding", "lncRNA", "miRNA"),
+      8,
+      replace = TRUE
+    ),
+    chromosome = sample(c("chr1", "chr2", "chrX", "chr3"), 8, replace = TRUE),
+    gene_biotype = sample(c("protein_coding", "antisense"), 8, replace = TRUE),
+    strand = sample(c("+", "-"), 8, replace = TRUE),
+    stringsAsFactors = FALSE
+  )
+  rownames(rna_feature_metadata) <- rownames(proj$datasets$dataset_1$matrices$RNA)
+  
+  atac_feature_metadata <- data.frame(
+    peak_type = sample(
+      c("promoter", "enhancer", "intergenic"),
+      10,
+      replace = TRUE
+    ),
+    chromosome = sample(c("chr1", "chr2", "chrX"), 10, replace = TRUE),
+    distance_to_tss = sample(c("proximal", "distal"), 10, replace = TRUE),
+    peak_score = runif(10, 0.1, 1.0),
+    stringsAsFactors = FALSE
+  )
+  rownames(atac_feature_metadata) <- rownames(proj$datasets$dataset_1$matrices$ATAC)
+  
+  # Add feature metadata
+  proj <- add_feature_metadata(proj, rna_feature_metadata, assay_name = "RNA")
+  proj <- add_feature_metadata(proj, atac_feature_metadata, assay_name = "ATAC")
+  
+  # Add genome information
+  proj$genome$chromosome_size <- c(
+    chr1 = 248956422,
+    chr2 = 242193529,
+    chr3 = 198295559,
+    chrX = 156040895
+  )
+  
+  return(proj)
+}
+
+# Helper function to create the base project structure
+create_test_project_base <- function(
+  rna_features = 5,
+  atac_features = 6,
+  include_fragments = FALSE,
+  cells = c(5, 6, 5),
+  cell_prefix = "cell",
+  rna_val_method = "range",
+  atac_val_method = "range",
+  dir = tempdir()
+) {
+  project <- MarchRProject(dir = dir)
+  
+  for (i in seq_along(cells)) {
+    dataset <- create_test_dataset_base(
+      rna_features = rna_features,
+      atac_features = atac_features,
+      include_fragments = include_fragments,
+      cells = cells[i],
+      cell_prefix = paste0("cell", "_", i),
+      rna_val_method = rna_val_method,
+      atac_val_method = atac_val_method
+    )
+    project <- insert_dataset(
+      project,
+      dataset,
+      dataset_name = paste0("dataset_", i)
+    )
+  }
+  return(project)
+}
+
+# Helper function to create individual datasets
+create_test_dataset_base <- function(
+  rna_features = 5,
+  atac_features = 6,
+  include_fragments = FALSE,
+  cells = 5,
+  cell_prefix = "cell",
+  rna_val_method = "range",
+  atac_val_method = "range"
+) {
+  # Create test matrices
+  mat_1 <- create_small_matrix_base(
+    rna_features,
+    cells,
+    row_name_prefix = "gene",
+    col_name_prefix = cell_prefix,
+    val_method = rna_val_method
+  )
+  mat_2 <- create_small_matrix_base(
+    atac_features,
+    cells,
+    row_name_prefix = "peak",
+    col_name_prefix = cell_prefix,
+    val_method = atac_val_method
+  )
+  
+  # Create a dataset
+  dataset <- MarchRDataset()
+  dataset <- add_matrix(dataset, mat_1, mat_name = "RNA")
+  dataset <- add_matrix(dataset, mat_2, mat_name = "ATAC")
+  
+  # Add fragments if requested
+  if (include_fragments) {
+    cell_acc <- list()
+    for (cell_id in seq(cells)) {
+      frags <- tibble::tibble(
+        chr = "chr1",
+        start = seq(1, 50, 4),
+        end = start + 2,
+        cell_id = paste0(cell_prefix, "_", cell_id)
+      )
+      cell_acc <- append(cell_acc, list(frags))
+    }
+    frags <- dplyr::bind_rows(cell_acc) %>% as("IterableFragments")
+    dataset <- add_fragments(dataset, frags, "fragments")
+  }
+  return(dataset)
+}
+
+# Helper function to create matrices
+create_small_matrix_base <- function(
+  nrow = 5,
+  ncol = 5,
+  val_method = c("range", "pois", "norm"),
+  row_name_prefix = "feat",
+  col_name_prefix = "cell"
+) {
+  val_method <- match.arg(val_method)
+  if (val_method == "range") {
+    vals <- 1:(nrow * ncol)
+  }
+  if (val_method == "pois") {
+    vals <- rpois(nrow * ncol, 1)
+  }
+  if (val_method == "norm") {
+    vals <- rnorm(nrow * ncol)
+  }
+  
+  mat <- matrix(vals, nrow = nrow, ncol = ncol)
+  rownames(mat) <- paste0(row_name_prefix, "_", 1:nrow)
+  colnames(mat) <- paste0(col_name_prefix, "_", 1:ncol)
+  return(mat %>% as("IterableMatrix"))
+}

@@ -88,7 +88,7 @@ create_test_dataset <- function(
         chr = "chr1",
         start = seq(1, 50, 4),
         end = start + 2,
-        cell_id = paste0(celL_prefix, "_", cell_id)
+        cell_id = paste0(cell_prefix, "_", cell_id)
       )
       cell_acc <- append(cell_acc, list(frags))
     }

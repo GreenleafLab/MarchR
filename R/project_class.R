@@ -44,26 +44,34 @@ Genome <- function(
 
 #' @export
 print.Genome <- function(x, ...) {
+  if (
+    length(x$chromosome_size) == 0 &&
+      length(x$annotations) == 0 &&
+      length(x$sequence) == 0
+  ) {
+    cat("Empty genome object\n")
+    return()
+  }
   cat("Genome object: \n")
   if (length(x$chromosome_size) > 0) {
-    cat("\t Chromosomes: \n")
+    cat("  Chromosomes: \n")
     cat(pretty_print_vector(
-      unique(x$genome$chromosome_size$chr),
-      prefix = "\t\t "
+      names(x$chromosome_size),
+      prefix = "    "
     ))
     cat("\n")
   }
   if (length(x$annotations) > 0) {
-    cat("\t Annotation names: \n")
+    cat("  Annotation names: \n")
     cat(pretty_print_vector(
       names(x$annotations),
-      prefix = "\t\t "
+      prefix = "    "
     ))
     cat("\n")
   }
   if (length(x$sequence) > 0) {
-    cat("\t Sequence: \n")
-    cat(paste0("\t ", x$sequence))
+    cat("  Sequence: \n")
+    cat(paste0("    ", x$sequence))
     cat("\n")
   }
 }
@@ -222,4 +230,147 @@ MarchRProject <- function(
     threads = threads
   )
   return(validate_MarchRProject(project_object))
+}
+
+#' @export
+print.MarchRProject <- function(x, ...) {
+  cat("MarchRProject Object\n")
+
+  # Project directory
+  cat(sprintf("Directory: %s\n", x$dir))
+
+  # Datasets information
+  cat(sprintf(
+    "%d Dataset%s%s\n",
+    length(x$datasets),
+    ifelse(length(x$datasets) == 1, "", "s"),
+    ifelse(length(x$datasets) > 0, ":", "")
+  ))
+  if (length(x$datasets) > 0) {
+    cell_alignment <- validate_cell_alignment(x)
+  }
+  for (dataset_name in names(x$datasets)) {
+    dataset <- x$datasets[[dataset_name]]
+    # Get cell count and alignment status
+    cell_alignment_status <- cell_alignment[[dataset_name]]
+    if (cell_alignment_status) {
+      cell_count <- length(cell_names(dataset))
+      cells <- cell_names(dataset)
+      cell_info <- sprintf(
+        "%d cells: %s",
+        cell_count,
+        pretty_print_vector(cells, max_len = 5)
+      )
+    } else {
+      cell_info <- "cells unaligned"
+    }
+    cat(sprintf("  %s:\n", dataset_name))
+    cat(sprintf("    %s\n", cell_info))
+
+    # Print assay information
+    if (length(dataset$matrices) > 0) {
+      cat(sprintf(
+        "    Assays: %s\n",
+        pretty_print_vector(names(dataset$matrices))
+      ))
+    }
+    # Also print fragment info
+    if (length(dataset$fragments) > 0) {
+      cat(sprintf(
+        "    Fragments: %s\n",
+        pretty_print_vector(names(dataset$fragments))
+      ))
+    }
+    # Print cell metadata information
+    if (!is.null(dataset$cell_metadata)) {
+      n_meta_features <- ncol(dataset$cell_metadata)
+      meta_names <- colnames(dataset$cell_metadata)
+      cat(sprintf(
+        "    Cell metadata: %d features (%s)\n",
+        n_meta_features,
+        pretty_print_vector(meta_names, max_len = 3)
+      ))
+    }
+  }
+  if (all(unlist(cell_alignment))) {
+    cat("All datasets aligned.\n")
+  }
+  # Assay summary section
+  # Get all unique assay names across datasets
+  all_assays <- get_assay_names(x)
+  if (length(all_assays) > 0) {
+    cat("Assays:\n")
+  }
+  for (assay_name in all_assays) {
+    # Get feature counts for this assay across datasets
+    feature_counts <- c()
+    missing_datasets <- c()
+    # Get feature counts, and if the assay is missing
+    for (dataset_name in names(x$datasets)) {
+      if (assay_name %in% names(x$datasets[[dataset_name]]$matrices)) {
+        n_features <- nrow(x$datasets[[dataset_name]]$matrices[[
+          assay_name
+        ]])
+        feature_counts <- c(feature_counts, n_features)
+      } else {
+        missing_datasets <- c(missing_datasets, dataset_name)
+      }
+    }
+
+    # Determine if feature counts are consistent
+    unique_counts <- unique(feature_counts)
+    if (length(unique_counts) == 1) {
+      feature_info <- sprintf("%d features", unique_counts[1])
+    } else {
+      feature_info <- "number of features vary"
+    }
+
+    # Build assay line
+    assay_line <- sprintf("  %s:\n    %s\n", assay_name, feature_info)
+    cat(assay_line)
+    # Add feature metadata info if available for this assay
+    if (assay_name %in% names(x$feature_metadata)) {
+      feature_meta <- x$feature_metadata[[assay_name]]
+      if (!is.null(feature_meta) && ncol(feature_meta) > 0) {
+        meta_names <- colnames(feature_meta)
+        cat(paste0(
+          sprintf(
+            "    Feature metadata: %d columns (%s)\n",
+            ncol(feature_meta),
+            pretty_print_vector(meta_names, max_len = 3)
+          )
+        ))
+      }
+    }
+    # Add missing datasets info if any
+    if (length(missing_datasets) > 0) {
+      assay_line_2 <- paste0(
+        assay_line_2,
+        cat(sprintf(
+          "    (missing in the following datasets: %s)",
+          pretty_print_vector(missing_datasets, max_len = 3)
+        ))
+      )
+      cat(sprintf("%s\n", assay_line_2))
+    }
+  }
+  # Check assay alignment
+  unaligned_assays = character(0)
+  assay_alignment <- validate_assay_alignment(x)
+  for (assay_name in names(assay_alignment)) {
+    if (!assay_alignment[[assay_name]]) {
+      unaligned_assays <- c(unaligned_assays, assay_name)
+    }
+  }
+  if (length(unaligned_assays) > 0) {
+    cat(sprintf(
+      "Unaligned assays: %s\n",
+      pretty_print_vector(unaligned_assays, max_len = 5)
+    ))
+  }
+
+  # Genome information
+  if (!is.null(x$genome)) {
+    print(x$genome)
+  }
 }
