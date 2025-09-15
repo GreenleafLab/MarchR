@@ -1,0 +1,107 @@
+# Copyright 2025 MarchRProjects contributors
+#
+# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
+# option. This file may not be copied, modified, or distributed
+# except according to those terms.
+
+generate_sparse_matrix <- function(
+  nrow,
+  ncol,
+  fraction_nonzero = 0.5,
+  max_val = 10
+) {
+  m <- matrix(
+    rbinom(nrow * ncol, 1, fraction_nonzero) *
+      sample.int(max_val, nrow * ncol, replace = TRUE),
+    nrow = nrow
+  )
+  rownames(m) <- paste0("row", seq_len(nrow(m)))
+  colnames(m) <- paste0("col", seq_len(ncol(m)))
+  as(m, "dgCMatrix")
+}
+generate_dense_matrix <- function(nrow, ncol) {
+  m <- matrix(runif(nrow * ncol), nrow = nrow)
+}
+
+test_that("select_features works general case", {
+  m1 <- generate_sparse_matrix(100, 50) %>% as("IterableMatrix")
+  for (fn in c(
+    "select_features_variance",
+    "select_features_dispersion",
+    "select_features_mean"
+  )) {
+    res <- do.call(fn, list(m1, num_feats = 5))
+    expect_equal(nrow(res), nrow(m1)) # Check that dataframe has correct features we're expecting
+    expect_equal(sum(res$highly_variable), 5) # Only 10 features marked as highly variable
+    expect_setequal(res$feature, rownames(m1))
+    res_more_feats_than_rows <- suppressWarnings(do.call(
+      fn,
+      list(m1, num_feats = 10000)
+    )) # more features than rows
+    res_feats_equal_rows <- do.call(fn, list(m1, num_feats = 100))
+    res_feats_partial <- get(fn)(num_feats = 100)(m1)
+    expect_identical(res_feats_equal_rows, res_feats_partial)
+    expect_identical(res_more_feats_than_rows, res_feats_equal_rows)
+    if (fn == "select_features_variance") {
+      # Check that normalization actually does something
+      res_no_norm <- do.call(
+        fn,
+        list(m1, num_feats = 10, normalize_method = NULL)
+      )
+      # Check that we can do partial functions on normalization too
+      res_norm_partial <- do.call(
+        fn,
+        list(
+          m1,
+          num_feats = 10,
+          normalize_method = normalize_log(scale = 1e3, threads = 1L)
+        )
+      )
+      res_norm_implicit_partial <- select_features_variance(
+        normalize_method = normalize_log(scale_factor = 1e3),
+        num_feats = 10
+      )(m1)
+      expect_identical(res_norm_partial, res_norm_implicit_partial)
+      expect_true(
+        !all(
+          (res_no_norm %>% dplyr::arrange(feature))$score ==
+            (res_norm_partial %>% dplyr::arrange(feature))$score
+        )
+      )
+    }
+  }
+})
+
+
+test_that("Feature selection by bin variance works", {
+  mat <- generate_sparse_matrix(500, 26, fraction_nonzero = 0.1) %>%
+    as("IterableMatrix")
+  # Test only that outputs are reasonable.  There is a full comparison in `tests/real_data/` that compares implementation to Seurat
+  res_table <- select_features_binned_dispersion(
+    mat,
+    num_feats = 10,
+    n_bins = 5,
+    threads = 1
+  )
+  res_table_t <- select_features_binned_dispersion(
+    t(mat),
+    num_feats = 10,
+    n_bins = 5,
+    threads = 1
+  )
+  res_feats <- res_table %>%
+    dplyr::filter(highly_variable) %>%
+    dplyr::pull(feature)
+  res <- mat[res_feats, ]
+  res_feats_t <- res_table_t %>%
+    dplyr::filter(highly_variable) %>%
+    dplyr::pull(feature)
+  res_t <- t(mat[, res_feats_t])
+
+  expect_equal(nrow(res), 10)
+  expect_equal(ncol(res), 26)
+  expect_equal(nrow(res_t), 10)
+  expect_equal(ncol(res_t), 500)
+})

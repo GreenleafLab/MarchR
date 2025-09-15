@@ -26,6 +26,15 @@ reference:
 - subtitle: Normalizations
   contents:
   - normalize_log
+- subtitle: Feature Selection
+  contents:
+  - select_features_variance
+- subtitle: "Dimensionality Reductions"
+- contents: 
+  - DimReduction
+  - project
+  - LSI
+  - IterativeLSI
 - subtitle: Genome
   contents:
   - set_gene_annotations.MarchRProject

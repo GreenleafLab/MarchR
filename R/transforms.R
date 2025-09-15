@@ -198,7 +198,7 @@ apply_to_assay.MarchRProject <- function(
 #' @export
 normalize_log <- function(x, scale_factor = 1e4, threads = 1L, ...) {
   if (rlang::is_missing(x)) {
-    return(make_s3_partial())
+    return(create_s3_parital())
   }
   UseMethod("normalize_log")
 }
@@ -309,7 +309,7 @@ normalize_tfidf <- function(
   ...
 ) {
   if (rlang::is_missing(x)) {
-    return(make_s3_partial())
+    return(create_s3_parital())
   }
   UseMethod("normalize_tfidf")
 }

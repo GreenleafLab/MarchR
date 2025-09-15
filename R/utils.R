@@ -74,6 +74,19 @@ selection_index <- function(selection, dim_len, dimnames) {
   }
 }
 
+# Function which prints a message using shell echo.
+# Useful for printing messages from inside mclapply when running in Rstudio.
+log_progress <- function(msg, add_timestamp = TRUE) {
+  if (add_timestamp) {
+    msg <- add_timestamp(msg)
+  }
+  if (.Platform$GUI == "RStudio") {
+    system(sprintf('echo "%s"', paste0(msg, collapse = "")))
+  } else {
+    message(msg)
+  }
+}
+
 #################
 # Assertion helpers from BPCells
 #################
@@ -193,43 +206,154 @@ assert_has_package <- function(packages, n = 1) {
 }
 
 
+# #' @keywords internal
+# create_s3_parital <- function(generic_name = NULL, ...) {
+#   # Detect generic name if not passed
+#   if (is.null(generic_name)) {
+#     generic_name <- as.character(rlang::caller_call()[[1]])
+#   }
+#   # Capture args from caller if not explicitly passed to create_s3_parital
+#   if (missing(...) || !length(list(...))) {
+#     env <- rlang::caller_env()
+#     fn <- rlang::caller_fn()
+#     # Get everything from caller formals except x and ...
+#     formal_names <- setdiff(names(formals(fn)), c("x", "..."))
+#     args <- list()
+#     for (nm in formal_names) {
+#       if (!rlang::is_missing(env[[nm]])) {
+#         args[[nm]] <- env[[nm]]
+#       }
+#     }
+#     # Capture any extra arguments passed in the call
+#     call_args <- as.list(rlang::caller_call())[-1] # remove function name
+#     call_args <- call_args[!names(call_args) %in% c("x", "...", "")]
+#     for (nm in names(call_args)) {
+#       if (!nm %in% names(args)) {
+#         args[[nm]] <- eval(call_args[[nm]], env)
+#       }
+#     }
+#   } else {
+#     args <- list(...)
+#   }
+#   # Build the pretty call
+#   fn_call <- as.call(c(
+#     list(as.name(generic_name)),
+#     args,
+#     quote(...)
+#   ))
+#   # Create the function with pretty body
+#   pretty_fn <- eval(call("function", as.pairlist(alist(... = )), fn_call))
+#   structure(
+#     pretty_fn,
+#     class = c(
+#       "bpcells_s3_partial",
+#       "bpcells_partial",
+#       "purrr_function_partial",
+#       "function"
+#     ),
+#     args = args,
+#     generic_name = generic_name
+#   )
+# }
+# #' @keywords internal
+# #' @export
+# print.bpcells_s3_partial <- function(x, ...) {
+#   # Keep a copy of attributes in case you want them restored after printing
+#   saved_attrs <- attributes(x)
+#   # Strip all attributes (including class)
+#   attributes(x) <- NULL
+
+#   # Now it's a plain function with no extra attrs
+#   print(x, ...)
+#   # Restore attributes invisibly
+#   attributes(x) <- saved_attrs
+#   invisible(x)
+# }
 #' @keywords internal
-make_s3_partial <- function(generic_name = NULL, ...) {
-  # Detect generic name if not passed
-  if (is.null(generic_name)) {
-    generic_name <- as.character(rlang::caller_call()[[1]])
+create_s3_parital <- function(generic_name = NULL, ...) {
+  # Helper: recursively search for UseMethod("name") in a function body
+  find_usemethod_name <- function(expr) {
+    if (is.call(expr) && identical(expr[[1]], as.name("UseMethod"))) {
+      arg <- expr[[2]]
+      if (is.character(arg)) {
+        return(arg)
+      }
+      if (is.symbol(arg)) {
+        return(as.character(arg))
+      }
+      return(NULL)
+    }
+    if (is.call(expr) || is.pairlist(expr)) {
+      for (i in seq_along(expr)) {
+        res <- tryCatch(find_usemethod_name(expr[[i]]), error = function(e) {
+          NULL
+        })
+        if (!is.null(res)) return(res)
+      }
+    }
+    NULL
   }
-  # Capture args from caller if not explicitly passed to make_s3_partial
+
+  caller_env <- rlang::caller_env()
+  caller_fn <- rlang::caller_fn()
+  # Determine the generic name robustly
+  if (is.null(generic_name)) {
+    generic_name <- tryCatch(
+      find_usemethod_name(body(caller_fn)),
+      error = function(e) NULL
+    )
+    # Fallback: caller_call()[[1]] if UseMethod not found, but avoid known traps
+    if (is.null(generic_name)) {
+      head_sym <- tryCatch(
+        as.character(rlang::caller_call()[[1]]),
+        error = function(e) NULL
+      )
+      if (!is.null(head_sym) && !head_sym %in% c("get", "do.call", "(")) {
+        generic_name <- head_sym
+      }
+    }
+    if (is.null(generic_name)) generic_name <- ".generic_fn"
+  }
+
+  # Capture args from caller if not explicitly supplied to create_s3_parital()
   if (missing(...) || !length(list(...))) {
-    env <- rlang::caller_env()
-    fn <- rlang::caller_fn()
-    # Get everything from caller formals except x and ...
+    fn <- caller_fn
     formal_names <- setdiff(names(formals(fn)), c("x", "..."))
     args <- list()
     for (nm in formal_names) {
-      if (!rlang::is_missing(env[[nm]])) {
-        args[[nm]] <- env[[nm]]
+      if (!rlang::is_missing(caller_env[[nm]])) {
+        args[[nm]] <- caller_env[[nm]]
       }
     }
-    # Capture any extra arguments passed in the call
-    call_args <- as.list(rlang::caller_call())[-1] # remove function name
+    # Also capture explicit call args (e.g., normalize_tfidf(scale_factor=...))
+    call_args <- as.list(rlang::caller_call())[-1] # drop function name
     call_args <- call_args[!names(call_args) %in% c("x", "...", "")]
     for (nm in names(call_args)) {
       if (!nm %in% names(args)) {
-        args[[nm]] <- eval(call_args[[nm]], env)
+        args[[nm]] <- eval(call_args[[nm]], caller_env)
       }
     }
   } else {
     args <- list(...)
   }
-  # Build the pretty call
+
+  # Bind the actual function object to the detected name in a child env
+  #  This makes printing pretty and avoids global lookup like `get(...)`.
+  exec_env <- rlang::env(caller_env)
+  exec_env[[generic_name]] <- caller_fn
+
+  # Build the function body to call that binding by name
   fn_call <- as.call(c(
     list(as.name(generic_name)),
     args,
     quote(...)
   ))
-  # Create the function with pretty body
-  pretty_fn <- eval(call("function", as.pairlist(alist(... = )), fn_call))
+
+  pretty_fn <- eval(
+    call("function", as.pairlist(alist(... = )), fn_call),
+    exec_env
+  )
+
   structure(
     pretty_fn,
     class = c(
@@ -242,25 +366,188 @@ make_s3_partial <- function(generic_name = NULL, ...) {
     generic_name = generic_name
   )
 }
+
+# Pretty string for bpcells_s3_partial; trims defaults; supports nesting of S3 partials
+.format_s3_partial_call <- function(f, nested = FALSE) {
+  if (!inherits(f, "bpcells_s3_partial")) {
+    return(paste(deparse(f, width.cutoff = 60), collapse = ""))
+  }
+
+  name <- attr(f, "generic_name", exact = TRUE) %||% "<fn>"
+  env <- environment(f)
+  base <- if (
+    !is.null(env) &&
+      !is.null(name) &&
+      exists(name, envir = env, inherits = FALSE)
+  ) {
+    get(name, envir = env, inherits = FALSE)
+  } else {
+    f
+  }
+  args <- attr(f, "args")
+
+  # Drop args equal to formals (best-effort)
+  fm <- tryCatch(formals(base), error = function(e) NULL)
+  if (!is.null(fm) && length(args)) {
+    keep <- vapply(
+      names(args),
+      function(nm) {
+        if (!(nm %in% names(fm))) {
+          return(TRUE)
+        }
+        same <- tryCatch(
+          {
+            dv <- eval(fm[[nm]], envir = baseenv())
+            identical(dv, args[[nm]])
+          },
+          error = function(e) identical(deparse(fm[[nm]]), deparse(args[[nm]]))
+        )
+        !same
+      },
+      logical(1)
+    )
+    args <- args[keep]
+  }
+
+  val_str <- function(v) {
+    if (inherits(v, "bpcells_s3_partial")) {
+      return(.format_s3_partial_call(v, nested = TRUE))
+    }
+    paste(deparse(v, width.cutoff = 60), collapse = "")
+  }
+  arg_str <- if (length(args)) {
+    paste(
+      sprintf("%s = %s", names(args), vapply(args, val_str, "")),
+      collapse = ", "
+    )
+  } else {
+    ""
+  }
+  tail <- if (nested) {
+    ""
+  } else if (nzchar(arg_str)) {
+    ", ..."
+  } else {
+    "..."
+  }
+  sprintf("%s(%s%s)", name, arg_str, tail)
+}
+
 #' @keywords internal
 #' @export
 print.bpcells_s3_partial <- function(x, ...) {
-  # Keep a copy of attributes in case you want them restored after printing
-  saved_attrs <- attributes(x)
-  # Strip all attributes (including class)
-  attributes(x) <- NULL
-
-  # Now it's a plain function with no extra attrs
-  print(x, ...)
-  # Restore attributes invisibly
-  attributes(x) <- saved_attrs
+  cat(.format_s3_partial_call(x, nested = FALSE), "\n", sep = "")
   invisible(x)
+}
+
+# Tiny null-coalescer
+`%||%` <- function(a, b) if (!is.null(a)) a else b
+
+#' Create partial function calls (compact)
+#' @keywords internal
+partial_apply <- function(
+  f,
+  ...,
+  .overwrite = TRUE,
+  .missing_args_error = TRUE
+) {
+  args <- list(...)
+  prev_args <- list()
+  base_fn <- f
+  function_name <- NULL
+
+  if (inherits(f, "bpcells_s3_partial")) {
+    prev_args <- attr(f, "args")
+    gen <- attr(f, "generic_name", exact = TRUE)
+    env <- environment(f)
+    if (
+      !is.null(gen) &&
+        !is.null(env) &&
+        exists(gen, envir = env, inherits = FALSE)
+    ) {
+      base_fn <- get(gen, envir = env, inherits = FALSE)
+    }
+    function_name <- gen
+  } else if (inherits(f, "bpcells_partial")) {
+    prev_args <- attr(f, "args")
+    base_fn <- attr(f, "fn") %||% f
+    function_name <- attr(f, "function_name", exact = TRUE)
+  } else {
+    # plain function: best-effort name
+    function_name <- tryCatch(as.character(substitute(f)), error = function(e) {
+      NULL
+    })
+  }
+
+  # merge previous args
+  if (length(prev_args)) {
+    for (nm in names(prev_args)) {
+      if (!(.overwrite && nm %in% names(args))) args[[nm]] <- prev_args[[nm]]
+    }
+  }
+
+  # validate against formals (if available)
+  fm <- tryCatch(formals(base_fn), error = function(e) NULL)
+  if (!is.null(fm)) {
+    bad <- setdiff(names(args), c(names(fm), "..."))
+    if (length(bad)) {
+      if (.missing_args_error) {
+        stop(
+          sprintf(
+            "Arguments %s are not in the function signature",
+            paste(bad, collapse = ", ")
+          ),
+          call. = FALSE
+        )
+      } else {
+        args[bad] <- NULL
+      }
+    }
+  }
+
+  pf <- do.call(purrr::partial, c(list(base_fn), args))
+  structure(
+    pf,
+    class = c(
+      "bpcells_s3_partial",
+      "bpcells_partial",
+      "purrr_function_partial",
+      "function"
+    ),
+    args = args,
+    fn = base_fn,
+    function_name = function_name %||% "<fn>"
+  )
+}
+
+# Minimal pretty-printer (optional but nice)
+#' @keywords internal
+#' @export
+print.bpcells_partial <- function(x, ...) {
+  nm <- attr(x, "function_name") %||% "<fn>"
+  args <- attr(x, "args")
+  fmt <- function(v) paste(deparse(v, width.cutoff = 60), collapse = "")
+  argstr <- if (length(args)) {
+    paste(
+      sprintf("%s = %s", names(args), vapply(args, fmt, "")),
+      collapse = ", "
+    )
+  } else {
+    ""
+  }
+  cat(sprintf("%s(%s%s)\n", nm, argstr, if (nzchar(argstr)) ", ..." else "..."))
+  invisible(x)
+}
+
+# Add current timestamp to a character string.
+add_timestamp <- function(msg) {
+  return(paste0(format(Sys.time(), "%Y-%m-%d %H:%M:%S "), msg))
 }
 
 #' Create a comprehensive example MarchR project with cell and feature metadata
 #'
-#' This function creates a complete MarchRProject with multiple datasets, 
-#' both cell and feature metadata, and genome information. It replicates the 
+#' This function creates a complete MarchRProject with multiple datasets,
+#' both cell and feature metadata, and genome information. It replicates the
 #' structure used in the "Complete project with both cell and feature metadata works" test.
 #'
 #' @param dir Character string specifying the project directory. Defaults to a temporary directory.
@@ -279,7 +566,7 @@ create_example_project <- function(dir = tempdir()) {
     cells = c(12, 8, 15),
     dir = dir
   )
-  
+
   # Create and add cell metadata for each dataset
   cell_metadata_1 <- data.frame(
     condition = rep(c("control", "treatment"), length.out = 12),
@@ -290,7 +577,7 @@ create_example_project <- function(dir = tempdir()) {
     stringsAsFactors = FALSE
   )
   rownames(cell_metadata_1) <- paste0("cell_1_", 1:12)
-  
+
   cell_metadata_2 <- data.frame(
     condition = rep(c("control", "treatment"), length.out = 8),
     batch = sample(c("batch1", "batch2"), 8, replace = TRUE),
@@ -299,19 +586,19 @@ create_example_project <- function(dir = tempdir()) {
     stringsAsFactors = FALSE
   )
   rownames(cell_metadata_2) <- paste0("cell_2_", 1:8)
-  
+
   cell_metadata_3 <- data.frame(
     condition = rep(c("control", "treatment"), length.out = 15),
     cell_type = sample(c("Fibroblast", "Endothelial"), 15, replace = TRUE),
     stringsAsFactors = FALSE
   )
   rownames(cell_metadata_3) <- paste0("cell_3_", 1:15)
-  
+
   # Add cell metadata
   proj <- add_cell_metadata(proj, cell_metadata_1, dataset_name = "dataset_1")
   proj <- add_cell_metadata(proj, cell_metadata_2, dataset_name = "dataset_2")
   proj <- add_cell_metadata(proj, cell_metadata_3, dataset_name = "dataset_3")
-  
+
   # Create feature metadata
   rna_feature_metadata <- data.frame(
     gene_type = sample(
@@ -324,8 +611,10 @@ create_example_project <- function(dir = tempdir()) {
     strand = sample(c("+", "-"), 8, replace = TRUE),
     stringsAsFactors = FALSE
   )
-  rownames(rna_feature_metadata) <- rownames(proj$datasets$dataset_1$matrices$RNA)
-  
+  rownames(rna_feature_metadata) <- rownames(
+    proj$datasets$dataset_1$matrices$RNA
+  )
+
   atac_feature_metadata <- data.frame(
     peak_type = sample(
       c("promoter", "enhancer", "intergenic"),
@@ -337,12 +626,14 @@ create_example_project <- function(dir = tempdir()) {
     peak_score = runif(10, 0.1, 1.0),
     stringsAsFactors = FALSE
   )
-  rownames(atac_feature_metadata) <- rownames(proj$datasets$dataset_1$matrices$ATAC)
-  
+  rownames(atac_feature_metadata) <- rownames(
+    proj$datasets$dataset_1$matrices$ATAC
+  )
+
   # Add feature metadata
   proj <- add_feature_metadata(proj, rna_feature_metadata, assay_name = "RNA")
   proj <- add_feature_metadata(proj, atac_feature_metadata, assay_name = "ATAC")
-  
+
   # Add genome information
   proj$genome$chromosome_size <- c(
     chr1 = 248956422,
@@ -350,7 +641,7 @@ create_example_project <- function(dir = tempdir()) {
     chr3 = 198295559,
     chrX = 156040895
   )
-  
+
   return(proj)
 }
 
@@ -366,7 +657,7 @@ create_test_project_base <- function(
   dir = tempdir()
 ) {
   project <- MarchRProject(dir = dir)
-  
+
   for (i in seq_along(cells)) {
     dataset <- create_test_dataset_base(
       rna_features = rna_features,
@@ -411,12 +702,12 @@ create_test_dataset_base <- function(
     col_name_prefix = cell_prefix,
     val_method = atac_val_method
   )
-  
+
   # Create a dataset
   dataset <- MarchRDataset()
   dataset <- add_matrix(dataset, mat_1, mat_name = "RNA")
   dataset <- add_matrix(dataset, mat_2, mat_name = "ATAC")
-  
+
   # Add fragments if requested
   if (include_fragments) {
     cell_acc <- list()
@@ -453,7 +744,7 @@ create_small_matrix_base <- function(
   if (val_method == "norm") {
     vals <- rnorm(nrow * ncol)
   }
-  
+
   mat <- matrix(vals, nrow = nrow, ncol = ncol)
   rownames(mat) <- paste0(row_name_prefix, "_", 1:nrow)
   colnames(mat) <- paste0(col_name_prefix, "_", 1:ncol)
