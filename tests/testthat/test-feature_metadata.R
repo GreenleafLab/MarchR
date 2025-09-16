@@ -99,6 +99,10 @@ test_that("Complete project with both cell and feature metadata works", {
   proj <- add_cell_metadata(proj, cell_metadata_2, dataset_name = "dataset_2")
   proj <- add_cell_metadata(proj, cell_metadata_3, dataset_name = "dataset_3")
 
+  # Make sure we can retrieve cell metadata correctly
+  combined_cell_metadata <- get_cell_metadata(proj)
+  expect_equal(nrow(combined_cell_metadata), 12 + 8 + 15)
+
   # Create feature metadata
   rna_feature_metadata <- data.frame(
     gene_type = sample(

@@ -4,6 +4,9 @@
 \alias{add_cell_metadata}
 \alias{add_cell_metadata.MarchRDataset}
 \alias{add_cell_metadata.MarchRProject}
+\alias{add_cell_metadata_col}
+\alias{add_cell_metadata_col.MarchRDataset}
+\alias{add_cell_metadata_col.MarchRProject}
 \title{Add cell metadata}
 \usage{
 add_cell_metadata(proj, metadata, overwrite = FALSE, ...)
@@ -16,26 +19,52 @@ add_cell_metadata(proj, metadata, overwrite = FALSE, ...)
   dataset_name = character(0),
   overwrite = FALSE
 )
+
+add_cell_metadata_col(proj, values, col_name, overwrite = FALSE, ...)
+
+\method{add_cell_metadata_col}{MarchRDataset}(proj, values, col_name, overwrite = FALSE)
+
+\method{add_cell_metadata_col}{MarchRProject}(
+  proj,
+  values,
+  col_name,
+  dataset_name = character(0),
+  overwrite = FALSE
+)
 }
 \arguments{
 \item{proj}{(MarchRDataset or MarchRProject) Object to add metadata to.}
 
-\item{metadata}{(data.frame or matrix) Metadata to add, with one row per
+\item{metadata}{(data.frame; matrix) Metadata to add, with one row per
 metadata entry and one column per cell.}
 
-\item{overwrite}{(logical) If TRUE, overwrite existing metadata with the same
-name.}
+\item{overwrite}{(logical) If TRUE, overwrite existing metadata with the same name.}
 
 \item{...}{Additional arguments passed to specific methods.}
 
-\item{dataset_name}{(character) Name of the dataset to add metadata to.
-If not given, the first dataset in the project is used.}
+\item{dataset_name}{(character) Name of the dataset to add metadata column to.
+If not given, all datasets are used.}
+
+\item{values}{(vector) Values to add as a new metadata column, with names set as cell names.
+If names are not set, values will be matched to cells by order.  If the names are not set and the
+length of values does not match the number of cells, an error will be thrown.}
+
+\item{col_name}{(character) Name of the metadata column to add.}
 }
 \description{
 Add cell metadata
+
+Add a column to cell metadata
 }
 \details{
 This function adds metadata to a dataset or project.
 The ordering of the metadata columns must match the cell names in the dataset. If only some cells are given in the metadata, the remaining cells
 will be filled with 'NA', if they exist in the dataset.   Cells must be aligned across matrices and fragments.
+
+If adding metadata to multiple datasets, the metadata will be split by dataset based on cell names.
+This requires that cell names are unique across datasets.
+
+\itemize{
+\item \code{add_cell_metadata_col()} is a convenience function to add a single column to existing metadata.
+}
 }

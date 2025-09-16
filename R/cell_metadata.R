@@ -7,7 +7,7 @@
 #' Add cell metadata
 #'
 #' @param proj (MarchRDataset or MarchRProject) Object to add metadata to.
-#' @param metadata (data.frame or matrix) Metadata to add, with one row per
+#' @param metadata (data.frame; matrix) Metadata to add, with one row per
 #' metadata entry and one column per cell.
 #' @param ... Additional arguments passed to specific methods.
 #' @param overwrite (logical) If TRUE, overwrite existing metadata with the same
@@ -40,10 +40,10 @@ add_cell_metadata.MarchRDataset <- function(
   }
   assert_for(metadata, c("data.frame", "matrix"))
   cells <- cell_names(proj)
-  # Check that at least one of the metadata columns is a cell name
+  # Check that at least one of the metadata rows is a cell name that exists in the dataset
   if (!any(rownames(metadata) %in% cells)) {
     stop(
-      "Metadata must contain at least one column that exists in the cell names of the datasxet."
+      "Metadata must contain at least one cell that exists in the cell names of the dataset."
     )
   }
   # Check for overwriting
@@ -66,7 +66,10 @@ add_cell_metadata.MarchRDataset <- function(
   return(proj)
 }
 #' @param dataset_name (character) Name of the dataset to add metadata to.
-#' If not given, the first dataset in the project is used.
+#' If not given, all datasets are used.
+#' @details
+#' If adding metadata to multiple datasets, the metadata will be split by dataset based on cell names.
+#' This requires that cell names are unique across datasets.
 #' @rdname add_cell_metadata
 #' @export
 add_cell_metadata.MarchRProject <- function(
@@ -75,12 +78,173 @@ add_cell_metadata.MarchRProject <- function(
   dataset_name = character(0),
   overwrite = FALSE
 ) {
-  dataset_name <- select_dataset_name(proj, dataset_name)
-  proj$datasets[[dataset_name]] <- add_cell_metadata(
-    proj$datasets[[dataset_name]],
-    metadata,
-    overwrite = overwrite
-  )
+  if (length(dataset_name) == 1) {
+    dataset_name <- select_dataset_name(proj, dataset_name)
+    proj$datasets[[dataset_name]] <- add_cell_metadata(
+      proj$datasets[[dataset_name]],
+      metadata,
+      overwrite = overwrite
+    )
+  } else {
+    dataset_names <- select_dataset_names(proj, dataset_name)
+    # Split metadata by dataset
+    dataset_cell_names <- purrr::map(
+      proj$datasets[dataset_names],
+      ~ cell_names(.x)
+    )
+    for (dset in dataset_names) {
+      cells_in_dset <- dataset_cell_names[[dset]]
+      metadata_in_dset <- metadata[
+        rownames(metadata) %in% cells_in_dset,
+        ,
+        drop = FALSE
+      ]
+      proj$datasets[[dset]] <- add_cell_metadata(
+        proj$datasets[[dset]],
+        metadata_in_dset,
+        overwrite = overwrite
+      )
+    }
+  }
+  return(proj)
+}
+
+########################################################################
+# add_cell_metadata_col() method definition
+########################################################################
+
+#' Add a column to cell metadata
+#' @rdname add_cell_metadata
+#' @param proj (MarchRDataset or MarchRProject) Object to add metadata to.
+#' @param values (vector) Values to add as a new metadata column, with names set as cell names.
+#' If names are not set, values will be matched to cells by order.  If the names are not set and the
+#' length of values does not match the number of cells, an error will be thrown.
+#' @param col_name (character) Name of the metadata column to add.
+#' @param overwrite (logical) If TRUE, overwrite existing metadata with the same name.
+#' @details
+#'  - `add_cell_metadata_col()` is a convenience function to add a single column to existing metadata.
+#' @export
+add_cell_metadata_col <- function(
+  proj,
+  values,
+  col_name,
+  overwrite = FALSE,
+  ...
+) {
+  UseMethod("add_cell_metadata_col")
+}
+#' @rdname add_cell_metadata
+#' @export
+add_cell_metadata_col.MarchRDataset <- function(
+  proj,
+  values,
+  col_name,
+  overwrite = FALSE
+) {
+  assert_for(col_name, "character")
+  assert_for(values, c("numeric", "character", "factor", "logical", "integer"))
+  if (length(col_name) != 1) {
+    stop("col_name must be a single character string.")
+  }
+  if (
+    !is.null(proj$cell_metadata) &&
+      (col_name %in% colnames(proj$cell_metadata)) &&
+      !overwrite
+  ) {
+    stop(
+      "Metadata column already exists. Set `overwrite = TRUE` to overwrite existing metadata."
+    )
+  }
+  cells <- cell_names(proj)
+  if ((length(cells) != length(values)) && (is.null(names(values)))) {
+    stop(
+      "Length of values must match number of cells in dataset, or values must be named with cell names."
+    )
+  }
+  if (!is.null(names(values))) {
+    # Match values to cells by name
+    if (!any(names(values) %in% cells)) {
+      stop(
+        "Values must contain at least one cell that exists in the cell names of the dataset."
+      )
+    }
+    values <- values[cells]
+    # Create NAs for cells that are missing in values
+    missing <- setdiff(cells, names(values))
+    if (length(missing) > 0) {
+      na_vec <- rep(NA, length(missing))
+      names(na_vec) <- missing
+      values <- c(values, na_vec)
+    }
+    values <- values[cells]
+  }
+  new_metadata <- tibble::tibble(!!rlang::sym(col_name) := values)
+  # If there is existing metadata, add to it
+  if (!is.null(proj$cell_metadata)) {
+    if (overwrite && col_name %in% colnames(proj$cell_metadata)) {
+      proj$cell_metadata[[col_name]] <- values
+    } else {
+      proj$cell_metadata <- dplyr::bind_cols(
+        proj$cell_metadata,
+        new_metadata
+      )
+    }
+  } else {
+    suppressWarnings(rownames(new_metadata) <- cells)
+    proj$cell_metadata <- new_metadata
+  }
+  return(proj)
+}
+#' @param dataset_name (character) Name of the dataset to add metadata column to.
+#' If not given, all datasets are used.
+#' @rdname add_cell_metadata
+#' @export
+add_cell_metadata_col.MarchRProject <- function(
+  proj,
+  values,
+  col_name,
+  dataset_name = character(0),
+  overwrite = FALSE
+) {
+  assert_for(col_name, "character")
+  assert_for(values, c("numeric", "character", "factor", "logical", "integer"))
+  if (length(col_name) != 1) {
+    stop("col_name must be a single character string.")
+  }
+
+  if (length(dataset_name) == 1) {
+    dataset_name <- select_dataset_name(proj, dataset_name)
+    proj$datasets[[dataset_name]] <- add_cell_metadata_col(
+      proj$datasets[[dataset_name]],
+      values,
+      col_name,
+      overwrite = overwrite
+    )
+  } else {
+    dataset_names <- select_dataset_names(proj, dataset_name)
+    # Split values by dataset if named
+    if (is.null(names(values))) {
+      if (length(values) != length(cell_names(proj))) {
+        stop(
+          "When adding metadata column to multiple datasets, values must be named with cell names."
+        )
+      }
+    }
+    dataset_cell_names <- purrr::map(
+      proj$datasets[dataset_names],
+      ~ cell_names(.x)
+    )
+    for (dset in dataset_names) {
+      cells_in_dset <- dataset_cell_names[[dset]]
+      values_in_dset <- values[names(values) %in% cells_in_dset]
+      proj$datasets[[dset]] <- add_cell_metadata_col(
+        proj$datasets[[dset]],
+        values_in_dset,
+        col_name,
+        overwrite = overwrite
+      )
+    }
+  }
   return(proj)
 }
 
@@ -91,24 +255,23 @@ add_cell_metadata.MarchRProject <- function(
 #' Remove cell metadata
 #'
 #' @param proj (MarchRDataset or MarchRProject) Object to remove metadata from.
-#' @param metadata_name (character) Metadata cols to remove.
+#' @param col_name (character) Metadata cols to remove.  If not provided, removes all metadata.
 #' @param ... Additional arguments passed to specific methods.
 #' @export
-remove_cell_metadata <- function(proj, metadata_name, ...) {
+remove_cell_metadata <- function(proj, col_name, ...) {
   UseMethod("remove_cell_metadata")
 }
-
 #' @export
 remove_cell_metadata.MarchRDataset <- function(
   proj,
-  metadata_name
+  col_name
 ) {
-  assert_for(metadata_name, "character")
+  assert_for(col_name, "character")
   if (is.null(proj$cell_metadata)) {
     return(proj)
   }
   assert_for(proj$cell_metadata, c("data.frame", "matrix"))
-  keep <- setdiff(rownames(proj$cell_metadata), metadata_name)
+  keep <- setdiff(rownames(proj$cell_metadata), col_name)
   proj$cell_metadata <- proj$cell_metadata[, keep, drop = FALSE]
   return(proj)
 }
@@ -116,13 +279,13 @@ remove_cell_metadata.MarchRDataset <- function(
 #' @export
 remove_cell_metadata.MarchRProject <- function(
   proj,
-  metadata_name,
+  col_name,
   dataset_name = character(0)
 ) {
   dataset_name <- select_dataset_name(proj, dataset_name)
   proj$datasets[[dataset_name]] <- remove_cell_metadata(
     proj$datasets[[dataset_name]],
-    metadata_name
+    col_name
   )
   return(proj)
 }
@@ -199,7 +362,7 @@ get_cell_metadata.MarchRProject <- function(
       )
     }
   }
-  res <- do.call(cbind, res)
+  res <- dplyr::bind_rows(res)
   if (is.null(res)) {
     return(NULL)
   }
