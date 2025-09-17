@@ -162,7 +162,6 @@ add_tile_matrix.MarchRProject <- function(
       )
     }
     assert_for(exclude_chr, "character")
-    z
     if (length(exclude_chr) > 0) {
       chrom_sizes <- chrom_sizes[!chrom_sizes$seqnames %in% exclude_chr, ]
     }
