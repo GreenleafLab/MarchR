@@ -329,6 +329,293 @@ project_dim_reduction.MarchRProject <- function(
 
 
 #################
+# Harmony Integration
+#################
+
+#' Run Harmony on dimensionality reductions
+#'
+#' Provides a wrapper around `harmony::RunHarmony()` that harmonizes
+#' existing dimensionality reduction embeddings using either a metadata column
+#' or an explicit vector of group assignments.
+#'
+#' @param x (DimReduction; MarchRDataset; MarchRProject) Object containing
+#'   dimensionality reduction embeddings to harmonize.
+#' @param dim_reduction (DimReduction; character) DimReduction to harmonize.
+#'   For `DimReduction` inputs, supply the object directly. For
+#'   `MarchRProject` inputs, you may pass the name of a stored DimReduction.
+#' @param group_by (character) Name of the metadata column describing group
+#'   assignments. Provide exactly one of `group_by` or `group_values`.
+#' @param group_values (vector) Group assignments for each cell. Can be named
+#'   by cell name; when unnamed, values are matched to embedding order.
+#' @param output_dim_reduction_name (character) Name to store the harmonized
+#'   DimReduction under when `x` is a `MarchRProject`. Defaults to appending
+#'   `"_Harmony"` to `dim_reduction` when supplied as a name.
+#' @param overwrite (logical) Whether to overwrite an existing DimReduction of
+#'   the same name when storing on a `MarchRProject`.
+#' @param add_embeddings_as_assays (logical) When storing on a
+#'   `MarchRProject`, also split harmonized embeddings back into assays via
+#'   `add_dimred_embeddings_as_assays()`.
+#' @param dataset_names (character) Dataset names to use when splitting
+#'   embeddings back into assays. Defaults to all datasets selected during
+#'   harmonization.
+#' @param assay_name (character) Assay the source DimReduction was derived
+#'   from. Required when `add_embeddings_as_assays = TRUE` so the embeddings
+#'   can be split back per dataset.
+#' @param ... Additional arguments forwarded to
+#'   `harmony::RunHarmony.default()`.
+#'
+#' @return For `DimReduction` inputs, a harmonized `DimReduction` object. For
+#'   `MarchRDataset` inputs, a harmonized `DimReduction`. For `MarchRProject`
+#'   inputs, the updated project object containing the harmonized
+#'   DimReduction.
+#'
+#' @export
+run_harmony <- function(x, ...) {
+  UseMethod("run_harmony")
+}
+
+#' @export
+run_harmony.DimReduction <- function(
+  x,
+  group_values,
+  vars_use = "harmony_group",
+  ...
+) {
+  assert_has_package("harmony")
+  assert_not_null(group_values)
+
+  embeddings <- x$cell_embeddings
+  assert_is_mat(embeddings)
+  n_cells <- nrow(embeddings)
+  if (!is.null(names(group_values))) {
+    group_values <- group_values[rownames(embeddings)]
+  }
+  assert_len(group_values, n_cells)
+  if (anyNA(group_values)) {
+    stop("Group assignments contain NA values after alignment.")
+  }
+
+  meta_data <- data.frame(
+    group_values,
+    check.names = FALSE,
+    stringsAsFactors = FALSE
+  )
+  colnames(meta_data) <- vars_use
+  rownames(meta_data) <- rownames(embeddings)
+
+  harmony_res <- harmony::RunHarmony(
+    data_mat = embeddings,
+    meta_data = meta_data,
+    vars_use = vars_use,
+    return_object = FALSE,
+    ...
+  )
+
+  if (!inherits(harmony_res, "matrix")) {
+    stop("Expected Harmony to return a matrix of harmonized embeddings.")
+  }
+  rownames(harmony_res) <- rownames(embeddings)
+
+  fitted_params <- list(
+    harmony = list(
+      vars_use = vars_use,
+      grouping = group_values
+    )
+  )
+
+  res <- DimReduction(
+    cell_embeddings = harmony_res,
+    fitted_params = fitted_params,
+    feature_names = x$feature_names
+  )
+  class(res) <- unique(c("HarmonyDimReduction", class(res)))
+  res
+}
+
+#' @export
+run_harmony.MarchRDataset <- function(
+  x,
+  dim_reduction,
+  group_by = character(0),
+  group_values = NULL,
+  ...
+) {
+  dim_red_obj <- resolve_dim_reduction_input(dim_reduction, x)
+
+  groups <- resolve_harmony_groups(
+    x,
+    rownames(dim_red_obj$cell_embeddings),
+    group_by = group_by,
+    group_values = group_values
+  )
+
+  run_harmony(dim_red_obj, group_values = groups, ...)
+}
+
+#' @export
+run_harmony.MarchRProject <- function(
+  x,
+  dim_reduction,
+  group_by = character(0),
+  group_values = NULL,
+  output_dim_reduction_name = NULL,
+  overwrite = FALSE,
+  add_embeddings_as_assays = FALSE,
+  dataset_names = character(0),
+  assay_name = character(0),
+  ...
+) {
+  dim_red_obj <- resolve_dim_reduction_input(dim_reduction, x)
+  dim_reduction_name <- attr(dim_red_obj, "dim_reduction_name")
+
+  if (is.null(output_dim_reduction_name)) {
+    if (!is.null(dim_reduction_name)) {
+      output_dim_reduction_name <- paste0(dim_reduction_name, "_Harmony")
+    } else {
+      output_dim_reduction_name <- "Harmony"
+    }
+  }
+
+  groups <- resolve_harmony_groups(
+    x,
+    rownames(dim_red_obj$cell_embeddings),
+    group_by = group_by,
+    group_values = group_values
+  )
+
+  harmonized <- run_harmony(dim_red_obj, group_values = groups, ...)
+
+  x <- add_dim_reduction(
+    x,
+    harmonized,
+    dim_reduction_name = output_dim_reduction_name,
+    overwrite = overwrite
+  )
+
+  if (add_embeddings_as_assays) {
+    assert_is_character(dataset_names)
+    dataset_names <- select_dataset_names(x, dataset_names)
+    assay_name <- select_assay_name(x, assay_name)
+    x <- add_dimred_embeddings_as_assays(
+      x,
+      harmonized,
+      dataset_names = dataset_names,
+      assay_name = assay_name,
+      output_assay_name = output_dim_reduction_name,
+      overwrite = overwrite
+    )
+  }
+
+  x
+}
+
+resolve_dim_reduction_input <- function(dim_reduction, x) {
+  if (inherits(dim_reduction, "DimReduction")) {
+    return(dim_reduction)
+  }
+  if (!is.character(dim_reduction)) {
+    stop(
+      "dim_reduction must be either a DimReduction object or the name of a stored DimReduction."
+    )
+  }
+  dim_reduction_name <- dim_reduction[1]
+  if (inherits(x, "MarchRDataset")) {
+    stop(
+      "MarchRDataset inputs do not store DimReductions. Pass a DimReduction object instead."
+    )
+  }
+  dim_red_obj <- get_dim_reduction(x, dim_reduction_name)
+  attr(dim_red_obj, "dim_reduction_name") <- dim_reduction_name
+  dim_red_obj
+}
+
+resolve_harmony_groups <- function(
+  x,
+  cell_ids,
+  group_by,
+  group_values
+) {
+  using_column <- length(group_by) > 0
+  using_vector <- !is.null(group_values)
+  if (using_column && using_vector) {
+    stop("Provide only one of group_by or group_values.")
+  }
+  if (!using_column && !using_vector) {
+    stop("Provide either group_by or group_values.")
+  }
+
+  if (using_column) {
+    assert_len(group_by, 1)
+    column <- group_by[1]
+    values <- extract_metadata_column(x, column)
+  } else {
+    values <- group_values
+  }
+
+  if (!is.null(names(values))) {
+    missing <- setdiff(cell_ids, names(values))
+    if (length(missing) > 0) {
+      stop(
+        sprintf(
+          "Group assignments missing for cells: %s",
+          pretty_print_vector(missing)
+        )
+      )
+    }
+    values <- values[cell_ids]
+  } else {
+    assert_len(values, length(cell_ids))
+    names(values) <- cell_ids
+  }
+  values
+}
+
+extract_metadata_column <- function(x, column) {
+  if (inherits(x, "MarchRDataset")) {
+    metadata <- get_cell_metadata(x)
+    if (is.null(metadata)) {
+      stop("Dataset does not contain cell metadata.")
+    }
+    if (!column %in% colnames(metadata)) {
+      stop(sprintf("Metadata column '%s' not found in dataset.", column))
+    }
+    values <- metadata[[column]]
+    if (is.factor(values)) {
+      values <- as.character(values)
+    }
+    names(values) <- rownames(metadata)
+    if (is.null(names(values))) {
+      names(values) <- cell_names(x)
+    }
+    return(values)
+  }
+  if (inherits(x, "MarchRProject")) {
+    values <- vector("list", length(x$datasets))
+    for (i in seq_along(x$datasets)) {
+      dataset <- x$datasets[[i]]
+      metadata <- get_cell_metadata(dataset)
+      if (is.null(metadata)) {
+        stop("One or more datasets do not contain cell metadata.")
+      }
+      if (!column %in% colnames(metadata)) {
+        stop(sprintf("Metadata column '%s' not found across all datasets.", column))
+      }
+      column_values <- metadata[[column]]
+      if (is.factor(column_values)) {
+        column_values <- as.character(column_values)
+      }
+      names(column_values) <- rownames(metadata)
+      if (is.null(names(column_values))) {
+        names(column_values) <- cell_names(dataset)
+      }
+      values[[i]] <- column_values
+    }
+    return(do.call(c, values))
+  }
+  stop("Unsupported object type for metadata extraction.")
+}
+
+#################
 # LSI Implementation
 #################
 

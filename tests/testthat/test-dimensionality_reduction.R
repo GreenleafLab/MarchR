@@ -299,3 +299,101 @@ test_that("project_dim_reduction passes through additional arguments", {
     "iter_projection" %in% names(proj$datasets[['dataset1']]$matrices)
   )
 })
+
+test_that("run_harmony on DimReduction works with explicit groups", {
+  skip_if_not_installed("harmony")
+  set.seed(123)
+  embeddings <- matrix(rnorm(60), nrow = 20, ncol = 3)
+  rownames(embeddings) <- paste0("cell", seq_len(nrow(embeddings)))
+  dim_red <- DimReduction(
+    cell_embeddings = embeddings,
+    feature_names = paste0("feat", seq_len(ncol(embeddings)))
+  )
+
+  group_assignments <- rep(letters[1:2], each = 10)
+  names(group_assignments) <- rownames(embeddings)
+
+  harmonized <- suppressWarnings(run_harmony(
+    dim_red,
+    group_values = group_assignments,
+    nclust = 2,
+    .options = harmony::harmony_options(block.size = 0.2)
+  ))
+
+  expect_s3_class(harmonized, "HarmonyDimReduction")
+  expect_equal(dim(harmonized$cell_embeddings), dim(embeddings))
+  expect_equal(rownames(harmonized$cell_embeddings), rownames(embeddings))
+})
+
+test_that("run_harmony works with metadata column for MarchRDataset", {
+  skip_if_not_installed("harmony")
+  proj <- create_test_project(ncol1 = 30, ncol2 = 0)
+  dataset <- proj$datasets[["dataset1"]]
+
+  batch_values <- rep(c("batch1", "batch2"), length.out = length(cell_names(dataset)))
+  names(batch_values) <- cell_names(dataset)
+  dataset <- add_cell_metadata_col(dataset, batch_values, "batch")
+
+  embeddings <- matrix(rnorm(length(batch_values) * 4), nrow = length(batch_values))
+  rownames(embeddings) <- cell_names(dataset)
+  dim_red <- DimReduction(
+    cell_embeddings = embeddings,
+    feature_names = paste0("feat", seq_len(ncol(embeddings)))
+  )
+
+  harmonized <- suppressWarnings(run_harmony(
+    dataset,
+    dim_reduction = dim_red,
+    group_by = "batch",
+    nclust = 2,
+    .options = harmony::harmony_options(block.size = 0.2)
+  ))
+
+  expect_s3_class(harmonized, "HarmonyDimReduction")
+  expect_equal(rownames(harmonized$cell_embeddings), cell_names(dataset))
+})
+
+test_that("run_harmony stores harmonized reductions in MarchRProject", {
+  skip_if_not_installed("harmony")
+  proj <- create_test_project(ncol1 = 30, ncol2 = 30)
+
+  dataset1_cells <- cell_names(proj$datasets[["dataset1"]])
+  dataset2_cells <- cell_names(proj$datasets[["dataset2"]])
+
+  proj <- add_cell_metadata_col(
+    proj,
+    setNames(rep("batch1", length(dataset1_cells)), dataset1_cells),
+    "batch",
+    dataset_name = "dataset1"
+  )
+  proj <- add_cell_metadata_col(
+    proj,
+    setNames(rep("batch2", length(dataset2_cells)), dataset2_cells),
+    "batch",
+    dataset_name = "dataset2"
+  )
+
+  all_cells <- c(dataset1_cells, dataset2_cells)
+  embeddings <- matrix(rnorm(length(all_cells) * 5), nrow = length(all_cells))
+  rownames(embeddings) <- all_cells
+  dim_red <- DimReduction(
+    cell_embeddings = embeddings,
+    feature_names = paste0("feat", seq_len(ncol(embeddings)))
+  )
+
+  proj <- add_dim_reduction(proj, dim_red, "lsi_initial", overwrite = TRUE)
+
+  proj <- suppressWarnings(run_harmony(
+    proj,
+    dim_reduction = "lsi_initial",
+    group_by = "batch",
+    output_dim_reduction_name = "lsi_harmony",
+    nclust = 2,
+    .options = harmony::harmony_options(block.size = 0.2)
+  ))
+
+  expect_true("lsi_harmony" %in% dim_reduction_names(proj))
+  harmonized <- get_dim_reduction(proj, "lsi_harmony")
+  expect_s3_class(harmonized, "HarmonyDimReduction")
+  expect_equal(rownames(harmonized$cell_embeddings), all_cells)
+})
