@@ -79,6 +79,9 @@ reference:
   - LSI
   - IterativeLSI
   - marchRproject-dimreduction-methods
+- subtitle: Integration
+- contents:
+  - run_harmony
 - subtitle: Genome
   contents:
   - set_gene_annotations.MarchRProject

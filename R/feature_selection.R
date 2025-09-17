@@ -76,7 +76,7 @@ select_features_variance <- function(
   ...
 ) {
   if (rlang::is_missing(mat)) {
-    return(create_s3_parital())
+    return(create_s3_partial())
   }
   UseMethod("select_features_variance")
 }
@@ -151,7 +151,7 @@ select_features_dispersion <- function(
   ...
 ) {
   if (rlang::is_missing(mat)) {
-    return(create_s3_parital())
+    return(create_s3_partial())
   }
   UseMethod("select_features_dispersion")
 }
@@ -226,7 +226,7 @@ select_features_mean <- function(
   threads = 1L
 ) {
   if (rlang::is_missing(mat)) {
-    return(create_s3_parital())
+    return(create_s3_partial())
   }
   UseMethod("select_features_mean")
 }
@@ -309,7 +309,7 @@ select_features_binned_dispersion <- function(
   threads = 1L
 ) {
   if (rlang::is_missing(mat)) {
-    return(create_s3_parital())
+    return(create_s3_partial())
   }
   UseMethod("select_features_binned_dispersion")
 }

@@ -14,8 +14,7 @@ install.packages(pkgs, repos = "https://cloud.r-project.org")
 
 # Install BPCells from the GitHub branch
 devtools::install_github(
-  "bnprks/BPCells",
-  ref = "ia/partials-and-clustering-changes"
+  "bnprks/BPCells/r"
 )
 
 # Install MarchRProjects from the local directory (adjust path if needed)

@@ -207,7 +207,7 @@ NULL
 #' @noRd
 normalize_log <- function(x, scale_factor = 1e4, threads = 1L, ...) {
   if (rlang::is_missing(x)) {
-    return(create_s3_parital())
+    return(create_s3_partial())
   }
   UseMethod("normalize_log")
 }
@@ -318,7 +318,7 @@ normalize_tfidf <- function(
   ...
 ) {
   if (rlang::is_missing(x)) {
-    return(create_s3_parital())
+    return(create_s3_partial())
   }
   UseMethod("normalize_tfidf")
 }

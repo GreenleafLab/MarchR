@@ -169,7 +169,7 @@ add_dimred_embeddings_as_assays <- function(
 #' @param dataset_names (character) Names of the datasets to project
 #' @param output_assay_name (character) Name to store the projected results as a new assay
 #' @param ... Additional arguments passed to the project method
-#' 
+#'
 #' @name marchRproject-dimreduction-methods
 NULL
 
@@ -598,7 +598,10 @@ extract_metadata_column <- function(x, column) {
         stop("One or more datasets do not contain cell metadata.")
       }
       if (!column %in% colnames(metadata)) {
-        stop(sprintf("Metadata column '%s' not found across all datasets.", column))
+        stop(sprintf(
+          "Metadata column '%s' not found across all datasets.",
+          column
+        ))
       }
       column_values <- metadata[[column]]
       if (is.factor(column_values)) {
@@ -648,10 +651,6 @@ extract_metadata_column <- function(x, column) {
 #'
 #' Running on a 2600 cell dataset with 50000 peaks and 4 threads, as an example:
 #' - 17.1 MB memory usage, 25.1 seconds runtime
-#' @seealso `project()` `DimReduction()` `normalize_tfidf()` `normalize_log()` `svds()`
-#' @name LSI
-NULL
-
 #' @examples
 ## Prep data
 #' nrows <- 50
@@ -668,6 +667,11 @@ NULL
 #' lsi_result
 #'
 #'
+#' @seealso `project()` `DimReduction()` `normalize_tfidf()` `normalize_log()` `svds()`
+#' @name LSI
+NULL
+
+
 #' @export
 #' @noRd
 LSI <- function(
@@ -680,7 +684,7 @@ LSI <- function(
   ...
 ) {
   if (rlang::is_missing(x)) {
-    return(create_s3_parital())
+    return(create_s3_partial())
   }
   UseMethod("LSI")
 }

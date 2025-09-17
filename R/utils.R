@@ -207,12 +207,12 @@ assert_has_package <- function(packages, n = 1) {
 
 
 # #' @keywords internal
-# create_s3_parital <- function(generic_name = NULL, ...) {
+# create_s3_partial <- function(generic_name = NULL, ...) {
 #   # Detect generic name if not passed
 #   if (is.null(generic_name)) {
 #     generic_name <- as.character(rlang::caller_call()[[1]])
 #   }
-#   # Capture args from caller if not explicitly passed to create_s3_parital
+#   # Capture args from caller if not explicitly passed to create_s3_partial
 #   if (missing(...) || !length(list(...))) {
 #     env <- rlang::caller_env()
 #     fn <- rlang::caller_fn()
@@ -270,7 +270,7 @@ assert_has_package <- function(packages, n = 1) {
 #   invisible(x)
 # }
 #' @keywords internal
-create_s3_parital <- function(generic_name = NULL, ...) {
+create_s3_partial <- function(generic_name = NULL, ...) {
   # Helper: recursively search for UseMethod("name") in a function body
   find_usemethod_name <- function(expr) {
     if (is.call(expr) && identical(expr[[1]], as.name("UseMethod"))) {
@@ -315,7 +315,7 @@ create_s3_parital <- function(generic_name = NULL, ...) {
     if (is.null(generic_name)) generic_name <- ".generic_fn"
   }
 
-  # Capture args from caller if not explicitly supplied to create_s3_parital()
+  # Capture args from caller if not explicitly supplied to create_s3_partial()
   if (missing(...) || !length(list(...))) {
     fn <- caller_fn
     formal_names <- setdiff(names(formals(fn)), c("x", "..."))

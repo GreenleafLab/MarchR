@@ -89,6 +89,20 @@ Running on a 2600 cell dataset with 50000 peaks and 4 threads, as an example:
 }
 }
 \examples{
+nrows <- 50
+ncols <- 1000
+mat <- matrix(1:(nrows*ncols), nrow = nrows) \%>\% as("IterableMatrix")
+rownames(mat) <- paste0("feat", seq(nrows))
+colnames(mat) <- paste0("cell", seq(ncols))
+
+
+######################################################################
+## LSI() example
+######################################################################
+lsi_result <- LSI(mat, n_dimensions = 10)
+lsi_result
+
+
 #######################################################################
 ## project(<LSI>) example
 #######################################################################
