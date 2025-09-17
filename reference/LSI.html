@@ -3,7 +3,45 @@
 of the matrix of shape (n_dimensions, ncol(mat)).
 Returns a DimReduction object, which allows for projection of new matrices with the same features into the same latent space."><meta property="og:description" content="Given a (features x cells) counts matrix, perform LSI, which sequentially executes tf-idf normalization and PCA to create a latent space representation
 of the matrix of shape (n_dimensions, ncol(mat)).
-Returns a DimReduction object, which allows for projection of new matrices with the same features into the same latent space."><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.css" integrity="sha384-Htz9HMhiwV8GuQ28Xr9pEs1B4qJiYu/nYLLwlDklR53QibDfmQzi7rYxXhMH/5/u" crossorigin="anonymous"><!-- The loading of KaTeX is deferred to speed up page rendering --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.js" integrity="sha384-bxmi2jLGCvnsEqMuYLKE/KsVCxV3PqmKeK6Y6+lmNXBry6+luFkEOsmp5vD9I/7+" crossorigin="anonymous"></script><!-- To automatically render math in text elements, include the auto-render extension: --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script></head><body>
+Returns a DimReduction object, which allows for projection of new matrices with the same features into the same latent space."><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.css" integrity="sha384-Htz9HMhiwV8GuQ28Xr9pEs1B4qJiYu/nYLLwlDklR53QibDfmQzi7rYxXhMH/5/u" crossorigin="anonymous"><!-- The loading of KaTeX is deferred to speed up page rendering --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.js" integrity="sha384-bxmi2jLGCvnsEqMuYLKE/KsVCxV3PqmKeK6Y6+lmNXBry6+luFkEOsmp5vD9I/7+" crossorigin="anonymous"></script><!-- To automatically render math in text elements, include the auto-render extension: --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script>
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.template-reference-index dl dt').forEach(function (dt) {
+      var codes = dt.querySelectorAll('code');
+      if (codes.length <= 1) {
+        return;
+      }
+      var seen = new Set();
+      var fragments = [];
+      codes.forEach(function (code) {
+        var anchor = code.querySelector('a');
+        if (!anchor) {
+          return;
+        }
+        var href = anchor.getAttribute('href');
+        var fn = anchor.textContent.replace(/\(.*/, '()');
+        var key = fn + '|' + href;
+        if (seen.has(key)) {
+          return;
+        }
+        seen.add(key);
+        var clone = code.cloneNode(true);
+        var cloneAnchor = clone.querySelector('a');
+        cloneAnchor.textContent = fn;
+        fragments.push(clone);
+      });
+      if (fragments.length === 0) {
+        return;
+      }
+      dt.innerHTML = '';
+      fragments.forEach(function (frag, idx) {
+        if (idx > 0) {
+          dt.append(' ');
+        }
+        dt.append(frag);
+      });
+    });
+  });
+</script></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -51,11 +89,27 @@ Returns a DimReduction object, which allows for projection of new matrices with 
 
     <div class="section level2">
     <h2 id="ref-usage">Usage<a class="anchor" aria-label="anchor" href="#ref-usage"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="fu">LSI</span><span class="op">(</span></span>
-<span>  <span class="va">mat</span>,</span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># Default S3 method</span></span>
+<span><span class="fu">LSI</span><span class="op">(</span></span>
+<span>  <span class="va">x</span>,</span>
 <span>  n_dimensions <span class="op">=</span> <span class="fl">50L</span>,</span>
 <span>  corr_cutoff <span class="op">=</span> <span class="fl">1</span>,</span>
 <span>  scale_factor <span class="op">=</span> <span class="fl">10000</span>,</span>
+<span>  threads <span class="op">=</span> <span class="fl">1L</span>,</span>
+<span>  verbose <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># S3 method for class 'MarchRProject'</span></span>
+<span><span class="fu">LSI</span><span class="op">(</span></span>
+<span>  <span class="va">x</span>,</span>
+<span>  assay_name <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>,</span>
+<span>  dataset_names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>,</span>
+<span>  output_assay_name <span class="op">=</span> <span class="st">"LSI"</span>,</span>
+<span>  dim_reduction_name <span class="op">=</span> <span class="st">"LSI"</span>,</span>
+<span>  n_dimensions <span class="op">=</span> <span class="fl">50L</span>,</span>
+<span>  corr_cutoff <span class="op">=</span> <span class="fl">1</span>,</span>
+<span>  scale_factor <span class="op">=</span> <span class="fl">10000</span>,</span>
+<span>  overwrite <span class="op">=</span> <span class="cn">FALSE</span>,</span>
 <span>  threads <span class="op">=</span> <span class="fl">1L</span>,</span>
 <span>  verbose <span class="op">=</span> <span class="cn">FALSE</span></span>
 <span><span class="op">)</span></span>
@@ -68,8 +122,10 @@ Returns a DimReduction object, which allows for projection of new matrices with 
     <h2 id="arguments">Arguments<a class="anchor" aria-label="anchor" href="#arguments"></a></h2>
 
 
-<dl><dt id="arg-mat">mat<a class="anchor" aria-label="anchor" href="#arg-mat"></a></dt>
-<dd><p>(IterableMatrix) Counts matrix of shape <code>(features x cells)</code>.</p></dd>
+<dl><dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
+<dd><p>(IterableMatrix; <code>MarchR::MarchRDataset</code>, or <code>MarchR::MarchRProject</code>) Input to apply LSI to.</p>
+<p>If Matrix-like, counts matrix with dimensions <code>(features x cells)</code>.</p>
+<p>If <code>MarchRDataset</code> or <code>MarchRProject</code>, objects with a matrix assay.</p></dd>
 
 
 <dt id="arg-n-dimensions">n_dimensions<a class="anchor" aria-label="anchor" href="#arg-n-dimensions"></a></dt>
@@ -89,8 +145,25 @@ the corr_cutoff, it will be excluded from the final PCA matrix.</p></dd>
 <dd><p>(integer) Number of threads to use.</p></dd>
 
 
-<dt id="arg-x">x<a class="anchor" aria-label="anchor" href="#arg-x"></a></dt>
-<dd><p>DimReduction object.</p></dd>
+<dt id="arg-assay-name">assay_name<a class="anchor" aria-label="anchor" href="#arg-assay-name"></a></dt>
+<dd><p>(character) Name of the assay to apply the function to. If not provided, defaults to the first assay in the dataset.</p></dd>
+
+
+<dt id="arg-dataset-names">dataset_names<a class="anchor" aria-label="anchor" href="#arg-dataset-names"></a></dt>
+<dd><p>(character) Names of the datasets to apply the function to. If not provided, defaults to all datasets in the project.</p></dd>
+
+
+<dt id="arg-output-assay-name">output_assay_name<a class="anchor" aria-label="anchor" href="#arg-output-assay-name"></a></dt>
+<dd><p>(character) Name of the assay to store the results in.
+If not provided, overwrites the original assay with the results.</p></dd>
+
+
+<dt id="arg-dim-reduction-name">dim_reduction_name<a class="anchor" aria-label="anchor" href="#arg-dim-reduction-name"></a></dt>
+<dd><p>(character) Name to store the DimReduction result. Defaults to "LSI".</p></dd>
+
+
+<dt id="arg-overwrite">overwrite<a class="anchor" aria-label="anchor" href="#arg-overwrite"></a></dt>
+<dd><p>(logical) If <code>TRUE</code>, overwrites existing DimReduction with the same name.</p></dd>
 
 </dl></div>
     <div class="section level2">
@@ -116,31 +189,11 @@ the corr_cutoff, it will be excluded from the final PCA matrix.</p></dd>
 
     <div class="section level2">
     <h2 id="ref-examples">Examples<a class="anchor" aria-label="anchor" href="#ref-examples"></a></h2>
-    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="va">nrows</span> <span class="op">&lt;-</span> <span class="fl">50</span></span></span>
-<span class="r-in"><span><span class="va">ncols</span> <span class="op">&lt;-</span> <span class="fl">1000</span></span></span>
-<span class="r-in"><span><span class="va">mat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">matrix</a></span><span class="op">(</span><span class="fl">1</span><span class="op">:</span><span class="op">(</span><span class="va">nrows</span><span class="op">*</span><span class="va">ncols</span><span class="op">)</span>, nrow <span class="op">=</span> <span class="va">nrows</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> <span class="fu">as</span><span class="op">(</span><span class="st">"IterableMatrix"</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">mat</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"feat"</span>, <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="va">nrows</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">colnames</a></span><span class="op">(</span><span class="va">mat</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/paste.html" class="external-link">paste0</a></span><span class="op">(</span><span class="st">"cell"</span>, <span class="fu"><a href="https://rdrr.io/r/base/seq.html" class="external-link">seq</a></span><span class="op">(</span><span class="va">ncols</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co">######################################################################</span></span></span>
-<span class="r-in"><span><span class="co">## LSI() example</span></span></span>
-<span class="r-in"><span><span class="co">######################################################################</span></span></span>
-<span class="r-in"><span><span class="va">lsi_result</span> <span class="op">&lt;-</span> <span class="fu">LSI</span><span class="op">(</span><span class="va">mat</span>, n_dimensions <span class="op">=</span> <span class="fl">10</span><span class="op">)</span></span></span>
-<span class="r-in"><span><span class="va">lsi_result</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Fitted &lt;LSI&gt; dimensionality reduction</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Number of features: 50 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Input feature names: feat1, feat2 ... feat50 </span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> cell_embeddings: 1000 cells x 10 embedding dimensions</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> fitted_params:  scale_factor, feature_means, pcs_to_keep, feature_loadings </span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span></span></span>
-<span class="r-in"><span><span class="co">#######################################################################</span></span></span>
+    <div class="sourceCode"><pre class="sourceCode r"><code><span class="r-in"><span><span class="co">#######################################################################</span></span></span>
 <span class="r-in"><span><span class="co">## project(&lt;LSI&gt;) example</span></span></span>
 <span class="r-in"><span><span class="co">#######################################################################</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/dim.html" class="external-link">dim</a></span><span class="op">(</span><span class="fu"><a href="DimReduction.html">project</a></span><span class="op">(</span><span class="va">lsi_result</span>, <span class="va">mat</span><span class="op">)</span><span class="op">)</span></span></span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> [1] 1000   10</span>
+<span class="r-err co"><span class="r-pr">#&gt;</span> <span class="error">Error:</span> object 'lsi_result' not found</span>
 <span class="r-in"><span></span></span>
 </code></pre></div>
     </div>
@@ -153,7 +206,7 @@ the corr_cutoff, it will be excluded from the final PCA matrix.</p></dd>
 </div>
 
 <div class="pkgdown-footer-right">
-  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.1.0.</p>
+  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.1.1.</p>
 </div>
 
     </footer></div>

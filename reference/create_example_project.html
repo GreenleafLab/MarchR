@@ -3,7 +3,45 @@
 both cell and feature metadata, and genome information. It replicates the
 structure used in the "Complete project with both cell and feature metadata works" test.'><meta property="og:description" content='This function creates a complete MarchRProject with multiple datasets,
 both cell and feature metadata, and genome information. It replicates the
-structure used in the "Complete project with both cell and feature metadata works" test.'><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.css" integrity="sha384-Htz9HMhiwV8GuQ28Xr9pEs1B4qJiYu/nYLLwlDklR53QibDfmQzi7rYxXhMH/5/u" crossorigin="anonymous"><!-- The loading of KaTeX is deferred to speed up page rendering --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.js" integrity="sha384-bxmi2jLGCvnsEqMuYLKE/KsVCxV3PqmKeK6Y6+lmNXBry6+luFkEOsmp5vD9I/7+" crossorigin="anonymous"></script><!-- To automatically render math in text elements, include the auto-render extension: --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script></head><body>
+structure used in the "Complete project with both cell and feature metadata works" test.'><link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.css" integrity="sha384-Htz9HMhiwV8GuQ28Xr9pEs1B4qJiYu/nYLLwlDklR53QibDfmQzi7rYxXhMH/5/u" crossorigin="anonymous"><!-- The loading of KaTeX is deferred to speed up page rendering --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.js" integrity="sha384-bxmi2jLGCvnsEqMuYLKE/KsVCxV3PqmKeK6Y6+lmNXBry6+luFkEOsmp5vD9I/7+" crossorigin="anonymous"></script><!-- To automatically render math in text elements, include the auto-render extension: --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script>
+  document.addEventListener('DOMContentLoaded', function () {
+    document.querySelectorAll('.template-reference-index dl dt').forEach(function (dt) {
+      var codes = dt.querySelectorAll('code');
+      if (codes.length <= 1) {
+        return;
+      }
+      var seen = new Set();
+      var fragments = [];
+      codes.forEach(function (code) {
+        var anchor = code.querySelector('a');
+        if (!anchor) {
+          return;
+        }
+        var href = anchor.getAttribute('href');
+        var fn = anchor.textContent.replace(/\(.*/, '()');
+        var key = fn + '|' + href;
+        if (seen.has(key)) {
+          return;
+        }
+        seen.add(key);
+        var clone = code.cloneNode(true);
+        var cloneAnchor = clone.querySelector('a');
+        cloneAnchor.textContent = fn;
+        fragments.push(clone);
+      });
+      if (fragments.length === 0) {
+        return;
+      }
+      dt.innerHTML = '';
+      fragments.forEach(function (frag, idx) {
+        if (idx > 0) {
+          dt.append(' ');
+        }
+        dt.append(frag);
+      });
+    });
+  });
+</script></head><body>
     <a href="#main" class="visually-hidden-focusable">Skip to contents</a>
 
 
@@ -73,7 +111,7 @@ structure used in the "Complete project with both cell and feature metadata work
 <span class="r-in"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu">create_example_project</span><span class="op">(</span><span class="op">)</span></span></span>
 <span class="r-in"><span><span class="fu"><a href="https://rdrr.io/r/base/print.html" class="external-link">print</a></span><span class="op">(</span><span class="va">proj</span><span class="op">)</span></span></span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> MarchRProject Object</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span> Directory: /tmp/RtmpjKMiGT</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span> Directory: /tmp/RtmpXSa5x8</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> 3 Datasets:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>   dataset_1:</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     12 cells: cell_1_1, cell_1_2, cell_1_3, cell_1_4 ... cell_1_12</span>
@@ -92,10 +130,10 @@ structure used in the "Complete project with both cell and feature metadata work
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Cell metadata: 2 features (condition, cell_type)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> All datasets aligned.</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Assays:</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   RNA:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   RNA: </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     8 features</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Feature metadata: 4 columns (gene_type, chromosome ... strand)</span>
-<span class="r-out co"><span class="r-pr">#&gt;</span>   ATAC:</span>
+<span class="r-out co"><span class="r-pr">#&gt;</span>   ATAC: </span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     10 features</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span>     Feature metadata: 4 columns (peak_type, chromosome ... peak_score)</span>
 <span class="r-out co"><span class="r-pr">#&gt;</span> Genome object: </span>
@@ -112,7 +150,7 @@ structure used in the "Complete project with both cell and feature metadata work
 </div>
 
 <div class="pkgdown-footer-right">
-  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.1.0.</p>
+  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.1.1.</p>
 </div>
 
     </footer></div>
