@@ -5,14 +5,6 @@
 \alias{add_feature_metadata.MarchRProject}
 \title{Add feature metadata to a  project.}
 \usage{
-add_feature_metadata(
-  proj,
-  metadata,
-  assay_name = character(0),
-  overwrite = FALSE,
-  ...
-)
-
 \method{add_feature_metadata}{MarchRProject}(
   proj,
   metadata,

@@ -6,8 +6,6 @@
 \alias{get_gene_annotations.MarchRProject}
 \title{Get gene annotations from a Genome or MarchRProject object.}
 \usage{
-get_gene_annotations(x, name = character(0), ...)
-
 \method{get_gene_annotations}{Genome}(x, name = character(0), ...)
 
 \method{get_gene_annotations}{MarchRProject}(x, name = character(0), ...)

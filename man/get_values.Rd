@@ -3,9 +3,6 @@
 \name{get_values}
 \alias{get_values}
 \title{Retrieve the concatenated matrix values for a given project or dataset.}
-\usage{
-get_values(proj, ...)
-}
 \arguments{
 \item{proj}{(MarchRProject or MarchRDataset) The project or dataset to retrieve values from.}
 

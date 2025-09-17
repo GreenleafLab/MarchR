@@ -15,8 +15,11 @@
 #' @param metadata (data.frame or matrix) Metadata to add.
 #' @param overwrite (logical) Whether to overwrite existing metadata with the same names.
 #' @param ... Additional arguments passed to specific methods.
-#' @rdname add_feature_metadata
+#' @name add_feature_metadata
+NULL
+
 #' @export
+#' @noRd
 add_feature_metadata <- function(
   proj,
   metadata,
@@ -26,6 +29,7 @@ add_feature_metadata <- function(
 ) {
   UseMethod("add_feature_metadata")
 }
+
 #' @export
 #' @rdname add_feature_metadata
 add_feature_metadata.MarchRProject <- function(
@@ -89,8 +93,11 @@ add_feature_metadata.MarchRProject <- function(
 #' returns metadata concatted across all assays.
 #' @details
 #' Requires the metadata from every assay to have the same feature names.
+#' @name get_feature_metadata
+NULL
+
 #' @export
-#' @rdname get_feature_metadata
+#' @noRd
 get_feature_metadata <- function(
   proj,
   assay_names = character(0),
@@ -101,6 +108,7 @@ get_feature_metadata <- function(
 ) {
   UseMethod("get_feature_metadata")
 }
+
 #' @rdname get_feature_metadata
 #' @export
 get_feature_metadata.MarchRProject <- function(

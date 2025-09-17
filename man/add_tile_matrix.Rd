@@ -6,18 +6,6 @@
 \alias{add_tile_matrix.MarchRProject}
 \title{Add a tile matrix/matrices given specified fragments}
 \usage{
-add_tile_matrix(
-  proj,
-  ranges = NULL,
-  blacklist = TRUE,
-  chrom_sizes = NULL,
-  exclude_chr = c("chrM", "chrY"),
-  tile_size = 500,
-  mode = c("insertions", "fragments"),
-  return_matrix = FALSE,
-  ...
-)
-
 \method{add_tile_matrix}{MarchRDataset}(
   proj,
   frags_name = NULL,
@@ -51,6 +39,15 @@ add_tile_matrix(
 \arguments{
 \item{proj}{MarchRProject/MarchRDataset}
 
+\item{frags_name}{(character) The name of the fragment assay to use for the tile matrix.
+If there is only one fragment assay in the dataset/project and \code{frag_name} is not provided, it will be used.
+If there are multiple fragment assays, \code{frag_name} must be provided.}
+
+\item{output_assay_name}{(character) Name of the assay to store the tile matrix in.
+If not provided, defaults to "TileMatrix".}
+
+\item{genome}{(Genome; optional) The genome object to use for grabbing chromosome sizes, and blacklist regions.}
+
 \item{ranges}{(GRanges; optional) The genomic ranges to use for the tile matrix.
 Ignores tile_size, blacklist, exclude_chr, and binarize if given.}
 
@@ -71,15 +68,6 @@ each tile.  If \code{fragments}, the each fragment can contribute at most 1 coun
 Within the MarchRProject context, this will instead return a names list of \code{IterableMatrix} objects, one for each dataset.}
 
 \item{...}{Additional arguments passed to \code{BPCells::tile_matrix()}.}
-
-\item{frags_name}{(character) The name of the fragment assay to use for the tile matrix.
-If there is only one fragment assay in the dataset/project and \code{frag_name} is not provided, it will be used.
-If there are multiple fragment assays, \code{frag_name} must be provided.}
-
-\item{output_assay_name}{(character) Name of the assay to store the tile matrix in.
-If not provided, defaults to "TileMatrix".}
-
-\item{genome}{(Genome; optional) The genome object to use for grabbing chromosome sizes, and blacklist regions.}
 
 \item{dataset_names}{(character) A vector of dataset names to take the fragments from, and to
 add the tile matrix to.  If not provided, uses all datasets in the project.}

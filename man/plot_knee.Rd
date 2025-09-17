@@ -3,9 +3,6 @@
 \name{plot_knee}
 \alias{plot_knee}
 \title{Plots QC read count rank vs. number of reads on a log-log scale.}
-\usage{
-plot_knee(values, return_data = FALSE, apply_styling = TRUE, ...)
-}
 \arguments{
 \item{values}{(data.frame; numeric vector; BPCells) A data frame with read counts in column \code{readDepth}.
 Can be obtained from running \code{get_matrix_qc()} on a Project/Dataset after running \code{qc_matrix()}.

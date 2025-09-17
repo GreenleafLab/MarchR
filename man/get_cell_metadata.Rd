@@ -6,8 +6,6 @@
 \alias{get_cell_metadata.MarchRProject}
 \title{Get cell metadata}
 \usage{
-get_cell_metadata(proj, ...)
-
 \method{get_cell_metadata}{MarchRDataset}(proj)
 
 \method{get_cell_metadata}{MarchRProject}(

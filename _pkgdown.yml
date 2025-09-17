@@ -12,6 +12,45 @@ template:
       <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.js" integrity="sha384-bxmi2jLGCvnsEqMuYLKE/KsVCxV3PqmKeK6Y6+lmNXBry6+luFkEOsmp5vD9I/7+" crossorigin="anonymous"></script>
       <!-- To automatically render math in text elements, include the auto-render extension: -->
       <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script>
+      <script>
+        document.addEventListener('DOMContentLoaded', function () {
+          document.querySelectorAll('.template-reference-index dl dt').forEach(function (dt) {
+            var codes = dt.querySelectorAll('code');
+            if (codes.length <= 1) {
+              return;
+            }
+            var seen = new Set();
+            var fragments = [];
+            codes.forEach(function (code) {
+              var anchor = code.querySelector('a');
+              if (!anchor) {
+                return;
+              }
+              var href = anchor.getAttribute('href');
+              var fn = anchor.textContent.replace(/\(.*/, '()');
+              var key = fn + '|' + href;
+              if (seen.has(key)) {
+                return;
+              }
+              seen.add(key);
+              var clone = code.cloneNode(true);
+              var cloneAnchor = clone.querySelector('a');
+              cloneAnchor.textContent = fn;
+              fragments.push(clone);
+            });
+            if (fragments.length === 0) {
+              return;
+            }
+            dt.innerHTML = '';
+            fragments.forEach(function (frag, idx) {
+              if (idx > 0) {
+                dt.append(' ');
+              }
+              dt.append(frag);
+            });
+          });
+        });
+      </script>
 repo:
   url:
     home: https://github.com/bpcells/MarchR
@@ -26,15 +65,20 @@ reference:
 - subtitle: Normalizations
   contents:
   - normalize_log
+  - normalize_tfidf
 - subtitle: Feature Selection
   contents:
   - select_features_variance
+  - select_features_dispersion
+  - select_features_mean
+  - select_features_binned_dispersion
 - subtitle: "Dimensionality Reductions"
 - contents: 
   - DimReduction
   - project
   - LSI
   - IterativeLSI
+  - marchRproject-dimreduction-methods
 - subtitle: Genome
   contents:
   - set_gene_annotations.MarchRProject
@@ -108,6 +152,9 @@ reference:
   - insert_dataset
   - cell_names
   - set_gene_annotations.MarchRProject
+- subtitle: DimReduction Methods for MarchRProject
+- contents:
+  - marchRproject-dimreduction-methods
 - subtitle: Genome Methods for MarchRProject
 - contents:
   - set_gene_annotations.MarchRProject

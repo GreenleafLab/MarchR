@@ -9,22 +9,34 @@
 ########################################################################
 # set_gene_annotations() method definition
 ########################################################################
+
+#' Add gene annotations to an object
+#'
+#' These functions add gene annotations from GENCODE to Genome or MarchRProject objects.
+#' The annotations can be either genes or transcripts.
+#'
+#' @param x (Genome or MarchRProject) Object that the gene annotations will be inserted into
+#' @param annotation_type (character) One of "transcripts" or "genes". If genes, read gene annotations from
+#' GENCODE. If "transcripts", read transcript models from gencode
+#' @param name (character) The given name of the gene annotation within `x`. If not given, will default
+#' to `annotation_type` value
+#' @param dir_name (character) Location to store gene annotations
+#' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
+#' `BPCells::read_gencode_transcripts`
+#' 
+#' @seealso BPCells::read_gencode_transcripts BPCells::read_gencode_genes
+#' @name set_gene_annotations
+NULL
+
+#' @keywords internal
 #' @export
+#' @noRd
 set_gene_annotations <- function(x, ...) {
   UseMethod("set_gene_annotations")
 }
-#' Add gene annotations to a Genome object
-#' @param x (Genome) Object that the gene annotations will be inserted into.
-#' @param annotation_type (character) One of "transcripts" or "genes".  If genes, read ""gene"" annotations from
-#' GENCODE.  If "transcripts", read transcript models from gencode.
-#' @param name (character) The given name of the gene annotation within `x`.  If not given, will default
-#' to `annotation_type` value. Ignored if x is `NULL`.
-#' #' @param dir_name (character) Location to store gene annotations.
-#' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
-#' `BPCells::read_gencode_transcripts`.
+
+#' @describeIn set_gene_annotations Add gene annotations to a Genome object
 #' @export
-#' @seealso BPCells::read_gencode_transcripts BPCells::read_gencode_genes
-#' @method set_gene_annotations Genome
 set_gene_annotations.Genome <- function(
   x,
   annotation_type = c("transcripts", "genes"),
@@ -62,17 +74,8 @@ set_gene_annotations.Genome <- function(
   return(x)
 }
 
-#' Add gene annotations to a MarchRProject.
-#' @param x (Genome) Object that the gene annotations will be inserted into.
-#' @param annotation_type (character) One of "transcripts" or "genes".  If "genes", read gene annotations from
-#' GENCODE.  If "transcripts", read transcript models from GENCODE.
-#' @param dir_name (character) Location to store gene annotations. Will be stored in project directory if not given.
-#' @param name (character) The given name of the gene annotation within `x`.  If not given, will default
-#' to "`annotation_type` value."
-#' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
-#' `BPCells::read_gencode_transcripts`
+#' @describeIn set_gene_annotations Add gene annotations to a MarchRProject
 #' @export
-#' @seealso BPCells::read_gencode_transcripts BPCells::read_gencode_genes
 set_gene_annotations.MarchRProject <- function(
   x,
   annotation_type = c("transcripts", "genes"),
@@ -107,8 +110,11 @@ set_gene_annotations.MarchRProject <- function(
 #' @param x (Genome or MarchRProject) The object to get gene annotations from.
 #' @param name (character) The name of the gene annotations to retrieve.
 #' If not given, will first check for "transcripts" and then "genes".
-#' @rdname get_gene_annotations
+#' @name get_gene_annotations
+NULL
+
 #' @export
+#' @noRd
 get_gene_annotations <- function(x, name = character(0), ...) {
   UseMethod("get_gene_annotations")
 }
@@ -149,8 +155,11 @@ get_gene_annotations.MarchRProject <- function(x, name = character(0), ...) {
 #' @param dir_name (character) The directory where the blacklist file is stored.
 #' If not provided, defaults to a temporary directory.
 #' @param ... Additional arguments for future extensibility.
+#' @name set_blacklist
+NULL
+
 #' @export
-#' @rdname set_blacklist
+#' @noRd
 set_blacklist <- function(
   x,
   genome = 'hg38',
@@ -204,8 +213,11 @@ set_blacklist.MarchRProject <- function(
 #' Get the blacklist from a Genome or MarchRProject object.
 #' @param x (Genome or MarchRProject) The object to get the blacklist from.
 #' @param name (character) The name of the blacklist to retrieve.
+#' @name get_blacklist
+NULL
+
 #' @export
-#' @rdname get_blacklist
+#' @noRd
 get_blacklist <- function(x, name = "blacklist", ...) {
   UseMethod("blacklist")
 }
@@ -238,13 +250,16 @@ get_blacklist.MarchRProject <- function(x, name = "blacklist", ...) {
 #' @param genome (character) The genome assembly to use. Default is "hg38".
 #' @param dir_name (character) The directory where the chromosome sizes file is stored.
 #' If not provided, defaults to a temporary directory.
-#' @param ... Additional arguments for future extensibility.
 #' @details Wraps `BPCells::read_ucsc_chrom_sizes()`.
-#' @rdname set_chrom_sizes
+#' @name set_chrom_sizes
+NULL
+
 #' @export
+#' @noRd
 set_chrom_sizes <- function(x, genome = 'hg38', dir_name = character(0), ...) {
   UseMethod("set_chrom_sizes")
 }
+
 #' @rdname set_chrom_sizes
 #' @export
 set_chrom_sizes.Genome <- function(
@@ -280,8 +295,11 @@ set_chrom_sizes.MarchRProject <- function(
 
 #' Get chromosome sizes from a Genome or MarchRProject object
 #' @param x (Genome or MarchRProject) The object to get chromosome sizes from.
-#' @rdname get_chrom_sizes
+#' @name get_chrom_sizes
+NULL
+
 #' @export
+#' @noRd
 get_chrom_sizes <- function(x, ...) {
   UseMethod("get_chrom_sizes")
 }

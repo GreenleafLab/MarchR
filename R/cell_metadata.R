@@ -16,8 +16,11 @@
 #' This function adds metadata to a dataset or project.
 #' The ordering of the metadata columns must match the cell names in the dataset. If only some cells are given in the metadata, the remaining cells
 #' will be filled with 'NA', if they exist in the dataset.   Cells must be aligned across matrices and fragments.
-#' @rdname add_cell_metadata
+#' @name add_cell_metadata
+NULL
+
 #' @export
+#' @noRd
 add_cell_metadata <- function(
   proj,
   metadata,
@@ -26,6 +29,7 @@ add_cell_metadata <- function(
 ) {
   UseMethod("add_cell_metadata")
 }
+
 #' @rdname add_cell_metadata
 #' @export
 add_cell_metadata.MarchRDataset <- function(
@@ -113,17 +117,8 @@ add_cell_metadata.MarchRProject <- function(
 # add_cell_metadata_col() method definition
 ########################################################################
 
-#' Add a column to cell metadata
-#' @rdname add_cell_metadata
-#' @param proj (MarchRDataset or MarchRProject) Object to add metadata to.
-#' @param values (vector) Values to add as a new metadata column, with names set as cell names.
-#' If names are not set, values will be matched to cells by order.  If the names are not set and the
-#' length of values does not match the number of cells, an error will be thrown.
-#' @param col_name (character) Name of the metadata column to add.
-#' @param overwrite (logical) If TRUE, overwrite existing metadata with the same name.
-#' @details
-#'  - `add_cell_metadata_col()` is a convenience function to add a single column to existing metadata.
 #' @export
+#' @noRd
 add_cell_metadata_col <- function(
   proj,
   values,
@@ -133,7 +128,12 @@ add_cell_metadata_col <- function(
 ) {
   UseMethod("add_cell_metadata_col")
 }
-#' @rdname add_cell_metadata
+
+#' @describeIn add_cell_metadata Add a column to cell metadata
+#' @param values (vector) Values to add as a new metadata column, with names set as cell names.
+#' If names are not set, values will be matched to cells by order.  If the names are not set and the
+#' length of values does not match the number of cells, an error will be thrown.
+#' @param col_name (character) Name of the metadata column to add.
 #' @export
 add_cell_metadata_col.MarchRDataset <- function(
   proj,
@@ -197,7 +197,7 @@ add_cell_metadata_col.MarchRDataset <- function(
 }
 #' @param dataset_name (character) Name of the dataset to add metadata column to.
 #' If not given, all datasets are used.
-#' @rdname add_cell_metadata
+#' @describeIn add_cell_metadata Add a column to cell metadata
 #' @export
 add_cell_metadata_col.MarchRProject <- function(
   proj,
@@ -302,11 +302,15 @@ remove_cell_metadata.MarchRProject <- function(
 #' returns metadata concatted across all datasets.
 #' @details
 #' Requires the metadata from every dataset to have the same feature names.
+#' @name get_cell_metadata
+NULL
+
 #' @export
-#' @rdname get_cell_metadata
+#' @noRd
 get_cell_metadata <- function(proj, ...) {
   UseMethod("get_cell_metadata")
 }
+
 #' @export
 #' @rdname get_cell_metadata
 get_cell_metadata.MarchRDataset <- function(proj) {

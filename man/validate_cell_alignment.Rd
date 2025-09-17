@@ -6,8 +6,6 @@
 \alias{validate_cell_alignment.MarchRProject}
 \title{Check matrices and fragments to see if they all have the same cells.}
 \usage{
-validate_cell_alignment(proj, lazy = FALSE, ...)
-
 \method{validate_cell_alignment}{MarchRDataset}(proj, lazy = FALSE, ...)
 
 \method{validate_cell_alignment}{MarchRProject}(proj, lazy = FALSE, datasets = character(0), ...)

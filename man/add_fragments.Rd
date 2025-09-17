@@ -6,8 +6,6 @@
 \alias{add_fragments.MarchRProject}
 \title{Add fragments to a MarchRDataset or a MarchRProject}
 \usage{
-add_fragments(proj, ...)
-
 \method{add_fragments}{MarchRDataset}(proj, frags, frags_name, ...)
 
 \method{add_fragments}{MarchRProject}(proj, frags, frags_name, dataset_name = character(0), ...)

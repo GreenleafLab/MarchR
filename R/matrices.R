@@ -77,11 +77,13 @@ qc_matrix.MarchRProject <- function(
 }
 #' Get matrix qc metrics
 #' @param proj (MarchRProject; MarchRDataset) The project/dataset to get the qc metrics from.
-
 #' @param assay_name (character) The name of the matrix to get the qc metrics from.
 #' @return (data.frame) A data frame with the qc metrics for the matrix.
-#' @rdname get_matrix_qc
+#' @name get_matrix_qc
+NULL
+
 #' @export
+#' @noRd
 get_matrix_qc <- function(proj, ...) {
   UseMethod("get_matrix_qc")
 }
@@ -168,7 +170,11 @@ zero_fill_matrix <- function(mat, all_feats, all_cells) {
 #' Can also be a numeric vector of read counts.
 #' @param return_data (logical) If `TRUE`, return data from just before plotting rather than a plot.
 #' @param apply_styling (logical) If `FALSE`, return a plot without pretty styling applied
+#' @name plot_knee
+NULL
+
 #' @export
+#' @noRd
 plot_knee <- function(
   values,
   return_data = FALSE,
@@ -264,8 +270,11 @@ plot_knee.MarchRProject <- function(
 #' @param mat_name (character) The name of the matrix to add.
 #' @param overwrite (logical) If `TRUE`, overwrite the matrix if it already exists.
 #' If `FALSE`, an error will be raised if the matrix already exists.
+#' @name add_matrix
+NULL
+
 #' @export
-#' @rdname add_matrix
+#' @noRd
 add_matrix <- function(proj, mat, mat_name, overwrite = FALSE, ...) {
   UseMethod("add_matrix")
 }
@@ -352,7 +361,11 @@ add_matrix.MarchRProject <- function(
 #' @param proj (MarchRProject or MarchRDataset) The project or dataset to retrieve values from.
 #' @param ... Additional arguments passed to specific methods.
 #' @return (IterableMatrix) A matrix containing the concatenated values from all matrices in the project or dataset.
+#' @name get_values
+NULL
+
 #' @export
+#' @noRd
 get_values <- function(proj, ...) {
   UseMethod("get_values")
 }

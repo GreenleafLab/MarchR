@@ -70,14 +70,19 @@ select_assay_name <- function(
 #' @param assay_names (character) Names of assays to get feature names from. If empty, all assays are used.
 #' @return A list of feature names for each assay in the project or dataset.
 #' with names as dataset names and values as feature names for each assay.
-#' @export
 #' @details
 #' Requires the matrices in the project or dataset to have the same feature names, if they have the same assay name.
-#' @rdname get_feature_names
+#' @name get_feature_names
+NULL
+
+#' @export
+#' @noRd
 get_feature_names <- function(proj, assay_names = character(0), ...) {
   UseMethod("get_feature_names")
 }
+
 #' @export
+#' @rdname get_feature_names
 get_feature_names.MarchRDataset <- function(
   proj,
   assay_names = character(0)
@@ -101,6 +106,7 @@ get_feature_names.MarchRDataset <- function(
   return(feature_names)
 }
 #' @export
+#' @rdname get_feature_names
 get_feature_names.MarchRProject <- function(proj, assay_names = character(0)) {
   assert_for(assay_names, "character")
   if (length(assay_names) == 0) {
@@ -149,8 +155,12 @@ get_feature_names.MarchRProject <- function(proj, assay_names = character(0)) {
 ########################################################################
 
 #' Get assay names from a MarchRProject or MarchRDataset.
+#' @param proj (MarchRDataset or MarchRProject) Object to query.
+#' @name get_assay_names
+NULL
+
 #' @export
-#' @rdname get_assay_names
+#' @noRd
 get_assay_names <- function(proj, ...) {
   UseMethod("get_assay_names")
 }

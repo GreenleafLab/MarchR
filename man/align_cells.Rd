@@ -6,8 +6,6 @@
 \alias{align_cells.MarchRProject}
 \title{Coerce all matrices in datasets to use the same cells}
 \usage{
-align_cells(proj, how = c("intersect", "zero_fill"), ...)
-
 \method{align_cells}{MarchRDataset}(proj, how = c("intersect", "zero_fill"))
 
 \method{align_cells}{MarchRProject}(proj, datasets = NULL, how = c("intersect", "zero_fill"))
@@ -19,9 +17,9 @@ align_cells(proj, how = c("intersect", "zero_fill"), ...)
 \code{intersect} will keep only cells that are present in all matrices and fragments.
 \code{zero_fill} will fill in missing cells with zeros.}
 
-\item{...}{Additional arguments for future extensibility.}
-
 \item{datasets}{(character vector) A vector of dataset names to align.}
+
+\item{...}{Additional arguments for future extensibility.}
 }
 \value{
 (proj) The project or dataset with aligned cells.

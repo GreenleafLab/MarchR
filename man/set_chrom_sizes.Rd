@@ -6,8 +6,6 @@
 \alias{set_chrom_sizes.MarchRProject}
 \title{Set chromosome sizes for a Genome or MarchRProject object}
 \usage{
-set_chrom_sizes(x, genome = "hg38", dir_name = character(0), ...)
-
 \method{set_chrom_sizes}{Genome}(x, genome = "hg38", dir_name = character(0))
 
 \method{set_chrom_sizes}{MarchRProject}(x, genome = "hg38", dir_name = character(0))
@@ -19,8 +17,6 @@ set_chrom_sizes(x, genome = "hg38", dir_name = character(0), ...)
 
 \item{dir_name}{(character) The directory where the chromosome sizes file is stored.
 If not provided, defaults to a temporary directory.}
-
-\item{...}{Additional arguments for future extensibility.}
 }
 \description{
 Set chromosome sizes for a Genome or MarchRProject object

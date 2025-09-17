@@ -5,15 +5,6 @@
 \alias{get_feature_metadata.MarchRProject}
 \title{Get feature metadata}
 \usage{
-get_feature_metadata(
-  proj,
-  assay_names = character(0),
-  add_assay_column = TRUE,
-  append_assay_names = FALSE,
-  overwrite = TRUE,
-  ...
-)
-
 \method{get_feature_metadata}{MarchRProject}(
   proj,
   assay_names = character(0),

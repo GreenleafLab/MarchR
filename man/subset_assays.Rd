@@ -6,8 +6,6 @@
 \alias{subset_assays.MarchRProject}
 \title{Subset assays in a MarchRDataset/MarchRProject object.}
 \usage{
-subset_assays(proj, feature_subset, by_assay = TRUE, values_only = FALSE, ...)
-
 \method{subset_assays}{MarchRDataset}(proj, feature_subset, by_assay = TRUE, values_only = FALSE)
 
 \method{subset_assays}{MarchRProject}(proj, feature_subset, by_assay = TRUE, values_only = FALSE)

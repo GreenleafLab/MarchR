@@ -11,7 +11,6 @@
 ########################################################################
 
 #' Coerce all matrices in datasets to use the same cells
-#' @rdname align_cells
 #' @param proj (MarchRDataset or MarchRProject) The project or dataset to align cells in.
 #' @param how (character) Method to align cells. One of `intersect` or `zero_fill`.
 #' `intersect` will keep only cells that are present in all matrices and fragments.
@@ -19,7 +18,11 @@
 #' @param ... Additional arguments for future extensibility.
 #' @return (proj) The project or dataset with aligned cells.
 #' @seealso `validate_cell_alignment()` `zero_fill_matrix()`
+#' @name align_cells
+NULL
+
 #' @export
+#' @noRd
 align_cells <- function(proj, how = c("intersect", "zero_fill"), ...) {
   UseMethod("align_cells")
 }
@@ -109,8 +112,11 @@ align_cells.MarchRProject <- function(
 #' Avoid if directly modifying dataset matrices and fragments.
 #' @return If proj is a `MarchRDataset`, return TRUE if aligned, else FALSE.
 #' If proj is a `MarchRProject` return a named list, with names as dataset names and values as TRUE/FALSE.
+#' @name validate_cell_alignment
+NULL
+
 #' @export
-#' @rdname validate_cell_alignment
+#' @noRd
 validate_cell_alignment <- function(proj, lazy = FALSE, ...) {
   UseMethod("validate_cell_alignment")
 }

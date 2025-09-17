@@ -26,6 +26,34 @@ generate_dense_matrix <- function(nrow, ncol) {
   m <- matrix(runif(nrow * ncol), nrow = nrow)
 }
 
+# Helper function to create a test MarchRProject with matrices
+create_test_project <- function(nrow = 10, ncol1 = 24, ncol2 = 24, seed = 12345) {
+  set.seed(seed)
+  
+  # Create project
+  proj <- MarchRProject()
+  
+  # Create first matrix
+  mat1 <- matrix(runif(nrow * ncol1), nrow = nrow) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat1) <- paste0("feat", seq_len(nrow))
+  colnames(mat1) <- paste0("cell1_", seq_len(ncol1))
+  proj <- add_matrix(proj, mat1, "RNA", "dataset1")
+  
+  # Create second matrix only if ncol2 > 0
+  if (ncol2 > 0) {
+    mat2 <- matrix(runif(nrow * ncol2), nrow = nrow) %>%
+      as("dgCMatrix") %>%
+      as("IterableMatrix")
+    rownames(mat2) <- paste0("feat", seq_len(nrow))
+    colnames(mat2) <- paste0("cell2_", seq_len(ncol2))
+    proj <- add_matrix(proj, mat2, "RNA", "dataset2")
+  }
+  
+  return(proj)
+}
+
 test_that("LSI works", {
   set.seed(12345)
   mat <- matrix(runif(240), nrow = 10) %>%
@@ -102,4 +130,172 @@ test_that("Iterative LSI works with parameterized clustering", {
   expect_equal(nrow(lsi_res_embedding), ncol(mat))
   expect_equal(ncol(lsi_res_embedding), 10)
   expect_equal(lsi_res_embedding, lsi_res_proj, tolerance = 1e7)
+})
+
+test_that("LSI S3 generic works with MarchRProject", {
+  # Create test project
+  proj <- create_test_project()
+
+  # Test LSI on project
+  proj <- LSI(proj, dim_reduction_name = "test_lsi", n_dimensions = 5)
+
+  # Check that DimReduction was stored
+  expect_true("test_lsi" %in% dim_reduction_names(proj))
+
+  # Get the LSI result
+  lsi_result <- get_dim_reduction(proj, "test_lsi")
+  expect_s3_class(lsi_result, "LSI")
+  expect_s3_class(lsi_result, "DimReduction")
+  expect_equal(ncol(lsi_result$cell_embeddings), 5)
+  expect_equal(nrow(lsi_result$cell_embeddings), 48) # 24 + 24 cells
+})
+
+test_that("project_dim_reduction works with basic usage", {
+  # Create test project
+  proj <- create_test_project()
+
+  # Create LSI
+  proj <- LSI(proj, dim_reduction_name = "test_lsi", n_dimensions = 5)
+
+  # Project using the stored DimReduction
+  proj <- project_dim_reduction(
+    proj,
+    assay_name = "RNA",
+    dim_reduction_name = "test_lsi",
+    output_assay_name = "lsi_projection"
+  )
+
+  # Check that projected assays were created
+  expect_true("lsi_projection" %in% get_assay_names(proj))
+
+  # Check dimensions of projected data
+  proj_mat1 <- proj[["lsi_projection", "dataset1"]]
+  proj_mat2 <- proj[["lsi_projection", "dataset2"]]
+
+  expect_equal(nrow(proj_mat1), 5)
+  expect_equal(ncol(proj_mat1), 24)
+  expect_equal(nrow(proj_mat2), 5)
+  expect_equal(ncol(proj_mat2), 24)
+
+  # Check row names are dimension names
+  expect_equal(rownames(proj_mat1), paste0("dim_", 1:5))
+  expect_equal(rownames(proj_mat2), paste0("dim_", 1:5))
+})
+
+test_that("project_dim_reduction works with specific datasets", {
+  # Create test project with three datasets
+  proj <- create_test_project()
+  
+  # Add a third dataset
+  mat3 <- matrix(runif(240), nrow = 10) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat3) <- paste0("feat", seq_len(10))
+  colnames(mat3) <- paste0("cell3_", seq_len(24))
+  proj <- add_matrix(proj, mat3, "RNA", "dataset3")
+
+  # Create LSI
+  proj <- LSI(proj, dim_reduction_name = "test_lsi", n_dimensions = 3)
+
+  # Project only specific datasets
+  proj <- project_dim_reduction(
+    proj,
+    assay_name = "RNA",
+    dim_reduction_name = "test_lsi",
+    dataset_names = c("dataset1", "dataset3"),
+    output_assay_name = "lsi_projection"
+  )
+
+  # Check that only specified datasets have the projected assay
+  assay_names <- get_assay_names(proj, as_list = TRUE)
+  expect_true("lsi_projection" %in% assay_names[[1]])
+  expect_false("lsi_projection" %in% assay_names[[2]])
+  expect_true("lsi_projection" %in% assay_names[[3]])
+})
+
+test_that("project_dim_reduction handles overwrite parameter", {
+  # Create test project with single dataset
+  proj <- create_test_project(ncol2 = 0)  # Only create first dataset
+
+  # Create LSI
+  proj <- LSI(proj, dim_reduction_name = "test_lsi", n_dimensions = 3)
+
+  # Project first time
+  proj <- project_dim_reduction(
+    proj,
+    assay_name = "RNA",
+    dim_reduction_name = "test_lsi",
+    output_assay_name = "projection"
+  )
+
+  # Try to project again without overwrite - should fail
+  expect_error(
+    project_dim_reduction(
+      proj,
+      assay_name = "RNA",
+      dim_reduction_name = "test_lsi",
+      output_assay_name = "projection",
+      overwrite = FALSE
+    ),
+    "already exists"
+  )
+
+  # Project again with overwrite - should succeed
+  expect_no_error(
+    project_dim_reduction(
+      proj,
+      assay_name = "RNA",
+      dim_reduction_name = "test_lsi",
+      output_assay_name = "projection",
+      overwrite = TRUE
+    )
+  )
+})
+
+test_that("project_dim_reduction handles missing DimReduction", {
+  # Create test project
+  proj <- create_test_project(ncol2 = 0)  # Only create first dataset
+
+  # Try to project with non-existent DimReduction
+  expect_error(
+    project_dim_reduction(
+      proj,
+      dim_reduction_name = "nonexistent",
+      output_assay_name = "projection"
+    ),
+    "not found"
+  )
+})
+
+test_that("project_dim_reduction passes through additional arguments", {
+  skip_if_not_installed("RcppHNSW")
+  # Create larger test project for IterativeLSI
+  proj <- create_test_project(nrow = 50, ncol1 = 100, ncol2 = 0)  # Only create first dataset
+
+  # Create IterativeLSI with multiple iterations
+  proj <- IterativeLSI(
+    proj,
+    dim_reduction_name = "iter_lsi",
+    n_dimensions = 5,
+    n_iterations = 2,
+    feature_selection_method = select_features_variance(num_feats = 0.5),
+    cluster_method = cluster_cells_graph(knn_method = knn_annoy)
+  )
+
+  # Project using specific iteration parameter
+
+  expect_no_error(
+    proj <- project_dim_reduction(
+      proj,
+      assay_name = "RNA",
+      dim_reduction_name = "iter_lsi",
+      output_assay_name = "iter_projection",
+      iteration = 1L
+    )
+  )
+
+  # Check that projected assay was created
+  expect_true(
+    "iter_projection" %in% names(proj$datasets[['dataset1']]$matrices)
+  )
 })

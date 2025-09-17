@@ -6,8 +6,6 @@
 \alias{remove_fragments.MarchRProject}
 \title{Remove fragments from a MarchRDataset or MarchRProject}
 \usage{
-remove_fragments(proj, frags_name = character(0), ...)
-
 \method{remove_fragments}{MarchRDataset}(proj, frags_name = character(0))
 
 \method{remove_fragments}{MarchRProject}(proj, dataset_name = character(0), frags_name = character(0))

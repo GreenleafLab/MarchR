@@ -4,13 +4,10 @@
 \alias{add_cell_metadata}
 \alias{add_cell_metadata.MarchRDataset}
 \alias{add_cell_metadata.MarchRProject}
-\alias{add_cell_metadata_col}
 \alias{add_cell_metadata_col.MarchRDataset}
 \alias{add_cell_metadata_col.MarchRProject}
 \title{Add cell metadata}
 \usage{
-add_cell_metadata(proj, metadata, overwrite = FALSE, ...)
-
 \method{add_cell_metadata}{MarchRDataset}(proj, metadata, overwrite = FALSE)
 
 \method{add_cell_metadata}{MarchRProject}(
@@ -19,8 +16,6 @@ add_cell_metadata(proj, metadata, overwrite = FALSE, ...)
   dataset_name = character(0),
   overwrite = FALSE
 )
-
-add_cell_metadata_col(proj, values, col_name, overwrite = FALSE, ...)
 
 \method{add_cell_metadata_col}{MarchRDataset}(proj, values, col_name, overwrite = FALSE)
 
@@ -38,9 +33,8 @@ add_cell_metadata_col(proj, values, col_name, overwrite = FALSE, ...)
 \item{metadata}{(data.frame; matrix) Metadata to add, with one row per
 metadata entry and one column per cell.}
 
-\item{overwrite}{(logical) If TRUE, overwrite existing metadata with the same name.}
-
-\item{...}{Additional arguments passed to specific methods.}
+\item{overwrite}{(logical) If TRUE, overwrite existing metadata with the same
+name.}
 
 \item{dataset_name}{(character) Name of the dataset to add metadata column to.
 If not given, all datasets are used.}
@@ -50,11 +44,11 @@ If names are not set, values will be matched to cells by order.  If the names ar
 length of values does not match the number of cells, an error will be thrown.}
 
 \item{col_name}{(character) Name of the metadata column to add.}
+
+\item{...}{Additional arguments passed to specific methods.}
 }
 \description{
 Add cell metadata
-
-Add a column to cell metadata
 }
 \details{
 This function adds metadata to a dataset or project.
@@ -63,8 +57,11 @@ will be filled with 'NA', if they exist in the dataset.   Cells must be aligned 
 
 If adding metadata to multiple datasets, the metadata will be split by dataset based on cell names.
 This requires that cell names are unique across datasets.
-
+}
+\section{Functions}{
 \itemize{
-\item \code{add_cell_metadata_col()} is a convenience function to add a single column to existing metadata.
-}
-}
+\item \code{add_cell_metadata_col(MarchRDataset)}: Add a column to cell metadata
+
+\item \code{add_cell_metadata_col(MarchRProject)}: Add a column to cell metadata
+
+}}

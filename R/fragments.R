@@ -11,8 +11,12 @@
 ########################################################################
 
 #' Get all fragment names
+#' @param proj (MarchRDataset; MarchRProject) Object with fragments to enumerate.
+#' @name get_fragment_names
+NULL
+
 #' @export
-#' @rdname get_fragment_names
+#' @noRd
 get_fragment_names <- function(proj, ...) {
   UseMethod("get_fragment_names")
 }
@@ -253,8 +257,11 @@ qc_fragments.MarchRProject <- function(
 #' @param proj (MarchRProject; MarchRDataset) The project to get the qc metrics from.
 #' @param frags_name (character) The name of the fragments to get the qc metrics from.
 #' @return (data.frame) A data frame with the qc metrics for the fragments.
-#' @rdname get_fragment_qc
+#' @name get_fragment_qc
+NULL
+
 #' @export
+#' @noRd
 get_fragment_qc <- function(
   proj,
   frags_name = character(0),
@@ -316,7 +323,11 @@ get_fragment_qc.MarchRProject <- function(
 #' @param proj (MarchRDataset; MarchRProject) Object that frags will be added to.
 #' @param frags (IterableFragments) Pre-read fragments object that will be added to the object.
 #' @param frags_name (character) What `frags` will be named in `proj`.
-#' @rdname add_fragments
+#' @name add_fragments
+NULL
+
+#' @noRd
+#' @export
 add_fragments <- function(proj, ...) {
   UseMethod("add_fragments")
 }
@@ -395,8 +406,12 @@ add_fragments.MarchRProject <- function(
 #' @param proj (MarchRDataset; MarchRProject) The project or dataset to get the fragments from.
 #' @param frags_name (character) The name of the fragments to get.
 #' @return (IterableFragments) The fragments object.
+#' @name get_fragments
+NULL
+
 #' @rdname get_fragments
 #' @export
+#' @noRd
 get_fragments <- function(proj, frags_name = character(0), ...) {
   UseMethod("get_fragments")
 }
@@ -435,8 +450,12 @@ get_fragments.MarchRProject <- function(
 #' Remove fragments from a MarchRDataset or MarchRProject
 #' @param proj (MarchRDataset; MarchRProject) The project or dataset to remove the fragments from.
 #' @param frags_name (character) The name of the fragments to remove.
+#' @name remove_fragments
+NULL
+
 #' @rdname remove_fragments
 #' @export
+#' @noRd
 remove_fragments <- function(proj, frags_name = character(0), ...) {
   UseMethod("remove_fragments")
 }
@@ -493,8 +512,12 @@ remove_fragments.MarchRProject <- function(
 #' qc information for the fragments given by `qc_fragments()`.
 #' @inheritParams BPCells::plot_tss_scatter
 #' @details Wrapper around `BPCells::plot_tss_enrichment()`.
+#' @name plot_tss
+NULL
+
 #' @rdname plot_tss
 #' @export
+#' @noRd
 plot_tss <- function(
   values,
   min_frags = 1000,

@@ -6,14 +6,6 @@
 \alias{set_blacklist.MarchRProject}
 \title{Add a blacklist to an object}
 \usage{
-set_blacklist(
-  x,
-  genome = "hg38",
-  name = "blacklist",
-  dir_name = character(0),
-  ...
-)
-
 \method{set_blacklist}{Genome}(x, genome = "hg38", name = "blacklist", dir_name = character(0))
 
 \method{set_blacklist}{MarchRProject}(x, genome = "hg38", name = "blacklist", dir_name = character(0))

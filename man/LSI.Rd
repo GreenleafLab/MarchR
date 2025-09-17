@@ -2,11 +2,13 @@
 % Please edit documentation in R/dimensionality_reduction.R
 \name{LSI}
 \alias{LSI}
+\alias{LSI.default}
+\alias{LSI.MarchRProject}
 \alias{project.LSI}
 \title{Perform latent semantic indexing (LSI) on a matrix.}
 \usage{
-LSI(
-  mat,
+\method{LSI}{default}(
+  x,
   n_dimensions = 50L,
   corr_cutoff = 1,
   scale_factor = 10000,
@@ -14,10 +16,28 @@ LSI(
   verbose = FALSE
 )
 
+\method{LSI}{MarchRProject}(
+  x,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = "LSI",
+  dim_reduction_name = "LSI",
+  n_dimensions = 50L,
+  corr_cutoff = 1,
+  scale_factor = 10000,
+  overwrite = FALSE,
+  threads = 1L,
+  verbose = FALSE
+)
+
 \method{project}{LSI}(x, mat, threads = 1L, ...)
 }
 \arguments{
-\item{mat}{(IterableMatrix) Counts matrix of shape \verb{(features x cells)}.}
+\item{x}{(IterableMatrix; \code{MarchR::MarchRDataset}, or \code{MarchR::MarchRProject}) Input to apply LSI to.
+
+If Matrix-like, counts matrix with dimensions \verb{(features x cells)}.
+
+If \code{MarchRDataset} or \code{MarchRProject}, objects with a matrix assay.}
 
 \item{n_dimensions}{(integer) Number of dimensions to keep during PCA.}
 
@@ -28,7 +48,16 @@ the corr_cutoff, it will be excluded from the final PCA matrix.}
 
 \item{threads}{(integer) Number of threads to use.}
 
-\item{x}{DimReduction object.}
+\item{assay_name}{(character) Name of the assay to apply the function to. If not provided, defaults to the first assay in the dataset.}
+
+\item{dataset_names}{(character) Names of the datasets to apply the function to. If not provided, defaults to all datasets in the project.}
+
+\item{output_assay_name}{(character) Name of the assay to store the results in.
+If not provided, overwrites the original assay with the results.}
+
+\item{dim_reduction_name}{(character) Name to store the DimReduction result. Defaults to "LSI".}
+
+\item{overwrite}{(logical) If \code{TRUE}, overwrites existing DimReduction with the same name.}
 }
 \value{
 \code{LSI()} An object of class \code{c("LSI", "DimReduction")} with the following attributes:
@@ -60,20 +89,6 @@ Running on a 2600 cell dataset with 50000 peaks and 4 threads, as an example:
 }
 }
 \examples{
-nrows <- 50
-ncols <- 1000
-mat <- matrix(1:(nrows*ncols), nrow = nrows) \%>\% as("IterableMatrix")
-rownames(mat) <- paste0("feat", seq(nrows))
-colnames(mat) <- paste0("cell", seq(ncols))
-
-
-######################################################################
-## LSI() example
-######################################################################
-lsi_result <- LSI(mat, n_dimensions = 10)
-lsi_result
-
-
 #######################################################################
 ## project(<LSI>) example
 #######################################################################

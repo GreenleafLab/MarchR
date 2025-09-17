@@ -6,8 +6,6 @@
 \alias{get_chrom_sizes.MarchRProject}
 \title{Get chromosome sizes from a Genome or MarchRProject object}
 \usage{
-get_chrom_sizes(x, ...)
-
 \method{get_chrom_sizes}{Genome}(x, ...)
 
 \method{get_chrom_sizes}{MarchRProject}(x, ...)

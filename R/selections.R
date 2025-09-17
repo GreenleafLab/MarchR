@@ -164,8 +164,12 @@ subset_cells.MarchRProject <- function(
 #' If a list, each element should be a character vector of features to keep for each matrix, named by the assay.
 #' @param by_assay (logical) If TRUE, subset rows by matrix name.  If FALSE, subset by feature name.
 #' @param values_only (logical) If TRUE, return the matrices concatenated together.
+#' @name subset_assays
+NULL
+
 #' @rdname subset_assays
 #' @export
+#' @noRd
 subset_assays <- function(
   proj,
   feature_subset,
@@ -436,19 +440,29 @@ subset_project.MarchRProject <- function(
 # subset operator methods
 ########################################################################
 
-#' Subset a MarchRDataset object.
+#' Subset MarchR datasets and projects using `[` and `[[`.
 #'
-#' Calls `subset_project.MarchRDataset()` for the backend subsetting logic.
-#' @param x (MarchRDataset) The dataset to subset.
-#' @param i (character vector; logical vector; numeric vector; list)
-#' If `by_assay` is TRUE, which matrices to keep in the dataset.
-#' If `by_assay` is FALSE, a subset of features to keep in the matrices.
-#' If a list, each element should be a character vector of features to keep for each matrix.
-#' @param j (character vector; logical vector; numeric vector) A subset of cells to keep in the matrices. Requires that
-#' the matrices are cell aligned if this is given.
+#' These S3 methods delegate to `subset_project()` helpers to perform the
+#' subsetting. The `[` methods return an object of the same class, while the
+#' `[[` variants return concatenated matrix values (or lists of matrices when
+#' appropriate).
+#'
+#' @param x (MarchRDataset or MarchRProject) Object to subset.
+#' @param i (character; logical; numeric; list) Feature/assay selection. When
+#'   `by_assay = TRUE`, supply assay names. Otherwise, provide a list mapping
+#'   assay names to feature selections.
+#' @param j (character; logical; numeric; list) Cell selection. For project
+#'   methods with `by_dataset = TRUE`, supply dataset names. Otherwise, provide a
+#'   list mapping dataset names to cell selections.
+#' @param by_assay (logical) Subset by assay (matrix) name (`TRUE`) or by feature
+#'   name (`FALSE`).
+#' @param by_dataset (logical) For project methods, subset by dataset (`TRUE`) or
+#'   by cell names (`FALSE`). Ignored for dataset methods.
+#' @param ... Additional arguments passed to `subset_project()`.
+#' @name subset_MarchR
+NULL
 
-#' @param by_assay (logical) If TRUE, subset rows by matrix name.  If FALSE, subset by feature name.
-#' @param ... Additional arguments passed to `subset_project.MarchRDataset()`.
+#' @describeIn subset_MarchR Subset a `MarchRDataset`, returning another dataset.
 #' @export
 `[.MarchRDataset` <- function(x, i, j, by_assay = TRUE, ...) {
   return(
@@ -462,18 +476,8 @@ subset_project.MarchRProject <- function(
   )
 }
 
-#' Subset a MarchRDataset object, returning the values of the matrices concatenated together.
-#'
-#' Calls `subset_project.MarchRDataset()` for the backend subsetting logic.
-#' @param x (MarchRDataset) The dataset to subset.
-#' @param i (character vector; logical vector; numeric vector; list)
-#' If `by_assay` is TRUE, which matrices to keep in the dataset.
-#' If `by_assay` is FALSE, a subset of features to keep in the matrices.
-#' If a list, each element should be a character vector of features to keep for each matrix.
-#' @param j (character vector; logical vector; numeric vector) A subset of cells to keep in the matrices. Requires that
-#' the matrices are cell aligned if this is given.
-#' @param by_assay (logical) If TRUE, subset rows by matrix name.  If FALSE, subset by feature name.
-#' @param ... Additional arguments passed to `subset_project.MarchRDataset()`.
+#' @describeIn subset_MarchR Subset a `MarchRDataset`, returning concatenated
+#'   matrix values.
 #' @export
 `[[.MarchRDataset` <- function(x, i, j, by_assay = TRUE, ...) {
   return(
@@ -489,21 +493,7 @@ subset_project.MarchRProject <- function(
 }
 
 
-#' Subset a MarchRProject object.
-#'
-#' Calls `subset_project.MarchRProject()` for the backend logic.
-#' @param x (MarchRProject) The project to subset.
-#' @param i (character | logical | numeric | list) Feature selection.
-#'   If `by_assay = TRUE`, supply assay names.
-#'   Otherwise, supply a list mapping assay names to feature selections.
-#' @param j (character | logical | numeric | list) Cell selection.
-#'   If `by_dataset = TRUE`, supply dataset names (character / logical / numeric).
-#'   Otherwise, supply a list mapping dataset names to cell selections.
-#' @param by_assay (logical) Subset rows by assay (matrix) name (`TRUE`) or by
-#'   feature name (`FALSE`).  Passed through to `subset_project()`.
-#' @param by_dataset (logical) Subset by dataset name (`TRUE`) or by cell names
-#'   (`FALSE`).  Passed through to `subset_project()`.
-#' @param ... Additional arguments forwarded to `subset_project.MarchRProject()`.
+#' @describeIn subset_MarchR Subset a `MarchRProject`, returning another project.
 #' @export
 `[.MarchRProject` <- function(
   x,
@@ -523,19 +513,8 @@ subset_project.MarchRProject <- function(
   )
 }
 
-#' Subset a MarchRProject object, returning concatenated matrix values.
-#'
-#' Same as `[.MarchRProject()` but sets `values_only = TRUE` so the return value
-#' is the concatenated matrix (or list of matrices) rather than a MarchRProject.
-#' @param x (MarchRProject) The project to subset.
-#' @param i (character vector; logical vector; numeric vector; list) If `by_assay` is TRUE,
-#' a vector indicating which assays to keep in the project.
-#' Else, a list with names as assay names and values
-#' as the selection vector for features in each assay.
-#' @param j (character vector; logical vector; numeric vector; list) A subset of cells to keep in the matrices.
-#' If `by_dataset` is TRUE, a vector indicating which datasets to keep.
-#' Else, a list with names as dataset names and values as the selection vector for each dataset.
-#' @inheritParams subset_project.MarchRProject
+#' @describeIn subset_MarchR Subset a `MarchRProject`, returning concatenated
+#'   matrix values (or a list of matrices when `by_dataset = TRUE`).
 #' @export
 `[[.MarchRProject` <- function(
   x,

@@ -6,8 +6,6 @@
 \alias{get_matrix_qc.MarchRProject}
 \title{Get matrix qc metrics}
 \usage{
-get_matrix_qc(proj, ...)
-
 \method{get_matrix_qc}{MarchRDataset}(proj, assay_name = character(0))
 
 \method{get_matrix_qc}{MarchRProject}(proj, dataset_name = character(0), assay_name = character(0))

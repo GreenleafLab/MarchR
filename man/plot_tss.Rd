@@ -7,8 +7,6 @@
 \alias{plot_tss.MarchRProject}
 \title{TSS Enrichment vs. Fragment Counts plot}
 \usage{
-plot_tss(values, min_frags = 1000, min_tss = 10, ...)
-
 \method{plot_tss}{data.frame}(values, min_frags = 1000, min_tss = 10, ...)
 
 \method{plot_tss}{MarchRDataset}(

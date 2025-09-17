@@ -6,8 +6,6 @@
 \alias{get_fragments.MarchRProject}
 \title{Get a fragment object from a MarchRDataset or MarchRProject}
 \usage{
-get_fragments(proj, frags_name = character(0), ...)
-
 \method{get_fragments}{MarchRDataset}(proj, frags_name = character(0))
 
 \method{get_fragments}{MarchRProject}(proj, dataset_name = character(0), frags_name = character(0))

@@ -2,11 +2,13 @@
 % Please edit documentation in R/dimensionality_reduction.R
 \name{IterativeLSI}
 \alias{IterativeLSI}
+\alias{IterativeLSI.default}
 \alias{project.IterativeLSI}
+\alias{IterativeLSI.MarchRProject}
 \title{Run Iterative LSI on a matrix.}
 \usage{
-IterativeLSI(
-  mat,
+\method{IterativeLSI}{default}(
+  x,
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 10000,
@@ -18,9 +20,30 @@ IterativeLSI(
 )
 
 \method{project}{IterativeLSI}(x, mat, iteration = x$fitted_params$iterations, threads = 1L, ...)
+
+\method{IterativeLSI}{MarchRProject}(
+  x,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = "IterativeLSI",
+  dim_reduction_name = "IterativeLSI",
+  n_iterations = 2,
+  feature_selection_method = select_features_variance,
+  scale_factor = 10000,
+  n_dimensions = 50L,
+  corr_cutoff = 1,
+  cluster_method = cluster_cells_graph,
+  overwrite = FALSE,
+  threads = 1L,
+  verbose = FALSE
+)
 }
 \arguments{
-\item{mat}{(IterableMatrix) Counts matrix of shape \verb{(features x cells)}.}
+\item{x}{(IterableMatrix; \code{MarchR::MarchRDataset}, or \code{MarchR::MarchRProject}) Input to apply LSI to.
+
+If Matrix-like, counts matrix with dimensions \verb{(features x cells)}.
+
+If \code{MarchRDataset} or \code{MarchRProject}, objects with a matrix assay.}
 
 \item{n_iterations}{(int) The number of LSI iterations to perform.}
 
@@ -40,9 +63,19 @@ The user can pass in partial parameters to the cluster method, such as by passin
 
 \item{threads}{(integer) Number of threads to use.  Also gets passed down into \code{feature_selection_method} and \code{cluster_method}}
 
-\item{x}{DimReduction object.}
+\item{mat}{(IterableMatrix) Counts matrix of shape \verb{(features x cells)}.}
 
 \item{iteration}{(integer) Which iteration of \code{IterativeLSI}'s features and loadings to use for projection.}
+
+\item{assay_name}{(character) Name of the assay to apply the function to. If not provided, defaults to the first assay in the dataset.}
+
+\item{dataset_names}{(character) Names of the datasets to apply the function to. If not provided, defaults to all datasets in the project.}
+
+\item{output_assay_name}{(character) Name to store the embeddings as a new assay. Defaults to "IterativeLSI".}
+
+\item{dim_reduction_name}{(character) Name to store the DimReduction result. Defaults to "IterativeLSI".}
+
+\item{overwrite}{(logical) If \code{TRUE}, overwrites existing DimReduction with the same name.}
 }
 \value{
 \code{IterativeLSI()} An object of class \code{c("IterativeLSI", "DimReduction")} with the following attributes:

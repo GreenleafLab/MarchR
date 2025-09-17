@@ -94,6 +94,241 @@ project.default <- function(x, mat, ...) {
 }
 
 #################
+# Helper function for adding DimReduction results as assays
+#################
+
+#' Add DimReduction embeddings as assays to datasets
+#'
+#' @param x (MarchRProject) MarchRProject object
+#' @param dim_reduction (DimReduction) DimReduction object with embeddings
+#' @param dataset_names (character) Names of datasets to add assays to
+#' @param assay_name (character) Name of the original assay used for dimensionality reduction
+#' @param output_assay_name (character) Name for the new assay containing embeddings
+#' @param overwrite (logical) Whether to overwrite existing assays
+#' @return Modified MarchRProject object
+#' @keywords internal
+add_dimred_embeddings_as_assays <- function(
+  x,
+  dim_reduction,
+  dataset_names,
+  assay_name,
+  output_assay_name,
+  overwrite = FALSE
+) {
+  # Get number of columns per dataset
+  ncol_per_dataset <- purrr::map(
+    x$datasets[dataset_names],
+    ~ ncol(.x[[assay_name, ]])
+  )
+
+  # Split embeddings back to individual datasets and add as assays
+  for (i in seq_along(dataset_names)) {
+    dataset_name <- dataset_names[i]
+    ncols <- ncol_per_dataset[[i]]
+    start_col <- if (i == 1) 1 else sum(unlist(ncol_per_dataset[1:(i - 1)])) + 1
+    end_col <- start_col + ncols - 1
+
+    # Extract embeddings for this dataset and transpose to (features x cells) format
+    res_mat <- t(dim_reduction$cell_embeddings[
+      start_col:end_col,
+      ,
+      drop = FALSE
+    ]) %>%
+      as("IterableMatrix")
+
+    # Set row names as dimension names
+    rownames(res_mat) <- paste0("dim_", seq_len(nrow(res_mat)))
+
+    # Add to project
+    x <- add_matrix(
+      x,
+      res_mat,
+      mat_name = output_assay_name,
+      dataset_name = dataset_name,
+      overwrite = overwrite
+    )
+  }
+
+  return(x)
+}
+
+#################
+# DimReduction Project Methods
+#################
+
+#' MarchRProject DimReduction methods
+#'
+#' Functions for managing DimReduction objects within a MarchRProject.
+#' These methods allow you to add, retrieve, remove, and project DimReductions.
+#'
+#' @param x (MarchRProject) MarchRProject object
+#' @param dim_reduction (DimReduction) DimReduction object to add
+#' @param dim_reduction_name (character) Name of the DimReduction
+#' @param overwrite (logical) If `TRUE`, overwrites existing DimReduction/assay with the same name
+#' @param assay_name (character) Name of the assay to project
+#' @param dataset_names (character) Names of the datasets to project
+#' @param output_assay_name (character) Name to store the projected results as a new assay
+#' @param ... Additional arguments passed to the project method
+#' 
+#' @name marchRproject-dimreduction-methods
+NULL
+
+#' @keywords internal
+#' @export
+dim_reduction_names <- function(x) {
+  UseMethod("dim_reduction_names")
+}
+
+#' @describeIn marchRproject-dimreduction-methods Get DimReduction names from a MarchRProject
+#' @export
+dim_reduction_names.MarchRProject <- function(x) {
+  names(x$dim_reductions)
+}
+
+#' @keywords internal
+#' @export
+get_dim_reduction <- function(x, dim_reduction_name) {
+  UseMethod("get_dim_reduction")
+}
+
+#' @describeIn marchRproject-dimreduction-methods Get a DimReduction from a MarchRProject
+#' @export
+get_dim_reduction.MarchRProject <- function(x, dim_reduction_name) {
+  if (!dim_reduction_name %in% names(x$dim_reductions)) {
+    rlang::abort(sprintf(
+      "DimReduction '%s' not found. Available: %s",
+      dim_reduction_name,
+      paste(names(x$dim_reductions), collapse = ", ")
+    ))
+  }
+  x$dim_reductions[[dim_reduction_name]]
+}
+
+#' @keywords internal
+#' @export
+add_dim_reduction <- function(
+  x,
+  dim_reduction,
+  dim_reduction_name,
+  overwrite = FALSE
+) {
+  UseMethod("add_dim_reduction")
+}
+
+#' @describeIn marchRproject-dimreduction-methods Add a DimReduction to a MarchRProject
+#' @export
+add_dim_reduction.MarchRProject <- function(
+  x,
+  dim_reduction,
+  dim_reduction_name,
+  overwrite = FALSE
+) {
+  assert_for(dim_reduction, "DimReduction")
+
+  if (!overwrite && dim_reduction_name %in% names(x$dim_reductions)) {
+    rlang::abort(sprintf(
+      "DimReduction '%s' already exists. Use overwrite = TRUE to replace it.",
+      dim_reduction_name
+    ))
+  }
+
+  x$dim_reductions[[dim_reduction_name]] <- dim_reduction
+  return(x)
+}
+
+#' @keywords internal
+#' @export
+remove_dim_reduction <- function(x, dim_reduction_name) {
+  UseMethod("remove_dim_reduction")
+}
+
+#' @describeIn marchRproject-dimreduction-methods Remove a DimReduction from a MarchRProject
+#' @export
+remove_dim_reduction.MarchRProject <- function(x, dim_reduction_name) {
+  if (!dim_reduction_name %in% names(x$dim_reductions)) {
+    rlang::abort(sprintf(
+      "DimReduction '%s' not found. Available: %s",
+      dim_reduction_name,
+      paste(names(x$dim_reductions), collapse = ", ")
+    ))
+  }
+
+  x$dim_reductions[[dim_reduction_name]] <- NULL
+  return(x)
+}
+
+#' @keywords internal
+#' @export
+project_dim_reduction <- function(
+  x,
+  dim_reduction_name,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name,
+  overwrite = FALSE,
+  ...
+) {
+  UseMethod("project_dim_reduction")
+}
+
+#' @describeIn marchRproject-dimreduction-methods Project data using a stored DimReduction
+#' @export
+project_dim_reduction.MarchRProject <- function(
+  x,
+  dim_reduction_name,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = dim_reduction_name,
+  overwrite = FALSE,
+  ...
+) {
+  # Get the DimReduction object
+  dim_reduction <- get_dim_reduction(x, dim_reduction_name)
+
+  # Set defaults for assay and dataset names
+  dataset_names <- select_dataset_names(x, dataset_names)
+  assay_name <- select_assay_name(x, assay_name)
+
+  # Get matrices from specified datasets
+  input_matrices <- x[[assay_name, dataset_names]]
+
+  # Project each matrix and store results
+  res_dim_reduction <- project(dim_reduction, input_matrices)
+
+  ncol_per_dataset <- purrr::map(
+    x$datasets[dataset_names],
+    ~ ncol(.x[[assay_name, ]])
+  )
+  end_col <- 0
+  for (i in seq_along(dataset_names)) {
+    dataset_name <- dataset_names[i]
+    ncols <- ncol_per_dataset[[i]]
+    start_col <- if (i == 1) 1 else end_col + 1
+    end_col <- start_col + ncols - 1
+    res_mat <- t(res_dim_reduction[
+      start_col:end_col,
+      ,
+      drop = FALSE
+    ]) %>%
+      as("IterableMatrix")
+    rownames(res_mat) <- paste0(
+      "dim",
+      "_",
+      seq_len(nrow(res_mat))
+    )
+    x <- add_matrix(
+      x,
+      res_mat,
+      mat_name = output_assay_name,
+      dataset_name = dataset_name,
+      overwrite = overwrite
+    )
+  }
+  return(x)
+}
+
+
+#################
 # LSI Implementation
 #################
 
@@ -103,7 +338,11 @@ project.default <- function(x, mat, ...) {
 #' of the matrix of shape `(n_dimensions, ncol(mat))`.
 #' Returns a DimReduction object, which allows for projection of new matrices with the same features into the same latent space.
 #' @rdname LSI
-#' @param mat (IterableMatrix) Counts matrix of shape `(features x cells)`.
+#' @param x (IterableMatrix; `MarchR::MarchRDataset`, or `MarchR::MarchRProject`) Input to apply LSI to.
+#'
+#' If Matrix-like, counts matrix with dimensions `(features x cells)`.
+#'
+#' If `MarchRDataset` or `MarchRProject`, objects with a matrix assay.
 #' @param n_dimensions (integer) Number of dimensions to keep during PCA.
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final PCA matrix.
@@ -123,6 +362,9 @@ project.default <- function(x, mat, ...) {
 #' Running on a 2600 cell dataset with 50000 peaks and 4 threads, as an example:
 #' - 17.1 MB memory usage, 25.1 seconds runtime
 #' @seealso `project()` `DimReduction()` `normalize_tfidf()` `normalize_log()` `svds()`
+#' @name LSI
+NULL
+
 #' @examples
 ## Prep data
 #' nrows <- 50
@@ -140,23 +382,38 @@ project.default <- function(x, mat, ...) {
 #'
 #'
 #' @export
+#' @noRd
 LSI <- function(
-  mat,
+  x,
+  n_dimensions = 50L,
+  corr_cutoff = 1,
+  scale_factor = 1e4,
+  threads = 1L,
+  verbose = FALSE,
+  ...
+) {
+  if (rlang::is_missing(x)) {
+    return(create_s3_parital())
+  }
+  UseMethod("LSI")
+}
+
+#' @rdname LSI
+#' @export
+LSI.default <- function(
+  x,
   n_dimensions = 50L,
   corr_cutoff = 1,
   scale_factor = 1e4,
   threads = 1L,
   verbose = FALSE
 ) {
-  if (rlang::is_missing(mat)) {
-    return(BPCells:::create_partial())
-  }
-  assert_is_mat(mat)
+  assert_is_mat(x)
   assert_is_wholenumber(n_dimensions)
   assert_len(n_dimensions, 1)
   assert_greater_than_zero(n_dimensions)
 
-  assert_true(n_dimensions < min(ncol(mat), nrow(mat)))
+  assert_true(n_dimensions < min(ncol(x), nrow(x)))
   assert_true((corr_cutoff >= 0) && (corr_cutoff <= 1))
   assert_is_wholenumber(threads)
 
@@ -168,14 +425,14 @@ LSI <- function(
     log_progress("Normalizing matrix")
   }
   mat_stats <- matrix_stats(
-    mat,
+    x,
     row_stats = c("mean"),
     col_stats = c("mean"),
     threads = threads
   )
-  read_depth <- mat_stats$col_stats["mean", ] * nrow(mat)
+  read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
   mat <- normalize_tfidf(
-    x = mat,
+    x = x,
     feature_means = mat_stats$row_stats["mean", ],
     scale_factor = scale_factor,
     threads = threads
@@ -218,11 +475,66 @@ LSI <- function(
   res <- DimReduction(
     cell_embeddings = pca_res,
     fitted_params = fitted_params,
-    feature_names = rownames(mat)
+    feature_names = rownames(x)
   )
   class(res) <- c("LSI", class(res))
   return(res)
 }
+
+
+#' @inheritParams apply_to_assay.MarchRProject
+#' @param dim_reduction_name (character) Name to store the DimReduction result. Defaults to "LSI".
+#' @param overwrite (logical) If `TRUE`, overwrites existing DimReduction with the same name.
+#' @rdname LSI
+#' @export
+LSI.MarchRProject <- function(
+  x,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = "LSI",
+  dim_reduction_name = "LSI",
+  n_dimensions = 50L,
+  corr_cutoff = 1,
+  scale_factor = 1e4,
+  overwrite = FALSE,
+  threads = 1L,
+  verbose = FALSE
+) {
+  assert_is_character(dataset_names)
+  dataset_names <- select_dataset_names(x, dataset_names)
+  assay_name <- select_assay_name(x, assay_name)
+
+  # Get matrices from all specified datasets
+  input_mat <- x[[assay_name, dataset_names]]
+  res_dim_reduction <- LSI.default(
+    input_mat,
+    n_dimensions = n_dimensions,
+    corr_cutoff = corr_cutoff,
+    scale_factor = scale_factor,
+    threads = threads,
+    verbose = verbose
+  )
+
+  # Store DimReduction in project
+  x <- add_dim_reduction(
+    x,
+    res_dim_reduction,
+    dim_reduction_name = dim_reduction_name,
+    overwrite = overwrite
+  )
+
+  # Add embeddings as assays to datasets
+  x <- add_dimred_embeddings_as_assays(
+    x,
+    res_dim_reduction,
+    dataset_names,
+    assay_name,
+    output_assay_name,
+    overwrite = overwrite
+  )
+  return(x)
+}
+
 #' @rdname LSI
 #' @return
 #' `project()` IterableMatrix of the projected data of shape  `(n_dimensions, ncol(mat))`.
@@ -358,9 +670,30 @@ project_test <- function(mat, ...) {
 #' )
 #'
 #'
+#' @name IterativeLSI
+NULL
+
 #' @export
+#' @noRd
 IterativeLSI <- function(
-  mat,
+  x,
+  n_iterations = 2,
+  feature_selection_method = select_features_variance,
+  scale_factor = 1e4,
+  n_dimensions = 50L,
+  corr_cutoff = 1,
+  cluster_method = cluster_cells_graph,
+  threads = 1L,
+  verbose = FALSE,
+  ...
+) {
+  UseMethod("IterativeLSI")
+}
+
+#' @rdname IterativeLSI
+#' @export
+IterativeLSI.default <- function(
+  x,
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
@@ -371,7 +704,7 @@ IterativeLSI <- function(
   verbose = FALSE
 ) {
   assert_has_package("RcppHNSW")
-  assert_is_mat(mat)
+  assert_is_mat(x)
   assert_greater_than_zero(n_iterations)
   assert_is_wholenumber(n_iterations)
   assert_is_wholenumber(threads)
@@ -386,7 +719,7 @@ IterativeLSI <- function(
     cluster_method = cluster_method,
     feature_selection_method = feature_selection_method,
     feature_means = matrix_stats(
-      mat,
+      x,
       row_stats = "mean",
       threads = threads
     )$row_stats["mean", ],
@@ -420,7 +753,7 @@ IterativeLSI <- function(
       log_progress("Selecting features")
     }
     if (i == 1) {
-      var_feature_table <- feature_selection_method(mat)
+      var_feature_table <- feature_selection_method(x)
     } else {
       var_feature_table <- feature_selection_method(pseudobulk_res)
     }
@@ -428,7 +761,7 @@ IterativeLSI <- function(
       dplyr::filter(highly_variable) %>%
       dplyr::pull(feature)
     if (is.character(variable_features)) {
-      mat_indices <- which(rownames(mat) %in% variable_features)
+      mat_indices <- which(rownames(x) %in% variable_features)
     } else {
       mat_indices <- variable_features
     }
@@ -450,7 +783,7 @@ IterativeLSI <- function(
     }
 
     lsi_res_obj <- LSI(
-      mat = mat[mat_indices, ],
+      x = x[mat_indices, ],
       n_dimensions = n_dimensions,
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
@@ -487,8 +820,8 @@ IterativeLSI <- function(
     if (verbose) {
       log_progress("Pseudobulking matrix")
     }
-    pseudobulk_res <- pseudobulk_matrix(mat, clustering_res, threads = threads)
-    rownames(pseudobulk_res) <- rownames(mat)
+    pseudobulk_res <- pseudobulk_matrix(x, clustering_res, threads = threads)
+    rownames(pseudobulk_res) <- rownames(x)
   }
   if (verbose) {
     log_progress("Finished running Iterative LSI")
@@ -496,7 +829,7 @@ IterativeLSI <- function(
   res <- DimReduction(
     cell_embeddings = lsi_res_obj$cell_embeddings,
     fitted_params = fitted_params,
-    feature_names = rownames(mat)
+    feature_names = rownames(x)
   )
   class(res) <- c("IterativeLSI", class(res))
   return(res)
@@ -556,4 +889,66 @@ project.IterativeLSI <- function(
     res <- res[, iter_info$pcs_to_keep[[1]], drop = FALSE]
   }
   return(res)
+}
+
+#' @inheritParams apply_to_assay.MarchRProject
+#' @param output_assay_name (character) Name to store the embeddings as a new assay. Defaults to "IterativeLSI".
+#' @param dim_reduction_name (character) Name to store the DimReduction result. Defaults to "IterativeLSI".
+#' @param overwrite (logical) If `TRUE`, overwrites existing DimReduction with the same name.
+#' @rdname IterativeLSI
+#' @export
+IterativeLSI.MarchRProject <- function(
+  x,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = "IterativeLSI",
+  dim_reduction_name = "IterativeLSI",
+  n_iterations = 2,
+  feature_selection_method = select_features_variance,
+  scale_factor = 1e4,
+  n_dimensions = 50L,
+  corr_cutoff = 1,
+  cluster_method = cluster_cells_graph,
+  overwrite = FALSE,
+  threads = 1L,
+  verbose = FALSE
+) {
+  assert_is_character(dataset_names)
+  dataset_names <- select_dataset_names(x, dataset_names)
+  assay_name <- select_assay_name(x, assay_name)
+
+  # Get matrices from all specified datasets
+  input_mat <- x[[assay_name, dataset_names]]
+
+  res_dim_reduction <- IterativeLSI.default(
+    input_mat,
+    n_iterations = n_iterations,
+    feature_selection_method = feature_selection_method,
+    scale_factor = scale_factor,
+    n_dimensions = n_dimensions,
+    corr_cutoff = corr_cutoff,
+    cluster_method = cluster_method,
+    threads = threads,
+    verbose = verbose
+  )
+
+  # Store DimReduction in project
+  x <- add_dim_reduction(
+    x,
+    res_dim_reduction,
+    dim_reduction_name = dim_reduction_name,
+    overwrite = overwrite
+  )
+
+  # Add embeddings as assays to datasets
+  x <- add_dimred_embeddings_as_assays(
+    x,
+    res_dim_reduction,
+    dataset_names,
+    assay_name,
+    output_assay_name,
+    overwrite = overwrite
+  )
+
+  return(x)
 }

@@ -6,8 +6,6 @@
 \alias{add_matrix.MarchRProject}
 \title{Add a matrix.}
 \usage{
-add_matrix(proj, mat, mat_name, overwrite = FALSE, ...)
-
 \method{add_matrix}{MarchRDataset}(proj, mat, mat_name = character(0), overwrite = FALSE)
 
 \method{add_matrix}{MarchRProject}(

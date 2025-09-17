@@ -6,15 +6,6 @@
 \alias{apply_to_assay.MarchRProject}
 \title{Apply a function to matrices in an assay}
 \usage{
-apply_to_assay(
-  x,
-  FUN,
-  assay_name = character(0),
-  output_assay_name = character(0),
-  return_matrix = FALSE,
-  ...
-)
-
 \method{apply_to_assay}{MarchRDataset}(
   x,
   FUN,

@@ -6,8 +6,6 @@
 \alias{get_fragment_qc.MarchRProject}
 \title{Get fragment qc metrics}
 \usage{
-get_fragment_qc(proj, frags_name = character(0), ...)
-
 \method{get_fragment_qc}{MarchRDataset}(proj, frags_name = character(0))
 
 \method{get_fragment_qc}{MarchRProject}(proj, dataset_name = character(0), frags_name = character(0))

@@ -62,7 +62,12 @@
 #' mat[variable_features$feature[variable_features$highly_variable],]
 #'
 #' @seealso `normalize_tfidf()` `normalize_log()`
+#' @name feature_selection
+#' @aliases select_features_variance select_features_dispersion select_features_mean select_features_binned_dispersion
+NULL
+
 #' @export
+#' @noRd
 select_features_variance <- function(
   mat,
   num_feats = 0.05,
@@ -137,6 +142,7 @@ select_features_variance.default <- function(
 #'
 #'
 #' @export
+#' @noRd
 select_features_dispersion <- function(
   mat,
   num_feats = 0.05,
@@ -212,6 +218,7 @@ select_features_dispersion.default <- function(
 #'
 #'
 #' @export
+#' @noRd
 select_features_mean <- function(
   mat,
   num_feats = 0.05,
@@ -294,6 +301,7 @@ select_features_mean.default <- function(
 #'
 #'
 #' @export
+#' @noRd
 select_features_binned_dispersion <- function(
   mat,
   num_feats = 0.05,

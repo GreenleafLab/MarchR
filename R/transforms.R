@@ -18,9 +18,13 @@
 #' If not provided, overwrites the original assay with the results.
 #' @param dataset_names (character) Names of the datasets to apply the function to. If not provided, defaults to all datasets in the project.
 #' @param return_matrix (logical) If `TRUE`, returns the resulting matrices instead of modifying the dataset/project
-#' @rdname apply_to_assay
+#' @keywords internal
+#' @name apply_to_assay
+NULL
+
 #' @keywords internal
 #' @export
+#' @noRd
 apply_to_assay <- function(
   x,
   FUN,
@@ -195,7 +199,12 @@ apply_to_assay.MarchRProject <- function(
 #'
 #' partial_log(mat)
 #'
+#' @name normalize
+#' @aliases normalize_log normalize_tfidf
+NULL
+
 #' @export
+#' @noRd
 normalize_log <- function(x, scale_factor = 1e4, threads = 1L, ...) {
   if (rlang::is_missing(x)) {
     return(create_s3_parital())
@@ -300,7 +309,7 @@ normalize_log.MarchRProject <- function(
 #' #######################################################################
 #' normalize_tfidf(mat)
 #'
-#' @export
+#' @noRd
 normalize_tfidf <- function(
   x,
   feature_means = NULL,

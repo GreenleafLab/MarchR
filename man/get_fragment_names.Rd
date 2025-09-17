@@ -6,13 +6,13 @@
 \alias{get_fragment_names.MarchRProject}
 \title{Get all fragment names}
 \usage{
-get_fragment_names(proj, ...)
-
 \method{get_fragment_names}{MarchRDataset}(proj)
 
 \method{get_fragment_names}{MarchRProject}(proj, datasets = character(0), as_list = FALSE)
 }
 \arguments{
+\item{proj}{(MarchRDataset; MarchRProject) Object with fragments to enumerate.}
+
 \item{datasets}{(character) A vector of dataset names to get fragment names from}
 
 \item{as_list}{(logical) If \code{TRUE}, return a list of fragment names for each dataset.  If \code{FALSE}, return a single vector of fragment names.}

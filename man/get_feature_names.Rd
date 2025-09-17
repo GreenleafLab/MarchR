@@ -2,9 +2,13 @@
 % Please edit documentation in R/assays.R
 \name{get_feature_names}
 \alias{get_feature_names}
+\alias{get_feature_names.MarchRDataset}
+\alias{get_feature_names.MarchRProject}
 \title{Get all feature names}
 \usage{
-get_feature_names(proj, assay_names = character(0), ...)
+\method{get_feature_names}{MarchRDataset}(proj, assay_names = character(0))
+
+\method{get_feature_names}{MarchRProject}(proj, assay_names = character(0))
 }
 \arguments{
 \item{proj}{(MarchRDataset or MarchRProject) Object to get feature names from.}
