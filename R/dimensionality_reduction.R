@@ -16,22 +16,19 @@
 #' Child classes should implement a `project` method to allow for the projection of other matrices using
 #' the fitted transformation object.
 #' @rdname DimReduction
-#' @field cell_embeddings (IterableMatrix, dgCMatrix, matrix) Projected data of shape `(cells x n_dimensions)` of the original matrix after a dimensionality reduction.
 #' @field fitted_params (list) A list of parameters used for the transformation of a matrix.  This should include all necessary information to project new data with the same features.
 #' @field feature_names (character) The names of the features that this DimReduction object was fit on.  Matrices to be projected should have the same feature names.
 #' @return - `DimReduction()`: DimReduction object.
 #' @export
 DimReduction <- function(
-  cell_embeddings,
   fitted_params = list(),
   feature_names = character(0),
   ...
 ) {
-  assert_for(cell_embeddings, c("IterableMatrix", "dgCMatrix", "matrix"))
   assertthat::assert_that(class(fitted_params) == "list")
+  assert_for(feature_names, "character")
   structure(
     list(
-      cell_embeddings = cell_embeddings,
       fitted_params = fitted_params,
       feature_names = feature_names,
       ...
@@ -48,13 +45,13 @@ print.DimReduction <- function(x, ...) {
   cat("Number of features:", length(x$feature_names), "\n")
   cat("Input feature names:", pretty_print_vector(x$feature_names), "\n")
 
-  # Print embedding info
-  dim_embeddings <- dim(x$cell_embeddings)
-  cat(sprintf(
-    "cell_embeddings: %d cells x %d embedding dimensions\n",
-    dim_embeddings[1],
-    dim_embeddings[2]
-  ))
+  n_dims <- x$fitted_params$n_dimensions %||% NA_integer_
+  if (n_dims != NA_integer_) {
+    cat(sprintf(
+      "Number of recorded embedding dimensions: %s\n",
+      n_dims
+    ))
+  }
 
   # Print param info
   cat(
@@ -100,7 +97,7 @@ project.default <- function(x, mat, ...) {
 #' Add DimReduction embeddings as assays to datasets
 #'
 #' @param x (MarchRProject) MarchRProject object
-#' @param dim_reduction (DimReduction) DimReduction object with embeddings
+#' @param cell_embeddings (IterableMatrix, dgCMatrix, matrix) Matrix of embeddings of shape `(cells x n_dimensions)`
 #' @param dataset_names (character) Names of datasets to add assays to
 #' @param assay_name (character) Name of the original assay used for dimensionality reduction
 #' @param output_assay_name (character) Name for the new assay containing embeddings
@@ -109,12 +106,15 @@ project.default <- function(x, mat, ...) {
 #' @keywords internal
 add_dimred_embeddings_as_assays <- function(
   x,
-  dim_reduction,
+  cell_embeddings,
   dataset_names,
   assay_name,
   output_assay_name,
   overwrite = FALSE
 ) {
+  assert_is_mat(cell_embeddings)
+  cell_embeddings <- as.matrix(cell_embeddings)
+  cell_embeddings <- as.matrix(cell_embeddings)
   # Get number of columns per dataset
   ncol_per_dataset <- purrr::map(
     x$datasets[dataset_names],
@@ -129,7 +129,7 @@ add_dimred_embeddings_as_assays <- function(
     end_col <- start_col + ncols - 1
 
     # Extract embeddings for this dataset and transpose to (features x cells) format
-    res_mat <- t(dim_reduction$cell_embeddings[
+    res_mat <- t(cell_embeddings[
       start_col:end_col,
       ,
       drop = FALSE
@@ -151,6 +151,7 @@ add_dimred_embeddings_as_assays <- function(
 
   return(x)
 }
+
 
 #################
 # DimReduction Project Methods
@@ -335,78 +336,63 @@ project_dim_reduction.MarchRProject <- function(
 #' Run Harmony on dimensionality reductions
 #'
 #' Provides a wrapper around `harmony::RunHarmony()` that harmonizes
-#' existing dimensionality reduction embeddings using either a metadata column
-#' or an explicit vector of group assignments.
+#' existing embedding matrices using either a metadata column or an explicit
+#' vector of group assignments.
 #'
-#' @param x (DimReduction; MarchRDataset; MarchRProject) Object containing
-#'   dimensionality reduction embeddings to harmonize.
-#' @param dim_reduction (DimReduction; character) DimReduction to harmonize.
-#'   For `DimReduction` inputs, supply the object directly. For
-#'   `MarchRProject` inputs, you may pass the name of a stored DimReduction.
+#' @param x (matrix; IterableMatrix; dgCMatrix; MarchRDataset; MarchRProject)
+#'   Object containing embeddings to harmonize.
 #' @param group_by (character) Name of the metadata column describing group
-#'   assignments. Provide exactly one of `group_by` or `group_values`.
-#' @param group_values (vector) Group assignments for each cell. Can be named
-#'   by cell name; when unnamed, values are matched to embedding order.
-#' @param output_dim_reduction_name (character) Name to store the harmonized
-#'   DimReduction under when `x` is a `MarchRProject`. Defaults to appending
-#'   `"_Harmony"` to `dim_reduction` when supplied as a name.
-#' @param overwrite (logical) Whether to overwrite an existing DimReduction of
-#'   the same name when storing on a `MarchRProject`.
-#' @param add_embeddings_as_assays (logical) When storing on a
-#'   `MarchRProject`, also split harmonized embeddings back into assays via
-#'   `add_dimred_embeddings_as_assays()`.
-#' @param dataset_names (character) Dataset names to use when splitting
-#'   embeddings back into assays. Defaults to all datasets selected during
-#'   harmonization.
-#' @param assay_name (character) Assay the source DimReduction was derived
-#'   from. Required when `add_embeddings_as_assays = TRUE` so the embeddings
-#'   can be split back per dataset.
-#' @param ... Additional arguments forwarded to
-#'   `harmony::RunHarmony.default()`.
+#'   assignments. Provide only one of `group_by` or `group_values`.
+#' @param group_values (vector) Group assignments for each cell. When unnamed,
+#'   values are matched to the order of the embeddings.
+#' @param ... Additional arguments forwarded to `harmony::RunHarmony()`.
 #'
-#' @return For `DimReduction` inputs, a harmonized `DimReduction` object. For
-#'   `MarchRDataset` inputs, a harmonized `DimReduction`. For `MarchRProject`
-#'   inputs, the updated project object containing the harmonized
-#'   DimReduction.
+#' @return For matrix-like inputs, a harmonized matrix. For dataset and project
+#'   inputs, the updated object with a harmonized assay.
 #'
 #' @export
 run_harmony <- function(x, ...) {
   UseMethod("run_harmony")
 }
 
+#' @rdname run_harmony
 #' @export
-run_harmony.DimReduction <- function(
+run_harmony.matrix <- function(
   x,
   group_values,
-  vars_use = "harmony_group",
+  #vars_use = "harmony_group",
   ...
 ) {
   assert_has_package("harmony")
   assert_not_null(group_values)
 
-  embeddings <- x$cell_embeddings
-  assert_is_mat(embeddings)
-  n_cells <- nrow(embeddings)
+  embeddings <- as.matrix(x)
+  cell_names <- colnames(embeddings)
+  if (is.null(cell_names)) {
+    stop("Embeddings must have colnames corresponding to cell identifiers.")
+  }
+  n_cells <- length(cell_names)
   if (!is.null(names(group_values))) {
-    group_values <- group_values[rownames(embeddings)]
+    group_values <- group_values[cell_names]
   }
   assert_len(group_values, n_cells)
   if (anyNA(group_values)) {
     stop("Group assignments contain NA values after alignment.")
   }
 
+  cell_matrix <- t(embeddings)
   meta_data <- data.frame(
     group_values,
     check.names = FALSE,
     stringsAsFactors = FALSE
   )
-  colnames(meta_data) <- vars_use
-  rownames(meta_data) <- rownames(embeddings)
+  colnames(meta_data) <- "harmony_group"
+  rownames(meta_data) <- cell_names
 
   harmony_res <- harmony::RunHarmony(
-    data_mat = embeddings,
+    data_mat = cell_matrix,
     meta_data = meta_data,
-    vars_use = vars_use,
+    vars_use = colnames(meta_data),
     return_object = FALSE,
     ...
   )
@@ -414,127 +400,140 @@ run_harmony.DimReduction <- function(
   if (!inherits(harmony_res, "matrix")) {
     stop("Expected Harmony to return a matrix of harmonized embeddings.")
   }
-  rownames(harmony_res) <- rownames(embeddings)
-
-  fitted_params <- list(
-    harmony = list(
-      vars_use = vars_use,
-      grouping = group_values
-    )
-  )
-
-  res <- DimReduction(
-    cell_embeddings = harmony_res,
-    fitted_params = fitted_params,
-    feature_names = x$feature_names
-  )
-  class(res) <- unique(c("HarmonyDimReduction", class(res)))
-  res
+  rownames(harmony_res) <- cell_names
+  harmonized <- t(harmony_res)
+  if (!is.null(rownames(embeddings))) {
+    rownames(harmonized) <- rownames(embeddings)
+  }
+  colnames(harmonized) <- cell_names
+  harmonized
 }
 
+#' @rdname run_harmony
+#' @export
+run_harmony.dgCMatrix <- function(x, ...) {
+  run_harmony.matrix(as.matrix(x), ...)
+}
+
+#' @rdname run_harmony
+#' @export
+run_harmony.IterableMatrix <- function(x, ...) {
+  run_harmony.matrix(as.matrix(x), ...)
+}
+
+#' @rdname run_harmony
+#' @param assay_name (character) Name of the assay containing the embeddings to
+#'   harmonize. When omitted, defaults to the first assay on the dataset.
+#' @param output_assay_name (character) Name for the harmonized assay to create
+#'   or overwrite inside the dataset.
 #' @export
 run_harmony.MarchRDataset <- function(
   x,
-  dim_reduction,
   group_by = character(0),
   group_values = NULL,
+  assay_name = character(0),
+  output_assay_name = "Harmony",
   ...
 ) {
-  dim_red_obj <- resolve_dim_reduction_input(dim_reduction, x)
-
+  assay_name <- select_assay_name(x, assay_name)
+  embeddings <- as.matrix(x[[assay_name, ]])
   groups <- resolve_harmony_groups(
     x,
-    rownames(dim_red_obj$cell_embeddings),
+    colnames(embeddings),
     group_by = group_by,
     group_values = group_values
   )
-
-  run_harmony(dim_red_obj, group_values = groups, ...)
+  harmonized <- run_harmony.matrix(
+    embeddings,
+    group_values = groups,
+    ...
+  )
+  harmonized_assay <- as(harmonized, "IterableMatrix")
+  rownames(harmonized_assay) <- rownames(embeddings)
+  colnames(harmonized_assay) <- colnames(embeddings)
+  x <- add_matrix(
+    x,
+    harmonized_assay,
+    mat_name = output_assay_name,
+    overwrite = TRUE
+  )
+  return(x)
 }
 
+#' @rdname run_harmony
+#' @param dataset_names (character) Subset of project datasets to harmonize. When
+#'   empty, all datasets in the project are used.
+#' @param assay_name (character) Name of the assay containing the embeddings to
+#'   harmonize. Defaults to the first assay shared across the selected datasets.
+#' @param output_assay_name (character) Name for the harmonized assay to create
+#'   or overwrite within each selected dataset.
 #' @export
 run_harmony.MarchRProject <- function(
   x,
-  dim_reduction,
   group_by = character(0),
   group_values = NULL,
-  output_dim_reduction_name = NULL,
-  overwrite = FALSE,
-  add_embeddings_as_assays = FALSE,
   dataset_names = character(0),
   assay_name = character(0),
+  output_assay_name = "Harmony",
   ...
 ) {
-  dim_red_obj <- resolve_dim_reduction_input(dim_reduction, x)
-  dim_reduction_name <- attr(dim_red_obj, "dim_reduction_name")
-
-  if (is.null(output_dim_reduction_name)) {
-    if (!is.null(dim_reduction_name)) {
-      output_dim_reduction_name <- paste0(dim_reduction_name, "_Harmony")
-    } else {
-      output_dim_reduction_name <- "Harmony"
-    }
-  }
-
+  assert_is_character(dataset_names)
+  dataset_names <- select_dataset_names(x, dataset_names)
+  assay_name <- select_assay_name(x, assay_name)
+  embeddings <- as.matrix(x[[assay_name, dataset_names]])
   groups <- resolve_harmony_groups(
     x,
-    rownames(dim_red_obj$cell_embeddings),
+    colnames(embeddings),
     group_by = group_by,
     group_values = group_values
   )
-
-  harmonized <- run_harmony(dim_red_obj, group_values = groups, ...)
-
-  x <- add_dim_reduction(
-    x,
-    harmonized,
-    dim_reduction_name = output_dim_reduction_name,
-    overwrite = overwrite
+  harmonized <- run_harmony.matrix(
+    embeddings,
+    group_values = groups,
+    ...
   )
-
-  if (add_embeddings_as_assays) {
-    assert_is_character(dataset_names)
-    dataset_names <- select_dataset_names(x, dataset_names)
-    assay_name <- select_assay_name(x, assay_name)
-    x <- add_dimred_embeddings_as_assays(
-      x,
-      harmonized,
-      dataset_names = dataset_names,
-      assay_name = assay_name,
-      output_assay_name = output_dim_reduction_name,
-      overwrite = overwrite
-    )
-  }
-
+  x <- add_dimred_embeddings_as_assays(
+    x,
+    t(harmonized),
+    dataset_names = dataset_names,
+    assay_name = assay_name,
+    output_assay_name = output_assay_name,
+    overwrite = TRUE
+  )
   x
 }
 
-resolve_dim_reduction_input <- function(dim_reduction, x) {
-  if (inherits(dim_reduction, "DimReduction")) {
-    return(dim_reduction)
-  }
-  if (!is.character(dim_reduction)) {
-    stop(
-      "dim_reduction must be either a DimReduction object or the name of a stored DimReduction."
-    )
-  }
-  dim_reduction_name <- dim_reduction[1]
-  if (inherits(x, "MarchRDataset")) {
-    stop(
-      "MarchRDataset inputs do not store DimReductions. Pass a DimReduction object instead."
-    )
-  }
-  dim_red_obj <- get_dim_reduction(x, dim_reduction_name)
-  attr(dim_red_obj, "dim_reduction_name") <- dim_reduction_name
-  dim_red_obj
+resolve_dim_reduction_input <- function(...) {
+  stop(
+    "DimReduction inputs are no longer supported for run_harmony().",
+    call. = FALSE
+  )
 }
 
+#' Resolve Harmony grouping inputs
+#'
+#' Aligns group annotations with the embedding matrix by either pulling values
+#' from project metadata or validating a user-supplied vector.
+#'
+#' @param x (MarchRDataset or MarchRProject) Object containing the metadata used
+#'   to assign Harmony groups.
+#' @param cell_ids (character) Cell identifiers taken from the embeddings that
+#'   must receive group assignments.
+#' @param group_by (character) Optional metadata column name (length 1) to map
+#'   onto Harmony groups.
+#' @param group_values (vector) Optional named or unnamed vector of group
+#'   assignments supplied directly by the caller.
+#' @return (vector) Named group assignments ordered to match `cell_ids`.
+#' @keywords internal
 resolve_harmony_groups <- function(
   x,
   cell_ids,
   group_by,
   group_values
 ) {
+  if (is.null(cell_ids)) {
+    stop("Embeddings must have rownames corresponding to cell identifiers.")
+  }
   using_column <- length(group_by) > 0
   using_vector <- !is.null(group_values)
   if (using_column && using_vector) {
@@ -570,6 +569,15 @@ resolve_harmony_groups <- function(
   values
 }
 
+#' Extract a metadata column across datasets
+#'
+#' Retrieves a metadata column from a dataset or project, coercing factor values
+#' to character and ensuring the result is named by cell identifiers.
+#'
+#' @param x (MarchRDataset or MarchRProject) Object providing cell metadata.
+#' @param column (character) Metadata column name to extract.
+#' @return (vector) Named column values concatenated across all relevant cells.
+#' @keywords internal
 extract_metadata_column <- function(x, column) {
   if (inherits(x, "MarchRDataset")) {
     metadata <- get_cell_metadata(x)
@@ -639,14 +647,16 @@ extract_metadata_column <- function(x, column) {
 #' @param scale_factor (numeric) Scaling factor to multiply matrix by during tf-idf normalization.
 #' @param threads (integer) Number of threads to use.
 #' @returns
-#' `LSI()` An object of class `c("LSI", "DimReduction")` with the following attributes:
+#' A list with the following items:
 #' - `cell_embeddings`: The projected data as a matrix of shape `(cells, n_dimensions)`
-#' - `fitted_params`: A named list of the parameters used for LSI, including the following:
-#'   - `scale_factor`: The scale factor used for tf-idf normalization
-#'   - `feature_means`: The means of the features used for normalization
-#'   - `pcs_to_keep`: The PCs that were kept after filtering by correlation to sequencing depth
-#'   - `feature_loadings`: SVD component with dimension `(n_variable_features, n_dimensions)` used to linearly transform input data into cell embeddings
-#' - `feature_names`: The names of the features in the matrix
+#' - `LSI()` An object of class `c("LSI", "DimReduction")` with the following attributes:
+#'   - `fitted_params`: A named list of the parameters used for LSI, including the following:
+#'     - `scale_factor`: The scale factor used for tf-idf normalization
+#'     - `feature_means`: The means of the features used for normalization
+#'     - `pcs_to_keep`: The PCs that were kept after filtering by correlation to sequencing depth
+#'     - `feature_loadings`: SVD component with dimension `(n_variable_features, n_dimensions)` used to linearly transform input data into cell embeddings
+#'     - `n_dimensions`: The number of dimensions in the cell embeddings
+#'   - `feature_names`: The names of the features in the matrix
 #' @details Compute LSI through first doing a log(tf-idf) transform, z-score normalization, then PCA. Tf-idf implementation is from Stuart & Butler et al. 2019.
 #'
 #' Running on a 2600 cell dataset with 50000 peaks and 4 threads, as an example:
@@ -761,15 +771,18 @@ LSI.default <- function(
     scale_factor = scale_factor,
     feature_means = mat_stats$row_stats["mean", ],
     pcs_to_keep = pca_feats_to_keep,
-    feature_loadings = svd_attr$u
+    feature_loadings = svd_attr$u,
+    n_dimensions = ncol(pca_res)
   )
-  res <- DimReduction(
-    cell_embeddings = pca_res,
+  dim_reduction <- DimReduction(
     fitted_params = fitted_params,
     feature_names = rownames(x)
   )
-  class(res) <- c("LSI", class(res))
-  return(res)
+  class(dim_reduction) <- c("LSI", class(dim_reduction))
+  return(list(
+    cell_embeddings = pca_res,
+    dim_reduction = dim_reduction
+  ))
 }
 
 
@@ -797,7 +810,7 @@ LSI.MarchRProject <- function(
 
   # Get matrices from all specified datasets
   input_mat <- x[[assay_name, dataset_names]]
-  res_dim_reduction <- LSI.default(
+  lsi_results <- LSI.default(
     input_mat,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
@@ -809,7 +822,7 @@ LSI.MarchRProject <- function(
   # Store DimReduction in project
   x <- add_dim_reduction(
     x,
-    res_dim_reduction,
+    lsi_results$dim_reduction,
     dim_reduction_name = dim_reduction_name,
     overwrite = overwrite
   )
@@ -817,7 +830,7 @@ LSI.MarchRProject <- function(
   # Add embeddings as assays to datasets
   x <- add_dimred_embeddings_as_assays(
     x,
-    res_dim_reduction,
+    lsi_results$cell_embeddings,
     dataset_names,
     assay_name,
     output_assay_name,
@@ -882,9 +895,9 @@ project_test <- function(mat, ...) {
 #' `cluster_cells_graph(mat, graph_to_cluster_method = cluster_graph_louvain(resolution = 0.5))` into `cluster_method`.
 #' @param threads (integer) Number of threads to use.  Also gets passed down into `feature_selection_method` and `cluster_method`
 #' @return
-#' `IterativeLSI()` An object of class `c("IterativeLSI", "DimReduction")` with the following attributes:
-#' - `cell_embeddings`: The projected data as a matrix of shape `(cells, n_dimensions)`
-#' - `fitted_params`: A list of the parameters used for iterative LSI.  Includes the following:
+#' `IterativeLSI()` A named list with two elements:
+#' - `cell_embeddings`: Matrix `(cells, n_dimensions)` containing the final iteration embeddings.
+#' - `dim_reduction`: DimReduction object of class `c("IterativeLSI", "DimReduction")` whose `fitted_params` include:
 #'    - `lsi_method`: The method used for LSI
 #'    - `feature_selection_method`: The method used for selecting features
 #'    - `cluster_method`: The method used for clustering
@@ -1081,12 +1094,14 @@ IterativeLSI.default <- function(
       threads = threads,
       verbose = verbose
     )
+    lsi_dimred <- lsi_res_obj$dim_reduction
+    lsi_embeddings <- lsi_res_obj$cell_embeddings
     fitted_params$iter_info <- tibble::add_row(
       fitted_params$iter_info,
       iteration = i,
       feature_names = list(variable_features),
-      feature_loadings = list(lsi_res_obj$fitted_params$feature_loadings),
-      pcs_to_keep = list(lsi_res_obj$fitted_params$pcs_to_keep)
+      feature_loadings = list(lsi_dimred$fitted_params$feature_loadings),
+      pcs_to_keep = list(lsi_dimred$fitted_params$pcs_to_keep)
     )
     # only cluster + pseudobulk if this isn't the last iteration
     if (i == n_iterations) {
@@ -1097,8 +1112,8 @@ IterativeLSI.default <- function(
     if (verbose) {
       log_progress("Clustering LSI results")
     }
-    clustering_res <- lsi_res_obj$cell_embeddings[,
-      lsi_res_obj$fitted_params$pcs_to_keep,
+    clustering_res <- lsi_embeddings[,
+      lsi_dimred$fitted_params$pcs_to_keep,
       drop = FALSE
     ] %>%
       partial_apply(
@@ -1117,13 +1132,16 @@ IterativeLSI.default <- function(
   if (verbose) {
     log_progress("Finished running Iterative LSI")
   }
-  res <- DimReduction(
-    cell_embeddings = lsi_res_obj$cell_embeddings,
+  fitted_params$n_dimensions <- ncol(lsi_embeddings)
+  dim_reduction <- DimReduction(
     fitted_params = fitted_params,
     feature_names = rownames(x)
   )
-  class(res) <- c("IterativeLSI", class(res))
-  return(res)
+  class(dim_reduction) <- c("IterativeLSI", class(dim_reduction))
+  return(list(
+    cell_embeddings = lsi_embeddings,
+    dim_reduction = dim_reduction
+  ))
 }
 #' @rdname IterativeLSI
 #' @param iteration (integer) Which iteration of `IterativeLSI`'s features and loadings to use for projection.
@@ -1211,7 +1229,7 @@ IterativeLSI.MarchRProject <- function(
   # Get matrices from all specified datasets
   input_mat <- x[[assay_name, dataset_names]]
 
-  res_dim_reduction <- IterativeLSI.default(
+  iterative_results <- IterativeLSI.default(
     input_mat,
     n_iterations = n_iterations,
     feature_selection_method = feature_selection_method,
@@ -1226,7 +1244,7 @@ IterativeLSI.MarchRProject <- function(
   # Store DimReduction in project
   x <- add_dim_reduction(
     x,
-    res_dim_reduction,
+    iterative_results$dim_reduction,
     dim_reduction_name = dim_reduction_name,
     overwrite = overwrite
   )
@@ -1234,7 +1252,7 @@ IterativeLSI.MarchRProject <- function(
   # Add embeddings as assays to datasets
   x <- add_dimred_embeddings_as_assays(
     x,
-    res_dim_reduction,
+    iterative_results$cell_embeddings,
     dataset_names,
     assay_name,
     output_assay_name,

@@ -67,8 +67,9 @@ test_that("LSI works", {
   lsi_res_t_obj <- LSI(t(mat), n_dimensions = n_dimensions)
   lsi_res <- lsi_res_obj$cell_embeddings
   lsi_res_t <- lsi_res_t_obj$cell_embeddings
+  lsi_dimred <- lsi_res_obj$dim_reduction
   # Check that projection results in the same output if used on the same input matrix
-  lsi_res_proj <- project(lsi_res_obj, mat)
+  lsi_res_proj <- project(lsi_dimred, mat)
   # Check setting pca correlations to non-1 value
   lsi_res_obj_corr <- LSI(mat, n_dimensions = n_dimensions, corr_cutoff = 0.2)
 
@@ -78,6 +79,7 @@ test_that("LSI works", {
   expect_equal(nrow(lsi_res_t), nrow(mat))
   expect_equal(nrow(lsi_res_proj), ncol(mat))
   expect_lt(ncol(lsi_res_obj_corr$cell_embeddings), n_dimensions)
+  expect_s3_class(lsi_dimred, c("LSI", "DimReduction"))
   expect_equal(lsi_res, lsi_res_proj, tolerance = 1e-7)
 })
 
@@ -94,9 +96,10 @@ test_that("Iterative LSI works", {
     n_dimensions = 10L,
     cluster_method = cluster_cells_graph(knn_method = knn_annoy)
   ))
-  lsi_res_proj <- project(lsi_res_obj, mat)
+  lsi_dimred <- lsi_res_obj$dim_reduction
+  lsi_res_proj <- project(lsi_dimred, mat)
   lsi_res_proj_iter_1 <- expect_no_error(project(
-    lsi_res_obj,
+    lsi_dimred,
     mat,
     iteration = 1L
   ))
@@ -125,7 +128,8 @@ test_that("Iterative LSI works with parameterized clustering", {
       )
     )
   )
-  lsi_res_proj <- project(lsi_res_obj, mat)
+  lsi_dimred <- lsi_res_obj$dim_reduction
+  lsi_res_proj <- project(lsi_dimred, mat)
   lsi_res_embedding <- lsi_res_obj$cell_embeddings
   expect_equal(nrow(lsi_res_embedding), ncol(mat))
   expect_equal(ncol(lsi_res_embedding), 10)
@@ -146,8 +150,7 @@ test_that("LSI S3 generic works with MarchRProject", {
   lsi_result <- get_dim_reduction(proj, "test_lsi")
   expect_s3_class(lsi_result, "LSI")
   expect_s3_class(lsi_result, "DimReduction")
-  expect_equal(ncol(lsi_result$cell_embeddings), 5)
-  expect_equal(nrow(lsi_result$cell_embeddings), 48) # 24 + 24 cells
+  expect_equal(lsi_result$fitted_params$n_dimensions, 5)
 })
 
 test_that("project_dim_reduction works with basic usage", {
@@ -300,29 +303,26 @@ test_that("project_dim_reduction passes through additional arguments", {
   )
 })
 
-test_that("run_harmony on DimReduction works with explicit groups", {
+test_that("run_harmony on matrix works with explicit groups", {
   skip_if_not_installed("harmony")
   set.seed(123)
-  embeddings <- matrix(rnorm(60), nrow = 20, ncol = 3)
-  rownames(embeddings) <- paste0("cell", seq_len(nrow(embeddings)))
-  dim_red <- DimReduction(
-    cell_embeddings = embeddings,
-    feature_names = paste0("feat", seq_len(ncol(embeddings)))
-  )
+  embeddings <- matrix(rnorm(60), nrow = 3, ncol = 20)
+  rownames(embeddings) <- paste0("dim", seq_len(nrow(embeddings)))
+  colnames(embeddings) <- paste0("cell", seq_len(ncol(embeddings)))
 
   group_assignments <- rep(letters[1:2], each = 10)
-  names(group_assignments) <- rownames(embeddings)
+  names(group_assignments) <- colnames(embeddings)
 
   harmonized <- suppressWarnings(run_harmony(
-    dim_red,
+    embeddings,
     group_values = group_assignments,
     nclust = 2,
     .options = harmony::harmony_options(block.size = 0.2)
   ))
 
-  expect_s3_class(harmonized, "HarmonyDimReduction")
-  expect_equal(dim(harmonized$cell_embeddings), dim(embeddings))
-  expect_equal(rownames(harmonized$cell_embeddings), rownames(embeddings))
+  expect_true(is.matrix(harmonized))
+  expect_equal(dim(harmonized), dim(embeddings))
+  expect_equal(rownames(harmonized), rownames(embeddings))
 })
 
 test_that("run_harmony works with metadata column for MarchRDataset", {
@@ -334,23 +334,32 @@ test_that("run_harmony works with metadata column for MarchRDataset", {
   names(batch_values) <- cell_names(dataset)
   dataset <- add_cell_metadata_col(dataset, batch_values, "batch")
 
-  embeddings <- matrix(rnorm(length(batch_values) * 4), nrow = length(batch_values))
-  rownames(embeddings) <- cell_names(dataset)
-  dim_red <- DimReduction(
-    cell_embeddings = embeddings,
-    feature_names = paste0("feat", seq_len(ncol(embeddings)))
+  embeddings <- matrix(
+    rnorm(3 * length(cell_names(dataset))),
+    nrow = 3,
+    dimnames = list(
+      paste0("dim", seq_len(3)),
+      cell_names(dataset)
+    )
+  )
+  dataset <- add_matrix(
+    dataset,
+    as(embeddings, "IterableMatrix"),
+    "embeddings"
   )
 
-  harmonized <- suppressWarnings(run_harmony(
+  dataset <- suppressWarnings(run_harmony(
     dataset,
-    dim_reduction = dim_red,
     group_by = "batch",
+    assay_name = "embeddings",
+    output_assay_name = "embeddings_harmony",
     nclust = 2,
     .options = harmony::harmony_options(block.size = 0.2)
   ))
 
-  expect_s3_class(harmonized, "HarmonyDimReduction")
-  expect_equal(rownames(harmonized$cell_embeddings), cell_names(dataset))
+  expect_true("embeddings_harmony" %in% get_assay_names(dataset))
+  harmonized_assay <- dataset[["embeddings_harmony", ]]
+  expect_equal(dim(harmonized_assay), dim(embeddings))
 })
 
 test_that("run_harmony stores harmonized reductions in MarchRProject", {
@@ -377,23 +386,30 @@ test_that("run_harmony stores harmonized reductions in MarchRProject", {
   embeddings <- matrix(rnorm(length(all_cells) * 5), nrow = length(all_cells))
   rownames(embeddings) <- all_cells
   dim_red <- DimReduction(
-    cell_embeddings = embeddings,
+    fitted_params = list(),
     feature_names = paste0("feat", seq_len(ncol(embeddings)))
   )
 
   proj <- add_dim_reduction(proj, dim_red, "lsi_initial", overwrite = TRUE)
+  proj <- add_dimred_embeddings_as_assays(
+    proj,
+    embeddings,
+    dataset_names = c("dataset1", "dataset2"),
+    assay_name = "RNA",
+    output_assay_name = "lsi_initial",
+    overwrite = TRUE
+  )
 
   proj <- suppressWarnings(run_harmony(
     proj,
-    dim_reduction = "lsi_initial",
     group_by = "batch",
-    output_dim_reduction_name = "lsi_harmony",
+    dataset_names = c("dataset1", "dataset2"),
+    assay_name = "lsi_initial",
+    output_assay_name = "lsi_harmony",
     nclust = 2,
     .options = harmony::harmony_options(block.size = 0.2)
   ))
 
-  expect_true("lsi_harmony" %in% dim_reduction_names(proj))
-  harmonized <- get_dim_reduction(proj, "lsi_harmony")
-  expect_s3_class(harmonized, "HarmonyDimReduction")
-  expect_equal(rownames(harmonized$cell_embeddings), all_cells)
+  expect_true("lsi_harmony" %in% get_assay_names(proj$datasets[["dataset1"]]))
+  expect_true("lsi_harmony" %in% get_assay_names(proj$datasets[["dataset2"]]))
 })

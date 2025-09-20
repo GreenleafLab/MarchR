@@ -5,12 +5,7 @@
 \alias{project}
 \title{Barebones definition of a DimReduction class.}
 \usage{
-DimReduction(
-  cell_embeddings,
-  fitted_params = list(),
-  feature_names = character(0),
-  ...
-)
+DimReduction(fitted_params = list(), feature_names = character(0), ...)
 
 project(x, mat, ...)
 }
@@ -45,8 +40,6 @@ If there are rownames, reorder the matrix to match the order of the original mat
 \section{Fields}{
 
 \describe{
-\item{\code{cell_embeddings}}{(IterableMatrix, dgCMatrix, matrix) Projected data of shape \verb{(cells x n_dimensions)} of the original matrix after a dimensionality reduction.}
-
 \item{\code{fitted_params}}{(list) A list of parameters used for the transformation of a matrix.  This should include all necessary information to project new data with the same features.}
 
 \item{\code{feature_names}}{(character) The names of the features that this DimReduction object was fit on.  Matrices to be projected should have the same feature names.}

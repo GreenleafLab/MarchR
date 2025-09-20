@@ -2,54 +2,67 @@
 % Please edit documentation in R/dimensionality_reduction.R
 \name{run_harmony}
 \alias{run_harmony}
+\alias{run_harmony.matrix}
+\alias{run_harmony.dgCMatrix}
+\alias{run_harmony.IterableMatrix}
+\alias{run_harmony.MarchRDataset}
+\alias{run_harmony.MarchRProject}
 \title{Run Harmony on dimensionality reductions}
 \usage{
 run_harmony(x, ...)
+
+\method{run_harmony}{matrix}(x, group_values, ...)
+
+\method{run_harmony}{dgCMatrix}(x, ...)
+
+\method{run_harmony}{IterableMatrix}(x, ...)
+
+\method{run_harmony}{MarchRDataset}(
+  x,
+  group_by = character(0),
+  group_values = NULL,
+  assay_name = character(0),
+  output_assay_name = "Harmony",
+  ...
+)
+
+\method{run_harmony}{MarchRProject}(
+  x,
+  group_by = character(0),
+  group_values = NULL,
+  dataset_names = character(0),
+  assay_name = character(0),
+  output_assay_name = "Harmony",
+  ...
+)
 }
 \arguments{
-\item{x}{(DimReduction; MarchRDataset; MarchRProject) Object containing
-dimensionality reduction embeddings to harmonize.}
+\item{x}{(matrix; IterableMatrix; dgCMatrix; MarchRDataset; MarchRProject)
+Object containing embeddings to harmonize.}
 
-\item{...}{Additional arguments forwarded to
-\code{harmony::RunHarmony.default()}.}
+\item{...}{Additional arguments forwarded to \code{harmony::RunHarmony()}.}
 
-\item{dim_reduction}{(DimReduction; character) DimReduction to harmonize.
-For \code{DimReduction} inputs, supply the object directly. For
-\code{MarchRProject} inputs, you may pass the name of a stored DimReduction.}
+\item{group_values}{(vector) Group assignments for each cell. When unnamed,
+values are matched to the order of the embeddings.}
 
 \item{group_by}{(character) Name of the metadata column describing group
-assignments. Provide exactly one of \code{group_by} or \code{group_values}.}
+assignments. Provide only one of \code{group_by} or \code{group_values}.}
 
-\item{group_values}{(vector) Group assignments for each cell. Can be named
-by cell name; when unnamed, values are matched to embedding order.}
+\item{assay_name}{(character) Name of the assay containing the embeddings to
+harmonize. Defaults to the first assay shared across the selected datasets.}
 
-\item{output_dim_reduction_name}{(character) Name to store the harmonized
-DimReduction under when \code{x} is a \code{MarchRProject}. Defaults to appending
-\code{"_Harmony"} to \code{dim_reduction} when supplied as a name.}
+\item{output_assay_name}{(character) Name for the harmonized assay to create
+or overwrite within each selected dataset.}
 
-\item{overwrite}{(logical) Whether to overwrite an existing DimReduction of
-the same name when storing on a \code{MarchRProject}.}
-
-\item{add_embeddings_as_assays}{(logical) When storing on a
-\code{MarchRProject}, also split harmonized embeddings back into assays via
-\code{add_dimred_embeddings_as_assays()}.}
-
-\item{dataset_names}{(character) Dataset names to use when splitting
-embeddings back into assays. Defaults to all datasets selected during
-harmonization.}
-
-\item{assay_name}{(character) Assay the source DimReduction was derived
-from. Required when \code{add_embeddings_as_assays = TRUE} so the embeddings
-can be split back per dataset.}
+\item{dataset_names}{(character) Subset of project datasets to harmonize. When
+empty, all datasets in the project are used.}
 }
 \value{
-For \code{DimReduction} inputs, a harmonized \code{DimReduction} object. For
-\code{MarchRDataset} inputs, a harmonized \code{DimReduction}. For \code{MarchRProject}
-inputs, the updated project object containing the harmonized
-DimReduction.
+For matrix-like inputs, a harmonized matrix. For dataset and project
+inputs, the updated object with a harmonized assay.
 }
 \description{
 Provides a wrapper around \code{harmony::RunHarmony()} that harmonizes
-existing dimensionality reduction embeddings using either a metadata column
-or an explicit vector of group assignments.
+existing embedding matrices using either a metadata column or an explicit
+vector of group assignments.
 }

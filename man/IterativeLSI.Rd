@@ -78,10 +78,10 @@ The user can pass in partial parameters to the cluster method, such as by passin
 \item{overwrite}{(logical) If \code{TRUE}, overwrites existing DimReduction with the same name.}
 }
 \value{
-\code{IterativeLSI()} An object of class \code{c("IterativeLSI", "DimReduction")} with the following attributes:
+\code{IterativeLSI()} A named list with two elements:
 \itemize{
-\item \code{cell_embeddings}: The projected data as a matrix of shape \verb{(cells, n_dimensions)}
-\item \code{fitted_params}: A list of the parameters used for iterative LSI.  Includes the following:
+\item \code{cell_embeddings}: Matrix \verb{(cells, n_dimensions)} containing the final iteration embeddings.
+\item \code{dim_reduction}: DimReduction object of class \code{c("IterativeLSI", "DimReduction")} whose \code{fitted_params} include:
 \itemize{
 \item \code{lsi_method}: The method used for LSI
 \item \code{feature_selection_method}: The method used for selecting features

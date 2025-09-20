@@ -60,17 +60,21 @@ If not provided, overwrites the original assay with the results.}
 \item{overwrite}{(logical) If \code{TRUE}, overwrites existing DimReduction with the same name.}
 }
 \value{
-\code{LSI()} An object of class \code{c("LSI", "DimReduction")} with the following attributes:
+A list with the following items:
 \itemize{
 \item \code{cell_embeddings}: The projected data as a matrix of shape \verb{(cells, n_dimensions)}
+\item \code{LSI()} An object of class \code{c("LSI", "DimReduction")} with the following attributes:
+\itemize{
 \item \code{fitted_params}: A named list of the parameters used for LSI, including the following:
 \itemize{
 \item \code{scale_factor}: The scale factor used for tf-idf normalization
 \item \code{feature_means}: The means of the features used for normalization
 \item \code{pcs_to_keep}: The PCs that were kept after filtering by correlation to sequencing depth
 \item \code{feature_loadings}: SVD component with dimension \verb{(n_variable_features, n_dimensions)} used to linearly transform input data into cell embeddings
+\item \code{n_dimensions}: The number of dimensions in the cell embeddings
 }
 \item \code{feature_names}: The names of the features in the matrix
+}
 }
 
 \code{project()} IterableMatrix of the projected data of shape  \verb{(n_dimensions, ncol(mat))}.

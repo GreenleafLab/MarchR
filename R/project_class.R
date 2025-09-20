@@ -246,7 +246,7 @@ MarchRProject <- function(
 print_dataset_info <- function(x, dataset_name, cell_alignment) {
   dataset <- x$datasets[[dataset_name]]
   cell_alignment_status <- cell_alignment[[dataset_name]]
-  
+
   if (cell_alignment_status) {
     cell_count <- length(cell_names(dataset))
     cells <- cell_names(dataset)
@@ -258,7 +258,7 @@ print_dataset_info <- function(x, dataset_name, cell_alignment) {
   } else {
     cell_info <- "cells unaligned"
   }
-  
+
   cat(sprintf("  %s:\n", dataset_name))
   cat(sprintf("    %s\n", cell_info))
 
@@ -269,7 +269,7 @@ print_dataset_info <- function(x, dataset_name, cell_alignment) {
       pretty_print_vector(names(dataset$matrices))
     ))
   }
-  
+
   # Print fragment info
   if (length(dataset$fragments) > 0) {
     cat(sprintf(
@@ -277,7 +277,7 @@ print_dataset_info <- function(x, dataset_name, cell_alignment) {
       pretty_print_vector(names(dataset$fragments))
     ))
   }
-  
+
   # Print cell metadata information
   if (!is.null(dataset$cell_metadata)) {
     n_meta_features <- ncol(dataset$cell_metadata)
@@ -298,7 +298,7 @@ print_datasets_section <- function(x) {
     ifelse(length(x$datasets) == 1, "", "s"),
     ifelse(length(x$datasets) > 0, ":", "")
   ))
-  
+
   if (length(x$datasets) > 0) {
     cell_alignment <- validate_cell_alignment(x)
     for (dataset_name in names(x$datasets)) {
@@ -314,7 +314,7 @@ print_datasets_section <- function(x) {
 get_assay_feature_info <- function(x, assay_name) {
   feature_counts <- c()
   missing_datasets <- c()
-  
+
   for (dataset_name in names(x$datasets)) {
     if (assay_name %in% names(x$datasets[[dataset_name]]$matrices)) {
       n_features <- nrow(x$datasets[[dataset_name]]$matrices[[assay_name]])
@@ -323,7 +323,7 @@ get_assay_feature_info <- function(x, assay_name) {
       missing_datasets <- c(missing_datasets, dataset_name)
     }
   }
-  
+
   # Determine if feature counts are consistent
   unique_counts <- unique(feature_counts)
   if (length(unique_counts) == 1) {
@@ -331,7 +331,7 @@ get_assay_feature_info <- function(x, assay_name) {
   } else {
     feature_info <- "number of features vary"
   }
-  
+
   return(list(
     feature_info = feature_info,
     missing_datasets = missing_datasets
@@ -341,7 +341,7 @@ get_assay_feature_info <- function(x, assay_name) {
 # Helper function to print a single assay
 print_assay_info <- function(x, assay_name) {
   assay_info <- get_assay_feature_info(x, assay_name)
-  
+
   # Build missing datasets string
   missing_dataset_str <- ""
   if (length(assay_info$missing_datasets) > 0) {
@@ -352,7 +352,7 @@ print_assay_info <- function(x, assay_name) {
       )
     )
   }
-  
+
   assay_line <- sprintf(
     "  %s: %s\n    %s\n",
     assay_name,
@@ -360,7 +360,7 @@ print_assay_info <- function(x, assay_name) {
     assay_info$feature_info
   )
   cat(assay_line)
-  
+
   # Add feature metadata info if available for this assay
   if (assay_name %in% names(x$feature_metadata)) {
     feature_meta <- x$feature_metadata[[assay_name]]
@@ -386,7 +386,7 @@ print_assays_section <- function(x) {
       print_assay_info(x, assay_name)
     }
   }
-  
+
   # Check assay alignment
   unaligned_assays <- character(0)
   assay_alignment <- validate_assay_alignment(x)
@@ -413,20 +413,10 @@ print_genome_section <- function(x) {
 # Helper function to print DimReductions information
 print_dimreductions_section <- function(x) {
   if (length(x$dim_reductions) > 0) {
-    cat("DimReductions:\n")
-    for (dimred_name in names(x$dim_reductions)) {
-      dimred <- x$dim_reductions[[dimred_name]]
-      dimred_class <- class(dimred)[1]
-      n_dims <- ncol(dimred$cell_embeddings)
-      n_cells <- nrow(dimred$cell_embeddings)
-      cat(sprintf(
-        "  %s (%s): %d cells x %d dimensions\n",
-        dimred_name,
-        dimred_class,
-        n_cells,
-        n_dims
-      ))
-    }
+    cat(
+      sprintf("DimReductions: %s\n"),
+      pretty_print_vector(names(x$dim_reductions))
+    )
   }
 }
 
@@ -434,7 +424,7 @@ print_dimreductions_section <- function(x) {
 print.MarchRProject <- function(x, ...) {
   cat("MarchRProject Object\n")
   cat(sprintf("Directory: %s\n", x$dir))
-  
+
   print_datasets_section(x)
   print_assays_section(x)
   print_genome_section(x)

@@ -6,7 +6,7 @@
 \usage{
 add_dimred_embeddings_as_assays(
   x,
-  dim_reduction,
+  cell_embeddings,
   dataset_names,
   assay_name,
   output_assay_name,
@@ -16,7 +16,7 @@ add_dimred_embeddings_as_assays(
 \arguments{
 \item{x}{(MarchRProject) MarchRProject object}
 
-\item{dim_reduction}{(DimReduction) DimReduction object with embeddings}
+\item{cell_embeddings}{(IterableMatrix, dgCMatrix, matrix) Matrix of embeddings of shape \verb{(cells x n_dimensions)}}
 
 \item{dataset_names}{(character) Names of datasets to add assays to}
 
