@@ -1,0 +1,543 @@
+---
+title: "MarchR PBMC 3k tutorial"
+author: "MarchR team"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2
+vignette: >
+  %\VignetteIndexEntry{MarchR PBMC 3k tutorial}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>",
+  fig.width = 6,
+  fig.height = 4
+)
+```
+
+# Introduction
+
+This vignette recreates the BPCells [PBMC 3k workflow](https://bnprks.github.io/BPCells/articles/pbmc3k.html) using the
+MarchR interface. Along the way we:
+
+- import RNA and ATAC counts from 10x Genomics into a disk-backed `MarchRProject`
+- run matrix and fragment QC with `qc_matrix()` / `qc_fragments()` and synchronize
+  cell sets via `align_cells()`
+- normalize RNA data, select variable features, and compute dimensionality
+  reduction for visualization and clustering
+- derive ATAC tile matrices, perform iterative LSI, and project the latent space
+- leverage MarchR wrappers around BPCells utilities for peak calling, motif
+  footprinting, and genome browser style plots
+
+
+# Setup
+
+```{r message=FALSE}
+devtools::load_all()
+```
+
+We also rely on several optional packages for specific steps, including
+`uwot`, `RcppHNSW`, `irlba`, `BSgenome.Hsapiens.UCSC.hg38`,
+`motifmatchr`, and `chromVARmotifs`. Install them ahead of time with the
+appropriate `install.packages()`, `BiocManager::install()`, or
+`remotes::install_github()` calls so the vignette can execute end to end.
+
+Define a working directory that will store raw inputs, converted matrices, and
+MarchR outputs.
+
+```{r}
+data_dir <- file.path(tempdir(), "marchr-pbmc3k")
+dir.create(data_dir, showWarnings = FALSE, recursive = TRUE)
+project_dir <- file.path(data_dir, "marchr_project")
+dir.create(project_dir, showWarnings = FALSE)
+```
+
+# Download and convert the 10x multiome data
+
+```{r}
+url_base <- "https://cf.10xgenomics.com/samples/cell-arc/2.0.0/pbmc_granulocyte_sorted_3k/"
+rna_raw_url <- paste0(url_base, "pbmc_granulocyte_sorted_3k_raw_feature_bc_matrix.h5")
+atac_raw_url <- paste0(url_base, "pbmc_granulocyte_sorted_3k_atac_fragments.tsv.gz")
+
+options(timeout = 300)
+if (!file.exists(file.path(data_dir, "pbmc_3k_10x.h5"))) {
+  download.file(rna_raw_url, file.path(data_dir, "pbmc_3k_10x.h5"), mode = "wb")
+}
+if (!file.exists(file.path(data_dir, "pbmc_3k_10x.fragments.tsv.gz"))) {
+  download.file(atac_raw_url, file.path(data_dir, "pbmc_3k_10x.fragments.tsv.gz"))
+}
+```
+
+Convert 10x formats into BPCells disk-backed representations so MarchR can use
+fast streaming access.
+
+```{r}
+mat_dir <- file.path(data_dir, "pbmc_3k_rna_raw")
+mat_dir_test <- file.path(data_dir, "pbmc_3k_rna_raw_test_1")
+frag_dir <- file.path(data_dir, "pbmc_3k_frags")
+
+if (!file.exists(mat_dir)) {
+  mat_h5 <- open_matrix_10x_hdf5(
+    file.path(data_dir, "pbmc_3k_10x.h5")
+  ) %>% write_matrix_dir(mat_dir)
+}
+rna_mat <- BPCells::open_matrix_dir(mat_dir)
+
+if (!file.exists(frag_dir)) {
+  frags_h5 <- open_fragments_10x(
+    file.path(data_dir, "pbmc_3k_10x.fragments.tsv.gz")
+  ) %>% write_fragments_dir(frag_dir)
+}
+frags <- open_fragments_dir(frag_dir)
+```
+
+# Initialize a MarchR project
+
+MarchR stores multi-assay, multi-dataset analyses inside a `MarchRProject`.
+Here we insert one dataset containing the RNA matrix and ATAC fragments.
+
+```{r}
+proj <- MarchRProject(dir = project_dir)
+proj <- insert_dataset(proj, dataset_name = "pbmc3k")
+```
+
+Add the converted matrices and fragments into the project.
+
+```{r}
+proj <- add_matrix(
+  proj,
+  mat = rna_mat,
+  mat_name = "RNA",
+  dataset_name = "pbmc3k",
+  overwrite = TRUE
+)
+
+proj <- add_fragments(
+  proj,
+  frags = frags,
+  frags_name = "ATAC",
+  dataset_name = "pbmc3k"
+)
+```
+
+# Quality control and cell filtering
+
+## RNA QC
+
+`qc_matrix()` wraps `run_matrix_qc()` and records read depth per cell, then
+filters cells below the chosen threshold. Use `get_matrix_qc()` and
+`plot_knee()` to inspect the distribution.
+
+```{r}
+proj <- qc_matrix(
+  proj,
+  dataset_name = "pbmc3k",
+  assay_name = "RNA",
+  read_depth = 1e3
+)
+
+rna_qc <- get_matrix_qc(proj, dataset_name = "pbmc3k", assay_name = "RNA")
+plot_knee(rna_qc)
+```
+
+## ATAC QC
+
+Reference annotations are required for fragment QC calculations. MarchR exposes
+helpers that delegate to BPCells readers while persisting the reference on the
+project for later reuse.
+
+```{r}
+proj <- set_gene_annotations(
+  proj,
+  annotation_type = "transcripts",
+  dir_name = file.path(data_dir, "references"),
+  release = "42",
+  transcript_choice = "MANE_Select",
+  annotation_set = "basic"
+)
+proj <- set_blacklist(
+  proj,
+  genome = "hg38",
+  dir_name = file.path(data_dir, "references")
+)
+proj <- set_chrom_sizes(
+  proj,
+  genome = "hg38",
+  dir_name = file.path(data_dir, "references")
+)
+proj
+```
+
+With genome assets recorded, run fragment QC. The wrapper keeps the full QC table
+under `proj$datasets$pbmc3k$qc_frags[["ATAC"]]` while dropping cells failing the
+fragment/TSS cutoffs.
+
+```{r}
+library("patchwork")
+proj <- qc_fragments(
+  proj,
+  dataset_name = "pbmc3k",
+  frags_name = "ATAC",
+  n_frags = 1e3,
+  tss_enrichment = 10
+)
+
+atac_qc <- get_fragment_qc(proj, dataset_name = "pbmc3k", frags_name = "ATAC")
+plot_fragment_length(get_fragments(proj, frags_name = "ATAC")) +
+  plot_tss(proj, dataset_name = "pbmc3k", frags_name = "ATAC")
+```
+
+## Align filtered cells
+
+Because `qc_matrix()` and `qc_fragments()` filter independently, the intersection
+of surviving cells must be synchronized. `align_cells()` enforces a common cell
+order across every assay and fragment list in the selected dataset.
+
+Here is what an unaligned project looks like:
+```{r}
+```{r}
+proj <- align_cells(proj, datasets = "pbmc3k", how = "intersect")
+```
+
+And what the aligned project looks like
+```{r}
+proj <- align_cells(proj, datasets = "pbmc3k", how = "intersect")
+proj
+```
+
+At this point the dataset contains high-quality cells with matching RNA and ATAC
+modalities.
+
+# RNA analysis pipeline
+
+## Library-size normalization
+
+MarchR provides `normalize_log()` to create Seurat-style log-normalized matrices
+while storing the result as a new assay. Here we keep the default `scale_factor`
+so the transformation mirrors the BPCells tutorial.
+
+```{r}
+proj <- normalize_log(
+  proj,
+  dataset_names = "pbmc3k",
+  assay_name = "RNA",
+  output_assay_name = "RNA_log"
+)
+```
+
+Retrieve the normalized matrix and select variable genes with
+`select_features_variance()`. This returns a tibble that we can reuse for
+feature-based subsetting.
+
+```{r}
+rna_log <- proj[["RNA_log", "pbmc3k"]]
+variable_genes <- select_features_variance(
+  rna_log,
+  num_feats = 2000,
+  normalize_method = NULL
+) %>%
+  filter(highly_variable) %>%
+  pull(feature)
+```
+
+Subset the normalized assay to the top variable genes while preserving the
+counts assay for downstream analyses.
+
+```{r}
+proj <- subset_assays(
+  proj,
+  feature_subset = list(RNA = get_feature_names(proj, "RNA")$RNA, RNA_log = variable_genes),
+  by_assay = FALSE
+)
+```
+
+## PCA embeddings via MarchR LSI
+
+MarchR’s `LSI()` implementation performs TF-IDF normalization followed by PCA.
+When applied to RNA counts it effectively reproduces the PCA factorization used
+in the original vignette. We fit 30 components and store both the dimensionality
+reduction and the per-dataset embeddings.
+
+```{r}
+proj <- LSI(
+  proj,
+  dataset_names = "pbmc3k",
+  assay_name = "RNA",
+  output_assay_name = "RNA_PCA",
+  dim_reduction_name = "RNA_PCA",
+  n_dimensions = 30L,
+  scale_factor = 1e4,
+  overwrite = TRUE
+)
+```
+
+Embeddings are accessible as an `IterableMatrix` via
+`proj[["RNA_PCA", "pbmc3k"]]`, while the fitted object (including feature
+loadings) can be recovered with `get_dim_reduction(proj, "RNA_PCA")`.
+
+## UMAP and clustering
+
+Use the PCA embeddings to build a shared-nearest-neighbor graph and perform
+Louvain clustering with BPCells utilities. Store the cluster labels back on the
+project as cell metadata, then compute a two-dimensional UMAP for visualization.
+
+```{r}
+rna_pca <- proj[["RNA_PCA", "pbmc3k"]]
+set.seed(123)
+clusters <- cluster_cells_graph(
+  as.matrix(t(rna_pca)),
+)
+
+proj <- add_cell_metadata_col(
+  proj,
+  values = clusters,
+  col_name = "rna_cluster",
+  dataset_name = "pbmc3k",
+  overwrite = TRUE
+)
+
+rna_umap <- uwot::umap(
+  as.matrix(t(rna_pca)),
+  n_neighbors = 30,
+  min_dist = 0.3,
+  metric = "cosine",
+  ret_model = FALSE
+)
+
+proj <- add_cell_metadata(
+  proj,
+  metadata = cbind(
+    proj$datasets$pbmc3k$cell_metadata,
+    rna_umap
+  ),
+  dataset_name = "pbmc3k",
+  overwrite = TRUE
+)
+rownames(rna_umap) <- NULL
+```
+
+Plot the embedding colored by cluster or gene expression. MarchR metadata live
+in plain data frames, so ggplot-based plotting is straightforward.
+
+```{r}
+plot_embedding(clusters, rna_umap)
+```
+
+To overlay marker expression, pull vectors from the normalized assay and merge
+with the embedding data.
+
+```{r}
+markers <- c("MS4A1", "CD3D", "LYZ")
+plot_embedding(source = proj[["RNA", "pbmc3k"]], rna_umap, features = markers)
+```
+
+# ATAC analysis pipeline
+
+## Tile matrix construction
+
+MarchR wraps BPCells `tile_matrix()` to create a genome-wide accessibility assay.
+We reuse genome annotations stored on the project and write the new matrix as
+`ATAC_TileMatrix`.
+
+```{r}
+proj <- add_tile_matrix(
+  proj,
+  dataset_names = "pbmc3k",
+  frags_name = "ATAC",
+  output_assay_name = "ATAC_TileMatrix",
+  blacklist = TRUE,
+  tile_size = 500,
+  mode = "insertions",
+  overwrite = TRUE
+)
+```
+
+## Iterative LSI
+
+`IterativeLSI()` mirrors the ArchR iterative workflow, combining TF-IDF
+normalization, feature selection, clustering, and PCA in repeated rounds. The
+resulting embeddings are stored as both assays and a reusable dimensionality
+reduction object.
+
+```{r}
+proj <- IterativeLSI(
+  proj,
+  dataset_names = "pbmc3k",
+  assay_name = "ATAC_TileMatrix",
+  output_assay_name = "ATAC_LSI",
+  dim_reduction_name = "ATAC_LSI",
+  n_iterations = 2,
+  n_dimensions = 50L,
+  scale_factor = 1e4,
+  overwrite = TRUE,
+  threads = 4, verbose = TRUE
+)
+```
+
+Obtain ATAC clusters and a UMAP layout the same way we did for RNA.
+
+```{r}
+atac_lsi <- proj[["ATAC_LSI", "pbmc3k"]]
+atac_clusters <- cluster_cells_graph(
+  as.matrix(t(atac_lsi)),
+  knn_method = knn_annoy(k = 50)
+)
+proj <- add_cell_metadata_col(
+  proj,
+  values = atac_clusters,
+  col_name = "atac_cluster",
+  dataset_name = "pbmc3k",
+  overwrite = TRUE
+)
+
+atac_umap <- uwot::umap(t(as.matrix(atac_lsi)))
+colnames(atac_umap) <- c("ATAC_UMAP1", "ATAC_UMAP2")
+proj <- add_cell_metadata(
+  proj,
+  metadata = cbind(
+    get_cell_metadata(proj, dataset_name = "pbmc3k", add_dataset_column = FALSE),
+    atac_umap
+  ),
+  dataset_name = "pbmc3k",
+  overwrite = TRUE
+)
+rownames(atac_umap) <- NULL
+```
+
+# Peak calling
+
+MarchR does not reimplement peak calling; instead we use BPCells and then store
+the resulting matrices or metadata on the project. The following chunk performs
+tile-based peak detection, merges peaks, and inserts a peak-by-cell count matrix
+as a new assay.
+
+```{r}
+frags_obj <- get_fragments(proj, "pbmc3k", "ATAC")
+cell_meta <- get_cell_metadata(proj, "pbmc3k")
+cell_ids <- cellNames(frags_obj)
+cell_clusters <- cell_meta$rna_cluster[match(cell_ids, rownames(cell_meta))]
+names(cell_clusters) <- cell_ids
+
+peaks_by_group <- call_peaks_macs(
+  frags_obj,
+  path = file.path(data_dir, "macs3_peaks"),
+  macs_executable = "/home/imman/miniconda3/bin/macs3",
+  cell_groups = cell_clusters, verbose = TRUE, threads = 4
+)
+combined_peaks <- merge_peaks_iterative(peaks_by_group)
+
+peak_mat <- peak_matrix(
+  fragments = frags_obj,
+  ranges = combined_peaks
+)
+proj <- add_matrix(
+  proj,
+  mat = peak_mat,
+  mat_name = "ATAC_Peaks",
+  dataset_name = "pbmc3k",
+  overwrite = TRUE
+)
+```
+
+# Motif footprinting
+
+Once peaks are called we can scan for motif occurrences and plot aggregate
+footprints grouped by the MarchR cluster assignments.
+
+```{r}
+suppressPackageStartupMessages({
+  library(GenomicRanges)
+  library(motifmatchr)
+  library(chromVARmotifs)
+})
+peaks_sorted <- dplyr::arrange(combined_peaks, chr, start)
+# only use chromosomes 1-22, X, Y
+peaks_sorted <- dplyr::filter(peaks_sorted, grepl("^chr[0-9XY]+$", chr))
+peaks_gr <- dplyr::mutate(peaks_sorted, start = start + 1) %>% as("GenomicRanges")
+selected_motifs <- c(
+  "CEBPA" = "ENSG00000245848_LINE568_CEBPA_D_N4",
+  "EOMES" = "ENSG00000163508_LINE3544_EOMES_D_N1", 
+  "SPI1" = "ENSG00000066336_LINE1813_SPI1_D_N5",
+  "CTCF" = "ENSG00000102974_LINE747_CTCF_D_N67"
+)
+suppressWarnings({
+  motif_positions <- motifmatchr::matchMotifs(
+      chromVARmotifs::human_pwms_v2[selected_motifs], 
+      peaks_gr, genome="hg38", out="positions")
+})
+names(motif_positions) <- names(selected_motifs)
+
+frags_obj <- get_fragments(proj, "pbmc3k", "ATAC")
+cell_meta <- get_cell_metadata(proj, "pbmc3k")
+cell_ids <- cellNames(frags_obj)
+cell_groups <- cell_meta$atac_cluster[match(cell_ids, rownames(cell_meta))]
+names(cell_groups) <- cell_ids
+plot_tf_footprint(
+  frags_obj,
+  motif_positions[["CEBPA"]],
+  cell_groups = cell_groups,
+  flank = 250,
+  smooth = 2,
+  zero_based_coords = TRUE
+) +
+  labs(title = "CEBPA footprint")
+```
+
+
+
+# Genome accessibility tracks
+
+Finally, build browser-style coverage plots directly from the project. MarchR
+keeps track of genome annotations, fragment objects, and per-cell read counts so
+we can combine them with BPCells track plotting helpers.
+
+```{r}
+region <- gene_region(
+  get_gene_annotations(proj, "transcripts"),
+  "CD19",
+  extend_bp = 1e5
+)
+cell_meta <- get_cell_metadata(proj, "pbmc3k")
+frags_obj <- get_fragments(proj)
+cell_ids <- cellNames(frags_obj)
+read_counts <- atac_qc$nFrags[match(cell_ids, atac_qc$cellName)]
+names(read_counts) <- cell_ids
+cell_groups <- cell_meta$atac_cluster[match(cell_ids, rownames(cell_meta))]
+names(cell_groups) <- cell_ids
+
+coverage_plot <- trackplot_coverage(
+  frags_obj,
+  region = region,
+  groups = cell_groups,
+  read_counts,
+  bins = 400
+)
+
+transcripts <- get_gene_annotations(proj, "transcripts")
+gene_plot <- trackplot_gene(transcripts, region)
+scalebar_plot <- trackplot_scalebar(region)
+
+trackplot_combine(list(scalebar_plot, coverage_plot, gene_plot + guides(color = "none")))
+```
+
+# Summary
+
+- MarchR Projects coordinate disk-backed matrices, fragments, and metadata while
+  exposing high-level wrappers around BPCells pipelines.
+- `qc_matrix()` and `qc_fragments()` provide modality-specific filtering; always
+  follow them with `align_cells()` to guarantee matching cells across assays.
+- Dimensionality reductions (`LSI()`, `IterativeLSI()`) and clustering results
+  are stored inside the project, making it straightforward to project new data or
+  revisit embeddings.
+- MarchR plays nicely with BPCells visualization tools, keeping complex ATAC/RNA
+  analyses reproducible inside one project directory.
+
+We encourage you to adapt this template to your own datasets—swap in alternative
+feature selection methods, adjust clustering parameters, or incorporate Harmony
+integration via `run_harmony()` when batch effects arise.

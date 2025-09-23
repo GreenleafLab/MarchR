@@ -208,7 +208,7 @@ subset_assays.MarchRDataset <- function(
     }
     return(proj)
   }
-  if (by_assay) {
+  if (by_assay && !inherits(feature_subset, "list")) {
     assert_for(feature_subset, c("character", "logical", "numeric"))
     assert_that(
       all(feature_subset %in% names(proj$matrices)),
@@ -245,7 +245,11 @@ subset_assays.MarchRDataset <- function(
       if (matrix_name %in% names(feature_subset)) {
         features <- feature_subset[[matrix_name]]
         assert_for(features, c("character", "logical", "numeric"))
-        proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][features]
+        proj$matrices[[matrix_name]] <- proj$matrices[[matrix_name]][
+          features,
+          ,
+          drop = FALSE
+        ]
       } else {
         proj$matrices[[matrix_name]] <- NULL
       }

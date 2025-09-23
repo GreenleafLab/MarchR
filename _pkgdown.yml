@@ -56,6 +56,10 @@ repo:
     home: https://github.com/bpcells/MarchR
     issue: https://github.com/bpcells/MarchR/issues
     user: https://github.com/
+articles:
+- title: Tutorials
+  contents:
+  - marchr_pbmc3k
 reference:
 - title: All functions
 - subtitle: Package Overview

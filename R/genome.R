@@ -23,7 +23,7 @@
 #' @param dir_name (character) Location to store gene annotations
 #' @param ... Additional arguments to be passed into `BPCells::read_gencode_genes()` or
 #' `BPCells::read_gencode_transcripts`
-#' 
+#'
 #' @seealso BPCells::read_gencode_transcripts BPCells::read_gencode_genes
 #' @name set_gene_annotations
 NULL
@@ -219,7 +219,7 @@ NULL
 #' @export
 #' @noRd
 get_blacklist <- function(x, name = "blacklist", ...) {
-  UseMethod("blacklist")
+  UseMethod("get_blacklist")
 }
 #' @export
 #' @rdname get_blacklist

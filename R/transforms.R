@@ -78,9 +78,7 @@ apply_to_assay.MarchRProject <- function(
 ) {
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
-  if (length(assay_name) == 0) {
-    assay_name <- get_assay_names(x)[1]
-  }
+  assay_name <- select_assay_name(x, assay_name)
   input_matrices <- x$datasets[names(x$datasets) %in% dataset_names] %>%
     purrr::map(
       # only Grab the assay if it exists in the dataset, otherwise return NULL

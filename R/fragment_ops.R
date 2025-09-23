@@ -153,7 +153,7 @@ add_tile_matrix.MarchRProject <- function(
   mode <- match.arg(mode)
   # If ranges is not given, try to build a range from chrom_sizes, exclude_chr
   if (is.null(ranges)) {
-    if (is.null(chrom_sizes) && is(genome, "Genome")) {
+    if (is.null(chrom_sizes) && !is.null(proj$genome)) {
       chrom_sizes <- get_chrom_sizes(proj)
     } else {
       assertthat::assert_that(
@@ -161,15 +161,16 @@ add_tile_matrix.MarchRProject <- function(
         msg = "chrom_sizes must be given if ranges is not provided and project's genome not created."
       )
     }
+    chrom_sizes <- BPCells::normalize_ranges(chrom_sizes)
     assert_for(exclude_chr, "character")
     if (length(exclude_chr) > 0) {
-      chrom_sizes <- chrom_sizes[!chrom_sizes$seqnames %in% exclude_chr, ]
+      chrom_sizes <- chrom_sizes[!chrom_sizes$chr %in% exclude_chr, ]
     }
+    ranges <- chrom_sizes
     # todo: build ranges out of chrom_sizes, blacklist, exclude_chr, and tile_size
-    ranges <- BPCells::normalize_ranges(chrom_sizes)
     ranges$tile_width <- tile_size
     # remove excluded chromosomes, blacklist regions
-    ranges <- ranges[!ranges$seqnames %in% exclude_chr]
+    ranges <- ranges[!ranges$chr %in% exclude_chr, ]
   }
   # Set up blacklist
   if (blacklist == TRUE) {
@@ -181,7 +182,7 @@ add_tile_matrix.MarchRProject <- function(
       end = integer(0)
     )
   }
-  assert_for(blacklist, c("GRanges", "logical"))
+  assert_for(blacklist, c("GRanges", "logical", "data.frame"))
   # Iteratively rebuild tile matrix for each dataset
   return_mats = list()
   for (dataset_name in dataset_names) {

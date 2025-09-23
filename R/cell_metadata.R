@@ -326,6 +326,7 @@ get_cell_metadata.MarchRDataset <- function(proj) {
 #' the same name across datasets.
 #' @param add_dataset_column (logical) If TRUE, add a column with the dataset name to the metadata.
 #' @rdname get_cell_metadata
+#' @export
 get_cell_metadata.MarchRProject <- function(
   proj,
   dataset_names = character(0),

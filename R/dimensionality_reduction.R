@@ -956,6 +956,7 @@ project_test <- function(mat, ...) {
 #' ########################################################################
 #' ## IterativeLSI() example
 #' ########################################################################
+#' print('hi')
 #' dim_reduction <- IterativeLSI(mat, n_dimensions = 5)
 #' dim_reduction
 #'
@@ -1013,6 +1014,7 @@ IterativeLSI.default <- function(
   assert_is_wholenumber(n_iterations)
   assert_is_wholenumber(threads)
   assert_for(verbose, "logical")
+
   fitted_params <- list(
     lsi_method = LSI(
       n_dimensions = n_dimensions,
@@ -1127,7 +1129,7 @@ IterativeLSI.default <- function(
       log_progress("Pseudobulking matrix")
     }
     pseudobulk_res <- pseudobulk_matrix(x, clustering_res, threads = threads)
-    rownames(pseudobulk_res) <- rownames(x)
+    rownames(pseudobulk_res)
   }
   if (verbose) {
     log_progress("Finished running Iterative LSI")

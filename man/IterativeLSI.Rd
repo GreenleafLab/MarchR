@@ -157,6 +157,7 @@ colnames(mat) <- paste0("cell", seq(ncols))
 ########################################################################
 ## IterativeLSI() example
 ########################################################################
+print('hi')
 dim_reduction <- IterativeLSI(mat, n_dimensions = 5)
 dim_reduction
 

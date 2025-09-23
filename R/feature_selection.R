@@ -118,7 +118,7 @@ select_features_variance.default <- function(
     score = matrix_stats(
       mat,
       row_stats = "variance",
-      threads = threads
+      threads = 1,
     )$row_stats["variance", ]
   ) %>%
     dplyr::mutate(

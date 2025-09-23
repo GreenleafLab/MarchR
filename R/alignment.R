@@ -89,11 +89,13 @@ align_cells.MarchRProject <- function(
   how = c("intersect", "zero_fill")
 ) {
   assert_for(datasets, c("character", "NULL"))
-  datasets <- ifelse(is(datasets, NULL), names(proj$datasets), datasets)
+  datasets <- ifelse(is.null(datasets), names(proj$datasets), datasets)
   proj$datasets[datasets] <- purrr::map(
     datasets,
     ~ align_cells(proj$datasets[[.x]])
   )
+  proj$project_attr$cells_matching[datasets] <-
+    purrr::map(datasets, ~ validate_cell_alignment(proj$datasets[[.x]]))
   return(proj)
 }
 
@@ -131,7 +133,7 @@ validate_cell_alignment.MarchRDataset <- function(proj, lazy = FALSE, ...) {
   mat_1 <- proj$matrices[[1]]
 
   # Check cell intersection for every matrix in dataset
-  for (mat_name_idx in seq(2, length(mat_names))) {
+  for (mat_name_idx in rlang::seq2(2, length(mat_names))) {
     m <- mat_names[mat_name_idx]
     if (
       length(intersect(colnames(mat_1), colnames(proj$matrices[[m]]))) !=

@@ -540,7 +540,7 @@ plot_tss.data.frame <- function(
     all(c("nFrags", "TSSEnrichment") %in% colnames(values)),
     msg = "values must have columns nFrags and TSSEnrichment"
   )
-  return(BPCells::plot_tss_enrichment(
+  return(BPCells::plot_tss_scatter(
     values,
     min_frags = min_frags,
     min_tss = min_tss,

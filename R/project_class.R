@@ -414,8 +414,10 @@ print_genome_section <- function(x) {
 print_dimreductions_section <- function(x) {
   if (length(x$dim_reductions) > 0) {
     cat(
-      sprintf("DimReductions: %s\n"),
-      pretty_print_vector(names(x$dim_reductions))
+      sprintf(
+        "DimReductions: %s\n",
+        pretty_print_vector(names(x$dim_reductions))
+      )
     )
   }
 }
