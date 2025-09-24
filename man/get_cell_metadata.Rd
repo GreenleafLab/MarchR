@@ -34,5 +34,5 @@ returns metadata concatted across all datasets.
 Get cell metadata
 }
 \details{
-Requires the metadata from every dataset to have the same feature names.
+Requires the metadata from every dataset to have the same metadata feature names.
 }

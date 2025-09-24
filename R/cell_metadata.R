@@ -301,7 +301,7 @@ remove_cell_metadata.MarchRProject <- function(
 #' @return (data.frame or matrix) Cell metadata.  If proj is a MarchRProject,
 #' returns metadata concatted across all datasets.
 #' @details
-#' Requires the metadata from every dataset to have the same feature names.
+#' Requires the metadata from every dataset to have the same metadata feature names.
 #' @name get_cell_metadata
 NULL
 
@@ -318,7 +318,9 @@ get_cell_metadata.MarchRDataset <- function(proj) {
     return(NULL)
   }
   assert_for(proj$cell_metadata, c("data.frame", "matrix"))
-  return(proj$cell_metadata)
+  metadata <- proj$cell_metadata %>% as.data.frame()
+  suppressWarnings(rownames(metadata) <- cell_names(proj))
+  return(metadata)
 }
 #' @param dataset_names (character) Names of datasets to get metadata from.
 #' If not given, all datasets are used.
@@ -346,9 +348,11 @@ get_cell_metadata.MarchRProject <- function(
   res <- purrr::map(
     dataset_names,
     ~ get_cell_metadata(proj$datasets[[.x]])
-  )
+  ) %>%
+    rlang::set_names(dataset_names)
   # Add dataset name to each metadata data.frame as a feature
-  for (dset_name in seq_along(res)) {
+
+  for (dset_name in names(res)) {
     if (is.null(res[[dset_name]])) {
       res[[dset_name]] <- NULL
     } else {

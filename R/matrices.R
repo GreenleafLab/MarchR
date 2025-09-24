@@ -6,47 +6,143 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-#' Run quality control on matrices based on read depth per cell.
+#' Run quality control on matrices based on read depth per cell and feature prevalence.
 #' Returns both the filtered matrix and the qc metrics.
+#'
+#' @param mat (IterableMatrix) Input matrix to perform QC on.
+#' @param read_depth (numeric) Minimum read depth threshold for cell filtering. Default is 1000.
+#' @param min_cells_per_feature (numeric) Minimum number of cells that must express each feature
+#'   for the feature to be retained. Default is 3.
+#'
+#' @return List containing filtered matrix and QC metrics.
 #' @export
 run_matrix_qc <- function(
   mat,
-  read_depth = 1000
+  read_depth = 1000,
+  min_cells_per_feature = 3
 ) {
-  assert_for(mat, "IterableMatrix")
+  assert_is_mat(mat)
+
+  # Cell QC: Filter by read depth
   mat_qc <- tibble::tibble(
     cellName = colnames(mat),
     readDepth = Matrix::colSums(mat)
   )
-  pass_qc <- mat_qc %>%
+  pass_qc_cells <- mat_qc %>%
     dplyr::filter(readDepth > read_depth) %>%
     dplyr::pull(cellName)
-  if (identical(pass_qc, character(0))) {
+
+  if (identical(pass_qc_cells, character(0))) {
     rlang::abort(
       "All cells filtered during qc.  Consider setting read depth lower."
     )
   }
-  mat <- mat[, pass_qc]
+
+  # Feature QC: Filter by number of cells expressing each feature
+  # Count non-zero values per row (feature)
+  feature_cell_counts <- Matrix::rowSums(mat > 0)
+  keeper_features <- feature_cell_counts > min_cells_per_feature
+
+  if (sum(keeper_features) == 0) {
+    rlang::abort(
+      "All features filtered during qc. Consider setting min_cells_per_feature lower."
+    )
+  }
+
+  # Apply both filters
+  mat <- mat[keeper_features, pass_qc_cells]
+
   res <- list(mat = mat, qc = mat_qc)
   return(res)
 }
 
+#' Perform quality control on matrices based on read depth per cell and feature prevalence
+#'
+#' This function applies quality control filtering to matrices in a MarchR project or dataset.
+#' It filters out cells with low read depth and features expressed in too few cells,
+#' then stores the QC metrics for later use. The function is a wrapper around
+#' \code{\link{run_matrix_qc}} that integrates with MarchR objects and maintains cell alignment.
+#'
+#' @param proj (MarchRProject or MarchRDataset) The project or dataset containing the matrix to QC.
+#' @param assay_name (character) The name of the matrix/assay to perform QC on. If not provided,
+#'   will use smart selection when only one assay is present.
+#' @param dataset_name (character) For MarchRProject only. The name of the dataset containing
+#'   the matrix. If not provided, will use smart selection when only one dataset is present.
+#' @param read_depth (numeric) Minimum read depth threshold for cell filtering. Cells with
+#'   fewer reads than this threshold will be removed. Default is 1000.
+#' @param min_cells_per_feature (numeric) Minimum number of cells that must express each feature
+#'   for the feature to be retained. Features expressed in fewer cells will be removed. Default is 3.
+#' @param ... Additional arguments passed to methods.
+#'
+#' @return The input object with the specified matrix filtered and QC metrics stored.
+#'   For MarchRDataset: Returns the dataset with filtered matrix in \code{matrices} slot
+#'   and QC metrics in \code{qc_matrices} slot.
+#'   For MarchRProject: Returns the project with the specified dataset updated.
+#'
+#' @details
+#' The function performs the following steps:
+#' \enumerate{
+#'   \item Calculates read depth (total counts) per cell
+#'   \item Filters out cells below the \code{read_depth} threshold
+#'   \item Counts the number of cells expressing each feature (non-zero values)
+#'   \item Filters out features expressed in fewer than \code{min_cells_per_feature} cells
+#'   \item Updates the matrix with only passing cells and features
+#'   \item Stores QC metrics for later retrieval with \code{\link{get_matrix_qc}}
+#'   \item Validates cell alignment across matrices and fragments
+#' }
+#'
+#' The QC metrics include per-cell statistics (such as read depth) and per-feature statistics
+#' (such as number of cells expressing each feature), which can be visualized using
+#' \code{\link{plot_knee}} to assess the filtering thresholds.
+#'
+#' @seealso
+#' \code{\link{run_matrix_qc}} for the underlying QC function
+#' \code{\link{get_matrix_qc}} for retrieving stored QC metrics
+#' \code{\link{plot_knee}} for visualizing read depth distributions
+#'
+#' @examples
+#' # Create a demo project with unfiltered data
+#' project <- MarchRProject()
+#' demo_mat <- BPCells::get_demo_mat(subset = FALSE, filter_qc = FALSE)
+#' project <- add_matrix(project, demo_mat, dataset_name = "demo", mat_name = "RNA")
+#'
+#' # Perform quality control with different thresholds
+#' project_qc <- qc_matrix(project,
+#'                         dataset_name = "demo",
+#'                         assay_name = "RNA",
+#'                         read_depth = 1000,
+#'                         min_cells_per_feature = 3)
+#'
+#' # Retrieve QC metrics
+#' qc_metrics <- get_matrix_qc(project_qc, dataset_name = "demo", assay_name = "RNA")
+#' head(qc_metrics)
+#'
+#' # Plot knee curve to visualize filtering threshold
+#' plot_knee(qc_metrics)
+#'
+#' @name qc_matrix
+NULL
+
 #' @export
-qc_matrix <- function(proj, mat_name, ...) {
+#' @noRd
+qc_matrix <- function(proj, read_depth = 1000, min_cells_per_feature = 3, ...) {
   UseMethod("qc_matrix")
 }
+#' @rdname qc_matrix
 #' @export
 qc_matrix.MarchRDataset <- function(
   proj,
   assay_name = character(0),
-  read_depth = 1000
+  read_depth = 1000,
+  min_cells_per_feature = 3
 ) {
   assert_for(assay_name, "character")
   # Choose which dataset to use
   assay_name <- select_assay_name(proj, assay_name)
   qc_res <- run_matrix_qc(
     proj$matrices[[assay_name]],
-    read_depth = read_depth
+    read_depth = read_depth,
+    min_cells_per_feature = min_cells_per_feature
   )
 
   proj$matrices[[assay_name]] <- qc_res$mat
@@ -56,12 +152,14 @@ qc_matrix.MarchRDataset <- function(
   }
   return(proj)
 }
+#' @rdname qc_matrix
 #' @export
 qc_matrix.MarchRProject <- function(
   proj,
   assay_name = character(0),
   dataset_name = character(0),
-  read_depth = 1000
+  read_depth = 1000,
+  min_cells_per_feature = 3
 ) {
   assert_for(assay_name, "character")
   assert_for(dataset_name, "character")
@@ -71,7 +169,8 @@ qc_matrix.MarchRProject <- function(
   proj$datasets[[dataset_name]] <- qc_matrix(
     proj$datasets[[dataset_name]],
     assay_name = assay_name,
-    read_depth = read_depth
+    read_depth = read_depth,
+    min_cells_per_feature = min_cells_per_feature
   )
   return(proj)
 }
@@ -130,6 +229,7 @@ get_matrix_qc.MarchRProject <- function(
 #' @param all_cells (character vector) A vector of all cells that should be in the output matrix.
 #' If there are cells in `all_cells` that are not in `mat`, they will be added with zero values.
 #' @return (IterableMatrix) The zero filled matrix.
+#' @export
 zero_fill_matrix <- function(mat, all_feats, all_cells) {
   assert_for(mat, "IterableMatrix")
   if (!rlang::is_missing(all_cells)) {
@@ -162,14 +262,91 @@ zero_fill_matrix <- function(mat, all_feats, all_cells) {
   return(mat)
 }
 
-#' Plots QC read count rank vs. number of reads on a log-log scale.
+#' Create a knee plot for single-cell QC visualization
 #'
-#' Caller to `BPCells::plot_read_count_knee()`.
-#' @param values (data.frame; numeric vector; BPCells) A data frame with read counts in column `readDepth`.
-#' Can be obtained from running `get_matrix_qc()` on a Project/Dataset after running `qc_matrix()`.
-#' Can also be a numeric vector of read counts.
-#' @param return_data (logical) If `TRUE`, return data from just before plotting rather than a plot.
-#' @param apply_styling (logical) If `FALSE`, return a plot without pretty styling applied
+#' Creates a knee plot (also called a barcode rank plot) that displays the relationship between
+#' cell rank and read depth on a log-log scale. This visualization is essential for single-cell
+#' RNA-seq quality control as it helps identify the transition between high-quality cells and
+#' background droplets, allowing users to determine appropriate filtering thresholds.
+#'
+#' @param values (data.frame; numeric vector; MarchRDataset; MarchRProject) Input data containing
+#'   read counts. Can be:
+#'   \itemize{
+#'     \item A data frame with read counts in column `readDepth` (obtained from `get_matrix_qc()`)
+#'     \item A numeric vector of read counts per cell
+#'     \item A MarchRDataset object (will extract QC metrics automatically)
+#'     \item A MarchRProject object (will extract QC metrics from specified dataset/assay)
+#'   }
+#' @param return_data (logical) If `TRUE`, return the processed data used for plotting instead
+#'   of the actual plot. Useful for custom visualizations or further analysis. Default is `FALSE`.
+#' @param apply_styling (logical) If `FALSE`, return a basic ggplot without MarchR styling
+#'   applied. Set to `TRUE` (default) for publication-ready plots with consistent theming.
+#' @param assay_name (character) For MarchRDataset/MarchRProject: Name of the matrix/assay
+#'   to use for generating the knee plot. Uses smart selection if not specified.
+#' @param dataset_name (character) For MarchRProject only: Name of the dataset containing
+#'   the matrix. Uses smart selection if not specified.
+#' @param ... Additional arguments passed to `BPCells::plot_read_count_knee()`.
+#'
+#' @return A ggplot2 object showing the knee plot, or a data frame if `return_data = TRUE`.
+#'   The plot shows:
+#'   \itemize{
+#'     \item X-axis: Cell rank (log scale) - cells ordered by decreasing read count
+#'     \item Y-axis: Read depth per cell (log scale) - total UMI/read counts
+#'     \item The "knee" point where the curve transitions from steep to shallow slope
+#'   }
+#'
+#' @details
+#' The knee plot is a fundamental QC visualization in single-cell analysis that helps distinguish
+#' between:
+#' \enumerate{
+#'   \item High-quality cells: Show high read counts and form the steep part of the curve
+#'   \item Low-quality cells/doublets: May have intermediate read counts
+#'   \item Empty droplets/background: Have low read counts and form the shallow tail
+#' }
+#'
+#' The "knee" represents the inflection point where the slope changes dramatically, typically
+#' indicating the transition from cells to empty droplets. Cells to the left of the knee
+#' are usually considered high-quality, while those to the right may be filtered out.
+#'
+#' This function wraps `BPCells::plot_read_count_knee()` and integrates seamlessly with
+#' the MarchR QC workflow. It can be used directly after running `qc_matrix()` to
+#' visualize the effect of filtering thresholds.
+#'
+#' @seealso
+#' \code{\link{qc_matrix}} for running matrix quality control
+#' \code{\link{get_matrix_qc}} for extracting QC metrics
+#' \code{\link{run_matrix_qc}} for the underlying QC function
+#'
+#' @examples
+#' # Create a demo project with unfiltered data
+#' project <- MarchRProject()
+#' demo_mat <- BPCells::get_demo_mat(subset = FALSE, filter_qc = FALSE)
+#' project <- add_matrix(project, demo_mat, dataset_name = "demo", mat_name = "RNA")
+#'
+#' # Run QC to generate metrics
+#' project_qc <- qc_matrix(project,
+#'                         dataset_name = "demo",
+#'                         assay_name = "RNA",
+#'                         read_depth = 1000)
+#'
+#' # Plot knee curve directly from project
+#' plot_knee(project_qc, dataset_name = "demo", assay_name = "RNA")
+#'
+#' # Extract QC metrics first, then plot
+#' qc_metrics <- get_matrix_qc(project_qc, dataset_name = "demo", assay_name = "RNA")
+#' plot_knee(qc_metrics)
+#'
+#' # Plot with custom styling disabled
+#' plot_knee(qc_metrics, apply_styling = FALSE)
+#'
+#' # Return data for custom analysis
+#' knee_data <- plot_knee(qc_metrics, return_data = TRUE)
+#' head(knee_data)
+#'
+#' # Use with numeric vector directly
+#' read_counts <- qc_metrics$readDepth
+#' plot_knee(read_counts)
+#'
 #' @name plot_knee
 NULL
 
@@ -193,7 +370,8 @@ plot_knee.numeric <- function(
   res <- BPCells::plot_read_count_knee(
     values,
     return_data = return_data,
-    apply_styling = apply_styling
+    apply_styling = apply_styling,
+    ...
   )
   return(res)
 }
@@ -400,4 +578,49 @@ get_values.MarchRProject <- function(proj) {
   values <- purrr::map(proj$datasets, get_values)
   values <- do.call(cbind, values)
   return(values)
+}
+
+########################################################################
+# get_matrix() method definition
+########################################################################
+
+#' Get a matrix object from a MarchRDataset or MarchRProject
+#' @param proj (MarchRDataset; MarchRProject) The project or dataset to get the matrix from.
+#' @param assay_name (character) The name of the matrix/assay to get.
+#' @param dataset_name (character) For MarchRProject: The name of the dataset to get the matrix from.
+#' @return (IterableMatrix) The matrix object.
+#' @name get_matrix
+NULL
+
+#' @rdname get_matrix
+#' @export
+get_matrix <- function(proj, assay_name = character(0), ...) {
+  UseMethod("get_matrix")
+}
+
+#' @rdname get_matrix
+#' @export
+get_matrix.MarchRDataset <- function(
+  proj,
+  assay_name = character(0)
+) {
+  assert_for(assay_name, "character")
+  assay_name <- select_assay_name(proj, assay_name)
+  return(proj$matrices[[assay_name]])
+}
+
+#' @rdname get_matrix
+#' @export
+get_matrix.MarchRProject <- function(
+  proj,
+  dataset_name = character(0),
+  assay_name = character(0)
+) {
+  assert_for(proj, "MarchRProject")
+  assert_for(dataset_name, "character")
+  assert_for(assay_name, "character")
+
+  dataset_name <- select_dataset_name(proj, dataset_name)
+  assay_name <- select_assay_name(proj$datasets[[dataset_name]], assay_name)
+  return(proj$datasets[[dataset_name]]$matrices[[assay_name]])
 }

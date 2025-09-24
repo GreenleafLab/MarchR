@@ -1263,3 +1263,370 @@ IterativeLSI.MarchRProject <- function(
 
   return(x)
 }
+
+#################
+# PCA Implementation
+#################
+
+#' Principal Component Analysis (PCA) with log normalization and variable gene selection
+#'
+#' Performs PCA on single-cell RNA-seq data with Seurat-style log normalization,
+#' variable gene selection, and z-score normalization. This function implements
+#' the complete workflow: normalization, feature selection, and dimensionality reduction.
+#'
+#' @param x (IterableMatrix, MarchRDataset, or MarchRProject) Input matrix or MarchR object.
+#' @param assay_name (character) For MarchRProject/MarchRDataset: name of the matrix to use.
+#' @param dataset_names (character) For MarchRProject: names of datasets to include.
+#' @param output_assay_name (character) Name for the output PCA embeddings matrix.
+#' @param dim_reduction_name (character) Name for the stored DimReduction object.
+#' @param feature_selection_method (function) Function for selecting variable features.
+#'   Default is \code{select_features_variance}.
+#' @param scale_factor (numeric) Scaling factor for log normalization (equivalent to
+#'   target.sum in Seurat). Default is 10000.
+#' @param n_features (integer) Number of variable features to select. Default is 2000.
+#'   Will be automatically limited to the number of available features in the matrix.
+#' @param n_dimensions (integer) Number of principal components to compute. Default is 50.
+#'   Will be automatically limited based on matrix dimensions after feature selection.
+#' @param overwrite (logical) Whether to overwrite existing results. Default is FALSE.
+#' @param threads (integer) Number of threads for parallel computation. Default is 1.
+#' @param verbose (logical) Whether to print progress messages. Default is FALSE.
+#' @param mat (IterableMatrix) For \code{project.PCA}: New matrix to project into PCA space.
+#' @param ... Additional arguments passed to methods.
+#'
+#' @return
+#' For IterableMatrix: A list with \code{cell_embeddings} (matrix of PC embeddings) and
+#' \code{dim_reduction} (PCA DimReduction object).
+#' For MarchRDataset/MarchRProject: The input object with PCA embeddings added
+#' as a new assay and DimReduction object stored.
+#' For \code{project.PCA}: Matrix of PC embeddings for the new data.
+#'
+#' @details
+#' The PCA workflow includes:
+#' \enumerate{
+#'   \item Log normalization: counts per cell normalization followed by log1p transformation
+#'   \item Variable gene selection using the specified method
+#'   \item Z-score normalization of selected features
+#'   \item SVD computation to obtain principal components
+#'   \item Return PC embeddings scaled by singular values
+#' }
+#'
+#'
+#' @seealso
+#' \code{\link{LSI}} for Latent Semantic Indexing
+#' \code{\link{IterativeLSI}} for iterative LSI
+#' \code{\link{select_features_variance}} for variable feature selection
+#'
+#' @examples
+#' # Basic PCA on a matrix
+#' project <- create_example_project()
+#' mat <- project$datasets$dataset_1$matrices$RNA
+#' pca_result <- PCA(mat, n_features = 500, n_dimensions = 20)
+#'
+#' # PCA on MarchR project
+#' project_pca <- PCA(project,
+#'                    dataset_names = "dataset_1",
+#'                    assay_name = "RNA",
+#'                    output_assay_name = "PCA",
+#'                    n_features = 1000,
+#'                    n_dimensions = 50)
+#'
+#' # Project new data using fitted PCA model
+#' new_mat <- project$datasets$dataset_1$matrices$RNA[, 1:10]  # subset of cells
+#' projected_embeddings <- project(pca_result$dim_reduction, new_mat)
+#'
+#' @name PCA
+NULL
+
+#' @export
+#' @noRd
+PCA <- function(
+  x,
+  feature_selection_method = select_features_variance,
+  scale_factor = 1e4,
+  n_features = 1000L,
+  n_dimensions = 50L,
+  threads = 1L,
+  verbose = FALSE,
+  ...
+) {
+  if (rlang::is_missing(x)) {
+    return(create_s3_partial())
+  }
+  UseMethod("PCA")
+}
+
+#' @rdname PCA
+#' @export
+PCA.default <- function(
+  x,
+  feature_selection_method = select_features_variance,
+  scale_factor = 1e4,
+  n_features = 1000L,
+  n_dimensions = 50L,
+  threads = 1L,
+  verbose = FALSE
+) {
+  assert_is_mat(x)
+  assert_is_wholenumber(n_features)
+  assert_is_wholenumber(n_dimensions)
+  assert_len(n_dimensions, 1)
+  assert_greater_than_zero(n_dimensions)
+  assert_is_wholenumber(threads)
+  assert_for(verbose, "logical")
+
+  # Adjust n_features to not exceed the number of available features
+  n_features <- min(nrow(x), n_features)
+
+  # Preliminary check for minimum matrix size for PCA
+  if (min(ncol(x), nrow(x)) < 2) {
+    rlang::abort(
+      "Matrix too small for PCA: need at least 2 features and 2 cells"
+    )
+  }
+
+  if (verbose) {
+    cat("Starting PCA workflow...\n")
+  }
+  if (verbose) {
+    cat(
+      "Using",
+      n_features,
+      "variable features (limited by matrix dimensions)\n"
+    )
+  }
+
+  # Log normalization
+  if (verbose) {
+    cat("Performing log normalization...\n")
+  }
+
+  # Use MarchR's normalize_log function which implements Seurat-style normalization
+
+  x_norm <- normalize_log(x, scale_factor = scale_factor, threads = threads)
+
+  # Variable gene selection
+  if (verbose) {
+    cat("Selecting variable features...\n")
+  }
+
+  # Calculate statistics for normalization
+  stats <- BPCells::matrix_stats(x_norm, row_stats = "variance")
+  mean_stats <- stats$row_stats['mean', ]
+  var_stats <- stats$row_stats['variance', ]
+
+  # Select variable features using the provided method
+  if (is.function(feature_selection_method)) {
+    # Use the feature selection method (it expects the matrix as input)
+    feature_selection_result <- feature_selection_method(
+      x_norm,
+      num_feats = n_features,
+      threads = threads
+    )
+    variable_features <- which(feature_selection_result$highly_variable)
+  } else {
+    # Simple variance-based selection as fallback
+    variable_features <- order(
+      var_stats,
+      decreasing = TRUE
+    ) %>%
+      head(n_features) %>%
+      sort()
+  }
+
+  # Subset to variable features
+  x_norm <- x_norm[variable_features, ]
+  feature_means <- mean_stats[variable_features]
+  feature_vars <- var_stats[variable_features]
+
+  # Save normalized matrix for efficiency
+  if (verbose) {
+    cat("Saving normalized matrix...\n")
+  }
+  x_norm <- BPCells::write_matrix_memory(x_norm, compress = FALSE)
+
+  # Z-score normalization
+  if (verbose) {
+    cat("Applying z-score normalization...\n")
+  }
+  x_norm <- (x_norm - feature_means) / feature_vars
+
+  # Adjust n_dimensions to be valid for SVD
+  # BPCells requires at least 3 rows and cols, so max dims is min(nrow, ncol) - 1
+  # but we also need at least 3x3 matrix
+  if (min(nrow(x_norm), ncol(x_norm)) < 3) {
+    rlang::abort(
+      "Cannot perform PCA: matrix too small after feature selection (need at least 3 features and 3 cells)"
+    )
+  }
+
+  max_dimensions <- min(nrow(x_norm), ncol(x_norm)) - 1
+  n_dimensions <- min(n_dimensions, max_dimensions)
+
+  # Ensure we have at least 1 dimension
+  if (n_dimensions < 1) {
+    rlang::abort(
+      "Cannot perform PCA: matrix too small for any meaningful dimensionality reduction"
+    )
+  }
+
+  if (verbose) {
+    cat("Computing SVD with", n_dimensions, "dimensions...\n")
+  }
+  svd_result <- BPCells::svds(x_norm, k = n_dimensions)
+
+  # Create PC embeddings (cells x PCs)
+  pc_embeddings <- multiply_cols(svd_result$v, svd_result$d)
+  rownames(pc_embeddings) <- colnames(x)
+  colnames(pc_embeddings) <- paste0("PC_", 1:n_dimensions)
+
+  if (verbose) {
+    cat("PCA complete!\n")
+  }
+
+  # Get the actual variable feature names after selection
+  variable_feature_names <- if (!is.null(rownames(x))) {
+    rownames(x)[variable_features]
+  } else {
+    as.character(variable_features)
+  }
+
+  # Create DimReduction object
+  fitted_params <- list(
+    n_dimensions = n_dimensions,
+    feature_means = feature_means,
+    feature_vars = feature_vars,
+    scale_factor = scale_factor,
+    variable_features = variable_features, # Indices in original matrix
+    variable_feature_names = variable_feature_names, # Actual feature names selected
+    feature_loadings = svd_result$u,
+    singular_values = svd_result$d
+  )
+
+  # Store all original feature names for compatibility checking
+  feature_names <- if (!is.null(rownames(x))) {
+    rownames(x)
+  } else {
+    as.character(seq_len(nrow(x)))
+  }
+
+  dim_reduction <- structure(
+    list(
+      fitted_params = fitted_params,
+      feature_names = feature_names
+    ),
+    class = c("PCA", "DimReduction")
+  )
+
+  return(list(
+    cell_embeddings = pc_embeddings,
+    dim_reduction = dim_reduction
+  ))
+}
+
+#' @rdname PCA
+#' @export
+PCA.MarchRProject <- function(
+  x,
+  assay_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = "PCA",
+  dim_reduction_name = "PCA",
+  feature_selection_method = select_features_variance,
+  scale_factor = 1e4,
+  n_features = 1000L,
+  n_dimensions = 50L,
+  overwrite = FALSE,
+  threads = 1L,
+  verbose = FALSE
+) {
+  assert_is_character(dataset_names)
+  dataset_names <- select_dataset_names(x, dataset_names)
+  assay_name <- select_assay_name(x, assay_name)
+
+  # Get matrices from all specified datasets
+  matrices <- x[[assay_name, dataset_names]]
+
+  # Perform PCA
+  pca_result <- PCA(
+    matrices,
+    feature_selection_method = feature_selection_method,
+    scale_factor = scale_factor,
+    n_features = n_features,
+    n_dimensions = n_dimensions,
+    threads = threads,
+    verbose = verbose
+  )
+
+  # Store DimReduction in project
+  x <- add_dim_reduction(
+    x,
+    pca_result$dim_reduction,
+    dim_reduction_name = dim_reduction_name,
+    overwrite = overwrite
+  )
+
+  # Add embeddings as assays to datasets
+  x <- add_dimred_embeddings_as_assays(
+    x,
+    pca_result$cell_embeddings,
+    dataset_names,
+    assay_name,
+    output_assay_name,
+    overwrite = overwrite
+  )
+
+  return(x)
+}
+
+#' @rdname PCA
+#' @export
+project.PCA <- function(x, mat, threads = 1L, ...) {
+  assert_is_mat(mat)
+  fitted_params <- x$fitted_params
+
+  # Check feature compatibility and subset to training features
+  if (!is.null(rownames(mat)) && !is.null(x$feature_names)) {
+    assert_true(all(x$feature_names %in% rownames(mat)))
+    mat <- mat[x$feature_names, ]
+  } else if (!is.null(x$feature_names)) {
+    # If we have feature names but matrix doesn't, this is an error
+    rlang::abort(
+      "Cannot project: matrix lacks row names but PCA was fitted with named features"
+    )
+  }
+
+  # Apply same normalization as training
+  mat_norm <- normalize_log(
+    mat,
+    scale_factor = fitted_params$scale_factor,
+    threads = threads
+  )
+
+  # Subset to variable features using stored variable feature names
+  if (
+    !is.null(fitted_params$variable_feature_names) &&
+      !is.null(rownames(mat_norm))
+  ) {
+    # Use the actual variable feature names that were selected during training
+    mat_norm <- mat_norm[fitted_params$variable_feature_names, ]
+  } else {
+    # Fall back to using indices (requires same feature ordering as training)
+    mat_norm <- mat_norm[fitted_params$variable_features, ]
+  }
+
+  # Z-score normalize using training statistics
+  mat_norm <- (mat_norm - fitted_params$feature_means) /
+    sqrt(fitted_params$feature_vars)
+
+  # Project using fitted loadings
+  pc_embeddings <- t(as.matrix(mat_norm)) %*% fitted_params$feature_loadings
+  pc_embeddings <- BPCells::multiply_cols(
+    pc_embeddings,
+    fitted_params$singular_values
+  )
+
+  rownames(pc_embeddings) <- colnames(mat)
+  colnames(pc_embeddings) <- paste0("PC_", 1:fitted_params$n_dimensions)
+
+  return(pc_embeddings)
+}

@@ -413,3 +413,121 @@ test_that("run_harmony stores harmonized reductions in MarchRProject", {
   expect_true("lsi_harmony" %in% get_assay_names(proj$datasets[["dataset1"]]))
   expect_true("lsi_harmony" %in% get_assay_names(proj$datasets[["dataset2"]]))
 })
+
+test_that("PCA works", {
+  set.seed(12345)
+  mat <- matrix(runif(240), nrow = 10) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat) <- paste0("feat", seq_len(nrow(mat)))
+  colnames(mat) <- paste0("cell", seq_len(ncol(mat)))
+  
+  n_dimensions <- 5
+  pca_res_obj <- PCA(mat, n_dimensions = n_dimensions, n_features = 8)
+  pca_res <- pca_res_obj$cell_embeddings
+  pca_dimred <- pca_res_obj$dim_reduction
+  
+  # Check that projection results in the same output if used on the same input matrix
+  pca_res_proj <- project(pca_dimred, mat)
+
+  expect_equal(ncol(pca_res), 5)
+  expect_equal(nrow(pca_res), ncol(mat))
+  expect_equal(nrow(pca_res_proj), ncol(mat))
+  expect_s3_class(pca_dimred, c("PCA", "DimReduction"))
+  expect_equal(pca_res, pca_res_proj, tolerance = 1e-7)
+})
+
+test_that("PCA parameter limiting works", {
+  set.seed(12345)
+  # Create small matrix to test parameter limiting
+  mat <- matrix(runif(60), nrow = 5) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat) <- paste0("feat", seq_len(nrow(mat)))
+  colnames(mat) <- paste0("cell", seq_len(ncol(mat)))
+  
+  # Test n_features limiting
+  pca_res_obj <- PCA(mat, n_features = 2000, n_dimensions = 3)
+  expect_equal(length(pca_res_obj$dim_reduction$fitted_params$variable_feature_names), 5)
+  
+  # Test n_dimensions limiting  
+  expect_equal(ncol(pca_res_obj$cell_embeddings), 3)
+  
+  # Test with very small matrix
+  small_mat <- matrix(runif(12), nrow = 3) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(small_mat) <- paste0("feat", seq_len(nrow(small_mat)))
+  colnames(small_mat) <- paste0("cell", seq_len(ncol(small_mat)))
+  
+  pca_small <- PCA(small_mat, n_dimensions = 10)
+  expect_lt(ncol(pca_small$cell_embeddings), 10)
+})
+
+test_that("PCA S3 generic works with MarchRProject", {
+  # Create test project
+  proj <- create_test_project()
+
+  # Test PCA on project
+  proj <- PCA(proj, dim_reduction_name = "test_pca", n_dimensions = 5, n_features = 8)
+
+  # Check that DimReduction was stored
+  expect_true("test_pca" %in% dim_reduction_names(proj))
+
+  # Get the PCA result
+  pca_result <- get_dim_reduction(proj, "test_pca")
+  expect_s3_class(pca_result, "PCA")
+  expect_s3_class(pca_result, "DimReduction")
+  expect_equal(pca_result$fitted_params$n_dimensions, 5)
+})
+
+test_that("project_dim_reduction works with PCA", {
+  # Create test project
+  proj <- create_test_project()
+
+  # Create PCA
+  proj <- PCA(proj, dim_reduction_name = "test_pca", n_dimensions = 5, n_features = 8)
+
+  # Project using the stored DimReduction
+  proj <- project_dim_reduction(
+    proj,
+    assay_name = "RNA",
+    dim_reduction_name = "test_pca",
+    output_assay_name = "pca_projection"
+  )
+
+  # Check that projected assays were created
+  expect_true("pca_projection" %in% get_assay_names(proj))
+
+  # Check dimensions of projected data
+  proj_mat1 <- proj[["pca_projection", "dataset1"]]
+  proj_mat2 <- proj[["pca_projection", "dataset2"]]
+
+  expect_equal(nrow(proj_mat1), 5)
+  expect_equal(ncol(proj_mat1), 24)
+  expect_equal(nrow(proj_mat2), 5)
+  expect_equal(ncol(proj_mat2), 24)
+
+  # Check row names are dimension names
+  expect_equal(rownames(proj_mat1), paste0("dim_", 1:5))
+  expect_equal(rownames(proj_mat2), paste0("dim_", 1:5))
+})
+
+test_that("PCA handles overwrite parameter", {
+  # Create test project with single dataset
+  proj <- create_test_project(ncol2 = 0)  # Only create first dataset
+
+  # Create PCA first time
+  proj <- PCA(proj, assay_name = "RNA", dim_reduction_name = "test_pca", n_dimensions = 3, output_assay_name = "pca_out")
+
+  # Try to create again without overwrite - should fail
+  expect_error(
+    PCA(proj, assay_name = "RNA", dim_reduction_name = "test_pca", n_dimensions = 3, output_assay_name = "pca_out", overwrite = FALSE),
+    "already exists"
+  )
+
+  # Create again with overwrite - should succeed
+  expect_no_error(
+    proj <- PCA(proj, assay_name = "RNA", dim_reduction_name = "test_pca", n_dimensions = 3, output_assay_name = "pca_out", overwrite = TRUE)
+  )
+})

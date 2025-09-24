@@ -13,12 +13,12 @@ vignette: >
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(
-  collapse = TRUE,
-  comment = "#>",
-  fig.width = 6,
-  fig.height = 4
-)
+# knitr::opts_chunk$set(
+#   collapse = TRUE,
+#   comment = "#>",
+#   fig.width = 6,
+#   fig.height = 4
+# )
 ```
 
 # Introduction
@@ -40,6 +40,7 @@ MarchR interface. Along the way we:
 
 ```{r message=FALSE}
 devtools::load_all()
+library("patchwork")
 ```
 
 We also rely on several optional packages for specific steps, including
@@ -84,8 +85,8 @@ frag_dir <- file.path(data_dir, "pbmc_3k_frags")
 
 if (!file.exists(mat_dir)) {
   mat_h5 <- open_matrix_10x_hdf5(
-    file.path(data_dir, "pbmc_3k_10x.h5")
-  ) %>% write_matrix_dir(mat_dir)
+    file.path(data_dir, "pbmc_3k_10x.h5"), feature_type = "Gene Expression"
+  ) %>% write_matrix_dir(mat_dir, overwrite = TRUE)
 }
 rna_mat <- BPCells::open_matrix_dir(mat_dir)
 
@@ -95,6 +96,11 @@ if (!file.exists(frag_dir)) {
   ) %>% write_fragments_dir(frag_dir)
 }
 frags <- open_fragments_dir(frag_dir)
+```
+
+```{r}
+mat_raw <- rna_mat
+frags_raw <- frags
 ```
 
 # Initialize a MarchR project
@@ -139,11 +145,11 @@ proj <- qc_matrix(
   proj,
   dataset_name = "pbmc3k",
   assay_name = "RNA",
-  read_depth = 1e3
+  read_depth = 1e3, min_cells_per_feature = 3
 )
 
 rna_qc <- get_matrix_qc(proj, dataset_name = "pbmc3k", assay_name = "RNA")
-plot_knee(rna_qc)
+plot_knee(rna_qc, cutoff = 1e3)
 ```
 
 ## ATAC QC
@@ -179,7 +185,6 @@ under `proj$datasets$pbmc3k$qc_frags[["ATAC"]]` while dropping cells failing the
 fragment/TSS cutoffs.
 
 ```{r}
-library("patchwork")
 proj <- qc_fragments(
   proj,
   dataset_name = "pbmc3k",
@@ -200,9 +205,9 @@ of surviving cells must be synchronized. `align_cells()` enforces a common cell
 order across every assay and fragment list in the selected dataset.
 
 Here is what an unaligned project looks like:
+
 ```{r}
-```{r}
-proj <- align_cells(proj, datasets = "pbmc3k", how = "intersect")
+proj
 ```
 
 And what the aligned project looks like
@@ -242,8 +247,8 @@ variable_genes <- select_features_variance(
   num_feats = 2000,
   normalize_method = NULL
 ) %>%
-  filter(highly_variable) %>%
-  pull(feature)
+  dplyr::filter(highly_variable) %>%
+  dplyr::pull(feature)
 ```
 
 Subset the normalized assay to the top variable genes while preserving the
@@ -257,22 +262,27 @@ proj <- subset_assays(
 )
 ```
 
+
+## Dimensionality Reductions
+
+While these functions provide good intermediate steps, we can also use our direct counts matrix instead and pass that into a dimensionality reduction.
+We provide (as of now) `PCA()`, `LSI()`, and `IterativeLSI()`, which all expect raw counts as input.
+
 ## PCA embeddings via MarchR LSI
 
-MarchR’s `LSI()` implementation performs TF-IDF normalization followed by PCA.
-When applied to RNA counts it effectively reproduces the PCA factorization used
-in the original vignette. We fit 30 components and store both the dimensionality
+MarchR’s `PCA()` implementation performs cell depth and log normalization, followed by variable feature selection and z-score normalization.
+This then applies a truncated SVD to yield both a dimensionality.
 reduction and the per-dataset embeddings.
 
+
+Under the hood, `PCA()` also calls `select_features_variance()` and `normalize_log()`, so we do not have to pre-normalize our matrix.
 ```{r}
-proj <- LSI(
+proj <- PCA(
   proj,
-  dataset_names = "pbmc3k",
   assay_name = "RNA",
   output_assay_name = "RNA_PCA",
   dim_reduction_name = "RNA_PCA",
-  n_dimensions = 30L,
-  scale_factor = 1e4,
+  n_dimensions = 50L,
   overwrite = TRUE
 )
 ```
@@ -283,17 +293,22 @@ loadings) can be recovered with `get_dim_reduction(proj, "RNA_PCA")`.
 
 ## UMAP and clustering
 
+
 Use the PCA embeddings to build a shared-nearest-neighbor graph and perform
 Louvain clustering with BPCells utilities. Store the cluster labels back on the
 project as cell metadata, then compute a two-dimensional UMAP for visualization.
 
 ```{r}
 rna_pca <- proj[["RNA_PCA", "pbmc3k"]]
-set.seed(123)
+rna_pca_reg_mat <- as.matrix(t(rna_pca))
+set.seed(12341512)
 clusters <- cluster_cells_graph(
   as.matrix(t(rna_pca)),
+  knn_method = knn_hnsw(ef = 500),
+  knn_to_graph_method = knn_to_snn_graph,
+  cluster_graph_method = cluster_graph_louvain
 )
-
+marchr_pca_ordered <- rna_pca_reg_mat[order(rownames(rna_pca_reg_mat)),]
 proj <- add_cell_metadata_col(
   proj,
   values = clusters,
@@ -303,11 +318,7 @@ proj <- add_cell_metadata_col(
 )
 
 rna_umap <- uwot::umap(
-  as.matrix(t(rna_pca)),
-  n_neighbors = 30,
-  min_dist = 0.3,
-  metric = "cosine",
-  ret_model = FALSE
+  as.matrix(t(rna_pca))
 )
 
 proj <- add_cell_metadata(
@@ -333,8 +344,43 @@ To overlay marker expression, pull vectors from the normalized assay and merge
 with the embedding data.
 
 ```{r}
-markers <- c("MS4A1", "CD3D", "LYZ")
-plot_embedding(source = proj[["RNA", "pbmc3k"]], rna_umap, features = markers)
+features = c("MS4A1", "GNLY", "CD3E", 
+               "CD14", "FCER1A", "FCGR3A", 
+               "LYZ", "CD4","CD8")
+               
+plot_embedding(source = proj[["RNA", "pbmc3k"]], rna_umap, features = features)
+```
+
+We observe cluster-specific enrichment of B-cell marker MS4A1, T-cell marker CD3E, and Monocyte marker LYZ. This allows us to make some broad cell type groupings as follows:
+
+```{r}
+cluster_annotations <- c(
+  "1" = "NK",
+  "2" = "Mono",
+  "3" = "Mono",
+  "4" = "B",
+  "5" = "T",
+  "6" = "CD8 T",
+  "7" = "Mono",
+  "8" = "T",
+  "9" = "T",
+  "10" = "Mono",
+  "11" = "DC",
+  "12" = "DC"
+)
+cell_types <- cluster_annotations[clusters]
+plot_embedding(cell_types, rna_umap)
+```
+
+```{r}
+names(cell_types) <- NULL
+add_cell_metadata_col(
+  proj,
+  values = cell_types,
+  col_name = "cell_type",
+  dataset_name = "pbmc3k",
+  overwrite = TRUE
+) %>% get_cell_metadata("pbmc3k", add_dataset_column = FALSE) %>% head()
 ```
 
 # ATAC analysis pipeline
@@ -408,7 +454,10 @@ proj <- add_cell_metadata(
   overwrite = TRUE
 )
 rownames(atac_umap) <- NULL
+plot_embedding(cell_types, atac_umap)
 ```
+
+We can see that the ATAC latent space broadly agrees with the RNA-base cell types.
 
 # Peak calling
 
@@ -419,16 +468,15 @@ as a new assay.
 
 ```{r}
 frags_obj <- get_fragments(proj, "pbmc3k", "ATAC")
-cell_meta <- get_cell_metadata(proj, "pbmc3k")
 cell_ids <- cellNames(frags_obj)
-cell_clusters <- cell_meta$rna_cluster[match(cell_ids, rownames(cell_meta))]
+cell_clusters <- cell_types
 names(cell_clusters) <- cell_ids
 
 peaks_by_group <- call_peaks_macs(
   frags_obj,
   path = file.path(data_dir, "macs3_peaks"),
   macs_executable = "/home/imman/miniconda3/bin/macs3",
-  cell_groups = cell_clusters, verbose = TRUE, threads = 4
+  cell_groups = cell_types, verbose = TRUE, threads = 4
 )
 combined_peaks <- merge_peaks_iterative(peaks_by_group)
 
@@ -476,7 +524,7 @@ names(motif_positions) <- names(selected_motifs)
 frags_obj <- get_fragments(proj, "pbmc3k", "ATAC")
 cell_meta <- get_cell_metadata(proj, "pbmc3k")
 cell_ids <- cellNames(frags_obj)
-cell_groups <- cell_meta$atac_cluster[match(cell_ids, rownames(cell_meta))]
+cell_groups <- cell_types
 names(cell_groups) <- cell_ids
 plot_tf_footprint(
   frags_obj,
@@ -486,9 +534,25 @@ plot_tf_footprint(
   smooth = 2,
   zero_based_coords = TRUE
 ) +
-  labs(title = "CEBPA footprint")
+  ggplot2::labs(title = "CEBPA footprint")
 ```
 
+We can also use the patchwork library to show multiple plots in a grid, highlighting cell-type-specific factors as well as general factors like CTCF.
+
+```{r fig.width=12, fig.height=12}
+footprint_plots <- list()
+for (motif in names(selected_motifs)) {
+  footprint_plots[[motif]] <- plot_tf_footprint(
+    frags_obj,
+    motif_positions[[motif]],
+    cell_groups = cell_groups,
+    flank = 250,
+    smooth = 2,
+    zero_based_coords = TRUE
+  ) + ggplot2::labs(title = motif)
+}
+patchwork::wrap_plots(footprint_plots, guides = "collect")
+```
 
 
 # Genome accessibility tracks
@@ -508,7 +572,7 @@ frags_obj <- get_fragments(proj)
 cell_ids <- cellNames(frags_obj)
 read_counts <- atac_qc$nFrags[match(cell_ids, atac_qc$cellName)]
 names(read_counts) <- cell_ids
-cell_groups <- cell_meta$atac_cluster[match(cell_ids, rownames(cell_meta))]
+cell_groups <- cell_types
 names(cell_groups) <- cell_ids
 
 coverage_plot <- trackplot_coverage(
@@ -523,7 +587,7 @@ transcripts <- get_gene_annotations(proj, "transcripts")
 gene_plot <- trackplot_gene(transcripts, region)
 scalebar_plot <- trackplot_scalebar(region)
 
-trackplot_combine(list(scalebar_plot, coverage_plot, gene_plot + guides(color = "none")))
+trackplot_combine(list(scalebar_plot, coverage_plot, gene_plot + ggplot2::guides(color = "none")))
 ```
 
 # Summary
@@ -541,3 +605,4 @@ trackplot_combine(list(scalebar_plot, coverage_plot, gene_plot + guides(color = 
 We encourage you to adapt this template to your own datasets—swap in alternative
 feature selection methods, adjust clustering parameters, or incorporate Harmony
 integration via `run_harmony()` when batch effects arise.
+

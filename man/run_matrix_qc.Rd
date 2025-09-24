@@ -2,12 +2,23 @@
 % Please edit documentation in R/matrices.R
 \name{run_matrix_qc}
 \alias{run_matrix_qc}
-\title{Run quality control on matrices based on read depth per cell.
+\title{Run quality control on matrices based on read depth per cell and feature prevalence.
 Returns both the filtered matrix and the qc metrics.}
 \usage{
-run_matrix_qc(mat, read_depth = 1000)
+run_matrix_qc(mat, read_depth = 1000, min_cells_per_feature = 3)
+}
+\arguments{
+\item{mat}{(IterableMatrix) Input matrix to perform QC on.}
+
+\item{read_depth}{(numeric) Minimum read depth threshold for cell filtering. Default is 1000.}
+
+\item{min_cells_per_feature}{(numeric) Minimum number of cells that must express each feature
+for the feature to be retained. Default is 3.}
+}
+\value{
+List containing filtered matrix and QC metrics.
 }
 \description{
-Run quality control on matrices based on read depth per cell.
+Run quality control on matrices based on read depth per cell and feature prevalence.
 Returns both the filtered matrix and the qc metrics.
 }
