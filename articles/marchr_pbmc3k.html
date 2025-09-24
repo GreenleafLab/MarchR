@@ -77,7 +77,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json">
 </form></li>
-<li class="nav-item"><a class="external-link nav-link" href="https://github.com/bpcells/MarchR" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/GreenleafLab/MarchR" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -119,8 +119,8 @@ workflow</a> using the MarchR interface. Along the way we:</p>
 <li>import RNA and ATAC counts from 10x Genomics into a disk-backed
 <code>MarchRProject</code>
 </li>
-<li>run matrix and fragment QC with <code>qc_matrix()</code> /
-<code>qc_fragments()</code> and synchronize cell sets via
+<li>run matrix and fragment QC with <code><a href="../reference/qc_matrix.html">qc_matrix()</a></code> /
+<code><a href="../reference/qc_fragments.html">qc_fragments()</a></code> and synchronize cell sets via
 <code><a href="../reference/align_cells.html">align_cells()</a></code>
 </li>
 <li>normalize RNA data, select variable features, and compute
@@ -130,18 +130,13 @@ latent space</li>
 <li>leverage MarchR wrappers around BPCells utilities for peak calling,
 motif footprinting, and genome browser style plots</li>
 </ul>
-<p>Heavy steps (downloads, large computations) are wrapped in
-<code>eval = FALSE</code> chunks so the vignette stays lightweight. Run
-those chunks interactively when you want real results.</p>
 </div>
 <div class="section level2">
 <h2 id="setup">Setup<a class="anchor" aria-label="anchor" href="#setup"></a>
 </h2>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">devtools</span><span class="fu">::</span><span class="fu"><a href="https://devtools.r-lib.org/reference/load_all.html" class="external-link">load_all</a></span><span class="op">(</span><span class="op">)</span></span>
-<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://bnprks.github.io/BPCells" class="external-link">BPCells</a></span><span class="op">)</span></span>
-<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dplyr.tidyverse.org" class="external-link">dplyr</a></span><span class="op">)</span></span>
-<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://ggplot2.tidyverse.org" class="external-link">ggplot2</a></span><span class="op">)</span></span></code></pre></div>
+<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="st"><a href="https://patchwork.data-imaginist.com" class="external-link">"patchwork"</a></span><span class="op">)</span></span></code></pre></div>
 <p>We also rely on several optional packages for specific steps,
 including <code>uwot</code>, <code>RcppHNSW</code>, <code>irlba</code>,
 <code>BSgenome.Hsapiens.UCSC.hg38</code>, <code>motifmatchr</code>, and
@@ -182,8 +177,8 @@ MarchR can use fast streaming access.</p>
 <span></span>
 <span><span class="kw">if</span> <span class="op">(</span><span class="op">!</span><span class="fu"><a href="https://rdrr.io/r/base/files.html" class="external-link">file.exists</a></span><span class="op">(</span><span class="va">mat_dir</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
 <span>  <span class="va">mat_h5</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/open_matrix_10x_hdf5.html" class="external-link">open_matrix_10x_hdf5</a></span><span class="op">(</span></span>
-<span>    <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">data_dir</span>, <span class="st">"pbmc_3k_10x.h5"</span><span class="op">)</span></span>
-<span>  <span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/matrix_io.html" class="external-link">write_matrix_dir</a></span><span class="op">(</span><span class="va">mat_dir</span><span class="op">)</span></span>
+<span>    <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">data_dir</span>, <span class="st">"pbmc_3k_10x.h5"</span><span class="op">)</span>, feature_type <span class="op">=</span> <span class="st">"Gene Expression"</span></span>
+<span>  <span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/matrix_io.html" class="external-link">write_matrix_dir</a></span><span class="op">(</span><span class="va">mat_dir</span>, overwrite <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
 <span><span class="va">rna_mat</span> <span class="op">&lt;-</span> <span class="fu">BPCells</span><span class="fu">::</span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/matrix_io.html" class="external-link">open_matrix_dir</a></span><span class="op">(</span><span class="va">mat_dir</span><span class="op">)</span></span>
 <span></span>
@@ -193,6 +188,9 @@ MarchR can use fast streaming access.</p>
 <span>  <span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/fragment_io.html" class="external-link">write_fragments_dir</a></span><span class="op">(</span><span class="va">frag_dir</span><span class="op">)</span></span>
 <span><span class="op">}</span></span>
 <span><span class="va">frags</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/fragment_io.html" class="external-link">open_fragments_dir</a></span><span class="op">(</span><span class="va">frag_dir</span><span class="op">)</span></span></code></pre></div>
+<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">mat_raw</span> <span class="op">&lt;-</span> <span class="va">rna_mat</span></span>
+<span><span class="va">frags_raw</span> <span class="op">&lt;-</span> <span class="va">frags</span></span></code></pre></div>
 </div>
 <div class="section level2">
 <h2 id="initialize-a-marchr-project">Initialize a MarchR project<a class="anchor" aria-label="anchor" href="#initialize-a-marchr-project"></a>
@@ -200,11 +198,11 @@ MarchR can use fast streaming access.</p>
 <p>MarchR stores multi-assay, multi-dataset analyses inside a
 <code>MarchRProject</code>. Here we insert one dataset containing the
 RNA matrix and ATAC fragments.</p>
-<div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu">MarchRProject</span><span class="op">(</span>dir <span class="op">=</span> <span class="va">project_dir</span><span class="op">)</span></span>
 <span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/insert_dataset.html">insert_dataset</a></span><span class="op">(</span><span class="va">proj</span>, dataset_name <span class="op">=</span> <span class="st">"pbmc3k"</span><span class="op">)</span></span></code></pre></div>
 <p>Add the converted matrices and fragments into the project.</p>
-<div class="sourceCode" id="cb6"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/add_matrix.html">add_matrix</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  mat <span class="op">=</span> <span class="va">rna_mat</span>,</span>
@@ -226,21 +224,21 @@ RNA matrix and ATAC fragments.</p>
 <div class="section level3">
 <h3 id="rna-qc">RNA QC<a class="anchor" aria-label="anchor" href="#rna-qc"></a>
 </h3>
-<p><code>qc_matrix()</code> wraps <code><a href="../reference/run_matrix_qc.html">run_matrix_qc()</a></code> and
+<p><code><a href="../reference/qc_matrix.html">qc_matrix()</a></code> wraps <code><a href="../reference/run_matrix_qc.html">run_matrix_qc()</a></code> and
 records read depth per cell, then filters cells below the chosen
 threshold. Use <code><a href="../reference/get_matrix_qc.html">get_matrix_qc()</a></code> and <code><a href="../reference/plot_knee.html">plot_knee()</a></code>
 to inspect the distribution.</p>
-<div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu">qc_matrix</span><span class="op">(</span></span>
+<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/qc_matrix.html">qc_matrix</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  dataset_name <span class="op">=</span> <span class="st">"pbmc3k"</span>,</span>
 <span>  assay_name <span class="op">=</span> <span class="st">"RNA"</span>,</span>
-<span>  read_depth <span class="op">=</span> <span class="fl">1e3</span></span>
+<span>  read_depth <span class="op">=</span> <span class="fl">1e3</span>, min_cells_per_feature <span class="op">=</span> <span class="fl">3</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">rna_qc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_matrix_qc.html">get_matrix_qc</a></span><span class="op">(</span><span class="va">proj</span>, dataset_name <span class="op">=</span> <span class="st">"pbmc3k"</span>, assay_name <span class="op">=</span> <span class="st">"RNA"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="../reference/plot_knee.html">plot_knee</a></span><span class="op">(</span><span class="va">rna_qc</span><span class="op">)</span></span></code></pre></div>
-<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-7-1.png" width="576"></p>
+<span><span class="fu"><a href="../reference/plot_knee.html">plot_knee</a></span><span class="op">(</span><span class="va">rna_qc</span>, cutoff <span class="op">=</span> <span class="fl">1e3</span><span class="op">)</span></span></code></pre></div>
+<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-8-1.png" width="700"></p>
 </div>
 <div class="section level3">
 <h3 id="atac-qc">ATAC QC<a class="anchor" aria-label="anchor" href="#atac-qc"></a>
@@ -248,7 +246,7 @@ to inspect the distribution.</p>
 <p>Reference annotations are required for fragment QC calculations.
 MarchR exposes helpers that delegate to BPCells readers while persisting
 the reference on the project for later reuse.</p>
-<div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/set_gene_annotations.html">set_gene_annotations</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  annotation_type <span class="op">=</span> <span class="st">"transcripts"</span>,</span>
@@ -266,13 +264,29 @@ the reference on the project for later reuse.</p>
 <span>  <span class="va">proj</span>,</span>
 <span>  genome <span class="op">=</span> <span class="st">"hg38"</span>,</span>
 <span>  dir_name <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">data_dir</span>, <span class="st">"references"</span><span class="op">)</span></span>
-<span><span class="op">)</span></span></code></pre></div>
+<span><span class="op">)</span></span>
+<span><span class="va">proj</span></span></code></pre></div>
+<pre><code><span><span class="co">## MarchRProject Object</span></span>
+<span><span class="co">## Directory: /tmp/RtmpZXxPD9/marchr-pbmc3k/marchr_project</span></span>
+<span><span class="co">## 1 Dataset:</span></span>
+<span><span class="co">##   pbmc3k:</span></span>
+<span><span class="co">##     462264 cells: AAACAGCCAAATATCC-1, AAACAGCCAGGAACTG-1, AAACAGCCAGGCTTCG-1, AAACCAACACCTGCTC-1 ... ATCACCCTCCATAATG-1</span></span>
+<span><span class="co">##     Assays: RNA</span></span>
+<span><span class="co">##     Fragments: ATAC</span></span>
+<span><span class="co">## All datasets aligned.</span></span>
+<span><span class="co">## Assays:</span></span>
+<span><span class="co">##   RNA: </span></span>
+<span><span class="co">##     20589 features</span></span>
+<span><span class="co">## Genome object: </span></span>
+<span><span class="co">##   Chromosomes: </span></span>
+<span><span class="co">##     chr, start, end</span></span>
+<span><span class="co">##   Annotation names: </span></span>
+<span><span class="co">##     transcripts, blacklist</span></span></code></pre>
 <p>With genome assets recorded, run fragment QC. The wrapper keeps the
 full QC table under <code>proj$datasets$pbmc3k$qc_frags[["ATAC"]]</code>
 while dropping cells failing the fragment/TSS cutoffs.</p>
-<div class="sourceCode" id="cb9"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="st"><a href="https://patchwork.data-imaginist.com" class="external-link">"patchwork"</a></span><span class="op">)</span></span>
-<span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu">qc_fragments</span><span class="op">(</span></span>
+<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/qc_fragments.html">qc_fragments</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  dataset_name <span class="op">=</span> <span class="st">"pbmc3k"</span>,</span>
 <span>  frags_name <span class="op">=</span> <span class="st">"ATAC"</span>,</span>
@@ -283,17 +297,53 @@ while dropping cells failing the fragment/TSS cutoffs.</p>
 <span><span class="va">atac_qc</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_fragment_qc.html">get_fragment_qc</a></span><span class="op">(</span><span class="va">proj</span>, dataset_name <span class="op">=</span> <span class="st">"pbmc3k"</span>, frags_name <span class="op">=</span> <span class="st">"ATAC"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/plot_fragment_length.html" class="external-link">plot_fragment_length</a></span><span class="op">(</span><span class="fu"><a href="../reference/get_fragments.html">get_fragments</a></span><span class="op">(</span><span class="va">proj</span>, frags_name <span class="op">=</span> <span class="st">"ATAC"</span><span class="op">)</span><span class="op">)</span> <span class="op">+</span></span>
 <span>  <span class="fu"><a href="../reference/plot_tss.html">plot_tss</a></span><span class="op">(</span><span class="va">proj</span>, dataset_name <span class="op">=</span> <span class="st">"pbmc3k"</span>, frags_name <span class="op">=</span> <span class="st">"ATAC"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-9-1.png" width="576"></p>
+<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-10-1.png" width="700"></p>
 </div>
 <div class="section level3">
 <h3 id="align-filtered-cells">Align filtered cells<a class="anchor" aria-label="anchor" href="#align-filtered-cells"></a>
 </h3>
-<p>Because <code>qc_matrix()</code> and <code>qc_fragments()</code>
+<p>Because <code><a href="../reference/qc_matrix.html">qc_matrix()</a></code> and <code><a href="../reference/qc_fragments.html">qc_fragments()</a></code>
 filter independently, the intersection of surviving cells must be
 synchronized. <code><a href="../reference/align_cells.html">align_cells()</a></code> enforces a common cell order
 across every assay and fragment list in the selected dataset.</p>
-<div class="sourceCode" id="cb10"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/align_cells.html">align_cells</a></span><span class="op">(</span><span class="va">proj</span>, datasets <span class="op">=</span> <span class="st">"pbmc3k"</span>, how <span class="op">=</span> <span class="st">"intersect"</span><span class="op">)</span></span></code></pre></div>
+<p>Here is what an unaligned project looks like:</p>
+<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">proj</span></span></code></pre></div>
+<pre><code><span><span class="co">## MarchRProject Object</span></span>
+<span><span class="co">## Directory: /tmp/RtmpZXxPD9/marchr-pbmc3k/marchr_project</span></span>
+<span><span class="co">## 1 Dataset:</span></span>
+<span><span class="co">##   pbmc3k:</span></span>
+<span><span class="co">##     cells unaligned</span></span>
+<span><span class="co">##     Assays: RNA</span></span>
+<span><span class="co">##     Fragments: ATAC</span></span>
+<span><span class="co">## Assays:</span></span>
+<span><span class="co">##   RNA: </span></span>
+<span><span class="co">##     20589 features</span></span>
+<span><span class="co">## Genome object: </span></span>
+<span><span class="co">##   Chromosomes: </span></span>
+<span><span class="co">##     chr, start, end</span></span>
+<span><span class="co">##   Annotation names: </span></span>
+<span><span class="co">##     transcripts, blacklist</span></span></code></pre>
+<p>And what the aligned project looks like</p>
+<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/align_cells.html">align_cells</a></span><span class="op">(</span><span class="va">proj</span>, datasets <span class="op">=</span> <span class="st">"pbmc3k"</span>, how <span class="op">=</span> <span class="st">"intersect"</span><span class="op">)</span></span>
+<span><span class="va">proj</span></span></code></pre></div>
+<pre><code><span><span class="co">## MarchRProject Object</span></span>
+<span><span class="co">## Directory: /tmp/RtmpZXxPD9/marchr-pbmc3k/marchr_project</span></span>
+<span><span class="co">## 1 Dataset:</span></span>
+<span><span class="co">##   pbmc3k:</span></span>
+<span><span class="co">##     2600 cells: AAACAGCCAAATATCC-1, AAACAGCCAGGAACTG-1, AAACAGCCAGGCTTCG-1, AAACCAACACCTGCTC-1 ... TTTGTTGGTAGGTTTG-1</span></span>
+<span><span class="co">##     Assays: RNA</span></span>
+<span><span class="co">##     Fragments: ATAC</span></span>
+<span><span class="co">## All datasets aligned.</span></span>
+<span><span class="co">## Assays:</span></span>
+<span><span class="co">##   RNA: </span></span>
+<span><span class="co">##     20589 features</span></span>
+<span><span class="co">## Genome object: </span></span>
+<span><span class="co">##   Chromosomes: </span></span>
+<span><span class="co">##     chr, start, end</span></span>
+<span><span class="co">##   Annotation names: </span></span>
+<span><span class="co">##     transcripts, blacklist</span></span></code></pre>
 <p>At this point the dataset contains high-quality cells with matching
 RNA and ATAC modalities.</p>
 </div>
@@ -308,7 +358,7 @@ RNA and ATAC modalities.</p>
 log-normalized matrices while storing the result as a new assay. Here we
 keep the default <code>scale_factor</code> so the transformation mirrors
 the BPCells tutorial.</p>
-<div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/normalize.html">normalize_log</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  dataset_names <span class="op">=</span> <span class="st">"pbmc3k"</span>,</span>
@@ -318,18 +368,18 @@ the BPCells tutorial.</p>
 <p>Retrieve the normalized matrix and select variable genes with
 <code><a href="../reference/feature_selection.html">select_features_variance()</a></code>. This returns a tibble that we
 can reuse for feature-based subsetting.</p>
-<div class="sourceCode" id="cb12"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">rna_log</span> <span class="op">&lt;-</span> <span class="va">proj</span><span class="op">[[</span><span class="st">"RNA_log"</span>, <span class="st">"pbmc3k"</span><span class="op">]</span><span class="op">]</span></span>
 <span><span class="va">variable_genes</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/feature_selection.html">select_features_variance</a></span><span class="op">(</span></span>
 <span>  <span class="va">rna_log</span>,</span>
 <span>  num_feats <span class="op">=</span> <span class="fl">2000</span>,</span>
 <span>  normalize_method <span class="op">=</span> <span class="cn">NULL</span></span>
 <span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
-<span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">highly_variable</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
-<span>  <span class="fu"><a href="https://dplyr.tidyverse.org/reference/pull.html" class="external-link">pull</a></span><span class="op">(</span><span class="va">feature</span><span class="op">)</span></span></code></pre></div>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/filter.html" class="external-link">filter</a></span><span class="op">(</span><span class="va">highly_variable</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
+<span>  <span class="fu">dplyr</span><span class="fu">::</span><span class="fu"><a href="https://dplyr.tidyverse.org/reference/pull.html" class="external-link">pull</a></span><span class="op">(</span><span class="va">feature</span><span class="op">)</span></span></code></pre></div>
 <p>Subset the normalized assay to the top variable genes while
 preserving the counts assay for downstream analyses.</p>
-<div class="sourceCode" id="cb13"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/subset_assays.html">subset_assays</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  feature_subset <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span>RNA <span class="op">=</span> <span class="fu"><a href="../reference/get_feature_names.html">get_feature_names</a></span><span class="op">(</span><span class="va">proj</span>, <span class="st">"RNA"</span><span class="op">)</span><span class="op">$</span><span class="va">RNA</span>, RNA_log <span class="op">=</span> <span class="va">variable_genes</span><span class="op">)</span>,</span>
@@ -337,27 +387,34 @@ preserving the counts assay for downstream analyses.</p>
 <span><span class="op">)</span></span></code></pre></div>
 </div>
 <div class="section level3">
+<h3 id="dimensionality-reductions">Dimensionality Reductions<a class="anchor" aria-label="anchor" href="#dimensionality-reductions"></a>
+</h3>
+<p>While these functions provide good intermediate steps, we can also
+use our direct counts matrix instead and pass that into a dimensionality
+reduction. We provide (as of now) <code><a href="../reference/PCA.html">PCA()</a></code>,
+<code><a href="../reference/LSI.html">LSI()</a></code>, and <code><a href="../reference/IterativeLSI.html">IterativeLSI()</a></code>, which all expect
+raw counts as input.</p>
+</div>
+<div class="section level3">
 <h3 id="pca-embeddings-via-marchr-lsi">PCA embeddings via MarchR LSI<a class="anchor" aria-label="anchor" href="#pca-embeddings-via-marchr-lsi"></a>
 </h3>
-<p>MarchR’s <code><a href="../reference/LSI.html">LSI()</a></code> implementation performs TF-IDF
-normalization followed by PCA. When applied to RNA counts it effectively
-reproduces the PCA factorization used in the original vignette. We fit
-30 components and store both the dimensionality reduction and the
-per-dataset embeddings.</p>
-<div class="sourceCode" id="cb14"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/LSI.html">LSI</a></span><span class="op">(</span></span>
+<p>MarchR’s <code><a href="../reference/PCA.html">PCA()</a></code> implementation performs cell depth and
+log normalization, followed by variable feature selection and z-score
+normalization. This then applies a truncated SVD to yield both a
+dimensionality. reduction and the per-dataset embeddings.</p>
+<p>Under the hood, <code><a href="../reference/PCA.html">PCA()</a></code> also calls
+<code><a href="../reference/feature_selection.html">select_features_variance()</a></code> and
+<code><a href="../reference/normalize.html">normalize_log()</a></code>, so we do not have to pre-normalize our
+matrix.</p>
+<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/PCA.html">PCA</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
-<span>  dataset_names <span class="op">=</span> <span class="st">"pbmc3k"</span>,</span>
 <span>  assay_name <span class="op">=</span> <span class="st">"RNA"</span>,</span>
 <span>  output_assay_name <span class="op">=</span> <span class="st">"RNA_PCA"</span>,</span>
 <span>  dim_reduction_name <span class="op">=</span> <span class="st">"RNA_PCA"</span>,</span>
-<span>  n_dimensions <span class="op">=</span> <span class="fl">30L</span>,</span>
-<span>  scale_factor <span class="op">=</span> <span class="fl">1e4</span>,</span>
+<span>  n_dimensions <span class="op">=</span> <span class="fl">50L</span>,</span>
 <span>  overwrite <span class="op">=</span> <span class="cn">TRUE</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Matrix compression performs poorly with non-integers.</span></span>
-<span><span class="co">#&gt; <span style="color: #00BBBB;">•</span> Consider calling convert_matrix_type if a compressed integer matrix is intended.</span></span>
-<span><span class="co">#&gt; <span style="color: #555555;">This message is displayed once every 8 hours.</span></span></span></code></pre></div>
+<span><span class="op">)</span></span></code></pre></div>
 <p>Embeddings are accessible as an <code>IterableMatrix</code> via
 <code>proj[["RNA_PCA", "pbmc3k"]]</code>, while the fitted object
 (including feature loadings) can be recovered with
@@ -370,15 +427,20 @@ per-dataset embeddings.</p>
 perform Louvain clustering with BPCells utilities. Store the cluster
 labels back on the project as cell metadata, then compute a
 two-dimensional UMAP for visualization.</p>
-<div class="sourceCode" id="cb15"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">rna_pca</span> <span class="op">&lt;-</span> <span class="va">proj</span><span class="op">[[</span><span class="st">"RNA_PCA"</span>, <span class="st">"pbmc3k"</span><span class="op">]</span><span class="op">]</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">123</span><span class="op">)</span></span>
+<span><span class="va">rna_pca_reg_mat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="va">rna_pca</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">## Warning: Converting to a dense matrix may use excessive memory</span></span>
+<span><span class="co">## <span style="color: #555555;">This message is displayed once every 8 hours.</span></span></span></code></pre>
+<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/Random.html" class="external-link">set.seed</a></span><span class="op">(</span><span class="fl">12341512</span><span class="op">)</span></span>
 <span><span class="va">clusters</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_cells_graph.html" class="external-link">cluster_cells_graph</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="va">rna_pca</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>  knn_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/knn.html" class="external-link">knn_hnsw</a></span><span class="op">(</span>ef <span class="op">=</span> <span class="fl">500</span><span class="op">)</span>,</span>
+<span>  knn_to_graph_method <span class="op">=</span> <span class="va">knn_to_snn_graph</span>,</span>
+<span>  cluster_graph_method <span class="op">=</span> <span class="va">cluster_graph_louvain</span></span>
 <span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Converting to a dense matrix may use excessive memory</span></span>
-<span><span class="co">#&gt; <span style="color: #555555;">This message is displayed once every 8 hours.</span></span></span>
-<span></span>
+<span><span class="va">marchr_pca_ordered</span> <span class="op">&lt;-</span> <span class="va">rna_pca_reg_mat</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/order.html" class="external-link">order</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">rna_pca_reg_mat</span><span class="op">)</span><span class="op">)</span>,<span class="op">]</span></span>
 <span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu">add_cell_metadata_col</span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  values <span class="op">=</span> <span class="va">clusters</span>,</span>
@@ -388,11 +450,7 @@ two-dimensional UMAP for visualization.</p>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">rna_umap</span> <span class="op">&lt;-</span> <span class="fu">uwot</span><span class="fu">::</span><span class="fu"><a href="https://jlmelville.github.io/uwot/reference/umap.html" class="external-link">umap</a></span><span class="op">(</span></span>
-<span>  <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="va">rna_pca</span><span class="op">)</span><span class="op">)</span>,</span>
-<span>  n_neighbors <span class="op">=</span> <span class="fl">30</span>,</span>
-<span>  min_dist <span class="op">=</span> <span class="fl">0.3</span>,</span>
-<span>  metric <span class="op">=</span> <span class="st">"cosine"</span>,</span>
-<span>  ret_model <span class="op">=</span> <span class="cn">FALSE</span></span>
+<span>  <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="va">rna_pca</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/add_cell_metadata.html">add_cell_metadata</a></span><span class="op">(</span></span>
@@ -408,15 +466,55 @@ two-dimensional UMAP for visualization.</p>
 <p>Plot the embedding colored by cluster or gene expression. MarchR
 metadata live in plain data frames, so ggplot-based plotting is
 straightforward.</p>
-<div class="sourceCode" id="cb16"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/plot_embedding.html" class="external-link">plot_embedding</a></span><span class="op">(</span><span class="va">clusters</span>, <span class="va">rna_umap</span><span class="op">)</span></span></code></pre></div>
-<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-16-1.png" width="576"></p>
+<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-18-1.png" width="700"></p>
 <p>To overlay marker expression, pull vectors from the normalized assay
 and merge with the embedding data.</p>
-<div class="sourceCode" id="cb17"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="va">markers</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"MS4A1"</span>, <span class="st">"CD3D"</span>, <span class="st">"LYZ"</span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/plot_embedding.html" class="external-link">plot_embedding</a></span><span class="op">(</span>source <span class="op">=</span> <span class="va">proj</span><span class="op">[[</span><span class="st">"RNA"</span>, <span class="st">"pbmc3k"</span><span class="op">]</span><span class="op">]</span>, <span class="va">rna_umap</span>, features <span class="op">=</span> <span class="va">markers</span><span class="op">)</span></span></code></pre></div>
-<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-17-1.png" width="576"></p>
+<div class="sourceCode" id="cb24"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">features</span> <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"MS4A1"</span>, <span class="st">"GNLY"</span>, <span class="st">"CD3E"</span>, </span>
+<span>               <span class="st">"CD14"</span>, <span class="st">"FCER1A"</span>, <span class="st">"FCGR3A"</span>, </span>
+<span>               <span class="st">"LYZ"</span>, <span class="st">"CD4"</span>,<span class="st">"CD8"</span><span class="op">)</span></span>
+<span>               </span>
+<span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/plot_embedding.html" class="external-link">plot_embedding</a></span><span class="op">(</span>source <span class="op">=</span> <span class="va">proj</span><span class="op">[[</span><span class="st">"RNA"</span>, <span class="st">"pbmc3k"</span><span class="op">]</span><span class="op">]</span>, <span class="va">rna_umap</span>, features <span class="op">=</span> <span class="va">features</span><span class="op">)</span></span></code></pre></div>
+<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-19-1.png" width="700"></p>
+<p>We observe cluster-specific enrichment of B-cell marker MS4A1, T-cell
+marker CD3E, and Monocyte marker LYZ. This allows us to make some broad
+cell type groupings as follows:</p>
+<div class="sourceCode" id="cb25"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">cluster_annotations</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span></span>
+<span>  <span class="st">"1"</span> <span class="op">=</span> <span class="st">"NK"</span>,</span>
+<span>  <span class="st">"2"</span> <span class="op">=</span> <span class="st">"Mono"</span>,</span>
+<span>  <span class="st">"3"</span> <span class="op">=</span> <span class="st">"Mono"</span>,</span>
+<span>  <span class="st">"4"</span> <span class="op">=</span> <span class="st">"B"</span>,</span>
+<span>  <span class="st">"5"</span> <span class="op">=</span> <span class="st">"T"</span>,</span>
+<span>  <span class="st">"6"</span> <span class="op">=</span> <span class="st">"CD8 T"</span>,</span>
+<span>  <span class="st">"7"</span> <span class="op">=</span> <span class="st">"Mono"</span>,</span>
+<span>  <span class="st">"8"</span> <span class="op">=</span> <span class="st">"T"</span>,</span>
+<span>  <span class="st">"9"</span> <span class="op">=</span> <span class="st">"T"</span>,</span>
+<span>  <span class="st">"10"</span> <span class="op">=</span> <span class="st">"Mono"</span>,</span>
+<span>  <span class="st">"11"</span> <span class="op">=</span> <span class="st">"DC"</span>,</span>
+<span>  <span class="st">"12"</span> <span class="op">=</span> <span class="st">"DC"</span></span>
+<span><span class="op">)</span></span>
+<span><span class="va">cell_types</span> <span class="op">&lt;-</span> <span class="va">cluster_annotations</span><span class="op">[</span><span class="va">clusters</span><span class="op">]</span></span>
+<span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/plot_embedding.html" class="external-link">plot_embedding</a></span><span class="op">(</span><span class="va">cell_types</span>, <span class="va">rna_umap</span><span class="op">)</span></span></code></pre></div>
+<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-20-1.png" width="700"></p>
+<div class="sourceCode" id="cb26"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">cell_types</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span>
+<span><span class="fu">add_cell_metadata_col</span><span class="op">(</span></span>
+<span>  <span class="va">proj</span>,</span>
+<span>  values <span class="op">=</span> <span class="va">cell_types</span>,</span>
+<span>  col_name <span class="op">=</span> <span class="st">"cell_type"</span>,</span>
+<span>  dataset_name <span class="op">=</span> <span class="st">"pbmc3k"</span>,</span>
+<span>  overwrite <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> <span class="fu"><a href="../reference/get_cell_metadata.html">get_cell_metadata</a></span><span class="op">(</span><span class="st">"pbmc3k"</span>, add_dataset_column <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> <span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">##                    rna_cluster          1          2 cell_type</span></span>
+<span><span class="co">## AAACAGCCAAATATCC-1           1 -6.7673444  2.8621207        NK</span></span>
+<span><span class="co">## AAACAGCCAGGAACTG-1           2 12.1481238  0.1194369      Mono</span></span>
+<span><span class="co">## AAACAGCCAGGCTTCG-1           3 13.6543990 -2.7896650      Mono</span></span>
+<span><span class="co">## AAACCAACACCTGCTC-1           4  0.8121798 11.4395414         B</span></span>
+<span><span class="co">## AAACCAACAGATTCAT-1           1 -7.2252416  2.3703914        NK</span></span>
+<span><span class="co">## AAACCAACAGTTGCGT-1           5 -8.6593245 -2.4408805         T</span></span></code></pre>
 </div>
 </div>
 <div class="section level2">
@@ -429,7 +527,7 @@ and merge with the embedding data.</p>
 genome-wide accessibility assay. We reuse genome annotations stored on
 the project and write the new matrix as
 <code>ATAC_TileMatrix</code>.</p>
-<div class="sourceCode" id="cb18"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb28"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/add_tile_matrix.html">add_tile_matrix</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  dataset_names <span class="op">=</span> <span class="st">"pbmc3k"</span>,</span>
@@ -448,7 +546,7 @@ the project and write the new matrix as
 combining TF-IDF normalization, feature selection, clustering, and PCA
 in repeated rounds. The resulting embeddings are stored as both assays
 and a reusable dimensionality reduction object.</p>
-<div class="sourceCode" id="cb19"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb29"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/IterativeLSI.html">IterativeLSI</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  dataset_names <span class="op">=</span> <span class="st">"pbmc3k"</span>,</span>
@@ -460,28 +558,33 @@ and a reusable dimensionality reduction object.</p>
 <span>  scale_factor <span class="op">=</span> <span class="fl">1e4</span>,</span>
 <span>  overwrite <span class="op">=</span> <span class="cn">TRUE</span>,</span>
 <span>  threads <span class="op">=</span> <span class="fl">4</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:25:54 Starting Iterative LSI</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:25:54 Starting Iterative LSI iteration 1 of 2</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:25:54 Selecting features</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:25:59 Running LSI</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:00 Starting LSI</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:00 Normalizing matrix</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:05 Calculating SVD</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:14 Clustering LSI results</span></span>
-<span><span class="co">#&gt; Warning in .fn(threads = 4, verbose = FALSE, ...): KNN search didn't find</span></span>
-<span><span class="co">#&gt; self-neighbor for 2 datapoints. Try higher ef value</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:14 Pseudobulking matrix</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:29 Starting Iterative LSI iteration 2 of 2</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:29 Selecting features</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:32 Running LSI</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:33 Starting LSI</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:33 Normalizing matrix</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:36 Calculating SVD</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:26:46 Finished running Iterative LSI</span></span></code></pre></div>
+<span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">## 2025-09-23 19:56:42 Starting Iterative LSI</span></span></code></pre>
+<pre><code><span><span class="co">## 2025-09-23 19:56:42 Starting Iterative LSI iteration 1 of 2</span></span></code></pre>
+<pre><code><span><span class="co">## 2025-09-23 19:56:42 Selecting features</span></span></code></pre>
+<pre><code><span><span class="co">## 2025-09-23 19:56:46 Running LSI</span></span></code></pre>
+<pre><code><span><span class="co">## 2025-09-23 19:56:46 Starting LSI</span></span></code></pre>
+<pre><code><span><span class="co">## 2025-09-23 19:56:46 Normalizing matrix</span></span></code></pre>
+<pre><code><span><span class="co">## Warning: Matrix compression performs poorly with non-integers.</span></span>
+<span><span class="co">## <span style="color: #00BBBB;">•</span> Consider calling convert_matrix_type if a compressed integer matrix is intended.</span></span>
+<span><span class="co">## 2025-09-23 19:56:51 Calculating SVD</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">## 2025-09-23 19:57:00 Clustering LSI results</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">## <span style="color: #555555;">This message is displayed once every 8 hours.</span></span></span></code></pre>
+<pre><code><span><span class="co">## Warning in .fn(threads = 4, verbose = FALSE, ...): KNN search didn't find</span></span>
+<span><span class="co">## self-neighbor for 5 datapoints. Try higher ef value</span></span></code></pre>
+<pre><code><span><span class="co">## 2025-09-23 19:57:01 Pseudobulking matrix</span></span>
+<span><span class="co">## 2025-09-23 19:57:14 Starting Iterative LSI iteration 2 of 2</span></span>
+<span><span class="co">## 2025-09-23 19:57:14 Selecting features</span></span>
+<span><span class="co">## 2025-09-23 19:57:15 Running LSI</span></span>
+<span><span class="co">## 2025-09-23 19:57:16 Starting LSI</span></span>
+<span><span class="co">## 2025-09-23 19:57:16 Normalizing matrix</span></span>
+<span><span class="co">## 2025-09-23 19:57:21 Calculating SVD</span></span>
+<span><span class="co">## 2025-09-23 19:57:29 Finished running Iterative LSI</span></span></code></pre>
 <p>Obtain ATAC clusters and a UMAP layout the same way we did for
 RNA.</p>
-<div class="sourceCode" id="cb20"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb39"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">atac_lsi</span> <span class="op">&lt;-</span> <span class="va">proj</span><span class="op">[[</span><span class="st">"ATAC_LSI"</span>, <span class="st">"pbmc3k"</span><span class="op">]</span><span class="op">]</span></span>
 <span><span class="va">atac_clusters</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_cells_graph.html" class="external-link">cluster_cells_graph</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="va">atac_lsi</span><span class="op">)</span><span class="op">)</span>,</span>
@@ -506,7 +609,11 @@ RNA.</p>
 <span>  dataset_name <span class="op">=</span> <span class="st">"pbmc3k"</span>,</span>
 <span>  overwrite <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">atac_umap</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span></code></pre></div>
+<span><span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">atac_umap</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="cn">NULL</span></span>
+<span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/plot_embedding.html" class="external-link">plot_embedding</a></span><span class="op">(</span><span class="va">cell_types</span>, <span class="va">atac_umap</span><span class="op">)</span></span></code></pre></div>
+<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-24-1.png" width="700"></p>
+<p>We can see that the ATAC latent space broadly agrees with the
+RNA-base cell types.</p>
 </div>
 </div>
 <div class="section level2">
@@ -516,28 +623,29 @@ RNA.</p>
 then store the resulting matrices or metadata on the project. The
 following chunk performs tile-based peak detection, merges peaks, and
 inserts a peak-by-cell count matrix as a new assay.</p>
-<div class="sourceCode" id="cb21"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb40"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">frags_obj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_fragments.html">get_fragments</a></span><span class="op">(</span><span class="va">proj</span>, <span class="st">"pbmc3k"</span>, <span class="st">"ATAC"</span><span class="op">)</span></span>
-<span><span class="va">cell_meta</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_cell_metadata.html">get_cell_metadata</a></span><span class="op">(</span><span class="va">proj</span>, <span class="st">"pbmc3k"</span><span class="op">)</span></span>
 <span><span class="va">cell_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/IterableFragments-methods.html" class="external-link">cellNames</a></span><span class="op">(</span><span class="va">frags_obj</span><span class="op">)</span></span>
-<span><span class="va">cell_clusters</span> <span class="op">&lt;-</span> <span class="va">cell_meta</span><span class="op">$</span><span class="va">rna_cluster</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/r/base/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">cell_ids</span>, <span class="fu"><a href="https://rdrr.io/r/base/colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">cell_meta</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">cell_clusters</span> <span class="op">&lt;-</span> <span class="va">cell_types</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">cell_clusters</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">cell_ids</span></span>
 <span></span>
 <span><span class="va">peaks_by_group</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/call_peaks_macs.html" class="external-link">call_peaks_macs</a></span><span class="op">(</span></span>
 <span>  <span class="va">frags_obj</span>,</span>
 <span>  path <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">data_dir</span>, <span class="st">"macs3_peaks"</span><span class="op">)</span>,</span>
 <span>  macs_executable <span class="op">=</span> <span class="st">"/home/imman/miniconda3/bin/macs3"</span>,</span>
-<span>  cell_groups <span class="op">=</span> <span class="va">cell_clusters</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span>, threads <span class="op">=</span> <span class="fl">4</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; 2025-09-19 21:27:00 Finished writing bed files</span></span>
-<span><span class="va">combined_peaks</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/merge_peaks_iterative.html" class="external-link">merge_peaks_iterative</a></span><span class="op">(</span><span class="va">peaks_by_group</span><span class="op">)</span></span>
+<span>  cell_groups <span class="op">=</span> <span class="va">cell_types</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span>, threads <span class="op">=</span> <span class="fl">4</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">## 2025-09-23 19:57:42 Finished writing bed files</span></span></code></pre>
+<div class="sourceCode" id="cb42"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">combined_peaks</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/merge_peaks_iterative.html" class="external-link">merge_peaks_iterative</a></span><span class="op">(</span><span class="va">peaks_by_group</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">peak_mat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/peak_matrix.html" class="external-link">peak_matrix</a></span><span class="op">(</span></span>
 <span>  fragments <span class="op">=</span> <span class="va">frags_obj</span>,</span>
 <span>  ranges <span class="op">=</span> <span class="va">combined_peaks</span></span>
-<span><span class="op">)</span></span>
-<span><span class="co">#&gt; Warning: Peaks given out of order. Reordering with order_ranges()</span></span>
-<span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/add_matrix.html">add_matrix</a></span><span class="op">(</span></span>
+<span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">## Warning: Peaks given out of order. Reordering with order_ranges()</span></span></code></pre>
+<div class="sourceCode" id="cb44"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/add_matrix.html">add_matrix</a></span><span class="op">(</span></span>
 <span>  <span class="va">proj</span>,</span>
 <span>  mat <span class="op">=</span> <span class="va">peak_mat</span>,</span>
 <span>  mat_name <span class="op">=</span> <span class="st">"ATAC_Peaks"</span>,</span>
@@ -550,7 +658,7 @@ inserts a peak-by-cell count matrix as a new assay.</p>
 </h2>
 <p>Once peaks are called we can scan for motif occurrences and plot
 aggregate footprints grouped by the MarchR cluster assignments.</p>
-<div class="sourceCode" id="cb22"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb45"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/message.html" class="external-link">suppressPackageStartupMessages</a></span><span class="op">(</span><span class="op">{</span></span>
 <span>  <span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://bioconductor.org/packages/GenomicRanges" class="external-link">GenomicRanges</a></span><span class="op">)</span></span>
 <span>  <span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">motifmatchr</span><span class="op">)</span></span>
@@ -570,26 +678,27 @@ aggregate footprints grouped by the MarchR cluster assignments.</p>
 <span>  <span class="va">motif_positions</span> <span class="op">&lt;-</span> <span class="fu">motifmatchr</span><span class="fu">::</span><span class="fu"><a href="https://rdrr.io/pkg/motifmatchr/man/matchMotifs.html" class="external-link">matchMotifs</a></span><span class="op">(</span></span>
 <span>      <span class="fu">chromVARmotifs</span><span class="fu">::</span><span class="va"><a href="https://rdrr.io/pkg/chromVARmotifs/man/human_pwms_v2.html" class="external-link">human_pwms_v2</a></span><span class="op">[</span><span class="va">selected_motifs</span><span class="op">]</span>, </span>
 <span>      <span class="va">peaks_gr</span>, genome<span class="op">=</span><span class="st">"hg38"</span>, out<span class="op">=</span><span class="st">"positions"</span><span class="op">)</span></span>
-<span><span class="op">}</span><span class="op">)</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Attaching package: 'Biostrings'</span></span>
-<span><span class="co">#&gt; The following object is masked from 'package:base':</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;     strsplit</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt; Attaching package: 'rtracklayer'</span></span>
-<span><span class="co">#&gt; The following object is masked from 'package:BiocIO':</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;     FileForFormat</span></span>
-<span><span class="co">#&gt; The following object is masked from 'package:MarchR':</span></span>
-<span><span class="co">#&gt; </span></span>
-<span><span class="co">#&gt;     Genome</span></span>
-<span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">motif_positions</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">selected_motifs</span><span class="op">)</span></span>
+<span><span class="op">}</span><span class="op">)</span></span></code></pre></div>
+<pre><code><span><span class="co">## </span></span>
+<span><span class="co">## Attaching package: 'Biostrings'</span></span></code></pre>
+<pre><code><span><span class="co">## The following object is masked from 'package:base':</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">##     strsplit</span></span></code></pre>
+<pre><code><span><span class="co">## </span></span>
+<span><span class="co">## Attaching package: 'rtracklayer'</span></span></code></pre>
+<pre><code><span><span class="co">## The following object is masked from 'package:BiocIO':</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">##     FileForFormat</span></span></code></pre>
+<pre><code><span><span class="co">## The following object is masked from 'package:MarchR':</span></span>
+<span><span class="co">## </span></span>
+<span><span class="co">##     Genome</span></span></code></pre>
+<div class="sourceCode" id="cb51"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">motif_positions</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">selected_motifs</span><span class="op">)</span></span>
 <span></span>
 <span><span class="va">frags_obj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_fragments.html">get_fragments</a></span><span class="op">(</span><span class="va">proj</span>, <span class="st">"pbmc3k"</span>, <span class="st">"ATAC"</span><span class="op">)</span></span>
 <span><span class="va">cell_meta</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/get_cell_metadata.html">get_cell_metadata</a></span><span class="op">(</span><span class="va">proj</span>, <span class="st">"pbmc3k"</span><span class="op">)</span></span>
 <span><span class="va">cell_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/IterableFragments-methods.html" class="external-link">cellNames</a></span><span class="op">(</span><span class="va">frags_obj</span><span class="op">)</span></span>
-<span><span class="va">cell_groups</span> <span class="op">&lt;-</span> <span class="va">cell_meta</span><span class="op">$</span><span class="va">atac_cluster</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/pkg/BiocGenerics/man/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">cell_ids</span>, <span class="fu"><a href="https://rdrr.io/pkg/BiocGenerics/man/row_colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">cell_meta</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">cell_groups</span> <span class="op">&lt;-</span> <span class="va">cell_types</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">cell_groups</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">cell_ids</span></span>
 <span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/plot_tf_footprint.html" class="external-link">plot_tf_footprint</a></span><span class="op">(</span></span>
 <span>  <span class="va">frags_obj</span>,</span>
@@ -599,8 +708,25 @@ aggregate footprints grouped by the MarchR cluster assignments.</p>
 <span>  smooth <span class="op">=</span> <span class="fl">2</span>,</span>
 <span>  zero_based_coords <span class="op">=</span> <span class="cn">TRUE</span></span>
 <span><span class="op">)</span> <span class="op">+</span></span>
-<span>  <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>title <span class="op">=</span> <span class="st">"CEBPA footprint"</span><span class="op">)</span></span></code></pre></div>
-<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-22-1.png" width="576"></p>
+<span>  <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>title <span class="op">=</span> <span class="st">"CEBPA footprint"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-26-1.png" width="700"></p>
+<p>We can also use the patchwork library to show multiple plots in a
+grid, highlighting cell-type-specific factors as well as general factors
+like CTCF.</p>
+<div class="sourceCode" id="cb52"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="va">footprint_plots</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="op">)</span></span>
+<span><span class="kw">for</span> <span class="op">(</span><span class="va">motif</span> <span class="kw">in</span> <span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">selected_motifs</span><span class="op">)</span><span class="op">)</span> <span class="op">{</span></span>
+<span>  <span class="va">footprint_plots</span><span class="op">[[</span><span class="va">motif</span><span class="op">]</span><span class="op">]</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/plot_tf_footprint.html" class="external-link">plot_tf_footprint</a></span><span class="op">(</span></span>
+<span>    <span class="va">frags_obj</span>,</span>
+<span>    <span class="va">motif_positions</span><span class="op">[[</span><span class="va">motif</span><span class="op">]</span><span class="op">]</span>,</span>
+<span>    cell_groups <span class="op">=</span> <span class="va">cell_groups</span>,</span>
+<span>    flank <span class="op">=</span> <span class="fl">250</span>,</span>
+<span>    smooth <span class="op">=</span> <span class="fl">2</span>,</span>
+<span>    zero_based_coords <span class="op">=</span> <span class="cn">TRUE</span></span>
+<span>  <span class="op">)</span> <span class="op">+</span> <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/labs.html" class="external-link">labs</a></span><span class="op">(</span>title <span class="op">=</span> <span class="va">motif</span><span class="op">)</span></span>
+<span><span class="op">}</span></span>
+<span><span class="fu">patchwork</span><span class="fu">::</span><span class="fu"><a href="https://patchwork.data-imaginist.com/reference/wrap_plots.html" class="external-link">wrap_plots</a></span><span class="op">(</span><span class="va">footprint_plots</span>, guides <span class="op">=</span> <span class="st">"collect"</span><span class="op">)</span></span></code></pre></div>
+<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-27-1.png" width="1152"></p>
 </div>
 <div class="section level2">
 <h2 id="genome-accessibility-tracks">Genome accessibility tracks<a class="anchor" aria-label="anchor" href="#genome-accessibility-tracks"></a>
@@ -609,7 +735,7 @@ aggregate footprints grouped by the MarchR cluster assignments.</p>
 project. MarchR keeps track of genome annotations, fragment objects, and
 per-cell read counts so we can combine them with BPCells track plotting
 helpers.</p>
-<div class="sourceCode" id="cb23"><pre class="downlit sourceCode r">
+<div class="sourceCode" id="cb53"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">region</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/gene_region.html" class="external-link">gene_region</a></span><span class="op">(</span></span>
 <span>  <span class="fu"><a href="../reference/get_gene_annotations.html">get_gene_annotations</a></span><span class="op">(</span><span class="va">proj</span>, <span class="st">"transcripts"</span><span class="op">)</span>,</span>
 <span>  <span class="st">"CD19"</span>,</span>
@@ -620,7 +746,7 @@ helpers.</p>
 <span><span class="va">cell_ids</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/IterableFragments-methods.html" class="external-link">cellNames</a></span><span class="op">(</span><span class="va">frags_obj</span><span class="op">)</span></span>
 <span><span class="va">read_counts</span> <span class="op">&lt;-</span> <span class="va">atac_qc</span><span class="op">$</span><span class="va">nFrags</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/pkg/BiocGenerics/man/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">cell_ids</span>, <span class="va">atac_qc</span><span class="op">$</span><span class="va">cellName</span><span class="op">)</span><span class="op">]</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">read_counts</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">cell_ids</span></span>
-<span><span class="va">cell_groups</span> <span class="op">&lt;-</span> <span class="va">cell_meta</span><span class="op">$</span><span class="va">atac_cluster</span><span class="op">[</span><span class="fu"><a href="https://rdrr.io/pkg/BiocGenerics/man/match.html" class="external-link">match</a></span><span class="op">(</span><span class="va">cell_ids</span>, <span class="fu"><a href="https://rdrr.io/pkg/BiocGenerics/man/row_colnames.html" class="external-link">rownames</a></span><span class="op">(</span><span class="va">cell_meta</span><span class="op">)</span><span class="op">)</span><span class="op">]</span></span>
+<span><span class="va">cell_groups</span> <span class="op">&lt;-</span> <span class="va">cell_types</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/names.html" class="external-link">names</a></span><span class="op">(</span><span class="va">cell_groups</span><span class="op">)</span> <span class="op">&lt;-</span> <span class="va">cell_ids</span></span>
 <span></span>
 <span><span class="va">coverage_plot</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/trackplot_coverage.html" class="external-link">trackplot_coverage</a></span><span class="op">(</span></span>
@@ -635,8 +761,8 @@ helpers.</p>
 <span><span class="va">gene_plot</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/trackplot_gene.html" class="external-link">trackplot_gene</a></span><span class="op">(</span><span class="va">transcripts</span>, <span class="va">region</span><span class="op">)</span></span>
 <span><span class="va">scalebar_plot</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/trackplot_scalebar.html" class="external-link">trackplot_scalebar</a></span><span class="op">(</span><span class="va">region</span><span class="op">)</span></span>
 <span></span>
-<span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/trackplot_combine.html" class="external-link">trackplot_combine</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">scalebar_plot</span>, <span class="va">coverage_plot</span>, <span class="va">gene_plot</span> <span class="op">+</span> <span class="fu"><a href="https://ggplot2.tidyverse.org/reference/guides.html" class="external-link">guides</a></span><span class="op">(</span>color <span class="op">=</span> <span class="st">"none"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
-<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-23-1.png" width="576"></p>
+<span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/trackplot_combine.html" class="external-link">trackplot_combine</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/list.html" class="external-link">list</a></span><span class="op">(</span><span class="va">scalebar_plot</span>, <span class="va">coverage_plot</span>, <span class="va">gene_plot</span> <span class="op">+</span> <span class="fu">ggplot2</span><span class="fu">::</span><span class="fu"><a href="https://ggplot2.tidyverse.org/reference/guides.html" class="external-link">guides</a></span><span class="op">(</span>color <span class="op">=</span> <span class="st">"none"</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span></code></pre></div>
+<p><img src="marchr_pbmc3k_files/figure-html/unnamed-chunk-28-1.png" width="700"></p>
 </div>
 <div class="section level2">
 <h2 id="summary">Summary<a class="anchor" aria-label="anchor" href="#summary"></a>
@@ -646,7 +772,7 @@ helpers.</p>
 metadata while exposing high-level wrappers around BPCells
 pipelines.</li>
 <li>
-<code>qc_matrix()</code> and <code>qc_fragments()</code> provide
+<code><a href="../reference/qc_matrix.html">qc_matrix()</a></code> and <code><a href="../reference/qc_fragments.html">qc_fragments()</a></code> provide
 modality-specific filtering; always follow them with
 <code><a href="../reference/align_cells.html">align_cells()</a></code> to guarantee matching cells across
 assays.</li>

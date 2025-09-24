@@ -3,7 +3,7 @@ pkgdown: 2.1.1
 pkgdown_sha: ~
 articles:
   marchr_pbmc3k: marchr_pbmc3k.html
-last_built: 2025-09-20T04:23Z
+last_built: 2025-09-24T02:55Z
 urls:
   reference: file:///C:/Users/ImmanuelDesktop/PycharmProjects/MarchR/docs/index.html/reference
   article: file:///C:/Users/ImmanuelDesktop/PycharmProjects/MarchR/docs/index.html/articles

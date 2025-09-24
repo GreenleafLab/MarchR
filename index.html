@@ -79,7 +79,7 @@
 <li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="search.json">
 </form></li>
-<li class="nav-item"><a class="external-link nav-link" href="https://github.com/bpcells/MarchR" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
+<li class="nav-item"><a class="external-link nav-link" href="https://github.com/GreenleafLab/MarchR" aria-label="GitHub"><span class="fa fab fa-github fa-lg"></span></a></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-lightswitch" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true" aria-label="Light switch"><span class="fa fa-sun"></span></button>
   <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="dropdown-lightswitch">
@@ -98,12 +98,119 @@
   <main id="main" class="col-md-9"><div class="section level1">
 <div class="page-header"><h1 id="marchr">MarchR<a class="anchor" aria-label="anchor" href="#marchr"></a>
 </h1></div>
-<p>wip</p>
+<!-- badges: start -->
+
+<div class="section level2">
+<h2 id="multi-assay-multi-dataset-disk-backed-analysis">Multi-Assay Multi-Dataset Disk-Backed Analysis<a class="anchor" aria-label="anchor" href="#multi-assay-multi-dataset-disk-backed-analysis"></a>
+</h2>
+<p>MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of <a href="https://github.com/bnprks/BPCells" class="external-link">BPCells</a>. It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.</p>
+<div class="section level3">
+<h3 id="key-features">Key Features<a class="anchor" aria-label="anchor" href="#key-features"></a>
+</h3>
+<ul>
+<li>
+<strong>Disk-backed storage</strong>: Handle datasets larger than memory using BPCells</li>
+<li>
+<strong>Multi-assay support</strong>: Integrate gene expression, ATAC-seq, and other omics data</li>
+<li>
+<strong>Project-level organization</strong>: Manage multiple related datasets together</li>
+<li>
+<strong>Cell alignment</strong>: Ensure consistent cell identities across matrices and fragments</li>
+<li>
+<strong>Quality control</strong>: Built-in QC metrics for matrices and fragments</li>
+<li>
+<strong>Dimensionality reduction</strong>: LSI, Iterative LSI, and Harmony integration</li>
+<li>
+<strong>Feature selection</strong>: Multiple strategies for identifying informative features</li>
+</ul>
+</div>
+<div class="section level3">
+<h3 id="installation">Installation<a class="anchor" aria-label="anchor" href="#installation"></a>
+</h3>
+<p>Install the development version from GitHub:</p>
+<pre><code><span><span class="co"># Install MarchR</span></span>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"GreenleafLab/MarchR"</span><span class="op">)</span></span></code></pre>
+</div>
+<div class="section level3">
+<h3 id="quick-start">Quick Start<a class="anchor" aria-label="anchor" href="#quick-start"></a>
+</h3>
+<div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://dplyr.tidyverse.org" class="external-link">dplyr</a></span><span class="op">)</span></span>
+<span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">MarchR</span><span class="op">)</span></span>
+<span></span>
+<span></span>
+<span><span class="co"># Create a new MarchR project</span></span>
+<span><span class="va">project</span> <span class="op">&lt;-</span> <span class="fu">MarchRProject</span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Add a genome to the project</span></span>
+<span><span class="va">project</span> <span class="op">&lt;-</span> <span class="va">project</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> </span>
+<span>  <span class="fu"><a href="reference/set_gene_annotations.html">set_gene_annotations</a></span><span class="op">(</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> </span>
+<span>  <span class="fu"><a href="reference/set_blacklist.html">set_blacklist</a></span><span class="op">(</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> </span>
+<span>  <span class="fu"><a href="reference/set_chrom_sizes.html">set_chrom_sizes</a></span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Add matrices and fragments to datasets</span></span>
+<span><span class="va">rna_mat</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/demo_data.html" class="external-link">get_demo_mat</a></span><span class="op">(</span>filter_qc <span class="op">=</span> <span class="cn">FALSE</span>, subset <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">frags</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/demo_data.html" class="external-link">get_demo_frags</a></span><span class="op">(</span>filter_qc <span class="op">=</span> <span class="cn">FALSE</span>, subset <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span></span>
+<span><span class="va">project</span> <span class="op">&lt;-</span> <span class="va">project</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
+<span>  <span class="fu"><a href="reference/add_matrix.html">add_matrix</a></span><span class="op">(</span><span class="va">rna_mat</span>, dataset_name <span class="op">=</span> <span class="st">"pbmc"</span>, mat_name <span class="op">=</span> <span class="st">"RNA"</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
+<span>  <span class="fu"><a href="reference/add_fragments.html">add_fragments</a></span><span class="op">(</span><span class="va">frags</span>, dataset_name <span class="op">=</span> <span class="st">"pbmc"</span>, frags_name <span class="op">=</span> <span class="st">"ATAC"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Run quality control</span></span>
+<span><span class="va">project</span> <span class="op">&lt;-</span> <span class="va">project</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
+<span>  <span class="fu"><a href="reference/qc_matrix.html">qc_matrix</a></span><span class="op">(</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
+<span>  <span class="fu"><a href="reference/qc_fragments.html">qc_fragments</a></span><span class="op">(</span><span class="op">)</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> </span>
+<span>  <span class="fu"><a href="reference/align_cells.html">align_cells</a></span><span class="op">(</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Perform dimensionality reduction</span></span>
+<span><span class="va">project</span> <span class="op">&lt;-</span> <span class="va">project</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span></span>
+<span>  <span class="fu"><a href="reference/LSI.html">LSI</a></span><span class="op">(</span>dataset_name <span class="op">=</span> <span class="st">"pbmc"</span>, assay_name <span class="op">=</span> <span class="st">"RNA"</span>, output_assay_name <span class="op">=</span> <span class="st">"LSI"</span><span class="op">)</span></span>
+<span><span class="co"># Get clusters</span></span>
+<span><span class="va">clusts</span> <span class="op">&lt;-</span> <span class="fu">BPCells</span><span class="fu">::</span><span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_cells_graph.html" class="external-link">cluster_cells_graph</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/matrix.html" class="external-link">as.matrix</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/t.html" class="external-link">t</a></span><span class="op">(</span><span class="va">project</span><span class="op">[[</span><span class="st">"LSI"</span>,<span class="op">]</span><span class="op">]</span><span class="op">)</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Add cell metadata to project</span></span>
+<span><span class="va">project</span> <span class="op">&lt;-</span> <span class="va">project</span> <span class="op"><a href="https://magrittr.tidyverse.org/reference/pipe.html" class="external-link">%&gt;%</a></span> <span class="fu">add_cell_metadata_col</span><span class="op">(</span><span class="va">clusts</span>, <span class="st">"RNA_Clusts"</span>, dataset_name <span class="op">=</span> <span class="st">"pbmc"</span><span class="op">)</span></span>
+<span></span>
+<span><span class="fu"><a href="https://rdrr.io/r/utils/head.html" class="external-link">head</a></span><span class="op">(</span><span class="fu"><a href="reference/get_cell_metadata.html">get_cell_metadata</a></span><span class="op">(</span><span class="va">project</span>, dataset_names <span class="op">=</span> <span class="st">"pbmc"</span>, add_dataset_column <span class="op">=</span> <span class="cn">FALSE</span><span class="op">)</span><span class="op">)</span></span>
+<span></span>
+<span><span class="co"># Visualize project structure</span></span>
+<span><span class="va">project</span></span></code></pre></div>
+</div>
+<div class="section level3">
+<h3 id="core-architecture">Core Architecture<a class="anchor" aria-label="anchor" href="#core-architecture"></a>
+</h3>
+<p>MarchR is built around three main classes:</p>
+<ul>
+<li>
+<strong><code>MarchRProject</code></strong>: Top-level container for multiple datasets</li>
+<li>
+<strong><code>MarchRDataset</code></strong>: Single dataset containing aligned matrices, fragments, and metadata<br>
+</li>
+<li>
+<strong><code>Genome</code></strong>: Reference genome information and annotations</li>
+</ul>
+</div>
+<div class="section level3">
+<h3 id="documentation">Documentation<a class="anchor" aria-label="anchor" href="#documentation"></a>
+</h3>
+<ul>
+<li><a href="articles/marchr_pbmc3k.html">Getting Started Tutorial</a></li>
+<li><a href="reference/index.html">Function Reference</a></li>
+<li><a href="https://github.com/GreenleafLab/MarchR" class="external-link">GitHub Repository</a></li>
+</ul>
+</div>
+<div class="section level3">
+<h3 id="citation">Citation<a class="anchor" aria-label="anchor" href="#citation"></a>
+</h3>
+<p>If you use MarchR in your research, please cite:</p>
+<pre><code>Abdi, I. (2025). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.
+R package version 0.0.1. https://github.com/GreenleafLab/MarchR</code></pre>
+</div>
+</div>
 </div>
   </main><aside class="col-md-3"><div class="links">
 <h2 data-toc-skip>Links</h2>
 <ul class="list-unstyled">
-<li><a href="https://github.com/bpcells/MarchR" class="external-link">Browse source code</a></li>
+<li><a href="https://github.com/GreenleafLab/MarchR" class="external-link">Browse source code</a></li>
 </ul>
 </div>
 
@@ -130,7 +237,12 @@
 </ul>
 </div>
 
-
+<div class="dev-status">
+<h2 data-toc-skip>Dev status</h2>
+<ul class="list-unstyled">
+<li><a href="https://github.com/GreenleafLab/MarchR/actions" class="external-link"><img src="https://github.com/GreenleafLab/MarchR/workflows/R-CMD-check/badge.svg" alt="R-CMD-check"></a></li>
+</ul>
+</div>
 
   </aside>
 </div>
