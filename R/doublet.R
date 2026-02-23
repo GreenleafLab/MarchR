@@ -134,7 +134,8 @@ add_doublet_scores.default <- function(
   )
 
   list(
-    scores = cbind(project_res$umap_cells, scores),
+    scores = scores,
+    umap_cells = project_res$umap_cells,
     umap_doublets = project_res$umap_doublets
   )
 }
@@ -195,9 +196,9 @@ add_doublet_scores.MarchRProject <- function(
   # Store Doublet Scores and UMAP Cells as metadata
   cell_metadata <- get_cell_metadata(proj, dataset_names = dataset_name, add_dataset_column = FALSE)
   if (nrow(cell_metadata) == 0) {
-    metadata <- as.matrix(doublet_info$scores)
+    metadata <- as.matrix(cbind(doublet_info$umap_cells, doublet_info$scores))
   } else {
-    metadata <- cbind(cell_metadata, as.matrix(doublet_info$scores))
+    metadata <- cbind(cell_metadata, as.matrix(cbind(doublet_info$umap_cells, doublet_info$scores)))
   }
   x <- add_cell_metadata(
     x,
@@ -206,13 +207,13 @@ add_doublet_scores.MarchRProject <- function(
     overwrite = TRUE
   )
 
-  x$datasets$pbmc3k$sim_doublets <- doublet_info$umap_doublets
-  # Add Doublet UMAP to project
-  # x <- add_doublet_UMAP(
-  #   x,
-  #   dataset_name = dataset_name,
-  #   overwrite = TRUE
-  # )
+  # Add Doublet UMAP matrix to project dataset
+  x <- add_doublet_umap(
+    x,
+    umap_doublets = doublet_info$umap_doublets,
+    dataset_name = dataset_name,
+    overwrite = TRUE
+  )
 
   return(x)
 }
@@ -373,6 +374,7 @@ simulate_doublets.default <- function(
 
   return(umap_model)
 }
+
 ########################################################################
 # project_doublets() method definition
 ########################################################################
@@ -485,8 +487,8 @@ project_doublets.default <- function(
       umap_model,
       verbose = verbose
     )
-    colnames(umap_cells) <- c("doublet_UMAP1", "doublet_UMAP2")
-    colnames(umap_doublets) <- c("doublet_UMAP1", "doublet_UMAP2")
+    colnames(umap_cells) <- c("UMAP1", "UMAP2")
+    colnames(umap_doublets) <- c("UMAP1", "UMAP2")
   } else {
     umap_cells <- NULL
     umap_doublets <- NULL
@@ -613,7 +615,6 @@ score_doublets.default <- function(
   umap_cells <- as.matrix(project_res$umap_cells)
   umap_doublets <- as.matrix(project_res$umap_doublets)
 
-
   # Depending on knn_methods argument AND correlation validation, choose dim reduction to run
   # Check if umap_cells is empty (NULL model)
   if (knn_method == "LSI" || (is.null(umap_cells))) {
@@ -647,3 +648,167 @@ score_doublets.default <- function(
 
   return(as.matrix(scores))
 }
+
+
+########################################################################
+# Doublet UMAP MarchRProject Storage
+########################################################################
+
+#' Simulated doublet UMAP coordinates cannot be stored as standard cell_metadata
+#' or as assays as the number of rows may not align with dataset cells (n_doublets x n_trials)
+#'
+#' Instead they are stored as a named matrix directly on the dataset as `doublet_umap`
+#' Operations can be performed on this matrix with `get_doublet_umap()`, `add_doublet_umap()`, and `remove_doublet_umap()`
+
+
+########################################################################
+# add_cell_metadata() method definition
+########################################################################
+#' Store a simulated doublet UMAP coordinates on a dataset
+#'
+#' @param proj (MarchRProject or MarchRDataset)
+#' @param umap_doublets (matrix or IterableMatrix) Simulated doublet UMAP with shape \code{(n_doublets × n_trials) × 2}.
+#' @param dataset_name (character) Name of dataset to store matrix on.
+#' @param overwrite (logical) Overwrite existing entry. Default FALSE.
+#' @param ... Additional arguments passed to methods.
+#'
+#' @return MarchRProject or MarchRDataset modified to include UMAP doublet embedding matrix
+#' @export
+add_doublet_umap <- function(proj, umap_doublets, ...) {
+  UseMethod("add_doublet_umap")
+}
+
+#' @export
+#' @rdname add_doublet_umap
+add_doublet_umap.MarchRDataset <- function(
+  proj,
+  umap_doublets,
+  overwrite = FALSE
+) {
+  assert_is_mat(umap_doublets)
+
+  if (!overwrite && (!is.null(proj$doublet_umap))) {
+    rlang::abort(
+      "A Doublet UMAP already exists on dataset. Use overwrite = TRUE.",
+    )
+  }
+
+  # Ensure columns are properly named
+  if (is.null(colnames(umap_doublets))) {
+    colnames(umap_doublets) <- paste0("UMAP", seq_len(ncol(umap_doublets)))
+  }
+
+  proj$doublet_umap <- data.frame(umap_doublets)
+  return(proj)
+}
+
+#' @export
+#' @rdname add_doublet_umap
+add_doublet_umap.MarchRProject <- function(
+  proj,
+  umap_doublets,
+  dataset_name = character(0),
+  overwrite = FALSE
+) {
+  dataset_name <- select_dataset_names(proj, dataset_name)
+  assert_len(dataset_name, 1)   # doublet UMAP is per-sample
+
+  proj$datasets[[dataset_name]] <- add_doublet_umap.MarchRDataset(
+    proj$datasets[[dataset_name]],
+    umap_doublets = umap_doublets,
+    overwrite = overwrite
+  )
+  return(proj)
+}
+
+########################################################################
+# get_doublet_umap() method definition
+########################################################################
+
+#' Retrieve simulated doublet UMAP from a dataset
+#'
+#' @param proj (MarchRProject or MarchRDataset)
+#' @param dataset_name (character) For MarchRProject only.
+#' @param ... Additional arguments passed to methods.
+#'
+#' @return UMAP doublet embedding matrix
+#' @export
+get_doublet_umap <- function(proj, ...) {
+  UseMethod("get_doublet_umap")
+}
+
+#' @export
+#' @rdname get_doublet_umap
+get_doublet_umap.MarchRDataset <- function(
+  proj
+) {
+  if (is.null(proj$doublet_umap)) {
+    rlang::abort(
+      "Doublet UMAP not found."
+    )
+  }
+  return(proj$doublet_umap)
+}
+
+#' @export
+#' @rdname get_doublet_umap
+get_doublet_umap.MarchRProject <- function(
+  proj,
+  dataset_name = character(0)
+) {
+  dataset_name <- select_dataset_names(proj, dataset_name)
+  assert_len(dataset_name, 1)
+
+  get_doublet_umap.MarchRDataset(proj$datasets[[dataset_name]])
+}
+
+########################################################################
+# remove_doublet_umap() method definition
+########################################################################
+
+#' Remove doublet_umap matrix from a dataset
+#'
+#' Called automatically by \code{filter_doublets} to remove stale doublet
+#' embeddings from project after cells have been removed.
+#'
+#' @param proj (MarchRProject or MarchRDataset)
+#' @param dataset_name (character) For MarchRProject only.
+#' @param ... Additional arguments passed to methods.
+#'
+#' @return Modified MarchRDataset or MarchRProject without doublet UMAP matrix
+#' @export
+remove_doublet_umap <- function(proj, ...) {
+  UseMethod("remove_doublet_umap")
+}
+
+#' @export
+#' @rdname remove_doublet_umap
+remove_doublet_umap.MarchRDataset <- function(
+  proj
+) {
+  if (is.null(proj$doublet_umap)) {
+    rlang::abort(
+      "Doublet UMAP not found in specified dataset."
+    )
+  }
+  proj$doublet_umap <- NULL
+  return(proj)
+}
+
+#' @export
+#' @rdname remove_doublet_umap
+remove_doublet_umap.MarchRProject <- function(
+  proj,
+  dataset_name = character(0)
+) {
+  dataset_name <- select_dataset_names(proj, dataset_name)
+
+  proj$datasets[[dataset_name]] <- remove_doublet_umap.MarchRDataset(
+    proj$datasets[[dataset_name]]
+  )
+  return(proj)
+}
+
+########################################################################
+# Plotting functions for Doublet Inference
+########################################################################
