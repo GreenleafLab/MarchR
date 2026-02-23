@@ -1,203 +1,224 @@
 ########################################################################
-# AddDoubletScores() method definition
+# add_doublet_scores() method definition
 ########################################################################
 
-#' Add doublet scores to a MarchRProject
+#' Add doublet clustering and scores to a MarchRProject
 #' 
-#' For each sample in the MarchRProject provided, this function will independently score and assign doublet information to each cell.
+#' For a given Tile (ATAC) Matrix in each sample in the MarchRProject provided, this function will independently score and assign doublet information to each cell.
 #' This allows for removing strong heterotypic doublet-based clusters downstream. A doublet results from a droplet that
 #' contained two cells, causing the ATAC-seq data to be a mixture of the signal from each cell. 
 #' 
-#' @param x (IterableMatrix, MarchRDataset, or MarchRProject) Input matrix or MarchR object.
+#' @param x (IterableMatrix, MarchRDataset, or MarchRProject) Input ATAC matrix or MarchR object.
 #' @param assay_name (character) The name of the matrix/assay to perform operation on. If not provided,
 #'   will use smart selection when only one assay is present.
 #' @param dataset_name (character) For MarchRProject only. The name of the dataset containing
 #'    the matrix. If not provided, will use smart selection when only one dataset is present.
-#' @param n_doublets (numeric) Number of doublets to simulate per dataset per trial
-#' @param n_trials (numeric) Number of doublet simulation trials for n_cells (each with n_doublets)
-#' @param sample_ratio (numeric) Downsample of non-zero input matrix entries to run simulation on (dropout)
-#' @param n_dimensions (numeric) TODO
-#' @param n_iterations (numeric) Number of IterativeLSI iterations to run
-#' @param n_feats (numeric) Number of features selected from input matrix.
-#'     ArchR defaults to (n_feats = 25000),  If 0 < `n_feats` < 1, then interpret as a fraction of features.
-#' @param corr_cutoff (numeric) Cutoff for the correlation of each dimension to the sequencing depth.
-#'   Dimensions with correlation to sequencing depth greater than `corr_cutoff` will be excluded from analysis
-#' @param run_umap description
-#' @param umap_params description
-#' @param knn_method
-#' @param knn_dimred
-#' @param k
-#' @param seed (integer) RNG seed
-#' @param threads (integer) Number of threads for parallel computation. Default is 1.
-#' @param verbose (logical) Whether to print progress messages. Default is FALSE.
+#' 
+#' @param n_doublets (numeric) Number of doublets to simulate from the total cells in the sample.
+#' @param n_trials (numeric) Number of times to simulate `n_doublets` per sample.
+#' @param sample_ratio (numeric) Downsample of non-zero input matrix entries to run simulation on.
+#' 
+#' @param n_dimensions (numeric) Number of dimensions in LSI DimReduction model.
+#' @param n_iterations (numeric) Number of LSI iterations to run.
+#' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `knn_method`.
+#'   See the function `umap` in the `uwot` package.
+#' 
+#' @param k (numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets.
+#' @param knn_method (character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
+#'   Possible values are "UMAP" or "LSI". Default is "UMAP".
+#' @param knn_algo (character) The name of the k-nearest neighbors algorithm to use. See `knn_hnsw` and `knn_annoy` in the `BPCells` package.
+#'   Possible values are "hnsw" or "annoy". Default is "hnsw".
+#' @param knn_params (list) A list of parameters to pass to the BPCells::knn_hnsw or BPCells::knn_annoy functions.
+#' 
+#' @param force (logical) Force through UMAP projection to scoring even if R^2 < 0.9 for re-projection of training data.
+#'   This typically indicates a very homogenous population of cells, and is not recommended to continue. Default is FALSE. 
+#' @param seed (integer) UMAP generation RNG seed
+#' @param threads (integer) Number of threads for parallel computation. Passed `project_doublets`, `score_doublets`. Default is 1.
+#' @param verbose (logical) Print progress messages. Default is FALSE.
 #' @param ... Additional arguments passed to methods.
 #'
 #' @return The input object with assigned doublet information for each cell of specified matrix
-#'   Returns doublet information in \code{doublet_info} slot
-#'   TODO: Figure out how to save this information to be used later downstream
+#'   Returns doublet information as the following columns in the cell_metadata:
+#'   \enumerate{
+#'     \item doublet_clusters - 
+#'     \item doublet_scores - 
+#'     \item doublet_enrichment - 
+#'     \item doublet_raw_scores - 
+#'   }
 #'
 #' @details
 #' The function performs the following steps:
 #' \enumerate{
-#'   \item Simulates \code{n_doublets} per trial given input `features x cell` matrix
-#'   \item Perform IterativeLSI with \code{n_iterations} to produce reduced dimension matrix
-#'   \item Project the simulated doublets onto the IterativeLSI matrix.
+#'   \item Simulates \code{n_doublets} per \code{n_trial} given input ATAC `features x cell` matrix
+#'   \item Perform IterativeLSI with \code{n_iterations} to produce reduced `n_dimensions x cell` matrix
+#'   \item Project the simulated doublets onto the 
 #'   \item Score the simulated doublets based on KNN-cluster identification
 #' }
-#'
+#'#' @seealso `IterativeLSI()` `uwot::umap()` `BPCells::knn_hnsw()` `BPCells::knn_annoy()`
 #' @export
-AddDoubletScores <- function(
+add_doublet_scores <- function(
   x,
   n_doublets = 1000,
-  n_trials = 100,
+  n_trials = 5,
   sample_ratio = 0.5,
-  n_dimensions=50L,
-  n_iterations=5,
-  n_feats = 0.05,
-  corr_cutoff=1,
-  run_umap = TRUE,
+  n_dimensions = 50L,
+  n_iterations = 2,
   umap_params = list(),
-  knn_method = "hnsw",
-  knn_dimred = "UMAP",
   k = 40,
+  knn_method = c("UMAP", "LSI"),
+  knn_algo = c("hnsw", "annoy"),
+  knn_params = list(),
+  force = FALSE,
+  seed = 1,
+  threads = 1L,
   verbose=FALSE,
-  seed=1,
   ...
 ) {
-  UseMethod("AddDoubletScores")
+  UseMethod("add_doublet_scores")
 }
 
 #' @export
-AddDoubletScores.default <- function(
+add_doublet_scores.default <- function(
   x,
   n_doublets = 1000,
-  n_trials = 100,
+  n_trials = 5,
   sample_ratio = 0.5,
-  n_dimensions=50L,
-  n_iterations=5,
-  n_feats = 0.05,
-  corr_cutoff=1,
-  run_umap = TRUE,
+  n_dimensions = 50L,
+  n_iterations = 2,
   umap_params = list(),
-  knn_method = "hnsw",
-  knn_dimred = "UMAP",
   k = 40,
-  verbose=FALSE,
-  seed=1
+  knn_method = c("UMAP", "LSI"),
+  knn_algo = c("hnsw", "annoy"),
+  knn_params = list(),
+  force = FALSE,
+  seed = 1,
+  threads = 1L,
+  verbose=FALSE
 ) {
   assert_is_mat(x)
   n_cells <- ncol(x)
 
+  knn_method <- match.arg(knn_method)
+  knn_algo <- match.arg(knn_algo)
+
   # Simulate doublets given input matrix
-  sim_doublets <- SimulateDoublets(
+  sim_doublets <- simulate_doublets(
     x,
     n_doublets = n_doublets,
     n_trials = n_trials,
     sample_ratio = sample_ratio,
-    verbose = verbose,
-    seed = seed
+    verbose = verbose
   )
-  n_sim <- ncol(sim_doublets)
 
   # Project doublets in LSI and UMAP spaces
-  project_res <- ProjectDoublets(
+  project_res <- project_doublets(
     x,
     sim_doublets,
     n_dimensions = n_dimensions,
     n_iterations = n_iterations,
-    n_feats = n_feats,
-    corr_cutoff = corr_cutoff,
-    run_umap = run_umap,
     umap_params = umap_params,
-    verbose = verbose,
-    seed = seed
+    force = force,
+    seed = seed,
+    threads = threads,
+    verbose = verbose
  )
  
   # Score Doublets
-  doublet_scores <- ScoreDoublets(
+  scores <- score_doublets(
     project_res,
-    knn_method = knn_method,
-    dim_reduction= knn_dimred,
     k = k,
+    knn_method = knn_method,
+    knn_algo = knn_algo,
+    knn_params = knn_params,
     verbose = verbose
   )
 
-  # There are many outputs that we don't need
-  # umap_model only needed if I want to project later, unlikely, but can keep using "ret_model" variable possibly
-  # Currently only keping:
-  # "umap_cells" -> Plotting
-  # "umap_doublets" -> Plotting
-  # "ScoreDoublets" -> Keep all for filtering/plotting.
-
   list(
-    umap_cells = project_res$umap_cells,
-    umap_doublet = project_res$umap_doublet,
-    doublet_scores = doublet_scores
+    scores = cbind(project_res$umap_cells, scores),
+    umap_doublets = project_res$umap_doublets
   )
 }
 
 #' @export
-AddDoubletScores.MarchRProject <- function(
+add_doublet_scores.MarchRProject <- function(
   x,
   assay_name = character(0),
   dataset_name = character(0),
-  output_assay_prefix = "Doublet",
-  dim_reduction_prefix = "Doublet",
   n_doublets = 1000,
-  n_trials = 100,
+  n_trials = 5,
   sample_ratio = 0.5,
-  n_dimensions=50L,
-  n_iterations=5,
-  n_feats = 0.05,
-  corr_cutoff=1,
-  run_umap = TRUE,
+  n_dimensions = 50L,
+  n_iterations = 2,
   umap_params = list(),
-  knn_method = "hnsw",
-  knn_dimred = "UMAP",
   k = 40,
-  verbose=FALSE,
-  overwrite=FALSE,
-  seed=1
+  knn_method = c("UMAP", "LSI"),
+  knn_algo = c("hnsw", "annoy"),
+  knn_params = list(),
+  force = FALSE,
+  seed = 1,
+  threads = 1L,
+  verbose=FALSE
 ) {
   assert_is_character(assay_name)
-  assert_is_character(dataset_names)
-  dataset_name <- select_dataset_name(x, dataset_names)
+  assert_is_character(dataset_name)
+  dataset_name <- select_dataset_name(x, dataset_name)
   assay_name <- select_assay_name(x, assay_name)
+  input_mat <- x[[assay_name, dataset_name]]
 
-  input_mat <- x[[assay_name, dataset_names]]
+  knn_method <- match.arg(knn_method)
+  knn_algo <- match.arg(knn_algo)
 
   if (verbose) {
     log_progress(sprintf(
-      "[AddDoubletScores] Processing dataset: %s", dataset_name
+      "Processing dataset: %s", dataset_name
     ))
   }
 
-  doublet_info <- AddDoubletScores(
+  doublet_info <- add_doublet_scores(
     input_mat,
     n_doublets = n_doublets,
     n_trials = n_trials,
     sample_ratio = sample_ratio,
     n_dimensions = n_dimensions,
     n_iterations = n_iterations,
-    n_feats = n_feats,
-    corr_cutoff = corr_cutoff,
-    run_umap = run_umap,
     umap_params = umap_params,
+    k = k,
     knn_method = knn_method,
-    knn_dimred = knn_dimred,
-    verbose = verbose,
-    seed = seed
+    knn_algo = knn_algo,
+    knn_params = knn_params,
+    force = force,
+    seed = seed,
+    threads = threads,
+    verbose = verbose
   )
 
-  # Store Doublet Scores as metadata matching cells
+  # Store Doublet Scores and UMAP Cells as metadata
+  cell_metadata <- get_cell_metadata(proj, dataset_names = dataset_name, add_dataset_column = FALSE)
+  if (nrow(cell_metadata) == 0) {
+    metadata <- as.matrix(doublet_info$scores)
+  } else {
+    metadata <- cbind(cell_metadata, as.matrix(doublet_info$scores))
+  }
+  x <- add_cell_metadata(
+    x,
+    metadata = metadata,
+    dataset_name = dataset_name,
+    overwrite = TRUE
+  )
 
-  # Store UMAP Cells as metadata
-  # Store UMAP Doublets as ???
+  x$datasets$pbmc3k$sim_doublets <- doublet_info$umap_doublets
+  # Add Doublet UMAP to project
+  # x <- add_doublet_UMAP(
+  #   x,
+  #   dataset_name = dataset_name,
+  #   overwrite = TRUE
+  # )
 
+  return(x)
 }
 
 ########################################################################
-# SimulateDoublets() method definition
+# simulate_doublets() method definition
 ########################################################################
 
 #' Generate matrix of simulated doublets
@@ -209,33 +230,30 @@ AddDoubletScores.MarchRProject <- function(
 #' @param n_doublets (numeric) Number of doublets to simulate
 #' @param n_trials (numeric) Number of times to simulate n_cells (number of cells in sample) doublets
 #' @param sample_ratio (numeric) Fraction of non-zero entries to keep from each cell before doublet simulation (downsample)
-#' @param verbose (logical) Whether to print progress messages. Default is FALSE.
-#' @param seed (integer) RNG seed
+#' @param verbose (logical) Print progress messages. Default is FALSE.
 #' @returns an IterableMatrix of simulated doublets with dimensions `(features x (n_doublets x n_cells))`
 #' @export
-SimulateDoublets <- function(
+simulate_doublets <- function(
   mat,
   n_doublets = 1000,
-  n_trials = 100,
+  n_trials = 5,
   sample_ratio = 0.5,
   verbose = FALSE,
-  seed = 1,
   ...
   ) {
   if (rlang::is_missing(mat)) {
     return(create_s3_partial())
   }
-  UseMethod("SimulateDoublets")
+  UseMethod("simulate_doublets")
 }
 
 #' @export
-SimulateDoublets.default <- function(
+simulate_doublets.default <- function(
   mat,
   n_doublets = 1000,
-  n_trials = 100,
+  n_trials = 5,
   sample_ratio = 0.5,
-  verbose = FALSE,
-  seed = 1
+  verbose = FALSE
 ) {
   assert_greater_than_zero(n_doublets)
   assert_greater_than_zero(n_trials)
@@ -251,21 +269,26 @@ SimulateDoublets.default <- function(
     mat@x[-keep_idx] <- 0L
     Matrix::drop0(mat)
   }
-
-  set.seed(seed)
   
-  # Convert to dgCMatrix for efficienct column subsetting operations
   mat <- as(mat, "dgCMatrix")
 
   if (verbose) {
-    log_progress(" [SimulateDoublets] Producing matrix of simulated doublets")
+    log_progress("Simulating matrix of synthetic doublets")
   }
   sim_doublets <- lapply(seq_len(n_trials), function(x) {
+
+    if (verbose) {
+      log_progress(sprintf(
+        " Doublet Simulation %d of %d",
+        x, n_trials
+      ))
+    }
+
     # Produce list of cell indices
     idx1 <- sample(seq_len(n_cells), n_doublets, replace=TRUE)
     idx2 <- sample(seq_len(n_cells), n_doublets, replace=TRUE)
 
-    # Simulate doublets from dropout Matrices
+    # Simulate doublets from down-sampled matrix
     simulated <- .sampledMatrix(mat[, idx1], sample_ratio) +
                  .sampledMatrix(mat[, idx2], sample_ratio)
   }) %>% do.call(cbind, .) %>% as("IterableMatrix")
@@ -276,36 +299,33 @@ SimulateDoublets.default <- function(
 
 #' Fit UMAP on cell LSI embedding and validate projection
 #' 
-#' Fit a UMAP model on IterativeLSI of `(features x cells)` matrix.
-#' Re-project training matrix through model to calculate Pearson R for each dimension.
+#' Fit a UMAP model on IterativeLSI reduced dimension of `(features x cells)` matrix.
 #' If correlation of UMAP projection is below \code{min_corr_threshold}, indicates little heterogeneity in sample and inaccurate doublet calling, function returns NULL.
 #' If \code{force} is TRUE, returns the model even when minimum correlation threshold is unmet (not recommended)
 #' 
-#' @param lsi_cells (IterativeMatrix) LSI matrix of cells x n_dimensions
+#' @param lsi_cells (IterableMatrix) LSI Reduced dimension matrix of `cells x n_dimensions`
 #' @param umap_params (list) Additional UMAP arguments to pass to \code{uwot::umap}
-#' @param min_corr_threshold Minimum acceptable Pearson R for UMAP re-projection.
-#'   ArchR default is 0.9
-#' @param force (logical) If TRUE, return the model even when R < \code{min_corr_threshold}
-#' @param verbose (logical) Print progress messages. Default FALSE.
+#' @param min_corr_threshold (numeric) Minimum acceptable Pearson R^2 for UMAP re-projection. ArchR default is 0.9.
+#' @param force (logical) If TRUE, return the model even when R^2 < \code{min_corr_threshold}
 #' @param seed (integer) RNG seed
+#' @param verbose (logical) Print progress messages. Default is FALSE.
 #'
 #' @return Named list or NULL:
-#'   \describe{
 #'     \item{umap_model}{Fitted uwot model projected from LSI cells)
-#'     \item{corr_projection}{Named numeric(2): R for each UMAP dimension}
-#'   }
 #' @noRd
 .run_umap_projections <- function(
   lsi_cells,
   umap_params = list(),
   min_corr_threshold = 0.9,
   force = FALSE,
-  verbose = FALSE,
-  seed = 1
+  seed = 1,
+  verbose = FALSE
 ) {
   if (verbose) {
-    log_progress(" [UMAP] Running UMAP fitting on LSI Cell Embedding")
+    log_progress("Running UMAP fitting on LSI matrix")
   }
+
+  set.seed(seed)
 
   umap_defaults <- list(
     X = as.matrix(lsi_cells),
@@ -321,9 +341,13 @@ SimulateDoublets.default <- function(
   umap_cells <- umap_model$embedding
 
   if (verbose) {
-    log_progress(" [UMAP] Validating re-projection Pearson correlation")
+    log_progress("Validating re-projection Pearson correlation")
   }
-  umap_reprojected <- uwot::umap_transform(as.matrix(lsi_cells), umap_model, verbose = verbose)
+  umap_reprojected <- uwot::umap_transform(
+    as.matrix(lsi_cells),
+    umap_model,
+    verbose = verbose
+  )
 
   corr_projection <- c(
     dim1 = cor(umap_cells[, 1], umap_reprojected[, 1]),
@@ -333,36 +357,33 @@ SimulateDoublets.default <- function(
   projection_ok <- R_squared >= min_corr_threshold
 
   if (!projection_ok) {
-    log_progress(sprintf(" [UMAP] Projection R^2 is below minimum threshold: R^2 = %.4f, min = %.2f. Population may be too homogeneous for reliable doublet scoring.",
+    log_progress(sprintf("Projection R^2 is below minimum threshold: R^2 = %.4f, min = %.2f. Population may be too homogeneous for reliable doublet scoring.",
                                 R_squared, min_corr_threshold))
     if (force) {
       warning(" Proceeding anyway (force = TRUE).")
     } else {
-      warning(" Returning NULL model. Use force = TRUE to override.")
+      warning(" Returning NULL UMAP model. Use force = TRUE to override.")
       return(NULL)
     }
   }
   
   if (verbose) {
-    log_progress(sprintf(" [UMAP] Re-projection Correlation: R^2 = %.3f", R_squared))
+    log_progress(sprintf("Re-projection Correlation: R^2 = %.3f", R_squared))
   }
 
-  list(
-    umap_model = umap_model,
-    corr_projection = corr_projection
-  )
+  return(umap_model)
 }
 ########################################################################
-# ProjectDoublets() method definition
+# project_doublets() method definition
 ########################################################################
 
-#' Computer embeddings of cells and simulated doublets onto a shared lower-dimensional space (LSI, UMAP)
+#' Compute models and embeddings of cells and simulated doublets onto a shared lower-dimensional space (LSI and UMAP)
 #' 
 #' \enumerate{
 #'   \item Run \code{IterativeLSI} on input cells; re-project both input cells and
 #'         simulated doublets through LSI dimension reduction model.
 #'   \item Optionally fit a UMAP on the LSI cell embeddings (with
-#'         re-projection validation). Transform doublets into UMAP sapce
+#'         re-projection validation). Transform doublets onto model space.
 #' }
 #' 
 #' Return list of cell embeddings, doublet embeddings, and dimension reduction models. 
@@ -371,183 +392,176 @@ SimulateDoublets.default <- function(
 #' @param sim_doublets (IterableMatrix, dgCMatrix) Input matrix of simulated doublets
 #' @param n_dimensions (numeric) Number of LSI dimensions to retain
 #' @param n_iterations (numeric) Number of LSI iterations
-#' @param n_feats (numeric) Number of features for LSI. If between 0 and 1,
-#'   treated as a fraction of total features (default 25000 to match ArchR).
-#' @param corr_cutoff (numeric) Cutoff for the correlation of each dimension to the sequencing depth.
-#'   Dimensions with correlation to sequencing depth greater than `corr_cutoff` will be excluded from analysis
-#' @param run_umap (logical) Fit a UMAP on LSI cell embeddings and transform doublets onto space. (default = TRUE)
-#' @param umap_params (list) Additional UMAP arguments to pass to \code{uwot::umap}
-#' @param verbose (logical) Print progress messages. Default FALSE.
+#' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `knn_method`.
+#'   See the function `umap` in the `uwot` package.
 #' @param force (logical) Return UMAP models regardless of correlation threshold. 
-#' @param seed (integer) RNG seed
+#' @param seed (integer) UMAP RNG seed
+#' @param threads (integer) Number of threads for parallel computation. Default is 1.
+#' @param verbose (logical) Print progress messages. Default FALSE.
 #' 
 #' @return A named list with components:
 #'   \describe{
 #'     \item{lsi_cells}{Dense matrix, cells × dims}
 #'     \item{lsi_doublets}{Dense matrix, simulated_doublets × dims}
-#'     \item{lsi_model}{Fitted LSI rotation model}
+#'     \item{lsi_dimred}{Fitted LSI rotation model}
 #'     \item{umap_cells}{Dense matrix, cells × 2 (NULL if run_umap = FALSE)}
 #'     \item{umap_doublets}{Dense matrix, simulated_doublets (NULL if run_umap = FALSE)}
 #'     \item{umap_model}{Fitted uwot::umap model for future transforms (NULL if run_umap = FALSE)}
 #'     \item{corr_proj}{UMAP projection correlation coefficients per dimension (NULL if run_umap = FALSE)}
 #'   }
 #' @export
-ProjectDoublets <- function(
+project_doublets <- function(
   mat,
   sim_doublets,
   n_dimensions = 50L,
-  n_iterations = 5,
-  n_feats = 25000,
-  corr_cutoff = 1,
-  run_umap = TRUE,
+  n_iterations = 2,
   umap_params = list(),
-  verbose= FALSE,
   force = FALSE,
   seed = 1,
+  threads = 1L,
+  verbose= FALSE,
   ...
 ) { 
   if (rlang::is_missing(sim_doublets)) {
     return(create_s3_partial())
   }
-  UseMethod("ProjectDoublets")
+  UseMethod("project_doublets")
 }
 
 #' @export
-ProjectDoublets.default <- function(
+project_doublets.default <- function(
   mat,
   sim_doublets,
   n_dimensions = 50L,
-  n_iterations = 5,
-  n_feats = 25000,
-  corr_cutoff = 1,
-  run_umap = TRUE,
+  n_iterations = 2,
   umap_params = list(),
-  verbose = FALSE,
   force = FALSE,
-  seed = 1
+  seed = 1,
+  threads = 1L,
+  verbose= FALSE
 ) {
+  assert_is_mat(mat)
+  assert_is_mat(sim_doublets)
 
-  # Adjust n_features to not exceed the number of available features
-  n_feats <- min(nrow(mat), n_feats)
+  if (verbose) log_progress("Running Iterative LSI on input matrix")
 
   # Compute IterativeLSI given input matrix
   lsi_result <- IterativeLSI(
     mat,
     n_iterations = n_iterations,
     n_dimensions = n_dimensions,
-    corr_cutoff = corr_cutoff,
-    feature_selection_method = select_features_variance(
-      num_feats = n_feats,
-      normalize_method = normalize_tfidf()
-    ),
+    threads = threads,
     verbose = verbose
   )
 
   # Project LSI dimension reduction model
-  lsi_model <- lsi_result$dim_reduction
-  lsi_cells <- lsi_result$cell_embeddings %>% as("dgCMatrix") %>% as("IterableMatrix")
-  lsi_doublets <- project(lsi_model, sim_doublets) %>% as("dgCMatrix") %>% as("IterableMatrix")
+  lsi_dimred <- lsi_result$dim_reduction
+  lsi_cells <- lsi_result$cell_embeddings
 
-  # Run uwot::umap projection on LSI space (default run_umap=TRUE)
-  umap_model <- NULL
-  umap_cells <- NULL
-  umap_doublets <- NULL
-  corr_proj <- NULL
+  if (verbose) log_progress("Projecting simulated doublets on LSI space")
+  lsi_doublets <- project(
+    lsi_dimred,
+    sim_doublets,
+    threads = threads
+  )
 
-  if (run_umap) {
-    umap_result <- .run_umap_projections(
-      lsi_cells = lsi_cells,
-      umap_params = umap_params,
-      min_corr_threshold = 0.9,
-      force = force,
+  # Create UMAP model from LSI embeddings
+  umap_model <- .run_umap_projections(
+    lsi_cells = lsi_cells,
+    umap_params = umap_params,
+    min_corr_threshold = 0.9,
+    force = force,
+    verbose = verbose
+  )
+
+  if (!is.null(umap_model)) {
+    umap_cells <- umap_model$embedding
+
+    # Project simulated doublets into the fitted UMAP space
+    if (verbose) log_progress("Projecting simulated doublets on UMAP space")
+
+    umap_doublets <- uwot::umap_transform(
+      as.matrix(lsi_doublets),
+      umap_model,
       verbose = verbose
     )
-
-    if (!is.null(umap_result)) {
-      umap_model <- umap_result$umap_model 
-      umap_cells <- umap_model$embedding %>% as("dgCMatrix") %>% as("IterableMatrix")
-      corr_proj  <- umap_result$corr_projection
-
-      # Project simulated doublets into the fitted UMAP space
-      if (verbose) message(" [UMAP] Projecting simulated doublets...")
-
-      umap_doublets <- uwot::umap_transform(
-        as.matrix(lsi_doublets), umap_model, verbose = verbose
-      ) %>% as("dgCMatrix") %>% as("IterableMatrix")
-
-      colnames(umap_cells) <- c("UMAP1", "UMAP2")
-      colnames(umap_doublets) <- c("UMAP1", "UMAP2")
-    }
+    colnames(umap_cells) <- c("doublet_UMAP1", "doublet_UMAP2")
+    colnames(umap_doublets) <- c("doublet_UMAP1", "doublet_UMAP2")
+  } else {
+    umap_cells <- NULL
+    umap_doublets <- NULL
   }
 
   list(
     lsi_cells = lsi_cells,
     lsi_doublets = lsi_doublets,
-    lsi_model = lsi_model,
     umap_cells = umap_cells,
-    umap_doublets = umap_doublets,
-    umap_model = umap_model,
-    corr_proj = corr_proj
+    umap_doublets = umap_doublets
   )
 }
 
 ########################################################################
-# ScoreDoublets() method definition
+# score_doublets() method definition
 ########################################################################
 
-#' Score cells based on their proximity to simulated doublets
+#' Score cells based on their proximity to simulated doublets using k-nearest neighbors algorithms
 #'
 #' For each real cell, compute the fraction of its k-nearest neighbors in a
 #' combined (cells + simulated doublets) embedding that are simulated doublets,
-#' then normalises to an enrichment score relative to the null expectation.
+#' then normalise to an enrichment score relative to the expected fraction
 #'
-#' @param project_res (list) Named list returned by \code{ProjectDoublets}.
-#' @param knn_method (character) KNN method for nearest neighbors approximation
-#'   \code{"hnsw"} (default, BPCells RcppHNSW KNN engine),
-#'   \code{"annoy"} (BPCells RcppAnnoy KNN engine)
-#' @param dim_reduction (character) Which dimension reduction space to use for KNN.
-#'   \code{"UMAP"} (default - recommended, see \code{?ProjectDoublets}),
-#'   \code{"LSI"} (Alternate method, if \code{"UMAP"} is chosen but \code{umap_cells} is NULL.)
-#' @param k (integer) Number of nearest neighbors. (default = 40)
+#' @param project_res (list) Named list containing reduced dimension projection results returned by \code{project_doublets}.
+#' @param k (numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets. Default is 40.
+#' @param knn_method (character) The name of the dimensionality reduction method to use for k-nearest neighbors calculation and scoring.
+#'   Possible values are "UMAP" or "LSI". Default and recommended is "UMAP".
+#' @param knn_algo (character) The name of the k-nearest neighbors algorithm to use. See `knn_hnsw` and `knn_annoy` in the `BPCells` package.
+#'   Possible values are "hnsw" or "annoy". Default is "hnsw".
+#' @param knn_params (list) A list of parameters to pass to the BPCells::knn_hnsw or BPCells::knn_annoy functions.
 #' @param verbose (logical) Default FALSE.
 #'
 #' @return A list with one row per real cell:
 #'   \describe{
-#'     \item{DoubletScore}{log10(DoubletEnrichment + 1) - primary scalar score}
-#'     \item{DoubletEnrichment}{observed / expected doublet neighbor fraction}
-#'     \item{DoubletRawScore}{raw fraction of k-NN that are simulated doublets}
+#'     \item{doublet_score}{log10(doublet_enrichment + 1) - primary scalar score}
+#'     \item{doublet_enrichment}{observed / expected doublet neighbor fraction}
+#'     \item{doublet_raw_score}{raw fraction of k-NN that are simulated doublets}
 #'   }
 #' @export
-ScoreDoublets <- function(
+score_doublets <- function(
   project_res,
-  knn_method  = c("hnsw", "annoy"),
-  dim_reduction = c("UMAP", "LSI"),
   k = 40,
+  knn_method = c("UMAP", "LSI"),
+  knn_algo  = c("hnsw", "annoy"),
+  knn_params = list(),
   verbose = FALSE,
   ...
 ) {
-  UseMethod("ScoreDoublets")
+  UseMethod("score_doublets")
 }
 
 #' @export
-ScoreDoublets.default <- function(
+score_doublets.default <- function(
   project_res,
-  knn_method  = c("hnsw", "annoy"),
-  dim_reduction = c("UMAP", "LSI"),
   k = 40,
-  verbose = FALSE,
-  ...
+  knn_method = c("UMAP", "LSI"),
+  knn_algo  = c("hnsw", "annoy"),
+  knn_params = list(),
+  verbose = FALSE
 ) {
 
-  .run_knn <- function(query, reference, k, method) {
+  .run_knn <- function(reference, query, k, algo, params) {
+
+    rownames(reference) <- NULL
+    rownames(query) <- NULL
+
     args <- list()
-    switch(method,
+    knn_doublets <- switch(algo,
       hnsw = {
         args$query <- query
         args$data <- reference
-        args$ef <- 500L
+        args$ef <- 400L
         args$k <- k
         args$metric <- "euclidean"
+        args <- modifyList(args, knn_params)
         do.call(knn_hnsw, args)
       },
       annoy = {
@@ -555,57 +569,81 @@ ScoreDoublets.default <- function(
         args$data   <- reference
         args$k <- k
         args$metric <- "euclidean"
+        args <- modifyList(args, knn_params)
         do.call(knn_annoy, args)
       }
     )
+
+    # Attempted reproduction of ArchR scoring
+    n_cells = nrow(reference)
+    n_sims = nrow(query)
+    count_knn <- tabulate(as.vector(knn_doublets$idx), nbins= nrow(reference))
+
+    scale_to <- 10000L
+    scale_by <- scale_to / n_sims
+
+    pval_binom <- vapply(seq_along(count_knn), function(i){
+      count_knn_scaled <- round(count_knn[i] * scale_by) # cell's doublet-neighbour count scaled
+      sum_knn_scaled <- round(sum(count_knn) * scale_by) # total doublet-neighbour count scaled
+      stats::pbinom(
+        count_knn_scaled - 1,
+        sum_knn_scaled,
+        1 / scale_to,
+        lower.tail = FALSE
+      )
+    }, numeric(1))
+
+    padj <- p.adjust(pval_binom, method = "bonferroni")
+    doublet_score  <- -log10(pmax(padj, 4.940656e-324))
+    doublet_enrichment <- (count_knn / sum(count_knn)) / (1 / n_cells)
+    doublet_enrichment <- scale_to * doublet_enrichment / n_cells
+
+    data.frame(
+        doublet_score = doublet_score,
+        doublet_enrichment = doublet_enrichment,
+        doublet_raw = count_knn
+    )
   }
 
-  if ((dim_reduction == "UMAP" && is.null(project_res$umap_cells)) || dim_reduction == "LSI") {
-    cells_emb <- as.matrix(project_res$lsi_cells)
-    doublets_emb <- as.matrix(project_res$lsi_doublets)
+  knn_method <- match.arg(knn_method)
+  knn_algo <- match.arg(knn_algo)
+
+  lsi_cells <- as.matrix(project_res$lsi_cells)
+  lsi_doublets <- as.matrix(project_res$lsi_cells)
+  umap_cells <- as.matrix(project_res$umap_cells)
+  umap_doublets <- as.matrix(project_res$umap_doublets)
+
+
+  # Depending on knn_methods argument AND correlation validation, choose dim reduction to run
+  # Check if umap_cells is empty (NULL model)
+  if (knn_method == "LSI" || (is.null(umap_cells))) {
+    # Run KNN on LSI
+    if (verbose) log_progress("Compute doublet scores and enrichments from LSI")
+    scores <- .run_knn(
+      reference = lsi_cells,
+      query = lsi_doublets,
+      k = k,
+      algo = knn_algo,
+      params = knn_params
+    )
+    colnames(scores)  <- paste0(colnames(scores),  "_LSI")
+
   } else {
-    cells_emb <- as.matrix(project_res$umap_cells)
-    doublets_emb <- as.matrix(project_res$umap_doublets)
+    # Run KNN on UMAP
+    if (verbose) log_progress("Compute doublet scores and enrichments from UMAP")
+    scores <- .run_knn(
+      reference = umap_cells,
+      query = umap_doublets,
+      k = k,
+      algo = knn_algo,
+      params = knn_params
+    )
+    colnames(scores)  <- paste0(colnames(scores),  "_UMAP")
   }
-  
-  n_cells <- nrow(cells_emb)
-  n_sim <- nrow(doublets_emb)
-  combined <- rbind(cells_emb, doublets_emb)
-  combined_labels <- c(rep("cell", n_cells), rep("doublet", n_sim))
 
-  # Temporary Fix awaiting BPCells correction
-  cell_ids <- rownames(cells_emb)
-  rownames(cells_emb) <- NULL
-  rownames(combined) <- NULL
+  # Re-attach cell names (BPCells knn_hnsw bug)
+  cell_ids <- row.names(lsi_cells)
+  rownames(scores) <- cell_ids
 
-  # Run KNN querying cells against reference of combined cell + doublets
-  knn_result <- .run_knn(
-    query = cells_emb,
-    reference = combined,
-    k = k,
-    method = knn_method
-  )
-
-  # Calculate fraction of neighbours which are doublets
-  raw_scores <- vapply(seq_len(n_cells), function(i) {
-    mean(combined_labels[knn_result$idx[i, ]] == "doublet")
-  }, numeric(1))
-
-  # Null expectation: if doublets were uniformly distributed
-  expected_frac <- n_sim / (n_cells + n_sim)
-
-  enrichment  <- raw_scores / expected_frac
-  doublet_score  <- log10(enrichment + 1)   # log-compress; matches ArchR's DoubletScore
-
-  # Probably a better way to coerce this
-  doublet_scores <- as(data.frame(
-    DoubletScore = doublet_score,
-    DoubletEnrichment = enrichment,
-    DoubletRawScore = raw_scores
-    ), "matrix") %>% as("IterableMatrix")
-
-  # Re-attach cell names
-  rownames(doublet_scores) <- cell_ids
-
-  return(doublet_scores)
+  return(as.matrix(scores))
 }
