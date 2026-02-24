@@ -37,13 +37,12 @@
 #' @param verbose (logical) Print progress messages. Default is FALSE.
 #' @param ... Additional arguments passed to methods.
 #'
-#' @return The input object with assigned doublet information for each cell of specified matrix
-#'   Returns doublet information as the following columns in the cell_metadata:
+#' @return named list of doublet information generated from input matrix.
+#'   For MarchRProject input, returns doublet information appended
 #'   \enumerate{
-#'     \item doublet_clusters - 
-#'     \item doublet_scores - 
-#'     \item doublet_enrichment - 
-#'     \item doublet_raw_scores - 
+#'     \item doublet_scores - significance (\code{-log10(binomial adjusted p-value)} of simulated doublets nearby each single cell compared to uniform distribution)
+#'     \item doublet_enrichment - enrichment of simulated doublets nearby each single cell compared to uniform distribution
+#'     \item doublet_umap - simulated doublets UMAP embedding
 #'   }
 #'
 #' @details
@@ -525,7 +524,6 @@ project_doublets.default <- function(
 #'   \describe{
 #'     \item{doublet_score}{log10(doublet_enrichment + 1) - primary scalar score}
 #'     \item{doublet_enrichment}{observed / expected doublet neighbor fraction}
-#'     \item{doublet_raw_score}{raw fraction of k-NN that are simulated doublets}
 #'   }
 #' @export
 score_doublets <- function(
@@ -602,8 +600,7 @@ score_doublets.default <- function(
 
     data.frame(
         doublet_score = doublet_score,
-        doublet_enrichment = doublet_enrichment,
-        doublet_raw = count_knn
+        doublet_enrichment = doublet_enrichment
     )
   }
 
@@ -627,7 +624,6 @@ score_doublets.default <- function(
       algo = knn_algo,
       params = knn_params
     )
-    colnames(scores)  <- paste0(colnames(scores),  "_LSI")
 
   } else {
     # Run KNN on UMAP
@@ -639,7 +635,6 @@ score_doublets.default <- function(
       algo = knn_algo,
       params = knn_params
     )
-    colnames(scores)  <- paste0(colnames(scores),  "_UMAP")
   }
 
   # Re-attach cell names (BPCells knn_hnsw bug)
@@ -649,17 +644,174 @@ score_doublets.default <- function(
   return(as.matrix(scores))
 }
 
+########################################################################
+# filter_doublets() method definition
+########################################################################
+
+#' Filter doublets from MarchRProject
+#' 
+#' This function will filter doublets from in MarchRProject or MarchRDataset after add_doublet_scores() has been run
+#' 
+#' @param proj (MarchRProject or MarchRDataset)
+#' @param dataset_name (character) MarchRProject only. The name of the dataset(s) to apply doublet filtering on
+#' @param enrich_cutoff (numeric) The minimum cutoff for `doublet_enrichment`. This number is equivalent to the number of simulated
+#' doublets identified as a nearest neighbor to the cell divided by the expected number given a random uniform distribution. Default is 1.
+#' @param score_cutoff (numeric) The minimum cutoff for `doublet_score`, which represents the `-log10(binomial adjusted p-value)`. Default is -Inf. (disabled)
+#' @param filter_ratio (numeric) The maximum ratio of predicted doublets to remove based on the number of pass-filter cells.
+#'   For example, if there are 5000 cells, the maximum would be `filter_ratio * 5000^2 / (100000)` (which simplifies to `filter_ratio * 5000 * 0.05`).
+#'   This `filter_ratio` allows you to apply a consistent filter across multiple different samples that may have different
+#'   percentages of doublets because they were run with different cell loading concentrations.
+#'   The higher the `filter_ratio`, the greater the number of cells potentially removed as doublets.
+#' @param clear_doublet_data (logical) Remove all stale doublet data from project (UMAPs, doublet scores & enrichments). Default is TRUE.
+#' @param verbose (logical) Print progress messages. Default is FALSE.
+#' @param ... Additional arguments passed to methods.
+#' 
+#' @return MarchRProject or MarchRDataset modified to have doublets removed from matrices/fragments/cell_metadata
+#' 
+#' @export
+filter_doublets <- function(
+  proj,
+  enrich_cutoff = 1,
+  score_cutoff = -Inf,
+  filter_ratio = 1,
+  clear_doublet_data = TRUE,
+  verbose=FALSE,
+  ...
+) {
+  UseMethod("filter_doublets")
+}
+
+#' @export
+filter_doublets.MarchRDataset <- function(
+  proj,
+  enrich_cutoff = 1,
+  score_cutoff = -Inf,
+  filter_ratio = 1,
+  clear_doublet_data = TRUE,
+  verbose=FALSE
+) {
+  metadata <- get_cell_metadata(proj)
+  scores <- subset(metadata, select = c(doublet_score, doublet_enrichment))
+
+  if (!is.null(proj$filtered_doublets) && proj$filtered_doublets == TRUE) {
+    warning(sprintf(
+      "filter_doublets() has already been run on this dataset. Skipping...",
+    ))
+  }
+
+  missing_cols <- setdiff(c("doublet_score", "doublet_enrichment"), colnames(metadata))
+  if (length(missing_cols) > 0) {
+    rlang::abort(sprintf(
+      "Doublet metadata column(s) not found: %s. Run add_doublet_scores() first.",
+      paste(missing_cols, collapse = ", ")
+    ))
+  }
+
+  # Sort enrichment descending
+  n <- nrow(scores)
+  scores <- scores[order(scores$doublet_enrichment, decreasing = TRUE), , drop = FALSE ]
+
+  # Apply pre-filter thresholds (ArchR)
+  if (!is.null(enrich_cutoff)) {
+    scores <- scores[which(scores$doublet_enrichment >= enrich_cutoff), , drop = FALSE]
+  }
+  if (!is.null(score_cutoff)) {
+    scores <- scores[which(scores$doublet_score >= score_cutoff), , drop = FALSE]
+  }
+
+  # Filtering max cap from ArchR
+  max_cap <- filter_ratio * n * (n / 1e+05)
+  remove_cells <- if (n > 0) {
+    rownames(head(scores, max_cap))
+  } else {
+    character(0)
+  }
+  n_remove <- length(remove_cells)
+
+  if (n_remove == 0) {
+    if (verbose) log_progress("Doublet filtering has removed no cells.")
+
+  } else {
+    if (verbose) {
+      log_progress(sprintf(
+        "Filtering %d doublets from %d cells (%.1f%%)",
+        n_remove, n, (100 * n_remove / n)
+      ))
+    }
+    # Subset primary assay before aligning matrices to filter all
+    assay_name <- get_assay_names(proj)[1]
+    mat <- proj$matrices[[assay_name]]
+    proj$matrices[[assay_name]] <- mat[, !colnames(mat) %in% remove_cells, drop = FALSE]
+    proj <- align_cells(proj, how = "intersect")
+
+    # Remove cells from metadata
+    proj$cell_metadata <- proj$cell_metadata[
+      !rownames(proj$cell_metadata) %in% remove_cells, , drop = FALSE
+    ]
+
+    # Add tag to indicate doublets filtered
+    proj$filtered_doublets <- TRUE
+    if (verbose) log_progress("Dataset successfully filtered.")
+  }
+
+  if (clear_doublet_data){
+    if (verbose) log_progress("Removing stale doublet metadata and matricies")
+    doublet_cols <- c("doublet_enrichment", "doublet_score", "UMAP1", "UMAP2")
+    proj <- remove_cell_metadata(proj, col_name = doublet_cols)
+    proj <- remove_doublet_umap(proj)
+  }
+
+  return(proj)
+}
+
+#' @export
+filter_doublets.MarchRProject <- function(
+  proj,
+  dataset_names = character(0),
+  enrich_cutoff = 1,
+  score_cutoff = -Inf,
+  filter_ratio = 1,
+  clear_doublet_data = TRUE,
+  verbose=FALSE
+) {
+  assert_is_character(dataset_names)
+  dataset_names <- select_dataset_names(proj, dataset_names)
+
+  if (verbose) message(sprintf(
+    "Filtering doublets in %d dataset(s): %s",
+    length(dataset_names),
+    paste(dataset_names, collapse = ", ")
+  ))
+
+  for (ds in dataset_names) {
+    if (verbose) log_progress(sprintf(
+      "Filtering dataset: %s.",
+      ds
+    ))
+
+    proj$datasets[[ds]] <- filter_doublets.MarchRDataset(
+      proj$datasets[[ds]],
+      enrich_cutoff = enrich_cutoff,
+      score_cutoff = score_cutoff,
+      filter_ratio = filter_ratio,
+      clear_doublet_data = clear_doublet_data,
+      verbose = verbose
+    )
+
+    if (verbose) log_progress("Doublet filtering complete.")
+    
+    return(proj)
+  }
+}
 
 ########################################################################
 # Doublet UMAP MarchRProject Storage
 ########################################################################
 
 #' Simulated doublet UMAP coordinates cannot be stored as standard cell_metadata
-#' or as assays as the number of rows may not align with dataset cells (n_doublets x n_trials)
-#'
+#' or as assays as the number of rows may not align with dataset cells (n_doublets x n_trials).
 #' Instead they are stored as a named matrix directly on the dataset as `doublet_umap`
 #' Operations can be performed on this matrix with `get_doublet_umap()`, `add_doublet_umap()`, and `remove_doublet_umap()`
-
 
 ########################################################################
 # add_cell_metadata() method definition

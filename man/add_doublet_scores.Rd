@@ -67,13 +67,12 @@ will use smart selection when only one assay is present.}
 the matrix. If not provided, will use smart selection when only one dataset is present.}
 }
 \value{
-The input object with assigned doublet information for each cell of specified matrix
-Returns doublet information as the following columns in the cell_metadata:
+named list of doublet information generated from input matrix.
+For MarchRProject input, returns doublet information appended
 \enumerate{
-\item doublet_clusters -
-\item doublet_scores -
-\item doublet_enrichment -
-\item doublet_raw_scores -
+\item doublet_scores - significance (\code{-log10(binomial adjusted p-value)} of simulated doublets nearby each single cell compared to uniform distribution)
+\item doublet_enrichment - enrichment of simulated doublets nearby each single cell compared to uniform distribution
+\item doublet_umap - simulated doublets UMAP embedding
 }
 }
 \description{

@@ -5,7 +5,10 @@
 \alias{add_doublet_umap.MarchRDataset}
 \alias{add_doublet_umap.MarchRProject}
 \title{Simulated doublet UMAP coordinates cannot be stored as standard cell_metadata
-or as assays as the number of rows may not align with dataset cells (n_doublets x n_trials)}
+or as assays as the number of rows may not align with dataset cells (n_doublets x n_trials).
+Instead they are stored as a named matrix directly on the dataset as \code{doublet_umap}
+Operations can be performed on this matrix with \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
+Store a simulated doublet UMAP coordinates on a dataset}
 \usage{
 add_doublet_umap(proj, umap_doublets, ...)
 
@@ -33,6 +36,8 @@ add_doublet_umap(proj, umap_doublets, ...)
 MarchRProject or MarchRDataset modified to include UMAP doublet embedding matrix
 }
 \description{
+Simulated doublet UMAP coordinates cannot be stored as standard cell_metadata
+or as assays as the number of rows may not align with dataset cells (n_doublets x n_trials).
 Instead they are stored as a named matrix directly on the dataset as \code{doublet_umap}
 Operations can be performed on this matrix with \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
 Store a simulated doublet UMAP coordinates on a dataset
