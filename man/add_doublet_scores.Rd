@@ -42,6 +42,7 @@ See the function \code{umap} in the \code{uwot} package.}
 \item{k}{(numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets.}
 
 \item{knn_method}{(character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
+This effects results in output columns: \code{doublet_enrichment} and \code{doublet_scores}
 Possible values are "UMAP" or "LSI". Default is "UMAP".}
 
 \item{knn_algo}{(character) The name of the k-nearest neighbors algorithm to use. See \code{knn_hnsw} and \code{knn_annoy} in the \code{BPCells} package.
@@ -72,6 +73,7 @@ For MarchRProject input, returns doublet information appended
 \enumerate{
 \item doublet_scores - significance (\code{-log10(binomial adjusted p-value)} of simulated doublets nearby each single cell compared to uniform distribution)
 \item doublet_enrichment - enrichment of simulated doublets nearby each single cell compared to uniform distribution
+\item UMAP1, UMAP2 - columns correlating to the cell UMAP embedding
 \item doublet_umap - simulated doublets UMAP embedding
 }
 }

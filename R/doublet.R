@@ -25,6 +25,7 @@
 #' 
 #' @param k (numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets.
 #' @param knn_method (character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
+#'   This effects results in output columns: `doublet_enrichment` and `doublet_scores`
 #'   Possible values are "UMAP" or "LSI". Default is "UMAP".
 #' @param knn_algo (character) The name of the k-nearest neighbors algorithm to use. See `knn_hnsw` and `knn_annoy` in the `BPCells` package.
 #'   Possible values are "hnsw" or "annoy". Default is "hnsw".
@@ -42,6 +43,7 @@
 #'   \enumerate{
 #'     \item doublet_scores - significance (\code{-log10(binomial adjusted p-value)} of simulated doublets nearby each single cell compared to uniform distribution)
 #'     \item doublet_enrichment - enrichment of simulated doublets nearby each single cell compared to uniform distribution
+#'     \item UMAP1, UMAP2 - columns correlating to the cell UMAP embedding
 #'     \item doublet_umap - simulated doublets UMAP embedding
 #'   }
 #'
@@ -134,6 +136,7 @@ add_doublet_scores.default <- function(
 
   list(
     scores = scores,
+    lsi_dimred = project_res$lsi_dimred,
     umap_cells = project_res$umap_cells,
     umap_doublets = project_res$umap_doublets
   )
@@ -194,10 +197,17 @@ add_doublet_scores.MarchRProject <- function(
 
   # Store Doublet Scores and UMAP Cells as metadata
   cell_metadata <- get_cell_metadata(proj, dataset_names = dataset_name, add_dataset_column = FALSE)
+  metadata <- cbind(
+    doublet_info$umap_cells,
+    doublet_info$scores
+  )
   if (nrow(cell_metadata) == 0) {
-    metadata <- as.matrix(cbind(doublet_info$umap_cells, doublet_info$scores))
+    metadata <- metadata %>% as.data.frame()
   } else {
-    metadata <- cbind(cell_metadata, as.matrix(cbind(doublet_info$umap_cells, doublet_info$scores)))
+    metadata <- cbind(
+      cell_metadata, 
+      metadata
+      ) %>% as.data.frame()
   }
   x <- add_cell_metadata(
     x,
@@ -211,6 +221,15 @@ add_doublet_scores.MarchRProject <- function(
     x,
     umap_doublets = doublet_info$umap_doublets,
     dataset_name = dataset_name,
+    overwrite = TRUE
+  )
+
+  # Add LSI dimension reduction to project
+  # Not required, but useful for re-projections of LSI and UMAPs
+  x <- add_dim_reduction(
+    x,
+    dim_reduction = doublet_info$lsi_dimred,
+    dim_reduction_name = "doublet_LSI",
     overwrite = TRUE
   )
 
@@ -330,7 +349,7 @@ simulate_doublets.default <- function(
   umap_defaults <- list(
     X = as.matrix(lsi_cells),
     n_neighbors  = 40L,
-    min_dist     = 0.4,
+    min_dist     = 0.1,
     metric       = "euclidean",
     ret_nn       = TRUE,
     ret_model    = TRUE,
@@ -400,15 +419,12 @@ simulate_doublets.default <- function(
 #' @param threads (integer) Number of threads for parallel computation. Default is 1.
 #' @param verbose (logical) Print progress messages. Default FALSE.
 #' 
-#' @return A named list with components:
+#' @return A Named list with following elements:
 #'   \describe{
 #'     \item{lsi_cells}{Dense matrix, cells × dims}
 #'     \item{lsi_doublets}{Dense matrix, simulated_doublets × dims}
-#'     \item{lsi_dimred}{Fitted LSI rotation model}
 #'     \item{umap_cells}{Dense matrix, cells × 2 (NULL if run_umap = FALSE)}
 #'     \item{umap_doublets}{Dense matrix, simulated_doublets (NULL if run_umap = FALSE)}
-#'     \item{umap_model}{Fitted uwot::umap model for future transforms (NULL if run_umap = FALSE)}
-#'     \item{corr_proj}{UMAP projection correlation coefficients per dimension (NULL if run_umap = FALSE)}
 #'   }
 #' @export
 project_doublets <- function(
@@ -494,6 +510,7 @@ project_doublets.default <- function(
   }
 
   list(
+    lsi_dimred = lsi_dimred,
     lsi_cells = lsi_cells,
     lsi_doublets = lsi_doublets,
     umap_cells = umap_cells,
@@ -531,7 +548,7 @@ score_doublets <- function(
   k = 40,
   knn_method = c("UMAP", "LSI"),
   knn_algo  = c("hnsw", "annoy"),
-  knn_params = list(),
+  knn_params = list(ef = 200L, metric = "euclidean"),
   verbose = FALSE,
   ...
 ) {
@@ -544,47 +561,43 @@ score_doublets.default <- function(
   k = 40,
   knn_method = c("UMAP", "LSI"),
   knn_algo  = c("hnsw", "annoy"),
-  knn_params = list(),
+  knn_params = list(ef = 200L, metric = "euclidean"),
   verbose = FALSE
 ) {
 
-  .run_knn <- function(reference, query, k, algo, params) {
+  .run_knn <- function(data, query, k, algo, params) {
 
-    rownames(reference) <- NULL
+    rownames(data) <- NULL
     rownames(query) <- NULL
 
     args <- list()
     knn_doublets <- switch(algo,
       hnsw = {
+        args$data <- data
         args$query <- query
-        args$data <- reference
-        args$ef <- 400L
         args$k <- k
-        args$metric <- "euclidean"
-        args <- modifyList(args, knn_params)
+        args <- modifyList(args, params)
         do.call(knn_hnsw, args)
       },
       annoy = {
-        args$query  <- query
-        args$data   <- reference
+        args$data <- data
+        args$query <- query
         args$k <- k
-        args$metric <- "euclidean"
-        args <- modifyList(args, knn_params)
+        args <- modifyList(args, params)
         do.call(knn_annoy, args)
       }
     )
 
     # Attempted reproduction of ArchR scoring
-    n_cells = nrow(reference)
-    n_sims = nrow(query)
-    count_knn <- tabulate(as.vector(knn_doublets$idx), nbins= nrow(reference))
+    n_cells = nrow(data)
+    count_knn <- tabulate(as.vector(knn_doublets$idx), nbins= nrow(data))
 
     scale_to <- 10000L
-    scale_by <- scale_to / n_sims
+    scale_by <- scale_to / n_cells
+    sum_knn_scaled <- round(sum(count_knn) * scale_by) # total doublet-neighbour count scaled
 
     pval_binom <- vapply(seq_along(count_knn), function(i){
       count_knn_scaled <- round(count_knn[i] * scale_by) # cell's doublet-neighbour count scaled
-      sum_knn_scaled <- round(sum(count_knn) * scale_by) # total doublet-neighbour count scaled
       stats::pbinom(
         count_knn_scaled - 1,
         sum_knn_scaled,
@@ -608,7 +621,7 @@ score_doublets.default <- function(
   knn_algo <- match.arg(knn_algo)
 
   lsi_cells <- as.matrix(project_res$lsi_cells)
-  lsi_doublets <- as.matrix(project_res$lsi_cells)
+  lsi_doublets <- as.matrix(project_res$lsi_doublets)
   umap_cells <- as.matrix(project_res$umap_cells)
   umap_doublets <- as.matrix(project_res$umap_doublets)
 
@@ -618,7 +631,7 @@ score_doublets.default <- function(
     # Run KNN on LSI
     if (verbose) log_progress("Compute doublet scores and enrichments from LSI")
     scores <- .run_knn(
-      reference = lsi_cells,
+      data = lsi_cells,
       query = lsi_doublets,
       k = k,
       algo = knn_algo,
@@ -629,7 +642,7 @@ score_doublets.default <- function(
     # Run KNN on UMAP
     if (verbose) log_progress("Compute doublet scores and enrichments from UMAP")
     scores <- .run_knn(
-      reference = umap_cells,
+      data = umap_cells,
       query = umap_doublets,
       k = k,
       algo = knn_algo,
@@ -641,7 +654,7 @@ score_doublets.default <- function(
   cell_ids <- row.names(lsi_cells)
   rownames(scores) <- cell_ids
 
-  return(as.matrix(scores))
+  return(scores)
 }
 
 ########################################################################
@@ -785,11 +798,11 @@ filter_doublets.MarchRProject <- function(
 
   for (ds in dataset_names) {
     if (verbose) log_progress(sprintf(
-      "Filtering dataset: %s.",
+      "filtering dataset: %s.",
       ds
     ))
 
-    proj$datasets[[ds]] <- filter_doublets.MarchRDataset(
+    proj$datasets[[ds]] <- filter_doublets(
       proj$datasets[[ds]],
       enrich_cutoff = enrich_cutoff,
       score_cutoff = score_cutoff,
@@ -798,7 +811,7 @@ filter_doublets.MarchRProject <- function(
       verbose = verbose
     )
 
-    if (verbose) log_progress("Doublet filtering complete.")
+    if (verbose) log_progress("doublet filtering complete.")
     
     return(proj)
   }
@@ -961,6 +974,117 @@ remove_doublet_umap.MarchRProject <- function(
   return(proj)
 }
 
-########################################################################
+###########################################
 # Plotting functions for Doublet Inference
-########################################################################
+###########################################
+
+#' Doublet UMAP Plotting Function
+#' 
+#' Plotting cell UMAP colored by doublet enrichment, score, or density to match ArchR
+#' Must be run after add_doublet_scores() and before filter_doublets()
+#' Utilizes BPCells::plot_embedding
+#' 
+#' @param proj (MarchRDataset or MarchRProject)
+#' @param dataset_name (character) For MarchRProject only.
+#' @param plot (character) doublet score type(s) to plot as `plot_embeddings` sources
+#'   One or more of ("enrichment", "score", "density"). Default plots all panels.
+#'   Note: "density" requires the `doublet_umap` matrix from `add_doublet_scores()` present in dataset
+#' @param umap_col_1 (character) Column name for UMAP dimension 1 in cell metadata. Default "UMAP1".
+#' @param umap_col_2 (character) Column name for UMAP dimension 2 in cell metadata. Default "UMAP2".
+#' @param plot_params (list) Overwrite plotting params for `plot_embeddings`. See `BPCells` reference for more information.
+#' @param verbose (logical) Print progress messages. Default is FALSE.
+#' @param ... Additional arguments passed to methods.
+#' @return ggplot object plotting doublet UMAP
+#' @export
+plot_doublet_scores <- function(proj, ...) {
+  UseMethod("plot_doublet_scores")
+}
+
+#' @export
+#' @rdname plot_doublet_scores
+plot_doublet_scores.MarchRDataset <- function(
+  proj,
+  plot = c("enrichment", "score", "density"),
+  umap_col_1 = "UMAP1",
+  umap_col_2 = "UMAP2",
+  plot_params = list(),
+  verbose = FALSE
+) {
+  plot <- match.arg(plot, several.ok = TRUE)
+
+  # Default params to match ArchR as closely as possible
+  default_params <- list(
+    quantile_range  = c(0.00, 0.99),
+    colors_continuous = c("grey", "#FB8861FF", "#B63679FF", "#51127CFF", "#000004FF"), # ArchR greyMagma
+    legend_continuous = "quantile",
+    size = 0.5,
+    rasterize = FALSE
+  )
+  plot_params <- modifyList(default_params, plot_params)
+  metadata <- get_cell_metadata(proj)
+
+  missing_cols <- setdiff(c("doublet_score", "doublet_enrichment", umap_col_1, umap_col_2), colnames(metadata))
+  if (length(missing_cols) > 0) {
+    rlang::abort(sprintf(
+      "Doublet metadata column(s) not found: %s. Run add_doublet_scores() first or specify UMAP column name.",
+      paste(missing_cols, collapse = ", ")
+    ))
+  }
+
+  umap_cells <- as.matrix(metadata[, c(umap_col_1, umap_col_2)])
+  rownames(umap_cells) <- NULL
+
+  # Could run plot_embedding that wraps plots itself, but minimizes customizability
+  panels <- list()
+  if ("enrichment" %in% plot) {
+    panels$enrichment <- do.call(plot_embedding,
+      c(list(
+        source = metadata,
+        embedding = umap_cells,
+        features = "doublet_enrichment"),
+        plot_params
+      )) + ggplot2::ggtitle("Doublet Enrichment")
+  }
+  if ("score" %in% plot) {
+    panels$score <- do.call(plot_embedding,
+      c(list(
+        source = metadata,
+        embedding = umap_cells,
+        features = "doublet_score"),
+        plot_params
+      )) + ggplot2::ggtitle("Doublet Score [-log10(P-adj)]")
+  }
+  if ("density" %in% plot) {
+    warning("Density plot WIP")
+  }
+
+  if (length(panels) == 1) {
+    return(panels[[1]])
+  } else {
+    if (!requireNamespace("patchwork", quietly = TRUE)) return(panels)
+    patchwork::wrap_plots(panels, ncol=length(panels))
+  }
+}
+
+#' @export
+#' @rdname plot_doublet_scores
+plot_doublet_scores.MarchRProject <- function(
+  proj,
+  dataset_name = character(0),
+  plot = c("enrichment", "score", "density"),
+  umap_col_1 = "UMAP1",
+  umap_col_2 = "UMAP2",
+  plot_params = list(),
+  verbose = FALSE
+) {
+  dataset_name <- select_dataset_name(proj, dataset_name)
+
+  plot_doublet_scores(
+    proj$datasets[[dataset_name]],
+    plot = plot,
+    umap_col_1 = umap_col_1,
+    umap_col_2 = umap_col_2,
+    plot_params = plot_params,
+    verbose = verbose
+  )
+}

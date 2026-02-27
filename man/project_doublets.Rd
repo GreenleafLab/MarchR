@@ -38,15 +38,12 @@ See the function \code{umap} in the \code{uwot} package.}
 \item{verbose}{(logical) Print progress messages. Default FALSE.}
 }
 \value{
-A named list with components:
+A Named list with following elements:
 \describe{
 \item{lsi_cells}{Dense matrix, cells × dims}
 \item{lsi_doublets}{Dense matrix, simulated_doublets × dims}
-\item{lsi_dimred}{Fitted LSI rotation model}
 \item{umap_cells}{Dense matrix, cells × 2 (NULL if run_umap = FALSE)}
 \item{umap_doublets}{Dense matrix, simulated_doublets (NULL if run_umap = FALSE)}
-\item{umap_model}{Fitted uwot::umap model for future transforms (NULL if run_umap = FALSE)}
-\item{corr_proj}{UMAP projection correlation coefficients per dimension (NULL if run_umap = FALSE)}
 }
 }
 \description{

@@ -9,7 +9,7 @@ score_doublets(
   k = 40,
   knn_method = c("UMAP", "LSI"),
   knn_algo = c("hnsw", "annoy"),
-  knn_params = list(),
+  knn_params = list(ef = 200L, metric = "euclidean"),
   verbose = FALSE,
   ...
 )
