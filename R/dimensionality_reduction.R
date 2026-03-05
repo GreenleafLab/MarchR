@@ -1114,10 +1114,7 @@ IterativeLSI.default <- function(
     if (verbose) {
       log_progress("Clustering LSI results")
     }
-    clustering_res <- lsi_embeddings[,
-      lsi_dimred$fitted_params$pcs_to_keep,
-      drop = FALSE
-    ] %>%
+    clustering_res <- lsi_embeddings %>%
       partial_apply(
         cluster_method,
         threads = threads,
@@ -1128,7 +1125,7 @@ IterativeLSI.default <- function(
     if (verbose) {
       log_progress("Pseudobulking matrix")
     }
-    pseudobulk_res <- pseudobulk_matrix(x, clustering_res, threads = threads)
+    pseudobulk_res <- pseudobulk_matrix(x, clustering_res, threads = threads) %>% as("IterableMatrix")
     rownames(pseudobulk_res)
   }
   if (verbose) {
