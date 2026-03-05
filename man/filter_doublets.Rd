@@ -34,7 +34,7 @@ The higher the \code{filter_ratio}, the greater the number of cells potentially 
 
 \item{...}{Additional arguments passed to methods.}
 
-\item{dataset_name}{(character) MarchRProject only. The name of the dataset(s) to apply doublet filtering on}
+\item{dataset_name}{(character) MarchRProject only. The name of the dataset to apply doublet filtering on}
 }
 \value{
 MarchRProject or MarchRDataset modified to have doublets removed from matrices/fragments/cell_metadata

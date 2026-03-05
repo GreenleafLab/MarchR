@@ -6,10 +6,10 @@
 \usage{
 score_doublets(
   project_res,
-  k = 40,
+  k = 10,
   knn_method = c("UMAP", "LSI"),
   knn_algo = c("hnsw", "annoy"),
-  knn_params = list(ef = 200L, metric = "euclidean"),
+  knn_params = list(metric = "euclidean"),
   verbose = FALSE,
   ...
 )
@@ -17,7 +17,7 @@ score_doublets(
 \arguments{
 \item{project_res}{(list) Named list containing reduced dimension projection results returned by \code{project_doublets}.}
 
-\item{k}{(numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets. Default is 40.}
+\item{k}{(numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets.}
 
 \item{knn_method}{(character) The name of the dimensionality reduction method to use for k-nearest neighbors calculation and scoring.
 Possible values are "UMAP" or "LSI". Default and recommended is "UMAP".}

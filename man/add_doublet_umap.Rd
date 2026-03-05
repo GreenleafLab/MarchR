@@ -17,7 +17,7 @@ add_doublet_umap(proj, umap_doublets, ...)
 \method{add_doublet_umap}{MarchRProject}(
   proj,
   umap_doublets,
-  dataset_name = character(0),
+  dataset_names = character(0),
   overwrite = FALSE
 )
 }
@@ -30,7 +30,7 @@ add_doublet_umap(proj, umap_doublets, ...)
 
 \item{overwrite}{(logical) Overwrite existing entry. Default FALSE.}
 
-\item{dataset_name}{(character) Name of dataset to store matrix on.}
+\item{dataset_names}{(character) Name of dataset(s) to store matrix on.}
 }
 \value{
 MarchRProject or MarchRDataset modified to include UMAP doublet embedding matrix

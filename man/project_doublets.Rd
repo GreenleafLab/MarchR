@@ -7,8 +7,9 @@
 project_doublets(
   mat,
   sim_doublets,
-  n_dimensions = 50L,
+  n_dimensions = 30L,
   n_iterations = 2,
+  corr_cutoff = 0.75,
   umap_params = list(),
   force = FALSE,
   seed = 1,
@@ -25,6 +26,9 @@ project_doublets(
 \item{n_dimensions}{(numeric) Number of LSI dimensions to retain}
 
 \item{n_iterations}{(numeric) Number of LSI iterations}
+
+\item{corr_cutoff}{(numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
+the corr_cutoff, it will be excluded from the final matrix.}
 
 \item{umap_params}{(list) List of parameters to pass to the UMAP function if "UMAP" is designated to \code{knn_method}.
 See the function \code{umap} in the \code{uwot} package.}

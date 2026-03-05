@@ -9,13 +9,14 @@ add_doublet_scores(
   n_doublets = 1000,
   n_trials = 5,
   sample_ratio = 0.5,
-  n_dimensions = 50L,
+  n_dimensions = 30L,
   n_iterations = 2,
+  corr_cutoff = 0.75,
   umap_params = list(),
-  k = 40,
+  k = 10,
   knn_method = c("UMAP", "LSI"),
   knn_algo = c("hnsw", "annoy"),
-  knn_params = list(),
+  knn_params = list(metric = "euclidean"),
   force = FALSE,
   seed = 1,
   threads = 1L,
@@ -24,7 +25,7 @@ add_doublet_scores(
 )
 }
 \arguments{
-\item{x}{(IterableMatrix, MarchRDataset, or MarchRProject) Input ATAC matrix or MarchR object.}
+\item{x}{(MarchRDataset or MarchRProject)}
 
 \item{n_doublets}{(numeric) Number of doublets to simulate from the total cells in the sample.}
 
@@ -35,6 +36,9 @@ add_doublet_scores(
 \item{n_dimensions}{(numeric) Number of dimensions in LSI DimReduction model.}
 
 \item{n_iterations}{(numeric) Number of LSI iterations to run.}
+
+\item{corr_cutoff}{(numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
+the corr_cutoff, it will be excluded from the final matrix.}
 
 \item{umap_params}{(list) List of parameters to pass to the UMAP function if "UMAP" is designated to \code{knn_method}.
 See the function \code{umap} in the \code{uwot} package.}
@@ -64,8 +68,11 @@ This typically indicates a very homogenous population of cells, and is not recom
 \item{assay_name}{(character) The name of the matrix/assay to perform operation on. If not provided,
 will use smart selection when only one assay is present.}
 
-\item{dataset_name}{(character) For MarchRProject only. The name of the dataset containing
-the matrix. If not provided, will use smart selection when only one dataset is present.}
+\item{dataset_names}{(character) For MarchRProject only. The name(s) of the dataset(s) containing input tile matrix.
+If not provided, will use smart selection when only one dataset is present.}
+
+\item{combine}{(logical) MarchRProject only. If TRUE, will combine matrices from \code{dataset_names} as replicates of the same experiment.
+Matricies must have the same \code{assay_name}.}
 }
 \value{
 named list of doublet information generated from input matrix.
