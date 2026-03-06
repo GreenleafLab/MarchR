@@ -668,7 +668,7 @@ score_doublets.default <- function(
     padj <- p.adjust(pval_binom, method = "bonferroni")
     doublet_score  <- -log10(pmax(padj, 4.940656e-324))
     doublet_enrichment <- (count_knn / sum(count_knn)) / (1 / n_cells)
-    doublet_enrichment <- scale_to * doublet_enrichment / length(count_knn)
+    doublet_enrichment <- scale_to * doublet_enrichment / n_cells
 
     data.frame(
         doublet_score = doublet_score,
@@ -874,9 +874,8 @@ filter_doublets.MarchRProject <- function(
     )
 
     if (verbose) log_progress("doublet filtering complete.")
-    
-    return(proj)
   }
+  return(proj)
 }
 
 ########################################################################
