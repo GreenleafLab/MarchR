@@ -18,7 +18,7 @@ simulate_doublets(
 
 \item{n_doublets}{(numeric) Number of doublets to simulate}
 
-\item{n_trials}{(numeric) Number of times to simulate n_cells (number of cells in sample) doublets}
+\item{n_trials}{(numeric) Number of times to simulate n_cells (number of cells in sample) doublets (un-scaled to number of cells)}
 
 \item{sample_ratio}{(numeric) Fraction of non-zero entries to keep from each cell before doublet simulation (downsample)}
 

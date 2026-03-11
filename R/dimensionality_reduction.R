@@ -645,6 +645,11 @@ extract_metadata_column <- function(x, column) {
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final PCA matrix.
 #' @param scale_factor (numeric) Scaling factor to multiply matrix by during tf-idf normalization.
+#' @param lsi_method (integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
+#'   - `1` or `"tf-logidf"`: Term frequency multiplied by log(inverse document frequency) (Cusanovich et al. 2018)
+#'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - **ArchR default** (Stuart/Signac)
+#'   - `3` or `"logtf-logidf"`: Log(term frequency) multiplied by log(inverse document frequency)
+#'   - `4` or `"logtf-idf"`: Log(term frequency) multiplied by inverse document frequency
 #' @param threads (integer) Number of threads to use.
 #' @returns
 #' A list with the following items:
@@ -689,6 +694,7 @@ LSI <- function(
   n_dimensions = 50L,
   corr_cutoff = 1,
   scale_factor = 1e4,
+  lsi_method = 2,
   threads = 1L,
   verbose = FALSE,
   ...
@@ -706,6 +712,7 @@ LSI.default <- function(
   n_dimensions = 50L,
   corr_cutoff = 1,
   scale_factor = 1e4,
+  lsi_method = 2,
   threads = 1L,
   verbose = FALSE
 ) {
@@ -736,6 +743,7 @@ LSI.default <- function(
     x = x,
     feature_means = mat_stats$row_stats["mean", ],
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     threads = threads
   )
   # Save to prevent repeating queued calculations during SVD
@@ -769,6 +777,7 @@ LSI.default <- function(
   }
   fitted_params <- list(
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     feature_means = mat_stats$row_stats["mean", ],
     pcs_to_keep = pca_feats_to_keep,
     feature_loadings = svd_attr$u,
@@ -800,6 +809,7 @@ LSI.MarchRProject <- function(
   n_dimensions = 50L,
   corr_cutoff = 1,
   scale_factor = 1e4,
+  lsi_method = 2,
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -815,6 +825,7 @@ LSI.MarchRProject <- function(
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     threads = threads,
     verbose = verbose
   )
@@ -864,6 +875,7 @@ project.LSI <- function(x, mat, threads = 1L, ...) {
     mat,
     feature_means = fitted_params$feature_means,
     scale_factor = fitted_params$scale_factor,
+    lsi_method = fitted_params$lsi_method,
     threads = threads
   )
   feature_loadings <- fitted_params$feature_loadings
@@ -985,6 +997,7 @@ IterativeLSI <- function(
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
+  lsi_method = 2,
   n_dimensions = 50L,
   corr_cutoff = 1,
   cluster_method = cluster_cells_graph,
@@ -1002,6 +1015,7 @@ IterativeLSI.default <- function(
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
+  lsi_method = 2,
   n_dimensions = 50L,
   corr_cutoff = 1,
   cluster_method = cluster_cells_graph,
@@ -1020,6 +1034,7 @@ IterativeLSI.default <- function(
       n_dimensions = n_dimensions,
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
+      lsi_method = lsi_method,
       threads = threads
     ),
     cluster_method = cluster_method,
@@ -1093,6 +1108,7 @@ IterativeLSI.default <- function(
       n_dimensions = n_dimensions,
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
+      lsi_method = lsi_method,
       threads = threads,
       verbose = verbose
     )
@@ -1188,6 +1204,7 @@ project.IterativeLSI <- function(
     x = mat,
     feature_means = fitted_params$feature_means,
     scale_factor = lsi_attr$scale_factor,
+    lsi_method = lsi_attr$lsi_method,
     threads = threads
   )
 
@@ -1214,6 +1231,7 @@ IterativeLSI.MarchRProject <- function(
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
+  lsi_method = 2,
   n_dimensions = 50L,
   corr_cutoff = 1,
   cluster_method = cluster_cells_graph,
@@ -1233,6 +1251,7 @@ IterativeLSI.MarchRProject <- function(
     n_iterations = n_iterations,
     feature_selection_method = feature_selection_method,
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
     cluster_method = cluster_method,

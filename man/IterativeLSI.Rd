@@ -12,6 +12,7 @@
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 10000,
+  lsi_method = 2,
   n_dimensions = 50L,
   corr_cutoff = 1,
   cluster_method = cluster_cells_graph,
@@ -30,6 +31,7 @@
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 10000,
+  lsi_method = 2,
   n_dimensions = 50L,
   corr_cutoff = 1,
   cluster_method = cluster_cells_graph,
@@ -51,6 +53,14 @@ If \code{MarchRDataset} or \code{MarchRProject}, objects with a matrix assay.}
 Current builtin options are \code{select_features_variance}, \code{select_features_dispersion}, \code{select_features_mean}, \code{select_features_binned_dispersion}}
 
 \item{scale_factor}{(numeric) Scaling factor to multiply matrix by during tf-idf normalization.}
+
+\item{lsi_method}{(integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
+\itemize{
+\item \code{1} or \code{"tf-logidf"}: Term frequency multiplied by log(inverse document frequency) (Cusanovich et al. 2018)
+\item \code{2} or \code{"log(tf-idf)"}: Log of (term frequency x inverse document frequency) - \strong{ArchR default} (Stuart/Signac)
+\item \code{3} or \code{"logtf-logidf"}: Log(term frequency) multiplied by log(inverse document frequency)
+\item \code{4} or \code{"logtf-idf"}: Log(term frequency) multiplied by inverse document frequency
+}}
 
 \item{n_dimensions}{(integer) Number of dimensions to keep during PCA.}
 

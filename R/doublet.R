@@ -291,7 +291,7 @@ add_doublet_scores.MarchRProject <- function(
 #' 
 #' @param mat (IterableMatrix) Input matrix to generate simulated doublets from
 #' @param n_doublets (numeric) Number of doublets to simulate
-#' @param n_trials (numeric) Number of times to simulate n_cells (number of cells in sample) doublets
+#' @param n_trials (numeric) Number of times to simulate n_cells (number of cells in sample) doublets (un-scaled to number of cells)
 #' @param sample_ratio (numeric) Fraction of non-zero entries to keep from each cell before doublet simulation (downsample)
 #' @param verbose (logical) Print progress messages. Default is FALSE.
 #' @returns an IterableMatrix of simulated doublets with dimensions `(features x (n_doublets x n_cells))`
@@ -324,13 +324,21 @@ simulate_doublets.default <- function(
   assert_is_mat(mat)
   n_cells <- ncol(mat)
 
+  # Scale number of trials by cell count to match ArchR:
+  n_trials <- n_trials * max(floor(n_cells / n_doublets), 1L)
+
   if (verbose) {
-    log_progress("Simulating matrix of synthetic doublets")
+    log_progress(sprintf(
+      "Simulating %d synthetic doublets (%d doublets x %d trials)",
+      n_doublets * n_trials, n_doublets, n_trials
+    ))
   }
 
-  # Downsample matrix
-  .sampledMatrix <- function (mat_dgc = NULL, sample_ratio=0.5) {
-    mat_dgc@x <- as.numeric(rbinom(length(mat_dgc@x), size = 1L, prob = sample_ratio))
+  # Downsample matrix by zeroing out exactly (1 - sample_ratio) of non-zero entries
+  .sampledMatrix <- function(mat_dgc = NULL, sample_ratio = 0.5) {
+    total <- length(mat_dgc@x)
+    sample_to <- floor(total * (1 - sample_ratio))
+    mat_dgc@x[sample(seq_len(total), sample_to)] <- 0
     Matrix::drop0(mat_dgc)
   }
   
@@ -356,7 +364,7 @@ simulate_doublets.default <- function(
 
     # Simulate doublets from down-sampled matrix
     simulated <- .sampledMatrix(mat_dgc[, idx1], sample_ratio) +
-                 .sampledMatrix(mat_dgc[, idx2], 1-sample_ratio)
+                 .sampledMatrix(mat_dgc[, idx2], sample_ratio)
     as(simulated, "IterableMatrix")
   }) %>% do.call(cbind, .)
 
@@ -520,10 +528,10 @@ project_doublets.default <- function(
     n_iterations = n_iterations,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
+    lsi_method = 1,
     feature_selection_method = select_features_variance(
       num_feats = 25000, # ArchR Default
-      normalize_method = normalize_tfidf(),
-      normalize = binarize,
+      normalize_method = normalize_tfidf(lsi_method = 1),
     ),
     threads = threads,
     verbose = verbose
