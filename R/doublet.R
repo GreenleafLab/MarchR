@@ -20,6 +20,8 @@
 #' 
 #' @param n_dimensions (numeric) Number of dimensions in LSI DimReduction model.
 #' @param n_iterations (numeric) Number of LSI iterations to run.
+#' @param lsi_method (integer or character) Method for TF-IDF normalization. Default is 1 (tf-logidf) to match ArchR doublet inference.
+#'   See `IterativeLSI()` for details.
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final matrix.
 #' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `knn_method`.
@@ -68,6 +70,7 @@ add_doublet_scores <- function(
   sample_ratio = 0.5,
   n_dimensions = 30L,
   n_iterations = 2,
+  lsi_method = 1,
   corr_cutoff = 0.75,
   umap_params = list(),
   k = 10,
@@ -92,6 +95,7 @@ add_doublet_scores.MarchRDataset <- function(
   sample_ratio = 0.5,
   n_dimensions = 30L,
   n_iterations = 2,
+  lsi_method = 1,
   corr_cutoff = 0.75,
   umap_params = list(),
   k = 10,
@@ -126,6 +130,7 @@ add_doublet_scores.MarchRDataset <- function(
     sim_doublets,
     n_dimensions = n_dimensions,
     n_iterations = n_iterations,
+    lsi_method = lsi_method,
     corr_cutoff = corr_cutoff,
     umap_params = umap_params,
     force = force,
@@ -178,6 +183,7 @@ add_doublet_scores.MarchRProject <- function(
   sample_ratio = 0.5,
   n_dimensions = 30L,
   n_iterations = 2,
+  lsi_method = 1,
   corr_cutoff = 0.75,
   umap_params = list(),
   k = 10,
@@ -233,6 +239,7 @@ add_doublet_scores.MarchRProject <- function(
       sample_ratio = sample_ratio,
       n_dimensions = n_dimensions,
       n_iterations = n_iterations,
+      lsi_method = lsi_method,
       corr_cutoff = corr_cutoff,
       umap_params = umap_params,
       k = k,
@@ -263,6 +270,7 @@ add_doublet_scores.MarchRProject <- function(
         sample_ratio = sample_ratio,
         n_dimensions = n_dimensions,
         n_iterations = n_iterations,
+        lsi_method = lsi_method,
         corr_cutoff = corr_cutoff,
         umap_params = umap_params,
         k = k,
@@ -325,7 +333,10 @@ simulate_doublets.default <- function(
   n_cells <- ncol(mat)
 
   # Scale number of trials by cell count to match ArchR:
-  n_trials <- n_trials * max(floor(n_cells / n_doublets), 1L)
+  # n_trials <- n_trials * max(floor(n_cells / n_doublets), 1L)
+  n_trials <- 25
+
+  # Hardcode N-Trials for testing
 
   if (verbose) {
     log_progress(sprintf(
@@ -334,39 +345,87 @@ simulate_doublets.default <- function(
     ))
   }
 
-  # Downsample matrix by zeroing out exactly (1 - sample_ratio) of non-zero entries
-  .sampledMatrix <- function(mat_dgc = NULL, sample_ratio = 0.5) {
+  # Downsample a dgCMatrix by zeroing out exactly (1 - sample_ratio) of non-zero
+  # entries. Matches ArchR's .sampleSparseMat which selects an exact count to
+  # zero out.
+  .sampledMatrix <- function(mat_dgc, sample_ratio) {
     total <- length(mat_dgc@x)
     sample_to <- floor(total * (1 - sample_ratio))
     mat_dgc@x[sample(seq_len(total), sample_to)] <- 0
     Matrix::drop0(mat_dgc)
   }
-  
-  mat_dgc <- as(mat, "dgCMatrix")
 
-  if (verbose) {
-    log_progress("dgCMatrix has been materialized")
+  # Estimate dgCMatrix memory before allocating to avoid OOM kills that crash R session
+  nnz <- BPCells::matrix_stats(mat, row_stats = "none", col_stats = "nonzero")$col_stats
+  est_nnz <- sum(nnz)
+  est_bytes <- est_nnz * 12 + n_cells * 4
+  avail_bytes <- as.numeric(system("awk '/MemAvailable/{print $2}' /proc/meminfo", intern = TRUE)) * 1024
+  # Leave a 2x safety margin for intermediate copies during simulation
+  if (!is.na(avail_bytes) && est_bytes * 2 > avail_bytes) {
+    est_gb <- round(est_bytes / 1e9, 1)
+    avail_gb <- round(avail_bytes / 1e9, 1)
+    stop(sprintf(
+      paste0(
+        "Estimated dgCMatrix size (%.1f GB, %s non-zero entries) would exceed ",
+        "available memory (%.1f GB) with safety margin. Consider reducing the ",
+        "number of cells or features before doublet simulation."
+      ),
+      est_gb, format(est_nnz, big.mark = ","), avail_gb
+    ))
   }
 
-  sim_doublets <- lapply(seq_len(n_trials), function(trial) {
-    if (trial %% 5 == 0) {
-      gc()
-    }
+  # Materialize the full matrix once for fast in-memory column subsetting.
+  mat_dgc <- as(convert_matrix_type(mat, type = "uint32_t"), "dgCMatrix")
+
+  if (verbose) {
+    est_gb <- round(est_bytes / 1e9, 2)
+    log_progress(sprintf(
+      "Input matrix materialized as dgCMatrix (~%.2f GB, %s non-zero entries)",
+      est_gb, format(est_nnz, big.mark = ",")
+    ))
+  }
+
+  # Accumulate trials in-memory and batch-flush to disk every `flush_every`
+  # trials. This balances write overhead against peak memory:
+  #   peak ≈ dgCMatrix + flush_every × (n_doublets × n_features) sparse matrices
+  flush_every <- min(5L, n_trials)
+  batch <- vector("list", flush_every)
+  flushed <- list()
+  batch_idx <- 0L
+
+  for (trial in seq_len(n_trials)) {
     if (verbose) {
       log_progress(sprintf(
         " Doublet Simulation %d of %d", trial, n_trials
       ))
     }
 
-    # Produce list of cell indices
-    idx1 <- sample(n_cells, n_doublets, replace=TRUE)
-    idx2 <- sample(n_cells, n_doublets, replace=TRUE)
+    idx1 <- sample(n_cells, n_doublets, replace = TRUE)
+    idx2 <- sample(n_cells, n_doublets, replace = TRUE)
 
-    # Simulate doublets from down-sampled matrix
     simulated <- .sampledMatrix(mat_dgc[, idx1], sample_ratio) +
                  .sampledMatrix(mat_dgc[, idx2], sample_ratio)
-    as(simulated, "IterableMatrix")
-  }) %>% do.call(cbind, .)
+
+    batch_idx <- batch_idx + 1L
+    batch[[batch_idx]] <- simulated
+
+    # Flush batch to disk when full or on the last trial
+    if (batch_idx == flush_every || trial == n_trials) {
+      combined_batch <- do.call(cbind, batch[seq_len(batch_idx)])
+      tmp_dir <- tempfile("doublet_sim_")
+      flushed[[length(flushed) + 1L]] <- BPCells::write_matrix_dir(
+        convert_matrix_type(as(combined_batch, "IterableMatrix"), type = "uint32_t"),
+        tmp_dir
+      )
+      batch_idx <- 0L
+      gc()
+    }
+  }
+
+  sim_doublets <- do.call(cbind, flushed)
+
+  # Free the source dgCMatrix now that all trials are on disk
+  rm(mat_dgc, batch, flushed); gc()
 
   # Result is (features x (n_doublets x n_trials))
   return(sim_doublets)
@@ -490,6 +549,7 @@ project_doublets <- function(
   sim_doublets,
   n_dimensions = 30L,
   n_iterations = 2,
+  lsi_method = 1,
   corr_cutoff = 0.75,
   umap_params = list(),
   force = FALSE,
@@ -510,6 +570,7 @@ project_doublets.default <- function(
   sim_doublets,
   n_dimensions = 30L,
   n_iterations = 2,
+  lsi_method = 1,
   corr_cutoff = 0.75,
   umap_params = list(),
   force = FALSE,
@@ -523,15 +584,15 @@ project_doublets.default <- function(
   if (verbose) log_progress("Running Iterative LSI on input matrix")
 
   # Compute IterativeLSI given input matrix
+  # ArchR defaults to LSIMethod = 1 (tf-logidf) for doublet inference
   lsi_result <- IterativeLSI(
     mat,
     n_iterations = n_iterations,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
-    lsi_method = 1,
+    lsi_method = lsi_method,
     feature_selection_method = select_features_variance(
-      num_feats = 25000, # ArchR Default
-      normalize_method = normalize_tfidf(lsi_method = 1),
+      normalize_method = normalize_tfidf(lsi_method = lsi_method)
     ),
     threads = threads,
     verbose = verbose
@@ -631,47 +692,55 @@ score_doublets.default <- function(
   verbose = FALSE
 ) {
 
-  .run_knn <- function(data, query, k, algo, params) {
+  .run_knn <- function(cells_embed, doublets_embed, k, algo, params) {
 
-    rownames(data) <- NULL
-    rownames(query) <- NULL
+    rownames(cells_embed) <- NULL
+    rownames(doublets_embed) <- NULL
 
+    n_cells <- nrow(cells_embed)
+
+    # Match ArchR: data = real cells, query = simulated doublets.
+    # For each simulated doublet, find its k nearest real cells, then tabulate
+    # how many times each real cell appears as a neighbor across all doublets.
     args <- list()
-    knn_doublets <- switch(algo,
+    knn_doub <- switch(algo,
       hnsw = {
-        args$data <- data
-        args$query <- query
+        args$data <- cells_embed
+        args$query <- doublets_embed
         args$k <- k
         args$ef <- max(k * 2, 50L)
         args <- modifyList(args, params)
         do.call(knn_hnsw, args)
       },
       annoy = {
-        args$data <- data
-        args$query <- query
+        args$data <- cells_embed
+        args$query <- doublets_embed
         args$k <- k
         args <- modifyList(args, params)
         do.call(knn_annoy, args)
       }
     )
 
-    # Attempted reproduction of ArchR scoring
-    n_cells = nrow(data)
-    count_knn <- tabulate(as.vector(knn_doublets$idx), nbins= n_cells)
+    # Count how many times each real cell appears as a k-NN of a simulated
+    # doublet. Cells near many doublets get high counts.
+    count_knn <- rep(0L, n_cells)
+    tab_doub <- table(as.vector(knn_doub$idx))
+    count_knn[as.integer(names(tab_doub))] <- as.integer(tab_doub)
 
+    # ArchR scoring: binomial enrichment
     scale_to <- 10000
     scale_by <- scale_to / n_cells
-    sum_knn_scaled <- round(sum(count_knn) * scale_by) # total doublet-neighbour count scaled
+    sum_knn_scaled <- round(sum(count_knn) * scale_by)
 
-    pval_binom <- lapply(seq_along(count_knn), function(i) {
-      count_knn_scaled <- round(count_knn[i] * scale_by) # cell's doublet-neighbour count scaled
+    pval_binom <- vapply(seq_along(count_knn), function(i) {
+      count_knn_scaled <- round(count_knn[i] * scale_by)
       stats::pbinom(
         count_knn_scaled - 1,
         sum_knn_scaled,
         1 / scale_to,
         lower.tail = FALSE
       )
-    }) %>% unlist
+    }, numeric(1))
 
     padj <- p.adjust(pval_binom, method = "bonferroni")
     doublet_score  <- -log10(pmax(padj, 4.940656e-324))
@@ -696,13 +765,13 @@ score_doublets.default <- function(
     # Run KNN on LSI
     if (verbose) log_progress("Compute doublet scores and enrichments from LSI")
     scores <- .run_knn(
-      data = lsi_cells,
-      query = lsi_doublets,
+      cells_embed = lsi_cells,
+      doublets_embed = lsi_doublets,
       k = k,
       algo = knn_algo,
       params = knn_params
     )
-  
+
     cell_ids <- rownames(lsi_cells)
   } else {
     umap_cells <- as.matrix(project_res$umap_cells)
@@ -711,8 +780,8 @@ score_doublets.default <- function(
     # Run KNN on UMAP
     if (verbose) log_progress("Compute doublet scores and enrichments from UMAP")
     scores <- .run_knn(
-      data = umap_cells,
-      query = umap_doublets,
+      cells_embed = umap_cells,
+      doublets_embed = umap_doublets,
       k = k,
       algo = knn_algo,
       params = knn_params

@@ -871,6 +871,18 @@ project.LSI <- function(x, mat, threads = 1L, ...) {
     assert_true(all(x$feature_names %in% rownames(mat)))
     mat <- mat[x$feature_names, ]
   }
+  # Filter zero-count cells before tf-idf normalization (matches ArchR keep0lsi=FALSE default).
+  # Simulated doublets can have zero column sums after feature subsetting, causing division by
+  # zero (0 * Inf = NaN) in tf-idf, which propagates as NA through the projection.
+  col_sums <- matrix_stats(mat, col_stats = "mean", threads = threads)$col_stats["mean", ] * nrow(mat)
+  zero_cols <- which(col_sums == 0)
+  if (length(zero_cols) > 0) {
+    warning(sprintf(
+      "Filtering %d of %d cells used for LSI projection since 0 reads were found in the selected features.",
+      length(zero_cols), ncol(mat)
+    ))
+    mat <- mat[, -zero_cols]
+  }
   mat <- normalize_tfidf(
     mat,
     feature_means = fitted_params$feature_means,
@@ -1196,6 +1208,16 @@ project.IterativeLSI <- function(
     mat_indices <- iter_info$feature_names[[1]]
   }
   mat <- mat[mat_indices, ]
+  # Filter zero-count cells before tf-idf normalization (matches ArchR keep0lsi=FALSE default).
+  col_sums <- matrix_stats(mat, col_stats = "mean", threads = threads)$col_stats["mean", ] * nrow(mat)
+  zero_cols <- which(col_sums == 0)
+  if (length(zero_cols) > 0) {
+    warning(sprintf(
+      "Filtering %d of %d cells used for LSI projection since 0 reads were found in the selected features.",
+      length(zero_cols), ncol(mat)
+    ))
+    mat <- mat[, -zero_cols]
+  }
   # Run LSI
   # since we don't hold the LSI object, copy the internal logic from `project.LSI()`
   lsi_attr <- attr(x$fitted_params$lsi_method, "args")
