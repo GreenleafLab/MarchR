@@ -7,10 +7,12 @@
 add_doublet_scores(
   x,
   n_doublets = 1000,
-  n_trials = 5,
+  n_trials = NULL,
   sample_ratio = 0.5,
   n_dimensions = 30L,
   n_iterations = 2,
+  lsi_method = 1,
+  binarize = TRUE,
   corr_cutoff = 0.75,
   umap_params = list(),
   k = 10,
@@ -29,13 +31,19 @@ add_doublet_scores(
 
 \item{n_doublets}{(numeric) Number of doublets to simulate from the total cells in the sample.}
 
-\item{n_trials}{(numeric) Number of times to simulate \code{n_doublets} per sample.}
+\item{n_trials}{(numeric or NULL) Number of simulation trials (each producing \code{n_doublets} synthetic doublets).
+If \code{NULL} (default), trials are calculated automatically so that total simulated doublets ≈ 3× the number of cells.}
 
 \item{sample_ratio}{(numeric) Downsample of non-zero input matrix entries to run simulation on.}
 
 \item{n_dimensions}{(numeric) Number of dimensions in LSI DimReduction model.}
 
 \item{n_iterations}{(numeric) Number of LSI iterations to run.}
+
+\item{lsi_method}{(integer or character) Method for TF-IDF normalization. Default is 1 (tf-logidf) to match ArchR doublet inference.
+See \code{IterativeLSI()} for details.}
+
+\item{binarize}{(logical) Binarize input matrix prior to LSI (ArchR default is TRUE)}
 
 \item{corr_cutoff}{(numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 the corr_cutoff, it will be excluded from the final matrix.}
@@ -75,14 +83,16 @@ If not provided, will use smart selection when only one dataset is present.}
 Matricies must have the same \code{assay_name}.}
 }
 \value{
-named list of doublet information generated from input matrix.
-For MarchRProject input, returns doublet information appended
-\enumerate{
-\item doublet_scores - significance (\code{-log10(binomial adjusted p-value)} of simulated doublets nearby each single cell compared to uniform distribution)
-\item doublet_enrichment - enrichment of simulated doublets nearby each single cell compared to uniform distribution
-\item UMAP1, UMAP2 - columns correlating to the cell UMAP embedding
-\item doublet_umap - simulated doublets UMAP embedding
+MarchRDataset or MarchRProject with a \code{$doublet_data} slot added to each processed dataset.
+\code{$doublet_data} is a named list containing:
+\describe{
+\item{scores}{data.frame (rownames = cell IDs) with columns \code{doublet_score} and \code{doublet_enrichment}}
+\item{cell_umap}{data.frame (rownames = cell IDs) with columns \code{UMAP1}, \code{UMAP2}; \code{NULL} if UMAP projection failed}
+\item{sim_umap}{data.frame with columns \code{UMAP1}, \code{UMAP2} for simulated doublets; \code{NULL} if UMAP projection failed}
+\item{lsi_cells}{Dense matrix (cells x dims) of the LSI cell embedding for downstream iteration}
 }
+All doublet data is removed in a single operation by \code{filter_doublets(clear_doublet_data = TRUE)},
+or manually via \code{proj$doublet_data <- NULL}.
 }
 \description{
 For a given Tile (ATAC) Matrix in each sample in the MarchRProject provided, this function will independently score and assign doublet information to each cell.

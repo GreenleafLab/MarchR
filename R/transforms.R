@@ -298,8 +298,8 @@ normalize_log.MarchRProject <- function(
 #' If `feature_means` has names and `mat` has row names, match values by name.
 #' Otherwise, assume `feature_means` has the same length and ordering as the matrix rows.
 #' @param lsi_method (integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
-#'   - `1` or `"tf-logidf"`: Term frequency multiplied by log(inverse document frequency) (Cusanovich et al. 2018)
-#'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - **ArchR default** (Stuart/Signac)
+#'   - `1` or `"tf-logidf"`: Term frequency multiplied by log(inverse document frequency) - (Adapted from Cusanovich et al. 2018)
+#'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - `ArchR Default` (Adapted Stuart et al. 2019)
 #'   - `3` or `"logtf-logidf"`: Log(term frequency) multiplied by log(inverse document frequency)
 #'   - `4` or `"logtf-idf"`: Log(term frequency) multiplied by inverse document frequency
 #' @returns - `normalize_tfidf`: When `lsi_method = 2` (default): \eqn{\tilde{x}_{ij} = \log(\frac{x_{ij} \cdot \text{scaleFactor}}{\text{rowMean}_i\cdot \text{colSum}_j} + 1)}
@@ -313,11 +313,8 @@ normalize_log.MarchRProject <- function(
 #' #######################################################################
 #' normalize_tfidf(mat)
 #'
-#' ## Use different LSI methods matching ArchR
-#' normalize_tfidf(mat, lsi_method = 1)  # tf-logidf (Cusanovich et al.)
-#' normalize_tfidf(mat, lsi_method = 2)  # log(tf-idf) - default (Stuart/Signac)
-#' normalize_tfidf(mat, lsi_method = 3)  # logtf-logidf
-#' normalize_tfidf(mat, lsi_method = 4)  # logtf-idf
+#' ## Use different parameters matching ArchR
+#' normalize_tfidf(mat, lsi_method = 1, scale_factpr = 1e4)
 #'
 #' @noRd
 normalize_tfidf <- function(

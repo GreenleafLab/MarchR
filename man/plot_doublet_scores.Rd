@@ -11,8 +11,6 @@ plot_doublet_scores(proj, ...)
 \method{plot_doublet_scores}{MarchRDataset}(
   proj,
   plot = c("enrichment", "score", "density"),
-  umap_col_1 = "UMAP1",
-  umap_col_2 = "UMAP2",
   plot_params = list(),
   verbose = FALSE
 )
@@ -21,8 +19,6 @@ plot_doublet_scores(proj, ...)
   proj,
   dataset_name = character(0),
   plot = c("enrichment", "score", "density"),
-  umap_col_1 = "UMAP1",
-  umap_col_2 = "UMAP2",
   plot_params = list(),
   verbose = FALSE
 )
@@ -34,11 +30,7 @@ plot_doublet_scores(proj, ...)
 
 \item{plot}{(character) doublet score type(s) to plot as \code{plot_embeddings} sources
 One or more of ("enrichment", "score", "density"). Default plots all panels.
-Note: "density" requires the \code{doublet_umap} matrix from \code{add_doublet_scores()} present in dataset}
-
-\item{umap_col_1}{(character) Column name for UMAP dimension 1 in cell metadata. Default "UMAP1".}
-
-\item{umap_col_2}{(character) Column name for UMAP dimension 2 in cell metadata. Default "UMAP2".}
+Note: "density" requires \code{$doublet_data$sim_umap} to be present (populated by \code{add_doublet_scores()}).}
 
 \item{plot_params}{(list) Overwrite plotting params for \code{plot_embeddings}. See \code{BPCells} reference for more information.}
 

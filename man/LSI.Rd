@@ -13,6 +13,7 @@
   corr_cutoff = 1,
   scale_factor = 10000,
   lsi_method = 2,
+  binarize = FALSE,
   threads = 1L,
   verbose = FALSE
 )
@@ -50,11 +51,13 @@ the corr_cutoff, it will be excluded from the final PCA matrix.}
 
 \item{lsi_method}{(integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
 \itemize{
-\item \code{1} or \code{"tf-logidf"}: Term frequency multiplied by log(inverse document frequency) (Cusanovich et al. 2018)
-\item \code{2} or \code{"log(tf-idf)"}: Log of (term frequency x inverse document frequency) - \strong{ArchR default} (Stuart/Signac)
+\item \code{1} or \code{"tf-logidf"}: Term frequency multiplied by log(inverse document frequency) - (Adapted from Cusanovich et al. 2018)
+\item \code{2} or \code{"log(tf-idf)"}: Log of (term frequency x inverse document frequency) - \verb{ArchR Default} (Adapted Stuart et al. 2019)
 \item \code{3} or \code{"logtf-logidf"}: Log(term frequency) multiplied by log(inverse document frequency)
 \item \code{4} or \code{"logtf-idf"}: Log(term frequency) multiplied by inverse document frequency
 }}
+
+\item{binarize}{(logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.}
 
 \item{threads}{(integer) Number of threads to use.}
 
@@ -95,7 +98,7 @@ of the matrix of shape \verb{(n_dimensions, ncol(mat))}.
 Returns a DimReduction object, which allows for projection of new matrices with the same features into the same latent space.
 }
 \details{
-Compute LSI through first doing a log(tf-idf) transform, z-score normalization, then PCA. Tf-idf implementation is from Stuart & Butler et al. 2019.
+Compute LSI through first doing a specified tf-idf transform, z-score normalization, then PCA.
 
 Running on a 2600 cell dataset with 50000 peaks and 4 threads, as an example:
 \itemize{

@@ -9,6 +9,8 @@ project_doublets(
   sim_doublets,
   n_dimensions = 30L,
   n_iterations = 2,
+  lsi_method = 1,
+  binarize = TRUE,
   corr_cutoff = 0.75,
   umap_params = list(),
   force = FALSE,
@@ -27,6 +29,11 @@ project_doublets(
 
 \item{n_iterations}{(numeric) Number of LSI iterations}
 
+\item{lsi_method}{(integer or character) Method for TF-IDF normalization. Default is 1 (tf-logidf) to match ArchR doublet inference.
+See \code{IterativeLSI()} for details.}
+
+\item{binarize}{(logical) Binarize input matrix prior to LSI (ArchR default is TRUE)}
+
 \item{corr_cutoff}{(numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 the corr_cutoff, it will be excluded from the final matrix.}
 
@@ -44,10 +51,10 @@ See the function \code{umap} in the \code{uwot} package.}
 \value{
 A Named list with following elements:
 \describe{
-\item{lsi_cells}{Dense matrix, cells × dims}
-\item{lsi_doublets}{Dense matrix, simulated_doublets × dims}
-\item{umap_cells}{Dense matrix, cells × 2 (NULL if run_umap = FALSE)}
-\item{umap_doublets}{Dense matrix, simulated_doublets (NULL if run_umap = FALSE)}
+\item{lsi_cells}{Dense matrix, cells x dims}
+\item{lsi_doublets}{Dense matrix, simulated_doublets x dims}
+\item{umap_cells}{Dense matrix, cells x 2; NULL if UMAP projection failed}
+\item{umap_doublets}{Dense matrix, simulated_doublets x 2; NULL if UMAP projection failed}
 }
 }
 \description{

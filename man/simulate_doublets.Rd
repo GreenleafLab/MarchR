@@ -7,7 +7,7 @@
 simulate_doublets(
   mat,
   n_doublets = 1000,
-  n_trials = 5,
+  n_trials = NULL,
   sample_ratio = 0.5,
   verbose = FALSE,
   ...
@@ -18,7 +18,7 @@ simulate_doublets(
 
 \item{n_doublets}{(numeric) Number of doublets to simulate}
 
-\item{n_trials}{(numeric) Number of times to simulate n_cells (number of cells in sample) doublets (un-scaled to number of cells)}
+\item{n_trials}{(numeric or NULL) Number of simulation trials. If \code{NULL} (default), calculated so total simulated doublets ≈ 3× the number of cells.}
 
 \item{sample_ratio}{(numeric) Fraction of non-zero entries to keep from each cell before doublet simulation (downsample)}
 

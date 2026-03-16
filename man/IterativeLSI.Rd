@@ -13,6 +13,7 @@
   feature_selection_method = select_features_variance,
   scale_factor = 10000,
   lsi_method = 2,
+  binarize = FALSE,
   n_dimensions = 50L,
   corr_cutoff = 1,
   cluster_method = cluster_cells_graph,
@@ -56,11 +57,13 @@ Current builtin options are \code{select_features_variance}, \code{select_featur
 
 \item{lsi_method}{(integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
 \itemize{
-\item \code{1} or \code{"tf-logidf"}: Term frequency multiplied by log(inverse document frequency) (Cusanovich et al. 2018)
-\item \code{2} or \code{"log(tf-idf)"}: Log of (term frequency x inverse document frequency) - \strong{ArchR default} (Stuart/Signac)
+\item \code{1} or \code{"tf-logidf"}: Term frequency multiplied by log(inverse document frequency) - (Adapted from Cusanovich et al. 2018)
+\item \code{2} or \code{"log(tf-idf)"}: Log of (term frequency x inverse document frequency) - \verb{ArchR Default} (Adapted Stuart et al. 2019)
 \item \code{3} or \code{"logtf-logidf"}: Log(term frequency) multiplied by log(inverse document frequency)
 \item \code{4} or \code{"logtf-idf"}: Log(term frequency) multiplied by inverse document frequency
 }}
+
+\item{binarize}{(logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.}
 
 \item{n_dimensions}{(integer) Number of dimensions to keep during PCA.}
 
@@ -137,7 +140,6 @@ The Iterative LSI method is as follows:
 
 There are some minor differences when compared to the ArchR implementation:
 \itemize{
-\item ArchR binarizes data prior to feature selection.  To replicate this, the user can pass \code{select_features_variance(normalize=binarize)} for their \code{feature_selection_method}.
 \item \code{IterativeLSI()} currently does not support utilization of different feature selection methods across each iteration.
 If one desires to use a different feature selection method for each iteration, they can take the cluster assignments from the previous
 iteration and use them to select features and run LSI.

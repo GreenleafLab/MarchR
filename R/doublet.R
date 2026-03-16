@@ -15,13 +15,15 @@
 #'   If not provided, will use smart selection when only one dataset is present.
 #' 
 #' @param n_doublets (numeric) Number of doublets to simulate from the total cells in the sample.
-#' @param n_trials (numeric) Number of times to simulate `n_doublets` per sample.
+#' @param n_trials (numeric or NULL) Number of simulation trials (each producing \code{n_doublets} synthetic doublets).
+#'   If \code{NULL} (default), calculated so total simulated doublets approximately 3x the number of cells.
 #' @param sample_ratio (numeric) Downsample of non-zero input matrix entries to run simulation on.
 #' 
 #' @param n_dimensions (numeric) Number of dimensions in LSI DimReduction model.
 #' @param n_iterations (numeric) Number of LSI iterations to run.
 #' @param lsi_method (integer or character) Method for TF-IDF normalization. Default is 1 (tf-logidf) to match ArchR doublet inference.
 #'   See `IterativeLSI()` for details.
+#' @param binarize (logical) Binarize input matrix prior to LSI (ArchR default is TRUE)
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final matrix.
 #' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `knn_method`.
@@ -44,14 +46,16 @@
 #' @param verbose (logical) Print progress messages. Default is FALSE.
 #' @param ... Additional arguments passed to methods.
 #'
-#' @return named list of doublet information generated from input matrix.
-#'   For MarchRProject input, returns doublet information appended
-#'   \enumerate{
-#'     \item doublet_scores - significance (\code{-log10(binomial adjusted p-value)} of simulated doublets nearby each single cell compared to uniform distribution)
-#'     \item doublet_enrichment - enrichment of simulated doublets nearby each single cell compared to uniform distribution
-#'     \item UMAP1, UMAP2 - columns correlating to the cell UMAP embedding
-#'     \item doublet_umap - simulated doublets UMAP embedding
+#' @return MarchRDataset or MarchRProject with a \code{$doublet_data} slot added to each processed dataset.
+#'   \code{$doublet_data} is a named list containing:
+#'   \describe{
+#'     \item{scores}{data.frame (rownames = cell IDs) with columns \code{doublet_score} and \code{doublet_enrichment}}
+#'     \item{cell_umap}{data.frame (rownames = cell IDs) with columns \code{UMAP1}, \code{UMAP2}; \code{NULL} if UMAP projection failed}
+#'     \item{sim_umap}{data.frame with columns \code{UMAP1}, \code{UMAP2} for simulated doublets; \code{NULL} if UMAP projection failed}
+#'     \item{lsi_cells}{Dense matrix (cells x dims) of the LSI cell embedding for downstream iteration}
 #'   }
+#'   All doublet data is removed in a single operation by \code{filter_doublets(clear_doublet_data = TRUE)},
+#'   or manually via \code{proj$doublet_data <- NULL}.
 #'
 #' @details
 #' The function performs the following steps:
@@ -66,11 +70,12 @@
 add_doublet_scores <- function(
   x,
   n_doublets = 1000,
-  n_trials = 5,
+  n_trials = NULL,
   sample_ratio = 0.5,
   n_dimensions = 30L,
   n_iterations = 2,
   lsi_method = 1,
+  binarize = TRUE,
   corr_cutoff = 0.75,
   umap_params = list(),
   k = 10,
@@ -91,11 +96,12 @@ add_doublet_scores.MarchRDataset <- function(
   x,
   assay_name = character(0),
   n_doublets = 1000,
-  n_trials = 5,
+  n_trials = NULL,
   sample_ratio = 0.5,
   n_dimensions = 30L,
   n_iterations = 2,
   lsi_method = 1,
+  binarize = TRUE,
   corr_cutoff = 0.75,
   umap_params = list(),
   k = 10,
@@ -122,6 +128,10 @@ add_doublet_scores.MarchRDataset <- function(
     sample_ratio = sample_ratio,
     verbose = verbose
   )
+  on.exit(
+    unlink(attr(sim_doublets, "tmp_dirs"), recursive = TRUE, expand = FALSE),
+    add = TRUE
+  )
   gc()
 
   # Project doublets in LSI and UMAP spaces
@@ -131,6 +141,7 @@ add_doublet_scores.MarchRDataset <- function(
     n_dimensions = n_dimensions,
     n_iterations = n_iterations,
     lsi_method = lsi_method,
+    binarize = binarize,
     corr_cutoff = corr_cutoff,
     umap_params = umap_params,
     force = force,
@@ -149,26 +160,13 @@ add_doublet_scores.MarchRDataset <- function(
     verbose = verbose
   )
 
-  # Store Doublet Scores and Cell UMAP as cell metadata
-  new_metadata <- cbind(project_res$umap_cells, scores) %>% as.data.frame()
-  for (col in colnames(new_metadata)) {
-    x <- add_cell_metadata_col(
-      x,
-      values = new_metadata[[col]],
-      col_name = col,
-      overwrite = TRUE
-    )
-  }
-
-  # Add Doublet UMAP matrix to dataset
-  x <- add_doublet_umap(
-    x,
-    umap_doublets = project_res$umap_doublets,
-    overwrite = TRUE
+  # Store all doublet inference artifacts in a single $doublet_data slot
+  x$doublet_data <- list(
+    scores    = scores,
+    cell_umap = if (!is.null(project_res$umap_cells))    as.data.frame(project_res$umap_cells)    else NULL,
+    sim_umap  = if (!is.null(project_res$umap_doublets)) as.data.frame(project_res$umap_doublets) else NULL,
+    lsi_cells = project_res$lsi_cells
   )
-
-  # Add separate doublet LSI dimension reduction object
-  x$doublet_lsi <- project_res$lsi_dimred
 
   return(x)
 }
@@ -179,11 +177,12 @@ add_doublet_scores.MarchRProject <- function(
   assay_name = character(0),
   dataset_names = character(0),
   n_doublets = 1000,
-  n_trials = 5,
+  n_trials = NULL,
   sample_ratio = 0.5,
   n_dimensions = 30L,
   n_iterations = 2,
   lsi_method = 1,
+  binarize = TRUE,
   corr_cutoff = 0.75,
   umap_params = list(),
   k = 10,
@@ -240,6 +239,7 @@ add_doublet_scores.MarchRProject <- function(
       n_dimensions = n_dimensions,
       n_iterations = n_iterations,
       lsi_method = lsi_method,
+      binarize = binarize,
       corr_cutoff = corr_cutoff,
       umap_params = umap_params,
       k = k,
@@ -271,6 +271,7 @@ add_doublet_scores.MarchRProject <- function(
         n_dimensions = n_dimensions,
         n_iterations = n_iterations,
         lsi_method = lsi_method,
+        binarize = binarize,
         corr_cutoff = corr_cutoff,
         umap_params = umap_params,
         k = k,
@@ -299,7 +300,7 @@ add_doublet_scores.MarchRProject <- function(
 #' 
 #' @param mat (IterableMatrix) Input matrix to generate simulated doublets from
 #' @param n_doublets (numeric) Number of doublets to simulate
-#' @param n_trials (numeric) Number of times to simulate n_cells (number of cells in sample) doublets (un-scaled to number of cells)
+#' @param n_trials (numeric or NULL) Number of simulation trials. If \code{NULL} (default), calculated so total simulated doublets approximately 3x the number of cells.
 #' @param sample_ratio (numeric) Fraction of non-zero entries to keep from each cell before doublet simulation (downsample)
 #' @param verbose (logical) Print progress messages. Default is FALSE.
 #' @returns an IterableMatrix of simulated doublets with dimensions `(features x (n_doublets x n_cells))`
@@ -307,7 +308,7 @@ add_doublet_scores.MarchRProject <- function(
 simulate_doublets <- function(
   mat,
   n_doublets = 1000,
-  n_trials = 5,
+  n_trials = NULL,
   sample_ratio = 0.5,
   verbose = FALSE,
   ...
@@ -322,21 +323,20 @@ simulate_doublets <- function(
 simulate_doublets.default <- function(
   mat,
   n_doublets = 1000,
-  n_trials = 5,
+  n_trials = NULL,
   sample_ratio = 0.5,
   verbose = FALSE
 ) {
   assert_greater_than_zero(n_doublets)
-  assert_greater_than_zero(n_trials)
   assert_greater_than_zero(sample_ratio)
   assert_is_mat(mat)
   n_cells <- ncol(mat)
 
-  # Scale number of trials by cell count to match ArchR:
-  # n_trials <- n_trials * max(floor(n_cells / n_doublets), 1L)
-  n_trials <- 25
-
-  # Hardcode N-Trials for testing
+  if (is.null(n_trials)) {
+    n_trials <- max(ceiling(3 * n_cells / n_doublets), 1L)
+  } else {
+    assert_greater_than_zero(n_trials)
+  }
 
   if (verbose) {
     log_progress(sprintf(
@@ -345,9 +345,7 @@ simulate_doublets.default <- function(
     ))
   }
 
-  # Downsample a dgCMatrix by zeroing out exactly (1 - sample_ratio) of non-zero
-  # entries. Matches ArchR's .sampleSparseMat which selects an exact count to
-  # zero out.
+  # Downsample matrix by zeroing out `1 - sample-ratio` of non-zero entries
   .sampledMatrix <- function(mat_dgc, sample_ratio) {
     total <- length(mat_dgc@x)
     sample_to <- floor(total * (1 - sample_ratio))
@@ -355,77 +353,44 @@ simulate_doublets.default <- function(
     Matrix::drop0(mat_dgc)
   }
 
-  # Estimate dgCMatrix memory before allocating to avoid OOM kills that crash R session
-  nnz <- BPCells::matrix_stats(mat, row_stats = "none", col_stats = "nonzero")$col_stats
-  est_nnz <- sum(nnz)
-  est_bytes <- est_nnz * 12 + n_cells * 4
-  avail_bytes <- as.numeric(system("awk '/MemAvailable/{print $2}' /proc/meminfo", intern = TRUE)) * 1024
-  # Leave a 2x safety margin for intermediate copies during simulation
-  if (!is.na(avail_bytes) && est_bytes * 2 > avail_bytes) {
-    est_gb <- round(est_bytes / 1e9, 1)
-    avail_gb <- round(avail_bytes / 1e9, 1)
-    stop(sprintf(
-      paste0(
-        "Estimated dgCMatrix size (%.1f GB, %s non-zero entries) would exceed ",
-        "available memory (%.1f GB) with safety margin. Consider reducing the ",
-        "number of cells or features before doublet simulation."
-      ),
-      est_gb, format(est_nnz, big.mark = ","), avail_gb
-    ))
-  }
-
   # Materialize the full matrix once for fast in-memory column subsetting.
+  # Still very inefficient (TODO: Addition in BPCells needed)
   mat_dgc <- as(convert_matrix_type(mat, type = "uint32_t"), "dgCMatrix")
 
-  if (verbose) {
-    est_gb <- round(est_bytes / 1e9, 2)
-    log_progress(sprintf(
-      "Input matrix materialized as dgCMatrix (~%.2f GB, %s non-zero entries)",
-      est_gb, format(est_nnz, big.mark = ",")
-    ))
-  }
-
-  # Accumulate trials in-memory and batch-flush to disk every `flush_every`
-  # trials. This balances write overhead against peak memory:
-  #   peak ≈ dgCMatrix + flush_every × (n_doublets × n_features) sparse matrices
-  flush_every <- min(5L, n_trials)
-  batch <- vector("list", flush_every)
-  flushed <- list()
-  batch_idx <- 0L
-
-  for (trial in seq_len(n_trials)) {
+  # Split parallilized trials into flush-sized batches.
+  flush_every <- min(10L, n_trials)
+  trial_batches <- split(seq_len(n_trials), ceiling(seq_len(n_trials) / flush_every))
+  tmp_dirs <- character(0)
+  flushed <- lapply(trial_batches, function(batch_trials) {
     if (verbose) {
       log_progress(sprintf(
-        " Doublet Simulation %d of %d", trial, n_trials
+        " Doublet Simulation trials %d-%d of %d",
+        min(batch_trials), max(batch_trials), n_trials
       ))
     }
 
-    idx1 <- sample(n_cells, n_doublets, replace = TRUE)
-    idx2 <- sample(n_cells, n_doublets, replace = TRUE)
+    # Run trials within this batch (lapply)
+    batch_results <- lapply(batch_trials, function(trial) {
+      idx1 <- sample(n_cells, n_doublets, replace = TRUE)
+      idx2 <- sample(n_cells, n_doublets, replace = TRUE)
+      .sampledMatrix(mat_dgc[, idx1], sample_ratio) +
+      .sampledMatrix(mat_dgc[, idx2], sample_ratio)
+    })
 
-    simulated <- .sampledMatrix(mat_dgc[, idx1], sample_ratio) +
-                 .sampledMatrix(mat_dgc[, idx2], sample_ratio)
-
-    batch_idx <- batch_idx + 1L
-    batch[[batch_idx]] <- simulated
-
-    # Flush batch to disk when full or on the last trial
-    if (batch_idx == flush_every || trial == n_trials) {
-      combined_batch <- do.call(cbind, batch[seq_len(batch_idx)])
-      tmp_dir <- tempfile("doublet_sim_")
-      flushed[[length(flushed) + 1L]] <- BPCells::write_matrix_dir(
-        convert_matrix_type(as(combined_batch, "IterableMatrix"), type = "uint32_t"),
-        tmp_dir
-      )
-      batch_idx <- 0L
-      gc()
-    }
-  }
+    combined_batch <- do.call(cbind, batch_results)
+    combined_batch@x <- as.integer(combined_batch@x)
+    tmp_dir <- tempfile("doublet_sim_")
+    result <- write_matrix_dir(combined_batch, tmp_dir)
+    tmp_dirs <<- c(tmp_dirs, tmp_dir)
+    gc()
+    result
+  })
 
   sim_doublets <- do.call(cbind, flushed)
 
-  # Free the source dgCMatrix now that all trials are on disk
-  rm(mat_dgc, batch, flushed); gc()
+  # Free the source dgCMatrix
+  rm(mat_dgc, flushed); gc()
+  attr(sim_doublets, "tmp_dirs") <- tmp_dirs
 
   # Result is (features x (n_doublets x n_trials))
   return(sim_doublets)
@@ -527,6 +492,9 @@ simulate_doublets.default <- function(
 #' @param sim_doublets (IterableMatrix, dgCMatrix) Input matrix of simulated doublets
 #' @param n_dimensions (numeric) Number of LSI dimensions to retain
 #' @param n_iterations (numeric) Number of LSI iterations
+#' @param lsi_method (integer or character) Method for TF-IDF normalization. Default is 1 (tf-logidf) to match ArchR doublet inference.
+#'   See `IterativeLSI()` for details.
+#' @param binarize (logical) Binarize input matrix prior to LSI (ArchR default is TRUE)
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final matrix.
 #' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `knn_method`.
@@ -538,10 +506,10 @@ simulate_doublets.default <- function(
 #' 
 #' @return A Named list with following elements:
 #'   \describe{
-#'     \item{lsi_cells}{Dense matrix, cells × dims}
-#'     \item{lsi_doublets}{Dense matrix, simulated_doublets × dims}
-#'     \item{umap_cells}{Dense matrix, cells × 2 (NULL if run_umap = FALSE)}
-#'     \item{umap_doublets}{Dense matrix, simulated_doublets (NULL if run_umap = FALSE)}
+#'     \item{lsi_cells}{Dense matrix, cells x dims}
+#'     \item{lsi_doublets}{Dense matrix, simulated_doublets x dims}
+#'     \item{umap_cells}{Dense matrix, cells x 2; NULL if UMAP projection failed}
+#'     \item{umap_doublets}{Dense matrix, simulated_doublets x 2; NULL if UMAP projection failed}
 #'   }
 #' @export
 project_doublets <- function(
@@ -550,6 +518,7 @@ project_doublets <- function(
   n_dimensions = 30L,
   n_iterations = 2,
   lsi_method = 1,
+  binarize = TRUE,
   corr_cutoff = 0.75,
   umap_params = list(),
   force = FALSE,
@@ -557,7 +526,7 @@ project_doublets <- function(
   threads = 1L,
   verbose= FALSE,
   ...
-) { 
+) {
   if (rlang::is_missing(sim_doublets)) {
     return(create_s3_partial())
   }
@@ -571,6 +540,7 @@ project_doublets.default <- function(
   n_dimensions = 30L,
   n_iterations = 2,
   lsi_method = 1,
+  binarize = TRUE,
   corr_cutoff = 0.75,
   umap_params = list(),
   force = FALSE,
@@ -591,9 +561,7 @@ project_doublets.default <- function(
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
     lsi_method = lsi_method,
-    feature_selection_method = select_features_variance(
-      normalize_method = normalize_tfidf(lsi_method = lsi_method)
-    ),
+    binarize = binarize,
     threads = threads,
     verbose = verbose
   )
@@ -637,7 +605,6 @@ project_doublets.default <- function(
   }
 
   list(
-    lsi_dimred = lsi_dimred,
     lsi_cells = lsi_cells,
     lsi_doublets = lsi_doublets,
     umap_cells = umap_cells,
@@ -842,26 +809,20 @@ filter_doublets.MarchRDataset <- function(
   clear_doublet_data = TRUE,
   verbose=FALSE
 ) {
-  metadata <- get_cell_metadata(proj)
-  scores <- subset(metadata, select = c(doublet_score, doublet_enrichment))
-
   if (!is.null(proj$filtered_doublets) && proj$filtered_doublets == TRUE) {
-    warning(sprintf(
-      "filter_doublets() has already been run on this dataset. Skipping...",
-    ))
+    warning("filter_doublets() has already been run on this dataset. Skipping...")
+    return(proj)
   }
 
-  missing_cols <- setdiff(c("doublet_score", "doublet_enrichment"), colnames(metadata))
-  if (length(missing_cols) > 0) {
-    rlang::abort(sprintf(
-      "Doublet metadata column(s) not found: %s. Run add_doublet_scores() first.",
-      paste(missing_cols, collapse = ", ")
-    ))
+  if (is.null(proj$doublet_data) || is.null(proj$doublet_data$scores)) {
+    rlang::abort("Doublet scores not found. Run add_doublet_scores() first.")
   }
+
+  scores <- proj$doublet_data$scores
 
   # Sort enrichment descending
   n <- nrow(scores)
-  scores <- scores[order(scores$doublet_enrichment, decreasing = TRUE), , drop = FALSE ]
+  scores <- scores[order(scores$doublet_enrichment, decreasing = TRUE), , drop = FALSE]
 
   # Apply pre-filter thresholds (ArchR)
   if (!is.null(enrich_cutoff)) {
@@ -906,11 +867,9 @@ filter_doublets.MarchRDataset <- function(
     if (verbose) log_progress("Dataset successfully filtered.")
   }
 
-  if (clear_doublet_data){
-    if (verbose) log_progress("Removing stale doublet metadata and matricies")
-    doublet_cols <- c("doublet_enrichment", "doublet_score", "UMAP1", "UMAP2")
-    proj <- remove_cell_metadata(proj, col_name = doublet_cols)
-    proj <- remove_doublet_umap(proj)
+  if (clear_doublet_data) {
+    if (verbose) log_progress("Removing stale doublet data")
+    proj$doublet_data <- NULL
   }
 
   return(proj)
@@ -956,21 +915,25 @@ filter_doublets.MarchRProject <- function(
 }
 
 ########################################################################
-# Doublet UMAP MarchRProject Storage
+# Doublet MarchRProject Storage
 ########################################################################
 
-#' Simulated doublet UMAP coordinates cannot be stored as standard cell_metadata
-#' or as assays as the number of rows may not align with dataset cells (n_doublets x n_trials).
-#' Instead they are stored as a named matrix directly on the dataset as `doublet_umap`
-#' Operations can be performed on this matrix with `get_doublet_umap()`, `add_doublet_umap()`, and `remove_doublet_umap()`
+#' All doublet inference artifacts are stored together in \code{$doublet_data} on each MarchRDataset.
+#' This slot is a named list containing: \code{scores} (per-cell scores data.frame), \code{cell_umap}
+#' (cell UMAP embedding), \code{sim_umap} (simulated doublet UMAP embedding), and \code{lsi_cells}
+#' (LSI cell embedding matrix for downstream iteration).
+#' The simulated doublet UMAP (\code{sim_umap}) cannot be stored in \code{cell_metadata} because its
+#' row count differs from the number of real cells (n_doublets x n_trials rows).
+#' Convenience accessors \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
+#' operate on \code{$doublet_data$sim_umap}. The entire slot is freed by \code{proj$doublet_data <- NULL}.
 
 ########################################################################
-# add_cell_metadata() method definition
+# add_doublet_umap() method definition
 ########################################################################
 #' Store a simulated doublet UMAP coordinates on a dataset
 #'
 #' @param proj (MarchRProject or MarchRDataset)
-#' @param umap_doublets (matrix or IterableMatrix) Simulated doublet UMAP with shape \code{(n_doublets × n_trials) × 2}.
+#' @param umap_doublets (matrix or IterableMatrix) Simulated doublet UMAP with shape \code{(n_doublets x n_trials) x 2}.
 #' @param dataset_names (character) Name of dataset(s) to store matrix on.
 #' @param overwrite (logical) Overwrite existing entry. Default FALSE.
 #' @param ... Additional arguments passed to methods.
@@ -990,7 +953,7 @@ add_doublet_umap.MarchRDataset <- function(
 ) {
   assert_is_mat(umap_doublets)
 
-  if (!overwrite && (!is.null(proj$doublet_umap))) {
+  if (!overwrite && !is.null(proj$doublet_data$sim_umap)) {
     rlang::abort(
       "A Doublet UMAP already exists on dataset. Use overwrite = TRUE.",
     )
@@ -1001,7 +964,8 @@ add_doublet_umap.MarchRDataset <- function(
     colnames(umap_doublets) <- paste0("UMAP", seq_len(ncol(umap_doublets)))
   }
 
-  proj$doublet_umap <- data.frame(umap_doublets)
+  if (is.null(proj$doublet_data)) proj$doublet_data <- list()
+  proj$doublet_data$sim_umap <- data.frame(umap_doublets)
   return(proj)
 }
 
@@ -1013,27 +977,21 @@ add_doublet_umap.MarchRProject <- function(
   dataset_names = character(0),
   overwrite = FALSE
 ) {
+  dataset_names <- select_dataset_names(proj, dataset_names)
+
   if (length(dataset_names) == 1) {
-    dataset_name <- select_dataset_name(proj, dataset_names)
-    proj$datasets[[dataset_name]] <- add_doublet_umap.MarchRDataset(
-      proj$datasets[[dataset_name]],
+    proj$datasets[[dataset_names]] <- add_doublet_umap.MarchRDataset(
+      proj$datasets[[dataset_names]],
       umap_doublets = umap_doublets,
       overwrite = overwrite
     )
-
   } else {
-    dataset_names <- select_dataset_names(proj, dataset_names)
-    # Split metadata by dataset
-    dataset_cell_names <- purrr::map(
-      proj$datasets[dataset_names],
-      ~ cell_names(.x)
-    )
+    # Split sim_umap rows by dataset via cell name matching
+    dataset_cell_names <- purrr::map(proj$datasets[dataset_names], ~ cell_names(.x))
     for (dset in dataset_names) {
       cells_in_dset <- dataset_cell_names[[dset]]
       umap_doublets_in_dset <- umap_doublets[
-        rownames(umap_doublets) %in% cells_in_dset,
-        ,
-        drop = FALSE
+        rownames(umap_doublets) %in% cells_in_dset, , drop = FALSE
       ]
       proj$datasets[[dset]] <- add_doublet_umap.MarchRDataset(
         proj$datasets[[dset]],
@@ -1066,12 +1024,10 @@ get_doublet_umap <- function(proj, ...) {
 get_doublet_umap.MarchRDataset <- function(
   proj
 ) {
-  if (is.null(proj$doublet_umap)) {
-    rlang::abort(
-      "Doublet UMAP not found."
-    )
+  if (is.null(proj$doublet_data) || is.null(proj$doublet_data$sim_umap)) {
+    rlang::abort("Doublet UMAP not found. Run add_doublet_scores() first.")
   }
-  return(proj$doublet_umap)
+  return(proj$doublet_data$sim_umap)
 }
 
 #' @export
@@ -1110,12 +1066,10 @@ remove_doublet_umap <- function(proj, ...) {
 remove_doublet_umap.MarchRDataset <- function(
   proj
 ) {
-  if (is.null(proj$doublet_umap)) {
-    rlang::abort(
-      "Doublet UMAP not found in specified dataset."
-    )
+  if (is.null(proj$doublet_data) || is.null(proj$doublet_data$sim_umap)) {
+    rlang::abort("Doublet UMAP not found in specified dataset.")
   }
-  proj$doublet_umap <- NULL
+  proj$doublet_data$sim_umap <- NULL
   return(proj)
 }
 
@@ -1137,6 +1091,21 @@ remove_doublet_umap.MarchRProject <- function(
 # Plotting functions for Doublet Inference
 ###########################################
 
+# Assign a 2D KDE density value to each input point.
+# Uses MASS::kde2d on an n x n grid, then does a nearest-grid-cell lookup.
+# This mirrors ArchR's per-point density colouring for the sim-doublet overlay.
+#
+# @param x,y   Numeric vectors of coordinates
+# @param n     Grid resolution for MASS::kde2d (higher = smoother but slower)
+# @return      Numeric vector, one density value per point
+# @noRd
+.kde2d_point_density <- function(x, y, n = 200L) {
+  dens <- MASS::kde2d(x, y, n = n)
+  ix   <- pmin(pmax(findInterval(x, dens$x), 1L), length(dens$x) - 1L)
+  iy   <- pmin(pmax(findInterval(y, dens$y), 1L), length(dens$y) - 1L)
+  dens$z[cbind(ix, iy)]
+}
+
 #' Doublet UMAP Plotting Function
 #' 
 #' Plotting cell UMAP colored by doublet enrichment, score, or density to match ArchR
@@ -1147,9 +1116,7 @@ remove_doublet_umap.MarchRProject <- function(
 #' @param dataset_name (character) For MarchRProject only.
 #' @param plot (character) doublet score type(s) to plot as `plot_embeddings` sources
 #'   One or more of ("enrichment", "score", "density"). Default plots all panels.
-#'   Note: "density" requires the `doublet_umap` matrix from `add_doublet_scores()` present in dataset
-#' @param umap_col_1 (character) Column name for UMAP dimension 1 in cell metadata. Default "UMAP1".
-#' @param umap_col_2 (character) Column name for UMAP dimension 2 in cell metadata. Default "UMAP2".
+#'   Note: "density" requires \code{$doublet_data$sim_umap} to be present (populated by \code{add_doublet_scores()}).
 #' @param plot_params (list) Overwrite plotting params for `plot_embeddings`. See `BPCells` reference for more information.
 #' @param verbose (logical) Print progress messages. Default is FALSE.
 #' @param ... Additional arguments passed to methods.
@@ -1164,12 +1131,14 @@ plot_doublet_scores <- function(proj, ...) {
 plot_doublet_scores.MarchRDataset <- function(
   proj,
   plot = c("enrichment", "score", "density"),
-  umap_col_1 = "UMAP1",
-  umap_col_2 = "UMAP2",
   plot_params = list(),
   verbose = FALSE
 ) {
   plot <- match.arg(plot, several.ok = TRUE)
+
+  if (is.null(proj$doublet_data) || is.null(proj$doublet_data$scores)) {
+    rlang::abort("Doublet data not found. Run add_doublet_scores() first.")
+  }
 
   # Default params to match ArchR as closely as possible
   default_params <- list(
@@ -1179,17 +1148,15 @@ plot_doublet_scores.MarchRDataset <- function(
     rasterize = FALSE
   )
   plot_params <- modifyList(default_params, plot_params)
-  metadata <- get_cell_metadata(proj)
 
-  missing_cols <- setdiff(c("doublet_score", "doublet_enrichment", umap_col_1, umap_col_2), colnames(metadata))
-  if (length(missing_cols) > 0) {
-    rlang::abort(sprintf(
-      "Doublet metadata column(s) not found: %s. Run add_doublet_scores() first or specify UMAP column name.",
-      paste(missing_cols, collapse = ", ")
-    ))
+  scores    <- proj$doublet_data$scores
+  cell_umap <- proj$doublet_data$cell_umap
+
+  if (is.null(cell_umap)) {
+    rlang::abort("Cell UMAP not found in doublet_data (UMAP projection may have failed). Cannot plot.")
   }
 
-  umap_cells <- as.matrix(metadata[, c(umap_col_1, umap_col_2)])
+  umap_cells <- as.matrix(cell_umap[, c("UMAP1", "UMAP2")])
   rownames(umap_cells) <- NULL
 
   # Could run plot_embedding that wraps plots itself, but minimizes customizability
@@ -1197,7 +1164,7 @@ plot_doublet_scores.MarchRDataset <- function(
   if ("enrichment" %in% plot) {
     panels$enrichment <- do.call(plot_embedding,
       c(list(
-        source = metadata,
+        source = scores,
         embedding = umap_cells,
         features = "doublet_enrichment"),
         plot_params
@@ -1206,14 +1173,55 @@ plot_doublet_scores.MarchRDataset <- function(
   if ("score" %in% plot) {
     panels$score <- do.call(plot_embedding,
       c(list(
-        source = metadata,
+        source = scores,
         embedding = umap_cells,
         features = "doublet_score"),
         plot_params
       )) + ggplot2::ggtitle("Doublet Score [-log10(P-adj)]")
   }
   if ("density" %in% plot) {
-    warning("Density plot WIP")
+    sim_umap <- proj$doublet_data$sim_umap
+    if (is.null(sim_umap)) {
+      warning("'density' panel skipped: sim_umap not found in doublet_data. Ensure add_doublet_scores() was run before filter_doublets().")
+    } else if (!requireNamespace("MASS", quietly = TRUE)) {
+      warning("'density' panel skipped: package 'MASS' is required. Install it with install.packages('MASS').")
+    } else {
+      sim_mat <- as.matrix(sim_umap[, c("UMAP1", "UMAP2")])
+
+      # Compute per-point 2D kernel density of simulated doublet positions.
+      # Matches ArchR: each simulated doublet point is coloured by its local density,
+      # revealing where doublets concentrate (between singlet clusters).
+      sim_density <- .kde2d_point_density(sim_mat[, 1L], sim_mat[, 2L])
+
+      sim_df <- data.frame(
+        UMAP1   = sim_mat[, 1L],
+        UMAP2   = sim_mat[, 2L],
+        density = sim_density
+      )
+      # Render low-density points first so high-density points sit on top
+      sim_df <- sim_df[order(sim_df$density), ]
+
+      panels$density <- ggplot2::ggplot() +
+        # Real cells as grey background
+        ggplot2::geom_point(
+          data   = as.data.frame(umap_cells),
+          ggplot2::aes(x = UMAP1, y = UMAP2),
+          colour = "grey85", size = 0.3, alpha = 0.6
+        ) +
+        # Simulated doublets coloured by local density (ArchR solarExtra palette)
+        ggplot2::geom_point(
+          data = sim_df,
+          ggplot2::aes(x = UMAP1, y = UMAP2, colour = density),
+          size = 0.5, alpha = 0.8
+        ) +
+        ggplot2::scale_colour_gradientn(
+          colours = c("grey", "#FB8861FF", "#B63679FF", "#51127CFF", "#000004FF"), # ArchR greyMagma
+          name    = "Density"
+        ) +
+        ggplot2::ggtitle("Simulated Doublet Density") +
+        ggplot2::theme_bw(base_size = 11) +
+        ggplot2::theme(axis.title = ggplot2::element_blank())
+    }
   }
 
   if (length(panels) == 1) {
@@ -1230,8 +1238,6 @@ plot_doublet_scores.MarchRProject <- function(
   proj,
   dataset_name = character(0),
   plot = c("enrichment", "score", "density"),
-  umap_col_1 = "UMAP1",
-  umap_col_2 = "UMAP2",
   plot_params = list(),
   verbose = FALSE
 ) {
@@ -1240,8 +1246,6 @@ plot_doublet_scores.MarchRProject <- function(
   plot_doublet_scores(
     proj$datasets[[dataset_name]],
     plot = plot,
-    umap_col_1 = umap_col_1,
-    umap_col_2 = umap_col_2,
     plot_params = plot_params,
     verbose = verbose
   )

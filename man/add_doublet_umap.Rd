@@ -4,10 +4,14 @@
 \alias{add_doublet_umap}
 \alias{add_doublet_umap.MarchRDataset}
 \alias{add_doublet_umap.MarchRProject}
-\title{Simulated doublet UMAP coordinates cannot be stored as standard cell_metadata
-or as assays as the number of rows may not align with dataset cells (n_doublets x n_trials).
-Instead they are stored as a named matrix directly on the dataset as \code{doublet_umap}
-Operations can be performed on this matrix with \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
+\title{All doublet inference artifacts are stored together in \code{$doublet_data} on each MarchRDataset.
+This slot is a named list containing: \code{scores} (per-cell scores data.frame), \code{cell_umap}
+(cell UMAP embedding), \code{sim_umap} (simulated doublet UMAP embedding), and \code{lsi_cells}
+(LSI cell embedding matrix for downstream iteration).
+The simulated doublet UMAP (\code{sim_umap}) cannot be stored in \code{cell_metadata} because its
+row count differs from the number of real cells (n_doublets x n_trials rows).
+Convenience accessors \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
+operate on \code{$doublet_data$sim_umap}. The entire slot is freed by \code{proj$doublet_data <- NULL}.
 Store a simulated doublet UMAP coordinates on a dataset}
 \usage{
 add_doublet_umap(proj, umap_doublets, ...)
@@ -24,7 +28,7 @@ add_doublet_umap(proj, umap_doublets, ...)
 \arguments{
 \item{proj}{(MarchRProject or MarchRDataset)}
 
-\item{umap_doublets}{(matrix or IterableMatrix) Simulated doublet UMAP with shape \code{(n_doublets × n_trials) × 2}.}
+\item{umap_doublets}{(matrix or IterableMatrix) Simulated doublet UMAP with shape \code{(n_doublets x n_trials) x 2}.}
 
 \item{...}{Additional arguments passed to methods.}
 
@@ -36,9 +40,13 @@ add_doublet_umap(proj, umap_doublets, ...)
 MarchRProject or MarchRDataset modified to include UMAP doublet embedding matrix
 }
 \description{
-Simulated doublet UMAP coordinates cannot be stored as standard cell_metadata
-or as assays as the number of rows may not align with dataset cells (n_doublets x n_trials).
-Instead they are stored as a named matrix directly on the dataset as \code{doublet_umap}
-Operations can be performed on this matrix with \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
+All doublet inference artifacts are stored together in \code{$doublet_data} on each MarchRDataset.
+This slot is a named list containing: \code{scores} (per-cell scores data.frame), \code{cell_umap}
+(cell UMAP embedding), \code{sim_umap} (simulated doublet UMAP embedding), and \code{lsi_cells}
+(LSI cell embedding matrix for downstream iteration).
+The simulated doublet UMAP (\code{sim_umap}) cannot be stored in \code{cell_metadata} because its
+row count differs from the number of real cells (n_doublets x n_trials rows).
+Convenience accessors \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
+operate on \code{$doublet_data$sim_umap}. The entire slot is freed by \code{proj$doublet_data <- NULL}.
 Store a simulated doublet UMAP coordinates on a dataset
 }
