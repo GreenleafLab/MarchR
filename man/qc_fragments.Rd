@@ -40,10 +40,13 @@ if NULL, will use blacklist from the project genome. Required columns depend on 
 underlying BPCells requirements.}
 
 \item{n_frags}{(numeric) Minimum fragment count threshold for cell filtering. Cells with
-fewer fragments than this threshold will be removed. Default is 1000.}
+fewer than this many fragments will be removed. Default is 1000.}
 
 \item{tss_enrichment}{(numeric) Minimum TSS enrichment threshold for cell filtering. Cells
-with TSS enrichment below this threshold will be removed. Default is 10.}
+with TSS enrichment below this threshold will be removed. Default is 10.
+\strong{Note:} TSS enrichment is computed by \code{BPCells::qc_scATAC}, which uses a
+narrower flanking window than ArchR's \code{TSSEnrichment}. Scores from the two tools
+may not be \emph{not} directly comparable.}
 
 \item{dataset_name}{(character) For MarchRProject only. The name of the dataset containing
 the fragments. If not provided, will use smart selection when only one dataset is present.}

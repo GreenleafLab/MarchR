@@ -22,10 +22,11 @@ Remotes:
 Depends:
     R (>= 4.0.0),
     BPCells
-Suggests: 
+Suggests:
     testthat (>= 3.0.0),
     withr,
-    harmony
+    harmony,
+    MASS
 Config/testthat/edition: 3
 LinkingTo: 
     Rcpp

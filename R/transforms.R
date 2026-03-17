@@ -297,9 +297,15 @@ normalize_log.MarchRProject <- function(
 #' @param feature_means (numeric, optional) Pre-calculated means of the features to normalize by (`rowMeans(mat)` by default).
 #' If `feature_means` has names and `mat` has row names, match values by name.
 #' Otherwise, assume `feature_means` has the same length and ordering as the matrix rows.
-#' @returns - `normalize_tfidf`: \eqn{\tilde{x}_{ij} = \log(\frac{x_{ij} \cdot \text{scaleFactor}}{\text{rowMean}_i\cdot \text{colSum}_j} + 1)}
+#' @param lsi_method (integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
+#'   - `1` or `"tf-logidf"`: Term frequency multiplied by log(inverse document frequency) - (Adapted from Cusanovich et al. 2018)
+#'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - `ArchR Default` (Adapted Stuart et al. 2019)
+#'   - `3` or `"logtf-logidf"`: Log(term frequency) multiplied by log(inverse document frequency)
+#'   - `4` or `"logtf-idf"`: Log(term frequency) multiplied by inverse document frequency
+#' @returns - `normalize_tfidf`: When `lsi_method = 2` (default): \eqn{\tilde{x}_{ij} = \log(\frac{x_{ij} \cdot \text{scaleFactor}}{\text{rowMean}_i\cdot \text{colSum}_j} + 1)}
 #' @details - `normalize_tfidf`: This follows the formula from Stuart, Butler et al. 2019, matching the default behavior of `Signac::RunTFIDF()`.
-#' This also matches the normalization used within `ArchR::addIterativeLSI()`, but with `binarize = FALSE`.
+#' This also matches the normalization used within `ArchR::addIterativeLSI()` when `lsi_method = 2` and `binarize = FALSE`.
+#' The `lsi_method` parameter allows you to select different TF-IDF variants as documented in ArchR.
 #' @examples
 #'
 #' #######################################################################
@@ -307,11 +313,15 @@ normalize_log.MarchRProject <- function(
 #' #######################################################################
 #' normalize_tfidf(mat)
 #'
+#' ## Use different parameters matching ArchR
+#' normalize_tfidf(mat, lsi_method = 1, scale_factpr = 1e4)
+#'
 #' @noRd
 normalize_tfidf <- function(
   x,
   feature_means = NULL,
   scale_factor = 1e4,
+  lsi_method = 2,
   threads = 1L,
   ...
 ) {
@@ -326,11 +336,30 @@ normalize_tfidf.Matrix <- function(
   x,
   feature_means = NULL,
   scale_factor = 1e4,
+  lsi_method = 2,
   threads = 1L
 ) {
   BPCells:::assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
   assert_is_mat(x)
+
+  # Validate and normalize lsi_method parameter
+  # Convert character method names to numeric codes
+  if (is.character(lsi_method)) {
+    lsi_method <- switch(lsi_method,
+      "tf-logidf" = 1,
+      "log(tf-idf)" = 2,
+      "logtf-logidf" = 3,
+      "logtf-idf" = 4,
+      stop("Invalid lsi_method name. Use 'tf-logidf', 'log(tf-idf)', 'logtf-logidf', or 'logtf-idf'")
+    )
+  }
+
+  # Validate numeric method
+  if (!lsi_method %in% c(1, 2, 3, 4)) {
+    stop("lsi_method must be 1, 2, 3, or 4 (or corresponding character name)")
+  }
+
   # If feature means are passed in, only need to calculate term frequency
   if (is.null(feature_means)) {
     mat_stats <- matrix_stats(
@@ -359,10 +388,37 @@ normalize_tfidf.Matrix <- function(
     )$col_stats["mean", ] *
       nrow(x)
   }
+
+  # Calculate term frequency (TF) and inverse document frequency (IDF)
+  # TF = counts / column_sum
   tf <- x %>% multiply_cols(1 / read_depth)
+  # IDF = 1 / row_mean (equivalent to n_cells / row_sum)
   idf <- 1 / feature_means
-  tf_idf_mat <- tf %>% multiply_rows(idf)
-  return(log1p(tf_idf_mat * scale_factor))
+
+  # Apply the selected LSI method
+  if (lsi_method == 1) {
+    # TF x log(1 + IDF)
+    log_idf <- log1p(idf)
+    result <- tf %>% multiply_rows(log_idf)
+
+  } else if (lsi_method == 2) {
+    # log(TF x IDF x scale_factor + 1)
+    tf_idf_mat <- tf %>% multiply_rows(idf)
+    result <- log1p(tf_idf_mat * scale_factor)
+
+  } else if (lsi_method == 3) {
+    # log(TF + 1) x log(1 + IDF)
+    log_tf <- log1p(tf)
+    log_idf <- log1p(idf)
+    result <- log_tf %>% multiply_rows(log_idf)
+
+  } else if (lsi_method == 4) {
+    # log(TF + 1) x IDF
+    log_tf <- log1p(tf)
+    result <- log_tf %>% multiply_rows(idf)
+  }
+
+  return(result)
 }
 #' @rdname normalize
 #' @export
@@ -380,6 +436,7 @@ normalize_tfidf.MarchRDataset <- function(
   output_assay_name = character(0),
   feature_means = NULL,
   scale_factor = 1e4,
+  lsi_method = 2,
   return_matrix = FALSE,
   threads = 1L
 ) {
@@ -394,6 +451,7 @@ normalize_tfidf.MarchRDataset <- function(
     return_matrix = return_matrix,
     feature_means = feature_means,
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     threads = threads
   )
   return(res)
@@ -408,6 +466,7 @@ normalize_tfidf.MarchRProject <- function(
   output_assay_name = character(0),
   feature_means = NULL,
   scale_factor = 1e4,
+  lsi_method = 2,
   return_matrix = FALSE,
   threads = 1L
 ) {
@@ -423,6 +482,7 @@ normalize_tfidf.MarchRProject <- function(
     apply_as_single_matrix = TRUE,
     feature_means = feature_means,
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     threads = threads
   )
 }

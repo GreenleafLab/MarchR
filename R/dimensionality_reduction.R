@@ -645,6 +645,12 @@ extract_metadata_column <- function(x, column) {
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final PCA matrix.
 #' @param scale_factor (numeric) Scaling factor to multiply matrix by during tf-idf normalization.
+#' @param lsi_method (integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
+#'   - `1` or `"tf-logidf"`: Term frequency multiplied by log(inverse document frequency) - (Adapted from Cusanovich et al. 2018)
+#'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - `ArchR Default` (Adapted Stuart et al. 2019)
+#'   - `3` or `"logtf-logidf"`: Log(term frequency) multiplied by log(inverse document frequency)
+#'   - `4` or `"logtf-idf"`: Log(term frequency) multiplied by inverse document frequency
+#' @param binarize (logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.
 #' @param threads (integer) Number of threads to use.
 #' @returns
 #' A list with the following items:
@@ -657,7 +663,7 @@ extract_metadata_column <- function(x, column) {
 #'     - `feature_loadings`: SVD component with dimension `(n_variable_features, n_dimensions)` used to linearly transform input data into cell embeddings
 #'     - `n_dimensions`: The number of dimensions in the cell embeddings
 #'   - `feature_names`: The names of the features in the matrix
-#' @details Compute LSI through first doing a log(tf-idf) transform, z-score normalization, then PCA. Tf-idf implementation is from Stuart & Butler et al. 2019.
+#' @details Compute LSI through first doing a specified tf-idf transform, z-score normalization, then PCA.
 #'
 #' Running on a 2600 cell dataset with 50000 peaks and 4 threads, as an example:
 #' - 17.1 MB memory usage, 25.1 seconds runtime
@@ -689,6 +695,8 @@ LSI <- function(
   n_dimensions = 50L,
   corr_cutoff = 1,
   scale_factor = 1e4,
+  lsi_method = 2,
+  binarize = FALSE,
   threads = 1L,
   verbose = FALSE,
   ...
@@ -706,6 +714,8 @@ LSI.default <- function(
   n_dimensions = 50L,
   corr_cutoff = 1,
   scale_factor = 1e4,
+  lsi_method = 2,
+  binarize = FALSE,
   threads = 1L,
   verbose = FALSE
 ) {
@@ -717,6 +727,10 @@ LSI.default <- function(
   assert_true(n_dimensions < min(ncol(x), nrow(x)))
   assert_true((corr_cutoff >= 0) && (corr_cutoff <= 1))
   assert_is_wholenumber(threads)
+
+  if (binarize) {
+    x <- binarize(x)
+  }
 
   if (verbose) {
     log_progress("Starting LSI")
@@ -736,6 +750,7 @@ LSI.default <- function(
     x = x,
     feature_means = mat_stats$row_stats["mean", ],
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     threads = threads
   )
   # Save to prevent repeating queued calculations during SVD
@@ -769,6 +784,7 @@ LSI.default <- function(
   }
   fitted_params <- list(
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     feature_means = mat_stats$row_stats["mean", ],
     pcs_to_keep = pca_feats_to_keep,
     feature_loadings = svd_attr$u,
@@ -800,6 +816,7 @@ LSI.MarchRProject <- function(
   n_dimensions = 50L,
   corr_cutoff = 1,
   scale_factor = 1e4,
+  lsi_method = 2,
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -815,6 +832,7 @@ LSI.MarchRProject <- function(
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     threads = threads,
     verbose = verbose
   )
@@ -860,10 +878,23 @@ project.LSI <- function(x, mat, threads = 1L, ...) {
     assert_true(all(x$feature_names %in% rownames(mat)))
     mat <- mat[x$feature_names, ]
   }
+  # Filter zero-count cells before tf-idf normalization (matches ArchR keep0lsi=FALSE default).
+  # Simulated doublets can have zero column sums after feature subsetting, causing division by
+  # zero (0 * Inf = NaN) in tf-idf, which propagates as NA through the projection.
+  col_sums <- matrix_stats(mat, col_stats = "mean", threads = threads)$col_stats["mean", ] * nrow(mat)
+  zero_cols <- which(col_sums == 0)
+  if (length(zero_cols) > 0) {
+    warning(sprintf(
+      "Filtering %d of %d cells used for LSI projection since 0 reads were found in the selected features.",
+      length(zero_cols), ncol(mat)
+    ))
+    mat <- mat[, -zero_cols]
+  }
   mat <- normalize_tfidf(
     mat,
     feature_means = fitted_params$feature_means,
     scale_factor = fitted_params$scale_factor,
+    lsi_method = fitted_params$lsi_method,
     threads = threads
   )
   feature_loadings <- fitted_params$feature_loadings
@@ -923,7 +954,6 @@ project_test <- function(mat, ...) {
 #'    - Else, cluster the LSI results using `cluster_method`
 #'
 #' There are some minor differences when compared to the ArchR implementation:
-#' - ArchR binarizes data prior to feature selection.  To replicate this, the user can pass `select_features_variance(normalize=binarize)` for their `feature_selection_method`.
 #' - `IterativeLSI()` currently does not support utilization of different feature selection methods across each iteration.
 #' If one desires to use a different feature selection method for each iteration, they can take the cluster assignments from the previous
 #' iteration and use them to select features and run LSI.
@@ -985,6 +1015,8 @@ IterativeLSI <- function(
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
+  lsi_method = 2,
+  binarize = FALSE,
   n_dimensions = 50L,
   corr_cutoff = 1,
   cluster_method = cluster_cells_graph,
@@ -1002,6 +1034,8 @@ IterativeLSI.default <- function(
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
+  lsi_method = 2,
+  binarize = FALSE,
   n_dimensions = 50L,
   corr_cutoff = 1,
   cluster_method = cluster_cells_graph,
@@ -1015,11 +1049,17 @@ IterativeLSI.default <- function(
   assert_is_wholenumber(threads)
   assert_for(verbose, "logical")
 
+  # Binarize for both LSI and feature selection
+  if (binarize) {
+    x <- binarize(x)
+  }
+
   fitted_params <- list(
     lsi_method = LSI(
       n_dimensions = n_dimensions,
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
+      lsi_method = lsi_method,
       threads = threads
     ),
     cluster_method = cluster_method,
@@ -1093,6 +1133,7 @@ IterativeLSI.default <- function(
       n_dimensions = n_dimensions,
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
+      lsi_method = lsi_method,
       threads = threads,
       verbose = verbose
     )
@@ -1114,10 +1155,7 @@ IterativeLSI.default <- function(
     if (verbose) {
       log_progress("Clustering LSI results")
     }
-    clustering_res <- lsi_embeddings[,
-      lsi_dimred$fitted_params$pcs_to_keep,
-      drop = FALSE
-    ] %>%
+    clustering_res <- lsi_embeddings %>%
       partial_apply(
         cluster_method,
         threads = threads,
@@ -1128,7 +1166,7 @@ IterativeLSI.default <- function(
     if (verbose) {
       log_progress("Pseudobulking matrix")
     }
-    pseudobulk_res <- pseudobulk_matrix(x, clustering_res, threads = threads)
+    pseudobulk_res <- pseudobulk_matrix(x, clustering_res, threads = threads) %>% as("IterableMatrix")
     rownames(pseudobulk_res)
   }
   if (verbose) {
@@ -1183,6 +1221,16 @@ project.IterativeLSI <- function(
     mat_indices <- iter_info$feature_names[[1]]
   }
   mat <- mat[mat_indices, ]
+  # Filter zero-count cells before tf-idf normalization (matches ArchR keep0lsi=FALSE default).
+  col_sums <- matrix_stats(mat, col_stats = "mean", threads = threads)$col_stats["mean", ] * nrow(mat)
+  zero_cols <- which(col_sums == 0)
+  if (length(zero_cols) > 0) {
+    warning(sprintf(
+      "Filtering %d of %d cells used for LSI projection since 0 reads were found in the selected features.",
+      length(zero_cols), ncol(mat)
+    ))
+    mat <- mat[, -zero_cols]
+  }
   # Run LSI
   # since we don't hold the LSI object, copy the internal logic from `project.LSI()`
   lsi_attr <- attr(x$fitted_params$lsi_method, "args")
@@ -1191,6 +1239,7 @@ project.IterativeLSI <- function(
     x = mat,
     feature_means = fitted_params$feature_means,
     scale_factor = lsi_attr$scale_factor,
+    lsi_method = lsi_attr$lsi_method,
     threads = threads
   )
 
@@ -1217,6 +1266,7 @@ IterativeLSI.MarchRProject <- function(
   n_iterations = 2,
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
+  lsi_method = 2,
   n_dimensions = 50L,
   corr_cutoff = 1,
   cluster_method = cluster_cells_graph,
@@ -1236,6 +1286,7 @@ IterativeLSI.MarchRProject <- function(
     n_iterations = n_iterations,
     feature_selection_method = feature_selection_method,
     scale_factor = scale_factor,
+    lsi_method = lsi_method,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
     cluster_method = cluster_method,
