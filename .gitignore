@@ -8,3 +8,5 @@ compile_commands.json
 .clang-format
 *.code-workspace
 /.quarto/
+.claude
+validation

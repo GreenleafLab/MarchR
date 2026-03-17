@@ -152,7 +152,7 @@ run_fragment_qc <- function(
   # Perform QC on fragments
   atac_qc <- BPCells::qc_scATAC(frags, gene_annotations, blacklist)
   pass_atac <- atac_qc %>%
-    dplyr::filter(nFrags > n_frags, TSSEnrichment > tss_enrichment) %>%
+    dplyr::filter(nFrags >= n_frags, TSSEnrichment >= tss_enrichment) %>%
     dplyr::pull(cellName)
   if (identical(pass_atac, character(0))) {
     rlang::abort(
@@ -187,9 +187,12 @@ run_fragment_qc <- function(
 #'   if NULL, will use blacklist from the project genome. Required columns depend on the 
 #'   underlying BPCells requirements.
 #' @param n_frags (numeric) Minimum fragment count threshold for cell filtering. Cells with
-#'   fewer fragments than this threshold will be removed. Default is 1000.
+#'   fewer than this many fragments will be removed. Default is 1000.
 #' @param tss_enrichment (numeric) Minimum TSS enrichment threshold for cell filtering. Cells
 #'   with TSS enrichment below this threshold will be removed. Default is 10.
+#'   \strong{Note:} TSS enrichment is computed by \code{BPCells::qc_scATAC}, which uses a
+#'   narrower flanking window than ArchR's \code{TSSEnrichment}. Scores from the two tools
+#'   may not be \emph{not} directly comparable.
 #' @param ... Additional arguments passed to methods.
 #'
 #' @return The input object with the specified fragments filtered and QC metrics stored.

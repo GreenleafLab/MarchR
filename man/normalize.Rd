@@ -41,11 +41,29 @@
   threads = 1L
 )
 
-\method{normalize_tfidf}{Matrix}(x, feature_means = NULL, scale_factor = 10000, threads = 1L)
+\method{normalize_tfidf}{Matrix}(
+  x,
+  feature_means = NULL,
+  scale_factor = 10000,
+  lsi_method = 2,
+  threads = 1L
+)
 
-\method{normalize_tfidf}{matrix}(x, feature_means = NULL, scale_factor = 10000, threads = 1L)
+\method{normalize_tfidf}{matrix}(
+  x,
+  feature_means = NULL,
+  scale_factor = 10000,
+  lsi_method = 2,
+  threads = 1L
+)
 
-\method{normalize_tfidf}{IterableMatrix}(x, feature_means = NULL, scale_factor = 10000, threads = 1L)
+\method{normalize_tfidf}{IterableMatrix}(
+  x,
+  feature_means = NULL,
+  scale_factor = 10000,
+  lsi_method = 2,
+  threads = 1L
+)
 
 \method{normalize_tfidf}{MarchRDataset}(
   x,
@@ -53,6 +71,7 @@
   output_assay_name = character(0),
   feature_means = NULL,
   scale_factor = 10000,
+  lsi_method = 2,
   return_matrix = FALSE,
   threads = 1L
 )
@@ -64,6 +83,7 @@
   output_assay_name = character(0),
   feature_means = NULL,
   scale_factor = 10000,
+  lsi_method = 2,
   return_matrix = FALSE,
   threads = 1L
 )

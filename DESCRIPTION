@@ -11,7 +11,7 @@ License: GPL (>= 2)
 Encoding: UTF-8
 LazyData: true
 Roxygen: list(markdown = TRUE)
-RoxygenNote: 7.3.2
+RoxygenNote: 7.3.3
 Imports:
     methods,
     assertthat,
@@ -22,10 +22,11 @@ Remotes:
 Depends:
     R (>= 4.0.0),
     BPCells
-Suggests: 
+Suggests:
     testthat (>= 3.0.0),
     withr,
-    harmony
+    harmony,
+    MASS
 Config/testthat/edition: 3
 LinkingTo: 
     Rcpp

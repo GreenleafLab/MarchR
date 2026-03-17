@@ -264,14 +264,18 @@ remove_cell_metadata <- function(proj, col_name, ...) {
 #' @export
 remove_cell_metadata.MarchRDataset <- function(
   proj,
-  col_name
+  col_name = character(0)
 ) {
   assert_for(col_name, "character")
+  assert_for(proj$cell_metadata, c("data.frame", "matrix"))
   if (is.null(proj$cell_metadata)) {
     return(proj)
   }
-  assert_for(proj$cell_metadata, c("data.frame", "matrix"))
-  keep <- setdiff(rownames(proj$cell_metadata), col_name)
+  if (length(col_name) == 0) {
+    proj$cell_metadata <- NULL
+    return(proj)
+  }
+  keep <- setdiff(colnames(proj$cell_metadata), col_name)
   proj$cell_metadata <- proj$cell_metadata[, keep, drop = FALSE]
   return(proj)
 }
@@ -279,13 +283,13 @@ remove_cell_metadata.MarchRDataset <- function(
 #' @export
 remove_cell_metadata.MarchRProject <- function(
   proj,
-  col_name,
+  col_name = character(0),
   dataset_name = character(0)
 ) {
   dataset_name <- select_dataset_name(proj, dataset_name)
   proj$datasets[[dataset_name]] <- remove_cell_metadata(
-    proj$datasets[[dataset_name]],
-    col_name
+      proj$datasets[[dataset_name]],
+      col_name
   )
   return(proj)
 }
