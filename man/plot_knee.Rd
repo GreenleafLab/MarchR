@@ -2,16 +2,96 @@
 % Please edit documentation in R/matrices.R
 \name{plot_knee}
 \alias{plot_knee}
-\title{Plots QC read count rank vs. number of reads on a log-log scale.}
+\title{Create a knee plot for single-cell QC visualization}
 \arguments{
-\item{values}{(data.frame; numeric vector; BPCells) A data frame with read counts in column \code{readDepth}.
-Can be obtained from running \code{get_matrix_qc()} on a Project/Dataset after running \code{qc_matrix()}.
-Can also be a numeric vector of read counts.}
+\item{values}{(data.frame; numeric vector; MarchRDataset; MarchRProject) Input data containing
+read counts. Can be:
+\itemize{
+\item A data frame with read counts in column \code{readDepth} (obtained from \code{get_matrix_qc()})
+\item A numeric vector of read counts per cell
+\item A MarchRDataset object (will extract QC metrics automatically)
+\item A MarchRProject object (will extract QC metrics from specified dataset/assay)
+}}
 
-\item{return_data}{(logical) If \code{TRUE}, return data from just before plotting rather than a plot.}
+\item{return_data}{(logical) If \code{TRUE}, return the processed data used for plotting instead
+of the actual plot. Useful for custom visualizations or further analysis. Default is \code{FALSE}.}
 
-\item{apply_styling}{(logical) If \code{FALSE}, return a plot without pretty styling applied}
+\item{apply_styling}{(logical) If \code{FALSE}, return a basic ggplot without MarchR styling
+applied. Set to \code{TRUE} (default) for publication-ready plots with consistent theming.}
+
+\item{assay_name}{(character) For MarchRDataset/MarchRProject: Name of the matrix/assay
+to use for generating the knee plot. Uses smart selection if not specified.}
+
+\item{dataset_name}{(character) For MarchRProject only: Name of the dataset containing
+the matrix. Uses smart selection if not specified.}
+
+\item{...}{Additional arguments passed to \code{BPCells::plot_read_count_knee()}.}
+}
+\value{
+A ggplot2 object showing the knee plot, or a data frame if \code{return_data = TRUE}.
+The plot shows:
+\itemize{
+\item X-axis: Cell rank (log scale) - cells ordered by decreasing read count
+\item Y-axis: Read depth per cell (log scale) - total UMI/read counts
+\item The "knee" point where the curve transitions from steep to shallow slope
+}
 }
 \description{
-Caller to \code{BPCells::plot_read_count_knee()}.
+Creates a knee plot (also called a barcode rank plot) that displays the relationship between
+cell rank and read depth on a log-log scale. This visualization is essential for single-cell
+RNA-seq quality control as it helps identify the transition between high-quality cells and
+background droplets, allowing users to determine appropriate filtering thresholds.
+}
+\details{
+The knee plot is a fundamental QC visualization in single-cell analysis that helps distinguish
+between:
+\enumerate{
+\item High-quality cells: Show high read counts and form the steep part of the curve
+\item Low-quality cells/doublets: May have intermediate read counts
+\item Empty droplets/background: Have low read counts and form the shallow tail
+}
+
+The "knee" represents the inflection point where the slope changes dramatically, typically
+indicating the transition from cells to empty droplets. Cells to the left of the knee
+are usually considered high-quality, while those to the right may be filtered out.
+
+This function wraps \code{BPCells::plot_read_count_knee()} and integrates seamlessly with
+the MarchR QC workflow. It can be used directly after running \code{qc_matrix()} to
+visualize the effect of filtering thresholds.
+}
+\examples{
+# Create a demo project with unfiltered data
+project <- MarchRProject()
+demo_mat <- BPCells::get_demo_mat(subset = FALSE, filter_qc = FALSE)
+project <- add_matrix(project, demo_mat, dataset_name = "demo", mat_name = "RNA")
+
+# Run QC to generate metrics
+project_qc <- qc_matrix(project,
+                        dataset_name = "demo",
+                        assay_name = "RNA",
+                        read_depth = 1000)
+
+# Plot knee curve directly from project
+plot_knee(project_qc, dataset_name = "demo", assay_name = "RNA")
+
+# Extract QC metrics first, then plot
+qc_metrics <- get_matrix_qc(project_qc, dataset_name = "demo", assay_name = "RNA")
+plot_knee(qc_metrics)
+
+# Plot with custom styling disabled
+plot_knee(qc_metrics, apply_styling = FALSE)
+
+# Return data for custom analysis
+knee_data <- plot_knee(qc_metrics, return_data = TRUE)
+head(knee_data)
+
+# Use with numeric vector directly
+read_counts <- qc_metrics$readDepth
+plot_knee(read_counts)
+
+}
+\seealso{
+\code{\link{qc_matrix}} for running matrix quality control
+\code{\link{get_matrix_qc}} for extracting QC metrics
+\code{\link{run_matrix_qc}} for the underlying QC function
 }

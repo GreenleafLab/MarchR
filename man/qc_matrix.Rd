@@ -73,9 +73,9 @@ demo_mat <- BPCells::get_demo_mat(subset = FALSE, filter_qc = FALSE)
 project <- add_matrix(project, demo_mat, dataset_name = "demo", mat_name = "RNA")
 
 # Perform quality control with different thresholds
-project_qc <- qc_matrix(project, 
-                        dataset_name = "demo", 
-                        assay_name = "RNA", 
+project_qc <- qc_matrix(project,
+                        dataset_name = "demo",
+                        assay_name = "RNA",
                         read_depth = 1000,
                         min_cells_per_feature = 3)
 
