@@ -23,9 +23,16 @@
 #'   specified.
 #' @param dims_to_use (integer; optional) Which dimensions to use. Default
 #'   is all available dimensions.
+#' @param scale_dims (logical) Whether to z-score scale each cell's
+#'   embedding vector across dimensions before KNN. This normalizes the
+#'   contribution of each dimension. Matches ArchR's \code{scaleDims}
+#'   parameter in \code{getReducedDims()}. Default is FALSE.
 #' @param cor_cutoff (numeric) Maximum absolute correlation with sequencing
 #'   depth allowed for a dimension. Dimensions exceeding this cutoff are
-#'   excluded. Default is 0.75.
+#'   excluded. Requires that the DimReduction object stores
+#'   \code{depth_correlations} in \code{fitted_params} (computed by
+#'   \code{LSI()} and \code{IterativeLSI()}). Set to 1 to disable
+#'   filtering. Default is 0.75.
 #' @param td (integer) Diffusion time — number of matrix power iterations.
 #'   Higher values produce more smoothing. Default is 3 (matching ArchR).
 #' @param ka (integer) Auto-tune parameter — normalize distances by the
@@ -57,7 +64,8 @@
 #' **Algorithm** (adapted from ArchR's reimplementation of MAGIC):
 #' \enumerate{
 #'   \item Retrieve reduced dimensions and optionally exclude
-#'     depth-correlated components
+#'     depth-correlated components (via \code{cor_cutoff})
+#'   \item Optionally z-score scale dimensions (via \code{scale_dims})
 #'   \item For each replicate, randomly partition cells into blocks of
 #'     `sample_cells` size
 #'   \item Within each block:
@@ -72,7 +80,8 @@
 #'       \item Diffuse \code{td} times:
 #'         \code{Wt = W; for(i in 1:td) Wt = Wt \%*\% W}
 #'     }
-#'   \item Store block weight matrices (sparse) for later imputation
+#'   \item Store block weight matrices as disk-backed \code{IterableMatrix}
+#'     objects via \code{write_matrix_dir()} for later imputation
 #' }
 #'
 #' **ArchR correspondence**: This function corresponds to ArchR's
@@ -80,7 +89,10 @@
 #' \itemize{
 #'   \item MarchR uses BPCells KNN (\code{knn_hnsw}/\code{knn_annoy})
 #'     instead of \code{nabor::knn()}
-#'   \item MarchR stores weights in-memory as sparse matrices (no HDF5)
+#'   \item MarchR stores weights as disk-backed \code{IterableMatrix} objects
+#'     (via \code{write_matrix_dir()}) instead of HDF5
+#'   \item \code{scale_dims} performs row-wise z-scoring (per cell, across
+#'     dimensions) matching ArchR's \code{.scaleDims()} behavior
 #' }
 #'
 #' @seealso
@@ -95,6 +107,7 @@ add_impute_weights <- function(
   proj,
   embedding_name = character(0),
   dims_to_use = NULL,
+  scale_dims = FALSE,
   cor_cutoff = 0.75,
   td = 3L,
   ka = 4L,
@@ -107,6 +120,8 @@ add_impute_weights <- function(
   verbose = TRUE
 ) {
   assert_that(inherits(proj, "MarchRProject"))
+  assert_that(is.logical(scale_dims), length(scale_dims) == 1)
+  assert_that(is.numeric(cor_cutoff), cor_cutoff >= 0, cor_cutoff <= 1)
   assert_that(is.numeric(td), td >= 1)
   assert_that(is.numeric(ka), ka >= 0)
   assert_that(is.numeric(k), k >= 1)
@@ -127,6 +142,46 @@ add_impute_weights <- function(
     mat_dr <- mat_dr[, dims_to_use, drop = FALSE]
   }
 
+  # Filter depth-correlated dimensions using stored correlations from LSI
+  if (cor_cutoff < 1) {
+    dim_reduction <- get_dim_reduction(proj, embedding_name)
+    depth_corrs <- dim_reduction$fitted_params$depth_correlations
+    if (!is.null(depth_corrs)) {
+      # If dims_to_use was applied, subset correlations to match
+      if (!is.null(dims_to_use)) {
+        depth_corrs <- depth_corrs[dims_to_use]
+      }
+      dims_to_keep <- which(abs(depth_corrs) <= cor_cutoff)
+      n_filtered <- ncol(mat_dr) - length(dims_to_keep)
+      if (n_filtered > 0) {
+        if (verbose) {
+          message(sprintf(
+            "Filtering %d dimensions correlated > %g with sequencing depth",
+            n_filtered, cor_cutoff
+          ))
+        }
+        mat_dr <- mat_dr[, dims_to_keep, drop = FALSE]
+      }
+    } else {
+      warning(
+        "cor_cutoff < 1 but no depth_correlations found in DimReduction '",
+        embedding_name, "'. Skipping depth-correlation filtering. ",
+        "Re-run LSI()/IterativeLSI() to store depth correlations.",
+        call. = FALSE
+      )
+    }
+  }
+
+  # Optionally z-score scale dimensions (per cell, across dims)
+  # Matches ArchR's .scaleDims() / .rowZscores() behavior
+  if (scale_dims) {
+    row_means <- rowMeans(mat_dr)
+    row_sds <- apply(mat_dr, 1, stats::sd)
+    # Avoid division by zero for cells with constant embedding values
+    row_sds[row_sds == 0] <- 1
+    mat_dr <- (mat_dr - row_means) / row_sds
+  }
+
   n_cells <- nrow(mat_dr)
   cell_names <- rownames(mat_dr)
 
@@ -145,6 +200,10 @@ add_impute_weights <- function(
   }
 
   set.seed(seed)
+
+  # Create a temp directory for disk-backed weight matrices
+  weight_dir <- tempfile("impute_weights_")
+  dir.create(weight_dir, recursive = TRUE)
 
   if (verbose) {
     message(sprintf(
@@ -212,15 +271,25 @@ add_impute_weights <- function(
       rownames(wt) <- ix
       colnames(wt) <- ix
 
-      wt
+      # Store as disk-backed IterableMatrix for memory efficiency
+      block_dir <- tempfile(
+        pattern = sprintf("impute_rep%d_block%d_", rep_i, block_i),
+        tmpdir = weight_dir
+      )
+      write_matrix_dir(
+        as(wt, "dgCMatrix") %>% as("IterableMatrix"),
+        block_dir,
+        compress = TRUE
+      )
     })
 
     block_weights
   })
 
-  # Store weights in project
+  # Store weights in project with reference to temp directory
   proj$impute_weights <- list(
     weights = weight_list,
+    weight_dir = weight_dir,
     params = list(
       embedding_name = embedding_name,
       td = td,
@@ -365,6 +434,10 @@ impute_weights_to_smooth <- function(
 ) {
   assert_that(!is.null(impute_weights))
   assert_that("weights" %in% names(impute_weights))
+  assert_that(
+    !is.null(cell_names) && length(cell_names) > 0,
+    msg = "`cell_names` must be a non-empty character vector of cell names. "
+  )
 
   n_cells <- length(cell_names)
   cell_idx <- stats::setNames(seq_along(cell_names), cell_names)
@@ -386,8 +459,14 @@ impute_weights_to_smooth <- function(
       # Map block cell names to global indices
       global_idx <- cell_idx[bn]
 
-      # Convert block sparse matrix to triplet form and map indices
-      w_t <- Matrix::summary(w)
+      # Skip cells not in cell_names (e.g. filtered after imputation)
+      valid <- !is.na(global_idx)
+      if (!any(valid)) next
+      global_idx <- global_idx[valid]
+
+      # Materialize block weights to dgCMatrix for triplet extraction
+      w_sub <- as(w[valid, valid, drop = FALSE], "dgCMatrix")
+      w_t <- Matrix::summary(w_sub)
       all_i <- c(all_i, global_idx[w_t$i])
       all_j <- c(all_j, global_idx[w_t$j])
       all_x <- c(all_x, w_t$x)
