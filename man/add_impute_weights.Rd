@@ -8,6 +8,7 @@ add_impute_weights(
   proj,
   embedding_name = character(0),
   dims_to_use = NULL,
+  scale_dims = FALSE,
   cor_cutoff = 0.75,
   td = 3L,
   ka = 4L,
@@ -30,9 +31,17 @@ specified.}
 \item{dims_to_use}{(integer; optional) Which dimensions to use. Default
 is all available dimensions.}
 
+\item{scale_dims}{(logical) Whether to z-score scale each cell's
+embedding vector across dimensions before KNN. This normalizes the
+contribution of each dimension. Matches ArchR's \code{scaleDims}
+parameter in \code{getReducedDims()}. Default is FALSE.}
+
 \item{cor_cutoff}{(numeric) Maximum absolute correlation with sequencing
 depth allowed for a dimension. Dimensions exceeding this cutoff are
-excluded. Default is 0.75.}
+excluded. Requires that the DimReduction object stores
+\code{depth_correlations} in \code{fitted_params} (computed by
+\code{LSI()} and \code{IterativeLSI()}). Set to 1 to disable
+filtering. Default is 0.75.}
 
 \item{td}{(integer) Diffusion time — number of matrix power iterations.
 Higher values produce more smoothing. Default is 3 (matching ArchR).}
@@ -80,7 +89,8 @@ smoothed visualization of sparse gene scores or accessibility signals.
 \strong{Algorithm} (adapted from ArchR's reimplementation of MAGIC):
 \enumerate{
 \item Retrieve reduced dimensions and optionally exclude
-depth-correlated components
+depth-correlated components (via \code{cor_cutoff})
+\item Optionally z-score scale dimensions (via \code{scale_dims})
 \item For each replicate, randomly partition cells into blocks of
 \code{sample_cells} size
 \item Within each block:
@@ -95,7 +105,8 @@ distance
 \item Diffuse \code{td} times:
 \code{Wt = W; for(i in 1:td) Wt = Wt \%*\% W}
 }
-\item Store block weight matrices (sparse) for later imputation
+\item Store block weight matrices as disk-backed \code{IterableMatrix}
+objects via \code{write_matrix_dir()} for later imputation
 }
 
 \strong{ArchR correspondence}: This function corresponds to ArchR's
@@ -103,7 +114,10 @@ distance
 \itemize{
 \item MarchR uses BPCells KNN (\code{knn_hnsw}/\code{knn_annoy})
 instead of \code{nabor::knn()}
-\item MarchR stores weights in-memory as sparse matrices (no HDF5)
+\item MarchR stores weights as disk-backed \code{IterableMatrix} objects
+(via \code{write_matrix_dir()}) instead of HDF5
+\item \code{scale_dims} performs row-wise z-scoring (per cell, across
+dimensions) matching ArchR's \code{.scaleDims()} behavior
 }
 }
 \seealso{
