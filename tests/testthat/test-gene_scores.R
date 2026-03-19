@@ -1,0 +1,263 @@
+# Copyright 2025 MarchRProjects contributors
+#
+# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
+# option. This file may not be copied, modified, or distributed
+# except according to those terms.
+
+# Helper: create a project with fragments and genome references for gene score testing
+# Uses BPCells demo data (chr4, chr11, 2600 cells)
+create_gene_score_test_project <- function() {
+  frags <- BPCells::get_demo_frags()
+
+  proj <- MarchRProject()
+  proj <- insert_dataset(proj, dataset_name = "demo")
+  proj <- add_fragments(proj, frags, frags_name = "ATAC", dataset_name = "demo")
+
+  # Use a small synthetic gene set for chr4/chr11 to avoid needing GENCODE download
+  genes <- tibble::tibble(
+    chr = c("chr4", "chr4", "chr11", "chr11", "chr11"),
+    start = c(1000000L, 5000000L, 2000000L, 60000000L, 100000000L),
+    end = c(1010000L, 5050000L, 2020000L, 60040000L, 100020000L),
+    strand = c("+", "-", "+", "+", "-"),
+    gene_name = c("GENE_A", "GENE_B", "GENE_C", "GENE_D", "GENE_E")
+  )
+
+  chrom_sizes <- tibble::tibble(
+    chr = c("chr4", "chr11"),
+    start = c(0L, 0L),
+    end = c(190214555L, 135086622L)
+  )
+
+  list(proj = proj, genes = genes, chrom_sizes = chrom_sizes)
+}
+
+
+########################################################################
+# add_gene_score_matrix.MarchRDataset tests
+########################################################################
+
+test_that("add_gene_score_matrix.MarchRDataset adds gene score assay", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+  dataset <- proj$datasets[["demo"]]
+
+  # Create a Genome object manually for dataset-level testing
+  genome <- Genome()
+  genome$chromosome_size <- test_data$chrom_sizes
+
+  dataset <- add_gene_score_matrix(
+    dataset,
+    genome = genome,
+    genes = test_data$genes,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    output_assay_name = "GeneScoreMatrix"
+  )
+
+  expect_true("GeneScoreMatrix" %in% names(dataset$matrices))
+  gs_mat <- dataset$matrices[["GeneScoreMatrix"]]
+  expect_s4_class(gs_mat, "IterableMatrix")
+  # Should have genes as rows, cells as columns
+  expect_equal(nrow(gs_mat), 5)
+  expect_equal(ncol(gs_mat), 2600)
+  expect_true(all(c("GENE_A", "GENE_B", "GENE_C", "GENE_D", "GENE_E") %in% rownames(gs_mat)))
+})
+
+test_that("add_gene_score_matrix.MarchRDataset returns matrix when return_matrix = TRUE", {
+  test_data <- create_gene_score_test_project()
+  dataset <- test_data$proj$datasets[["demo"]]
+
+  genome <- Genome()
+  genome$chromosome_size <- test_data$chrom_sizes
+
+  gs_mat <- add_gene_score_matrix(
+    dataset,
+    genome = genome,
+    genes = test_data$genes,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    return_matrix = TRUE
+  )
+
+  expect_s4_class(gs_mat, "IterableMatrix")
+  expect_equal(nrow(gs_mat), 5)
+  # Dataset should NOT be modified
+  expect_false("GeneScoreMatrix" %in% names(dataset$matrices))
+})
+
+test_that("add_gene_score_matrix.MarchRDataset errors without genes or genome", {
+  test_data <- create_gene_score_test_project()
+  dataset <- test_data$proj$datasets[["demo"]]
+
+  expect_error(
+    add_gene_score_matrix(dataset, blacklist = FALSE),
+    "genes or genome"
+  )
+})
+
+########################################################################
+# add_gene_score_matrix.MarchRProject tests
+########################################################################
+
+test_that("add_gene_score_matrix.MarchRProject adds gene scores across datasets", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+
+  proj <- add_gene_score_matrix(
+    proj,
+    genes = test_data$genes,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    output_assay_name = "GeneScoreMatrix"
+  )
+
+  expect_true("GeneScoreMatrix" %in% names(proj$datasets[["demo"]]$matrices))
+  gs_mat <- proj$datasets[["demo"]]$matrices[["GeneScoreMatrix"]]
+  expect_s4_class(gs_mat, "IterableMatrix")
+  expect_equal(nrow(gs_mat), 5)
+  expect_equal(ncol(gs_mat), 2600)
+})
+
+test_that("add_gene_score_matrix.MarchRProject returns matrix list when return_matrix = TRUE", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+
+  result <- add_gene_score_matrix(
+    proj,
+    genes = test_data$genes,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    return_matrix = TRUE
+  )
+
+  expect_type(result, "list")
+  expect_true("demo" %in% names(result))
+  expect_s4_class(result[["demo"]], "IterableMatrix")
+  expect_equal(nrow(result[["demo"]]), 5)
+})
+
+test_that("add_gene_score_matrix.MarchRProject errors without genes or genome", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+
+  expect_error(
+    add_gene_score_matrix(proj, blacklist = FALSE)
+  )
+})
+
+test_that("add_gene_score_matrix respects custom output_assay_name", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+
+  proj <- add_gene_score_matrix(
+    proj,
+    genes = test_data$genes,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    output_assay_name = "CustomGS"
+  )
+
+  expect_true("CustomGS" %in% names(proj$datasets[["demo"]]$matrices))
+  expect_false("GeneScoreMatrix" %in% names(proj$datasets[["demo"]]$matrices))
+})
+
+test_that("add_gene_score_matrix respects tile_width parameter", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+
+  # Compare with different tile widths — both should work
+  proj_500 <- add_gene_score_matrix(
+    proj,
+    genes = test_data$genes,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    tile_width = 500,
+    output_assay_name = "GS_500"
+  )
+  proj_1000 <- add_gene_score_matrix(
+    proj,
+    genes = test_data$genes,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    tile_width = 1000,
+    output_assay_name = "GS_1000"
+  )
+
+  gs_500 <- proj_500$datasets[["demo"]]$matrices[["GS_500"]]
+  gs_1000 <- proj_1000$datasets[["demo"]]$matrices[["GS_1000"]]
+  expect_s4_class(gs_500, "IterableMatrix")
+  expect_s4_class(gs_1000, "IterableMatrix")
+  # Both should have same number of genes
+  expect_equal(nrow(gs_500), nrow(gs_1000))
+})
+
+test_that("gene scores are non-negative", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+
+  gs_mat <- add_gene_score_matrix(
+    proj,
+    genes = test_data$genes,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    return_matrix = TRUE
+  )[["demo"]]
+
+  # Pull a small sample to check values
+  vals <- as.matrix(gs_mat[, 1:min(10, ncol(gs_mat))])
+  expect_true(all(vals >= 0))
+})
+
+########################################################################
+# Multi-dataset tests
+########################################################################
+
+test_that("add_gene_score_matrix works with multi-dataset project", {
+  # Create a project with two datasets sharing the same fragments
+  frags <- BPCells::get_demo_frags()
+  proj <- MarchRProject()
+
+  # Split cells into two datasets
+  all_cells <- BPCells::cellNames(frags)
+  half <- length(all_cells) %/% 2
+  cells_1 <- all_cells[1:half]
+  cells_2 <- all_cells[(half + 1):length(all_cells)]
+
+  frags_1 <- frags %>% BPCells::select_cells(cells_1)
+  frags_2 <- frags %>% BPCells::select_cells(cells_2)
+
+  proj <- insert_dataset(proj, dataset_name = "ds1")
+  proj <- insert_dataset(proj, dataset_name = "ds2")
+  proj <- add_fragments(proj, frags_1, frags_name = "ATAC", dataset_name = "ds1")
+  proj <- add_fragments(proj, frags_2, frags_name = "ATAC", dataset_name = "ds2")
+
+  genes <- tibble::tibble(
+    chr = c("chr4", "chr11"),
+    start = c(1000000L, 2000000L),
+    end = c(1010000L, 2020000L),
+    strand = c("+", "+"),
+    gene_name = c("GENE_A", "GENE_C")
+  )
+  chrom_sizes <- tibble::tibble(
+    chr = c("chr4", "chr11"),
+    start = c(0L, 0L),
+    end = c(190214555L, 135086622L)
+  )
+
+  proj <- add_gene_score_matrix(
+    proj,
+    genes = genes,
+    chromosome_sizes = chrom_sizes,
+    blacklist = FALSE
+  )
+
+  expect_true("GeneScoreMatrix" %in% names(proj$datasets[["ds1"]]$matrices))
+  expect_true("GeneScoreMatrix" %in% names(proj$datasets[["ds2"]]$matrices))
+  expect_equal(ncol(proj$datasets[["ds1"]]$matrices[["GeneScoreMatrix"]]), half)
+  expect_equal(
+    ncol(proj$datasets[["ds2"]]$matrices[["GeneScoreMatrix"]]),
+    length(all_cells) - half
+  )
+})

@@ -1,0 +1,633 @@
+# Copyright 2025 MarchRProjects contributors
+#
+# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
+# option. This file may not be copied, modified, or distributed
+# except according to those terms.
+
+# Helper: create a project with PCA already computed
+# Reuses the same pattern as test-clustering.R
+create_embedding_test_project <- function(
+  nrow = 10,
+  ncol1 = 24,
+  ncol2 = 24,
+  seed = 12345
+) {
+  set.seed(seed)
+  proj <- MarchRProject()
+
+  mat1 <- matrix(runif(nrow * ncol1), nrow = nrow) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat1) <- paste0("feat", seq_len(nrow))
+  colnames(mat1) <- paste0("cell1_", seq_len(ncol1))
+  proj <- add_matrix(proj, mat1, "RNA", "dataset1")
+
+  if (ncol2 > 0) {
+    mat2 <- matrix(runif(nrow * ncol2), nrow = nrow) %>%
+      as("dgCMatrix") %>%
+      as("IterableMatrix")
+    rownames(mat2) <- paste0("feat", seq_len(nrow))
+    colnames(mat2) <- paste0("cell2_", seq_len(ncol2))
+    proj <- add_matrix(proj, mat2, "RNA", "dataset2")
+  }
+
+  # Add PCA embedding
+  proj <- PCA(
+    proj,
+    assay_name = "RNA",
+    output_assay_name = "test_pca",
+    dim_reduction_name = "test_pca",
+    n_dimensions = 5,
+    n_features = 8
+  )
+
+  return(proj)
+}
+
+########################################################################
+# add_umap.default tests
+########################################################################
+
+test_that("add_umap.default works on a dense matrix", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  umap_coords <- add_umap(embedding, seed = 1L)
+
+  expect_true(is.matrix(umap_coords))
+  expect_equal(nrow(umap_coords), 40)
+  expect_equal(ncol(umap_coords), 2)
+  expect_equal(rownames(umap_coords), rownames(embedding))
+  expect_equal(colnames(umap_coords), c("UMAP_1", "UMAP_2"))
+})
+
+test_that("add_umap.default errors without rownames", {
+  skip_if_not_installed("uwot")
+  embedding <- matrix(rnorm(50), nrow = 10, ncol = 5)
+  expect_error(add_umap(embedding), "rownames")
+})
+
+test_that("add_umap.default errors with fewer than 2 cells", {
+  skip_if_not_installed("uwot")
+  embedding <- matrix(rnorm(5), nrow = 1, ncol = 5)
+  rownames(embedding) <- "cell_1"
+  expect_error(add_umap(embedding), "at least 2 cells")
+})
+
+test_that("add_umap.default works with dgCMatrix input", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+  embedding_sparse <- as(embedding, "dgCMatrix")
+
+  umap_coords <- add_umap(embedding_sparse, seed = 1L)
+
+  expect_true(is.matrix(umap_coords))
+  expect_equal(nrow(umap_coords), 40)
+  expect_equal(ncol(umap_coords), 2)
+})
+
+test_that("add_umap.default works with IterableMatrix input", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+  colnames(embedding) <- paste0("dim_", seq_len(5))
+  embedding_iterable <- t(embedding) %>% as("dgCMatrix") %>% as("IterableMatrix")
+
+  umap_coords <- add_umap(embedding_iterable, seed = 1L)
+
+  expect_true(is.matrix(umap_coords))
+  expect_equal(nrow(umap_coords), 40)
+  expect_equal(ncol(umap_coords), 2)
+})
+
+test_that("add_umap.default respects n_components", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  umap_coords <- add_umap(embedding, n_components = 3L, seed = 1L)
+
+  expect_equal(ncol(umap_coords), 3)
+  expect_equal(colnames(umap_coords), c("UMAP_1", "UMAP_2", "UMAP_3"))
+})
+
+test_that("add_umap.default is reproducible with same seed", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  umap1 <- add_umap(embedding, seed = 123L)
+  umap2 <- add_umap(embedding, seed = 123L)
+  expect_equal(umap1, umap2)
+})
+
+test_that("add_umap.default accepts umap_params overrides", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  umap_coords <- add_umap(
+    embedding,
+    seed = 1L,
+    umap_params = list(n_neighbors = 15, min_dist = 0.1)
+  )
+
+  expect_true(is.matrix(umap_coords))
+  expect_equal(nrow(umap_coords), 40)
+})
+
+########################################################################
+# add_umap.MarchRDataset tests
+########################################################################
+
+test_that("add_umap.MarchRDataset stores in cell_metadata by default", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  dataset <- proj$datasets[["dataset1"]]
+  dataset <- add_umap(
+    dataset,
+    embedding_name = "test_pca",
+    output_assay_name = "UMAP",
+    seed = 1L
+  )
+
+  # Should be in cell_metadata, not in matrices
+  expect_true("UMAP_1" %in% colnames(dataset$cell_metadata))
+  expect_true("UMAP_2" %in% colnames(dataset$cell_metadata))
+  expect_false("UMAP" %in% names(dataset$matrices))
+  expect_equal(nrow(dataset$cell_metadata), 24)
+})
+
+test_that("add_umap.MarchRDataset stores as matrix when store_as_matrix = TRUE", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  dataset <- proj$datasets[["dataset1"]]
+  dataset <- add_umap(
+    dataset,
+    embedding_name = "test_pca",
+    output_assay_name = "UMAP",
+    store_as_matrix = TRUE,
+    seed = 1L
+  )
+
+  # Should be in both cell_metadata and matrices
+  expect_true("UMAP_1" %in% colnames(dataset$cell_metadata))
+  expect_true("UMAP_2" %in% colnames(dataset$cell_metadata))
+  expect_true("UMAP" %in% names(dataset$matrices))
+  umap_mat <- dataset$matrices[["UMAP"]]
+  expect_equal(nrow(umap_mat), 2)
+  expect_equal(ncol(umap_mat), 24)
+})
+
+test_that("add_umap.MarchRDataset respects overwrite = FALSE for metadata", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  dataset <- proj$datasets[["dataset1"]]
+  dataset <- add_umap(
+    dataset,
+    embedding_name = "test_pca",
+    output_assay_name = "UMAP",
+    seed = 1L
+  )
+
+  expect_error(
+    add_umap(dataset, embedding_name = "test_pca", output_assay_name = "UMAP"),
+    "already exists"
+  )
+})
+
+test_that("add_umap.MarchRDataset respects overwrite = FALSE for matrix", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  dataset <- proj$datasets[["dataset1"]]
+  dataset <- add_umap(
+    dataset,
+    embedding_name = "test_pca",
+    output_assay_name = "UMAP",
+    store_as_matrix = TRUE,
+    seed = 1L
+  )
+
+  expect_error(
+    add_umap(
+      dataset,
+      embedding_name = "test_pca",
+      output_assay_name = "UMAP",
+      store_as_matrix = TRUE
+    ),
+    "already exists"
+  )
+})
+
+########################################################################
+# add_umap.MarchRProject tests
+########################################################################
+
+test_that("add_umap.MarchRProject stores in cell_metadata by default", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  proj <- add_umap(
+    proj,
+    embedding_name = "test_pca",
+    output_assay_name = "UMAP",
+    seed = 1L
+  )
+
+  # Check both datasets got UMAP in cell_metadata
+  meta1 <- proj$datasets[["dataset1"]]$cell_metadata
+  meta2 <- proj$datasets[["dataset2"]]$cell_metadata
+  expect_true("UMAP_1" %in% colnames(meta1))
+  expect_true("UMAP_2" %in% colnames(meta1))
+  expect_true("UMAP_1" %in% colnames(meta2))
+  expect_true("UMAP_2" %in% colnames(meta2))
+
+  # Should NOT be in matrices by default
+  expect_false("UMAP" %in% names(proj$datasets[["dataset1"]]$matrices))
+  expect_false("UMAP" %in% names(proj$datasets[["dataset2"]]$matrices))
+})
+
+test_that("add_umap.MarchRProject stores as matrix when store_as_matrix = TRUE", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  proj <- add_umap(
+    proj,
+    embedding_name = "test_pca",
+    output_assay_name = "UMAP",
+    store_as_matrix = TRUE,
+    seed = 1L
+  )
+
+  # Check both datasets got UMAP in cell_metadata AND matrices
+  expect_true("UMAP_1" %in% colnames(proj$datasets[["dataset1"]]$cell_metadata))
+  expect_true("UMAP" %in% names(proj$datasets[["dataset1"]]$matrices))
+  expect_true("UMAP" %in% names(proj$datasets[["dataset2"]]$matrices))
+
+  umap1 <- proj$datasets[["dataset1"]]$matrices[["UMAP"]]
+  umap2 <- proj$datasets[["dataset2"]]$matrices[["UMAP"]]
+  expect_equal(nrow(umap1), 2)
+  expect_equal(nrow(umap2), 2)
+  expect_equal(ncol(umap1), 24)
+  expect_equal(ncol(umap2), 24)
+})
+
+test_that("add_umap.MarchRProject auto-selects single dim reduction", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  proj <- add_umap(proj, output_assay_name = "UMAP", seed = 1L)
+
+  expect_true("UMAP_1" %in% colnames(proj$datasets[["dataset1"]]$cell_metadata))
+})
+
+test_that("add_umap.MarchRProject respects overwrite", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  proj <- add_umap(proj, embedding_name = "test_pca", output_assay_name = "UMAP", seed = 1L)
+
+  expect_error(
+    add_umap(proj, embedding_name = "test_pca", output_assay_name = "UMAP"),
+    "already exists"
+  )
+
+  proj <- expect_no_error(add_umap(
+    proj,
+    embedding_name = "test_pca",
+    output_assay_name = "UMAP",
+    seed = 1L,
+    overwrite = TRUE
+  ))
+})
+
+test_that("add_umap.MarchRProject works with single dataset", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project(ncol2 = 0)
+
+  proj <- add_umap(
+    proj,
+    embedding_name = "test_pca",
+    output_assay_name = "UMAP",
+    seed = 1L
+  )
+
+  expect_true("UMAP_1" %in% colnames(proj$datasets[["dataset1"]]$cell_metadata))
+})
+
+test_that("add_umap.MarchRProject errors on nonexistent embedding", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  expect_error(
+    add_umap(proj, embedding_name = "nonexistent"),
+    "not found"
+  )
+})
+
+########################################################################
+# add_tsne.default tests
+########################################################################
+
+test_that("add_tsne.default works on a dense matrix", {
+  skip_if_not_installed("Rtsne")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  tsne_coords <- add_tsne(embedding, seed = 1L)
+
+  expect_true(is.matrix(tsne_coords))
+  expect_equal(nrow(tsne_coords), 40)
+  expect_equal(ncol(tsne_coords), 2)
+  expect_equal(rownames(tsne_coords), rownames(embedding))
+  expect_equal(colnames(tsne_coords), c("TSNE_1", "TSNE_2"))
+})
+
+test_that("add_tsne.default errors without rownames", {
+  skip_if_not_installed("Rtsne")
+  embedding <- matrix(rnorm(50), nrow = 10, ncol = 5)
+  expect_error(add_tsne(embedding), "rownames")
+})
+
+test_that("add_tsne.default errors with fewer than 2 cells", {
+  skip_if_not_installed("Rtsne")
+  embedding <- matrix(rnorm(5), nrow = 1, ncol = 5)
+  rownames(embedding) <- "cell_1"
+  expect_error(add_tsne(embedding), "at least 2 cells")
+})
+
+test_that("add_tsne.default auto-adjusts perplexity", {
+  skip_if_not_installed("Rtsne")
+  set.seed(42)
+  # 10 cells, perplexity must be < 10/3 ~ 3
+  embedding <- matrix(rnorm(50), nrow = 10, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(10))
+
+  # Default perplexity=50 should be auto-reduced
+  tsne_coords <- add_tsne(embedding, seed = 1L)
+
+  expect_true(is.matrix(tsne_coords))
+  expect_equal(nrow(tsne_coords), 10)
+})
+
+test_that("add_tsne.default works with dgCMatrix input", {
+  skip_if_not_installed("Rtsne")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+  embedding_sparse <- as(embedding, "dgCMatrix")
+
+  tsne_coords <- add_tsne(embedding_sparse, seed = 1L)
+
+  expect_true(is.matrix(tsne_coords))
+  expect_equal(nrow(tsne_coords), 40)
+})
+
+test_that("add_tsne.default works with IterableMatrix input", {
+  skip_if_not_installed("Rtsne")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+  colnames(embedding) <- paste0("dim_", seq_len(5))
+  embedding_iterable <- t(embedding) %>% as("dgCMatrix") %>% as("IterableMatrix")
+
+  tsne_coords <- add_tsne(embedding_iterable, seed = 1L)
+
+  expect_true(is.matrix(tsne_coords))
+  expect_equal(nrow(tsne_coords), 40)
+})
+
+test_that("add_tsne.default is reproducible with same seed", {
+  skip_if_not_installed("Rtsne")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  tsne1 <- add_tsne(embedding, seed = 123L)
+  tsne2 <- add_tsne(embedding, seed = 123L)
+  expect_equal(tsne1, tsne2)
+})
+
+test_that("add_tsne.default accepts tsne_params overrides", {
+  skip_if_not_installed("Rtsne")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  tsne_coords <- add_tsne(
+    embedding,
+    seed = 1L,
+    tsne_params = list(perplexity = 10, max_iter = 500)
+  )
+
+  expect_true(is.matrix(tsne_coords))
+  expect_equal(nrow(tsne_coords), 40)
+})
+
+########################################################################
+# add_tsne.MarchRDataset tests
+########################################################################
+
+test_that("add_tsne.MarchRDataset stores in cell_metadata by default", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  dataset <- proj$datasets[["dataset1"]]
+  dataset <- add_tsne(
+    dataset,
+    embedding_name = "test_pca",
+    output_assay_name = "TSNE",
+    seed = 1L
+  )
+
+  # Should be in cell_metadata, not in matrices
+  expect_true("TSNE_1" %in% colnames(dataset$cell_metadata))
+  expect_true("TSNE_2" %in% colnames(dataset$cell_metadata))
+  expect_false("TSNE" %in% names(dataset$matrices))
+  expect_equal(nrow(dataset$cell_metadata), 24)
+})
+
+test_that("add_tsne.MarchRDataset stores as matrix when store_as_matrix = TRUE", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  dataset <- proj$datasets[["dataset1"]]
+  dataset <- add_tsne(
+    dataset,
+    embedding_name = "test_pca",
+    output_assay_name = "TSNE",
+    store_as_matrix = TRUE,
+    seed = 1L
+  )
+
+  # Should be in both cell_metadata and matrices
+  expect_true("TSNE_1" %in% colnames(dataset$cell_metadata))
+  expect_true("TSNE_2" %in% colnames(dataset$cell_metadata))
+  expect_true("TSNE" %in% names(dataset$matrices))
+  tsne_mat <- dataset$matrices[["TSNE"]]
+  expect_equal(nrow(tsne_mat), 2)
+  expect_equal(ncol(tsne_mat), 24)
+})
+
+test_that("add_tsne.MarchRDataset respects overwrite = FALSE for metadata", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  dataset <- proj$datasets[["dataset1"]]
+  dataset <- add_tsne(
+    dataset,
+    embedding_name = "test_pca",
+    output_assay_name = "TSNE",
+    seed = 1L
+  )
+
+  expect_error(
+    add_tsne(dataset, embedding_name = "test_pca", output_assay_name = "TSNE"),
+    "already exists"
+  )
+})
+
+test_that("add_tsne.MarchRDataset respects overwrite = FALSE for matrix", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  dataset <- proj$datasets[["dataset1"]]
+  dataset <- add_tsne(
+    dataset,
+    embedding_name = "test_pca",
+    output_assay_name = "TSNE",
+    store_as_matrix = TRUE,
+    seed = 1L
+  )
+
+  expect_error(
+    add_tsne(
+      dataset,
+      embedding_name = "test_pca",
+      output_assay_name = "TSNE",
+      store_as_matrix = TRUE
+    ),
+    "already exists"
+  )
+})
+
+########################################################################
+# add_tsne.MarchRProject tests
+########################################################################
+
+test_that("add_tsne.MarchRProject stores in cell_metadata by default", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  proj <- add_tsne(
+    proj,
+    embedding_name = "test_pca",
+    output_assay_name = "TSNE",
+    seed = 1L
+  )
+
+  # Check both datasets got t-SNE in cell_metadata
+  meta1 <- proj$datasets[["dataset1"]]$cell_metadata
+  meta2 <- proj$datasets[["dataset2"]]$cell_metadata
+  expect_true("TSNE_1" %in% colnames(meta1))
+  expect_true("TSNE_2" %in% colnames(meta1))
+  expect_true("TSNE_1" %in% colnames(meta2))
+  expect_true("TSNE_2" %in% colnames(meta2))
+
+  # Should NOT be in matrices by default
+  expect_false("TSNE" %in% names(proj$datasets[["dataset1"]]$matrices))
+  expect_false("TSNE" %in% names(proj$datasets[["dataset2"]]$matrices))
+})
+
+test_that("add_tsne.MarchRProject stores as matrix when store_as_matrix = TRUE", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  proj <- add_tsne(
+    proj,
+    embedding_name = "test_pca",
+    output_assay_name = "TSNE",
+    store_as_matrix = TRUE,
+    seed = 1L
+  )
+
+  # Check both datasets got t-SNE in cell_metadata AND matrices
+  expect_true("TSNE_1" %in% colnames(proj$datasets[["dataset1"]]$cell_metadata))
+  expect_true("TSNE" %in% names(proj$datasets[["dataset1"]]$matrices))
+  expect_true("TSNE" %in% names(proj$datasets[["dataset2"]]$matrices))
+
+  tsne1 <- proj$datasets[["dataset1"]]$matrices[["TSNE"]]
+  tsne2 <- proj$datasets[["dataset2"]]$matrices[["TSNE"]]
+  expect_equal(nrow(tsne1), 2)
+  expect_equal(nrow(tsne2), 2)
+  expect_equal(ncol(tsne1), 24)
+  expect_equal(ncol(tsne2), 24)
+})
+
+test_that("add_tsne.MarchRProject auto-selects single dim reduction", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  proj <- add_tsne(proj, output_assay_name = "TSNE", seed = 1L)
+
+  expect_true("TSNE_1" %in% colnames(proj$datasets[["dataset1"]]$cell_metadata))
+})
+
+test_that("add_tsne.MarchRProject respects overwrite", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  proj <- add_tsne(proj, embedding_name = "test_pca", output_assay_name = "TSNE", seed = 1L)
+
+  expect_error(
+    add_tsne(proj, embedding_name = "test_pca", output_assay_name = "TSNE"),
+    "already exists"
+  )
+
+  proj <- expect_no_error(add_tsne(
+    proj,
+    embedding_name = "test_pca",
+    output_assay_name = "TSNE",
+    seed = 1L,
+    overwrite = TRUE
+  ))
+})
+
+test_that("add_tsne.MarchRProject works with single dataset", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project(ncol2 = 0)
+
+  proj <- add_tsne(
+    proj,
+    embedding_name = "test_pca",
+    output_assay_name = "TSNE",
+    seed = 1L
+  )
+
+  expect_true("TSNE_1" %in% colnames(proj$datasets[["dataset1"]]$cell_metadata))
+})
+
+test_that("add_tsne.MarchRProject errors on nonexistent embedding", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  expect_error(
+    add_tsne(proj, embedding_name = "nonexistent"),
+    "not found"
+  )
+})

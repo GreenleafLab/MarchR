@@ -26,7 +26,11 @@ Suggests:
     testthat (>= 3.0.0),
     withr,
     harmony,
-    MASS
+    MASS,
+    uwot,
+    Rtsne,
+    ComplexHeatmap,
+    circlize
 Config/testthat/edition: 3
 LinkingTo: 
     Rcpp
