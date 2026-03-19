@@ -18,7 +18,7 @@ simulate_doublets(
 
 \item{n_doublets}{(numeric) Number of doublets to simulate}
 
-\item{n_trials}{(numeric or NULL) Number of simulation trials. If \code{NULL} (default), calculated so total simulated doublets ≈ 3× the number of cells.}
+\item{n_trials}{(numeric or NULL) Number of simulation trials. If \code{NULL} (default), calculated so total simulated doublets approximately 3x the number of cells.}
 
 \item{sample_ratio}{(numeric) Fraction of non-zero entries to keep from each cell before doublet simulation (downsample)}
 

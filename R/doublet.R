@@ -1099,11 +1099,13 @@ remove_doublet_umap.MarchRProject <- function(
 # @param n     Grid resolution for MASS::kde2d (higher = smoother but slower)
 # @return      Numeric vector, one density value per point
 # @noRd
-.kde2d_point_density <- function(x, y, n = 200L) {
+.kde2d_point_density <- function(x, y, n = 100L, density_max = 0.95) {
   dens <- MASS::kde2d(x, y, n = n)
   ix   <- pmin(pmax(findInterval(x, dens$x), 1L), length(dens$x) - 1L)
   iy   <- pmin(pmax(findInterval(y, dens$y), 1L), length(dens$y) - 1L)
-  dens$z[cbind(ix, iy)]
+  d    <- dens$z[cbind(ix, iy)]
+  cap  <- quantile(unique(d), density_max)
+  pmin(d, cap)
 }
 
 #' Doublet UMAP Plotting Function
