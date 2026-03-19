@@ -32,7 +32,7 @@ add_doublet_scores(
 \item{n_doublets}{(numeric) Number of doublets to simulate from the total cells in the sample.}
 
 \item{n_trials}{(numeric or NULL) Number of simulation trials (each producing \code{n_doublets} synthetic doublets).
-If \code{NULL} (default), trials are calculated automatically so that total simulated doublets ≈ 3× the number of cells.}
+If \code{NULL} (default), calculated so total simulated doublets approximately 3x the number of cells.}
 
 \item{sample_ratio}{(numeric) Downsample of non-zero input matrix entries to run simulation on.}
 
