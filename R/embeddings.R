@@ -1,0 +1,777 @@
+# Copyright 2025 MarchRProjects contributors
+#
+# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
+# option. This file may not be copied, modified, or distributed
+# except according to those terms.
+
+########################################################################
+# add_umap() method definition
+########################################################################
+
+#' Add UMAP embedding to a MarchR object
+#'
+#' Computes a UMAP (Uniform Manifold Approximation and Projection) embedding
+#' from a previously computed dimensionality reduction (e.g. LSI, PCA, Harmony)
+#' and stores the result in cell metadata. Uses the \code{uwot} package.
+#'
+#' @param x (matrix, MarchRDataset, MarchRProject) Input containing an
+#'   embedding to compute UMAP on.
+#' @param ... Additional arguments passed to specific methods.
+#'
+#' @details
+#' UMAP is computed on a cells x dimensions dense matrix extracted from a
+#' stored embedding assay (e.g. PCA or LSI output). The result is a 2D (or
+#' \code{n_components}-dimensional) embedding stored as columns in cell
+#' metadata (e.g. \code{UMAP_1}, \code{UMAP_2}). Optionally, the embedding
+#' can also be stored as a matrix assay by setting \code{store_as_matrix = TRUE}.
+#'
+#' The \code{uwot} package is used as the backend, matching ArchR's default.
+#' Parameters \code{n_neighbors}, \code{min_dist}, and \code{metric} correspond
+#' directly to ArchR's \code{addUMAP()} defaults.
+#'
+#' @section ArchR correspondence:
+#' This function is analogous to ArchR's \code{addUMAP()}.
+#' ArchR defaults: \code{nNeighbors = 40}, \code{minDist = 0.4},
+#' \code{metric = "cosine"}.
+#' MarchR defaults match these values.
+#'
+#' @seealso \code{\link{add_tsne}} \code{\link{add_clusters}}
+#'   \code{\link{PCA}} \code{\link{IterativeLSI}}
+#' @name add_umap
+NULL
+
+#' @export
+#' @noRd
+add_umap <- function(x, ...) {
+  UseMethod("add_umap")
+}
+
+#' @describeIn add_umap Compute UMAP on a cells x dimensions matrix
+#'
+#' @param x (matrix, dgCMatrix, IterableMatrix) An embedding matrix.
+#'   For \code{matrix} and \code{dgCMatrix}: rows are cells, columns are
+#'   dimensions. For \code{IterableMatrix}: dimensions (features) x cells
+#'   (following BPCells convention), which is transposed internally.
+#' @param n_neighbors (integer) Number of nearest neighbors for UMAP.
+#'   Default is 40 (matching ArchR).
+#' @param min_dist (numeric) Minimum distance parameter for UMAP.
+#'   Default is 0.4 (matching ArchR).
+#' @param metric (character) Distance metric. Default is \code{"cosine"}
+#'   (matching ArchR). See \code{uwot::umap()} for available metrics.
+#' @param n_components (integer) Number of UMAP dimensions. Default is 2.
+#' @param seed (integer) Random seed for reproducibility.
+#' @param threads (integer) Number of threads.
+#' @param verbose (logical) Whether to print progress messages.
+#' @param umap_params (list) Additional parameters passed to \code{uwot::umap()}.
+#'   These override any other arguments when there is a conflict.
+#' @return A matrix of UMAP coordinates (cells x \code{n_components}) with
+#'   rownames as cell names and colnames as \code{UMAP_1}, \code{UMAP_2}, etc.
+#' @export
+add_umap.default <- function(
+  x,
+  n_neighbors = 40L,
+  min_dist = 0.4,
+  metric = "cosine",
+  n_components = 2L,
+  seed = 1L,
+  threads = 1L,
+  verbose = FALSE,
+  umap_params = list(),
+  ...
+) {
+  assert_has_package("uwot")
+
+  # Convert IterableMatrix (features x cells) to dense (cells x dims)
+  if (is(x, "IterableMatrix")) {
+    x <- as.matrix(t(x))
+  }
+  # Convert dgCMatrix to dense matrix
+  if (is(x, "dgCMatrix")) {
+    x <- as.matrix(x)
+  }
+
+  assert_for(x, "matrix")
+  assertthat::assert_that(
+    !is.null(rownames(x)),
+    msg = "Input matrix must have rownames (cell names)."
+  )
+  assertthat::assert_that(
+    nrow(x) >= 2,
+    msg = "Input matrix must have at least 2 cells."
+  )
+
+  # Adjust n_neighbors if too large for the dataset
+  max_neighbors <- nrow(x) - 1
+  if (n_neighbors > max_neighbors) {
+    if (verbose) {
+      log_progress(sprintf(
+        "Reducing n_neighbors from %d to %d (must be < number of cells)",
+        n_neighbors, max_neighbors
+      ))
+    }
+    n_neighbors <- max_neighbors
+  }
+
+  set.seed(seed)
+
+  umap_defaults <- list(
+    X = x,
+    n_neighbors = n_neighbors,
+    min_dist = min_dist,
+    metric = metric,
+    n_components = n_components,
+    n_threads = threads,
+    verbose = verbose
+  )
+  umap_args <- modifyList(umap_defaults, umap_params)
+  umap_result <- do.call(uwot::umap, umap_args)
+
+  # uwot::umap returns a matrix when ret_model = FALSE (default)
+  if (is.list(umap_result)) {
+    umap_coords <- umap_result$embedding
+  } else {
+    umap_coords <- umap_result
+  }
+
+  rownames(umap_coords) <- rownames(x)
+  colnames(umap_coords) <- paste0("UMAP_", seq_len(ncol(umap_coords)))
+
+  return(umap_coords)
+}
+
+#' @describeIn add_umap Compute UMAP for a MarchRDataset and store in cell
+#'   metadata
+#'
+#' @param x (MarchRDataset) Dataset containing an embedding assay.
+#' @param embedding_name (character) Name of the embedding assay to use as
+#'   input (e.g. \code{"PCA"}, \code{"LSI"}). Auto-selected if only one exists.
+#' @param output_assay_name (character) Prefix for the output columns stored in
+#'   cell metadata. Default is \code{"UMAP"}, producing columns \code{UMAP_1},
+#'   \code{UMAP_2}, etc. Also used as the assay name when
+#'   \code{store_as_matrix = TRUE}.
+#' @param store_as_matrix (logical) If \code{TRUE}, also store the UMAP
+#'   coordinates as an \code{IterableMatrix} assay in addition to cell metadata.
+#'   Default is \code{FALSE}.
+#' @param overwrite (logical) If \code{TRUE}, overwrite existing metadata
+#'   columns or assays with the same name.
+#' @return The modified MarchRDataset with UMAP coordinates added as cell
+#'   metadata columns (and optionally as a matrix assay).
+#' @export
+add_umap.MarchRDataset <- function(
+  x,
+  embedding_name = character(0),
+  output_assay_name = "UMAP",
+  n_neighbors = 40L,
+  min_dist = 0.4,
+  metric = "cosine",
+  n_components = 2L,
+  seed = 1L,
+  store_as_matrix = FALSE,
+  overwrite = FALSE,
+  threads = 1L,
+  verbose = FALSE,
+  umap_params = list(),
+  ...
+) {
+  assert_for(x, "MarchRDataset")
+  assert_is_character(output_assay_name)
+  assert_len(output_assay_name, 1)
+
+  # Validate cell alignment
+  if (!validate_cell_alignment(x)) {
+    rlang::abort(
+      "Cells must be aligned across matrices and fragments before computing UMAP. Run align_cells() first."
+    )
+  }
+
+  # Smart-select embedding name
+  embedding_name <- select_assay_name(x, embedding_name)
+
+  # Check overwrite for matrix storage
+  if (
+    store_as_matrix && !overwrite &&
+    output_assay_name %in% names(x$matrices)
+  ) {
+    rlang::abort(sprintf(
+      "Assay '%s' already exists. Use overwrite = TRUE to overwrite.",
+      output_assay_name
+    ))
+  }
+
+  # Extract embedding (features x cells) -> transpose to (cells x dims)
+  embedding <- as.matrix(t(x$matrices[[embedding_name]]))
+
+  if (verbose) {
+    log_progress(sprintf(
+      "Computing UMAP from '%s' (%d cells, %d dimensions)",
+      embedding_name, nrow(embedding), ncol(embedding)
+    ))
+  }
+
+  umap_coords <- add_umap.default(
+    embedding,
+    n_neighbors = n_neighbors,
+    min_dist = min_dist,
+    metric = metric,
+    n_components = n_components,
+    seed = seed,
+    threads = threads,
+    verbose = verbose,
+    umap_params = umap_params
+  )
+
+  # Store as cell metadata columns
+  for (i in seq_len(ncol(umap_coords))) {
+    col_values <- umap_coords[, i]
+    names(col_values) <- rownames(umap_coords)
+    x <- add_cell_metadata_col(
+      x,
+      values = col_values,
+      col_name = colnames(umap_coords)[i],
+      overwrite = overwrite
+    )
+  }
+
+  # Optionally store as matrix assay (features x cells format)
+  if (store_as_matrix) {
+    umap_mat <- t(umap_coords) %>% as("IterableMatrix")
+    rownames(umap_mat) <- paste0("dim_", seq_len(nrow(umap_mat)))
+
+    x <- add_matrix(
+      x,
+      umap_mat,
+      mat_name = output_assay_name,
+      overwrite = overwrite
+    )
+  }
+
+  return(x)
+}
+
+#' @describeIn add_umap Compute UMAP for a MarchRProject and store in cell
+#'   metadata
+#'
+#' @param x (MarchRProject) Project containing embedding assays.
+#' @param embedding_name (character) Name of the embedding assay to use as
+#'   input (e.g. \code{"PCA"}, \code{"LSI"}, \code{"Harmony"}).
+#'   Auto-selected if only one dimensionality reduction exists.
+#' @param dataset_names (character) Names of datasets to include. Defaults to
+#'   all datasets.
+#' @param output_assay_name (character) Prefix for the output columns stored in
+#'   cell metadata. Default is \code{"UMAP"}, producing columns \code{UMAP_1},
+#'   \code{UMAP_2}, etc. Also used as the assay name when
+#'   \code{store_as_matrix = TRUE}.
+#' @param store_as_matrix (logical) If \code{TRUE}, also store the UMAP
+#'   coordinates as \code{IterableMatrix} assays in addition to cell metadata.
+#'   Default is \code{FALSE}.
+#' @param overwrite (logical) If \code{TRUE}, overwrite existing metadata
+#'   columns or assays.
+#' @return The modified MarchRProject with UMAP coordinates added as cell
+#'   metadata columns (and optionally as matrix assays) in each dataset.
+#' @details
+#' The MarchRProject method extracts the joint embedding across all selected
+#' datasets, computes UMAP on the concatenated embedding (so coordinates are
+#' comparable across datasets), then distributes results back to each dataset
+#' as cell metadata columns. When \code{store_as_matrix = TRUE}, the
+#' coordinates are additionally stored as matrix assays.
+#' @export
+add_umap.MarchRProject <- function(
+  x,
+  embedding_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = "UMAP",
+  n_neighbors = 40L,
+  min_dist = 0.4,
+  metric = "cosine",
+  n_components = 2L,
+  seed = 1L,
+  store_as_matrix = FALSE,
+  overwrite = FALSE,
+  threads = 1L,
+  verbose = FALSE,
+  umap_params = list(),
+  ...
+) {
+  assert_for(x, "MarchRProject")
+  assert_is_character(output_assay_name)
+  assert_len(output_assay_name, 1)
+  assert_is_character(dataset_names)
+  assert_is_character(embedding_name)
+
+  # Validate cell alignment
+  alignment <- validate_cell_alignment(x)
+  if (!all(unlist(alignment))) {
+    rlang::abort(
+      "All datasets must have aligned cells before computing UMAP. Run align_cells() first."
+    )
+  }
+
+  # Smart-select embedding name
+  embedding_name <- select_embedding_name(x, embedding_name)
+
+  # Select datasets
+  dataset_names <- select_dataset_names(x, dataset_names)
+
+  # Check that embedding assay exists in all selected datasets
+  for (dset in dataset_names) {
+    if (!embedding_name %in% names(x$datasets[[dset]]$matrices)) {
+      rlang::abort(sprintf(
+        "Embedding assay '%s' not found in dataset '%s'. Available assays: %s",
+        embedding_name,
+        dset,
+        paste(names(x$datasets[[dset]]$matrices), collapse = ", ")
+      ))
+    }
+  }
+
+  # Check overwrite for matrix storage across all datasets
+  if (store_as_matrix) {
+    for (dset in dataset_names) {
+      if (!overwrite && output_assay_name %in% names(x$datasets[[dset]]$matrices)) {
+        rlang::abort(sprintf(
+          "Assay '%s' already exists in dataset '%s'. Use overwrite = TRUE to overwrite.",
+          output_assay_name, dset
+        ))
+      }
+    }
+  }
+
+  # Extract joint embedding across all datasets (features x cells) -> (cells x dims)
+  if (verbose) {
+    log_progress(sprintf("Extracting embedding '%s'", embedding_name))
+  }
+  embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
+
+  # Compute UMAP jointly across all datasets
+  if (verbose) {
+    log_progress(sprintf(
+      "Computing UMAP on %d cells with %d dimensions",
+      nrow(embedding), ncol(embedding)
+    ))
+  }
+  umap_coords <- add_umap.default(
+    embedding,
+    n_neighbors = n_neighbors,
+    min_dist = min_dist,
+    metric = metric,
+    n_components = n_components,
+    seed = seed,
+    threads = threads,
+    verbose = verbose,
+    umap_params = umap_params
+  )
+
+  # Store UMAP coordinates as cell metadata columns in each dataset
+  for (i in seq_len(ncol(umap_coords))) {
+    col_values <- umap_coords[, i]
+    names(col_values) <- rownames(umap_coords)
+    x <- add_cell_metadata_col(
+      x,
+      values = col_values,
+      col_name = colnames(umap_coords)[i],
+      overwrite = overwrite
+    )
+  }
+
+  # Optionally store as matrix assays
+  if (store_as_matrix) {
+    x <- add_dimred_embeddings_as_assays(
+      x,
+      umap_coords,
+      dataset_names = dataset_names,
+      assay_name = embedding_name,
+      output_assay_name = output_assay_name,
+      overwrite = overwrite
+    )
+  }
+
+  if (verbose) {
+    log_progress(sprintf(
+      "Added UMAP embedding as '%s' (%d components)",
+      output_assay_name, n_components
+    ))
+  }
+
+  return(x)
+}
+
+
+########################################################################
+# add_tsne() method definition
+########################################################################
+
+#' Add t-SNE embedding to a MarchR object
+#'
+#' Computes a t-SNE (t-distributed Stochastic Neighbor Embedding) embedding
+#' from a previously computed dimensionality reduction (e.g. LSI, PCA, Harmony)
+#' and stores the result in cell metadata. Uses the \code{Rtsne} package.
+#'
+#' @param x (matrix, MarchRDataset, MarchRProject) Input containing an
+#'   embedding to compute t-SNE on.
+#' @param ... Additional arguments passed to specific methods.
+#'
+#' @details
+#' t-SNE is computed on a cells x dimensions dense matrix extracted from a
+#' stored embedding assay (e.g. PCA or LSI output). The result is a 2D (or
+#' \code{n_components}-dimensional) embedding stored as columns in cell
+#' metadata (e.g. \code{TSNE_1}, \code{TSNE_2}). Optionally, the embedding
+#' can also be stored as a matrix assay by setting \code{store_as_matrix = TRUE}.
+#'
+#' The \code{Rtsne} package is used as the backend, matching ArchR's default.
+#'
+#' @section ArchR correspondence:
+#' This function is analogous to ArchR's \code{addTSNE()}.
+#' ArchR defaults: \code{perplexity = 50}, \code{maxIterations = 1000}.
+#' MarchR defaults match these values.
+#'
+#' @seealso \code{\link{add_umap}} \code{\link{add_clusters}}
+#'   \code{\link{PCA}} \code{\link{IterativeLSI}}
+#' @name add_tsne
+NULL
+
+#' @export
+#' @noRd
+add_tsne <- function(x, ...) {
+  UseMethod("add_tsne")
+}
+
+#' @describeIn add_tsne Compute t-SNE on a cells x dimensions matrix
+#'
+#' @param x (matrix, dgCMatrix, IterableMatrix) An embedding matrix.
+#'   For \code{matrix} and \code{dgCMatrix}: rows are cells, columns are
+#'   dimensions. For \code{IterableMatrix}: dimensions (features) x cells
+#'   (following BPCells convention), which is transposed internally.
+#' @param perplexity (numeric) Perplexity parameter for t-SNE. Default is 50
+#'   (matching ArchR).
+#' @param max_iterations (integer) Maximum number of iterations. Default is 1000
+#'   (matching ArchR).
+#' @param n_components (integer) Number of t-SNE dimensions. Default is 2.
+#' @param seed (integer) Random seed for reproducibility.
+#' @param threads (integer) Number of threads.
+#' @param verbose (logical) Whether to print progress messages.
+#' @param tsne_params (list) Additional parameters passed to
+#'   \code{Rtsne::Rtsne()}. These override any other arguments when there is
+#'   a conflict.
+#' @return A matrix of t-SNE coordinates (cells x \code{n_components}) with
+#'   rownames as cell names and colnames as \code{TSNE_1}, \code{TSNE_2}, etc.
+#' @export
+add_tsne.default <- function(
+  x,
+  perplexity = 50,
+  max_iterations = 1000L,
+  n_components = 2L,
+  seed = 1L,
+  threads = 1L,
+  verbose = FALSE,
+  tsne_params = list(),
+  ...
+) {
+  assert_has_package("Rtsne")
+
+  # Convert IterableMatrix (features x cells) to dense (cells x dims)
+  if (is(x, "IterableMatrix")) {
+    x <- as.matrix(t(x))
+  }
+  # Convert dgCMatrix to dense matrix
+  if (is(x, "dgCMatrix")) {
+    x <- as.matrix(x)
+  }
+
+  assert_for(x, "matrix")
+  assertthat::assert_that(
+    !is.null(rownames(x)),
+    msg = "Input matrix must have rownames (cell names)."
+  )
+  assertthat::assert_that(
+    nrow(x) >= 2,
+    msg = "Input matrix must have at least 2 cells."
+  )
+
+  # Adjust perplexity if too large for the number of cells
+  # Rtsne requires perplexity < nrow(x) / 3
+  max_perplexity <- floor((nrow(x) - 1) / 3)
+  if (perplexity > max_perplexity) {
+    if (verbose) {
+      log_progress(sprintf(
+        "Reducing perplexity from %d to %d (must be < nrow / 3)",
+        perplexity, max_perplexity
+      ))
+    }
+    perplexity <- max_perplexity
+  }
+
+  set.seed(seed)
+
+  tsne_defaults <- list(
+    X = x,
+    dims = n_components,
+    perplexity = perplexity,
+    max_iter = max_iterations,
+    num_threads = threads,
+    verbose = verbose,
+    pca = FALSE,
+    check_duplicates = FALSE
+  )
+  tsne_args <- modifyList(tsne_defaults, tsne_params)
+  tsne_result <- do.call(Rtsne::Rtsne, tsne_args)
+
+  tsne_coords <- tsne_result$Y
+  rownames(tsne_coords) <- rownames(x)
+  colnames(tsne_coords) <- paste0("TSNE_", seq_len(ncol(tsne_coords)))
+
+  return(tsne_coords)
+}
+
+#' @describeIn add_tsne Compute t-SNE for a MarchRDataset and store in cell
+#'   metadata
+#'
+#' @param x (MarchRDataset) Dataset containing an embedding assay.
+#' @param embedding_name (character) Name of the embedding assay to use as
+#'   input (e.g. \code{"PCA"}, \code{"LSI"}). Auto-selected if only one exists.
+#' @param output_assay_name (character) Prefix for the output columns stored in
+#'   cell metadata. Default is \code{"TSNE"}, producing columns \code{TSNE_1},
+#'   \code{TSNE_2}, etc. Also used as the assay name when
+#'   \code{store_as_matrix = TRUE}.
+#' @param store_as_matrix (logical) If \code{TRUE}, also store the t-SNE
+#'   coordinates as an \code{IterableMatrix} assay in addition to cell metadata.
+#'   Default is \code{FALSE}.
+#' @param overwrite (logical) If \code{TRUE}, overwrite existing metadata
+#'   columns or assays with the same name.
+#' @return The modified MarchRDataset with t-SNE coordinates added as cell
+#'   metadata columns (and optionally as a matrix assay).
+#' @export
+add_tsne.MarchRDataset <- function(
+  x,
+  embedding_name = character(0),
+  output_assay_name = "TSNE",
+  perplexity = 50,
+  max_iterations = 1000L,
+  n_components = 2L,
+  seed = 1L,
+  store_as_matrix = FALSE,
+  overwrite = FALSE,
+  threads = 1L,
+  verbose = FALSE,
+  tsne_params = list(),
+  ...
+) {
+  assert_for(x, "MarchRDataset")
+  assert_is_character(output_assay_name)
+  assert_len(output_assay_name, 1)
+
+  # Validate cell alignment
+  if (!validate_cell_alignment(x)) {
+    rlang::abort(
+      "Cells must be aligned across matrices and fragments before computing t-SNE. Run align_cells() first."
+    )
+  }
+
+  # Smart-select embedding name
+  embedding_name <- select_assay_name(x, embedding_name)
+
+  # Check overwrite for matrix storage
+  if (
+    store_as_matrix && !overwrite &&
+    output_assay_name %in% names(x$matrices)
+  ) {
+    rlang::abort(sprintf(
+      "Assay '%s' already exists. Use overwrite = TRUE to overwrite.",
+      output_assay_name
+    ))
+  }
+
+  # Extract embedding (features x cells) -> transpose to (cells x dims)
+  embedding <- as.matrix(t(x$matrices[[embedding_name]]))
+
+  if (verbose) {
+    log_progress(sprintf(
+      "Computing t-SNE from '%s' (%d cells, %d dimensions)",
+      embedding_name, nrow(embedding), ncol(embedding)
+    ))
+  }
+
+  tsne_coords <- add_tsne.default(
+    embedding,
+    perplexity = perplexity,
+    max_iterations = max_iterations,
+    n_components = n_components,
+    seed = seed,
+    threads = threads,
+    verbose = verbose,
+    tsne_params = tsne_params
+  )
+
+  # Store as cell metadata columns
+  for (i in seq_len(ncol(tsne_coords))) {
+    col_values <- tsne_coords[, i]
+    names(col_values) <- rownames(tsne_coords)
+    x <- add_cell_metadata_col(
+      x,
+      values = col_values,
+      col_name = colnames(tsne_coords)[i],
+      overwrite = overwrite
+    )
+  }
+
+  # Optionally store as matrix assay (features x cells format)
+  if (store_as_matrix) {
+    tsne_mat <- t(tsne_coords) %>% as("IterableMatrix")
+    rownames(tsne_mat) <- paste0("dim_", seq_len(nrow(tsne_mat)))
+
+    x <- add_matrix(
+      x,
+      tsne_mat,
+      mat_name = output_assay_name,
+      overwrite = overwrite
+    )
+  }
+
+  return(x)
+}
+
+#' @describeIn add_tsne Compute t-SNE for a MarchRProject and store in cell
+#'   metadata
+#'
+#' @param x (MarchRProject) Project containing embedding assays.
+#' @param embedding_name (character) Name of the embedding assay to use as
+#'   input (e.g. \code{"PCA"}, \code{"LSI"}, \code{"Harmony"}).
+#'   Auto-selected if only one dimensionality reduction exists.
+#' @param dataset_names (character) Names of datasets to include. Defaults to
+#'   all datasets.
+#' @param output_assay_name (character) Prefix for the output columns stored in
+#'   cell metadata. Default is \code{"TSNE"}, producing columns \code{TSNE_1},
+#'   \code{TSNE_2}, etc. Also used as the assay name when
+#'   \code{store_as_matrix = TRUE}.
+#' @param store_as_matrix (logical) If \code{TRUE}, also store the t-SNE
+#'   coordinates as \code{IterableMatrix} assays in addition to cell metadata.
+#'   Default is \code{FALSE}.
+#' @param overwrite (logical) If \code{TRUE}, overwrite existing metadata
+#'   columns or assays.
+#' @return The modified MarchRProject with t-SNE coordinates added as cell
+#'   metadata columns (and optionally as matrix assays) in each dataset.
+#' @details
+#' The MarchRProject method extracts the joint embedding across all selected
+#' datasets, computes t-SNE on the concatenated embedding (so coordinates are
+#' comparable across datasets), then distributes results back to each dataset
+#' as cell metadata columns. When \code{store_as_matrix = TRUE}, the
+#' coordinates are additionally stored as matrix assays.
+#' @export
+add_tsne.MarchRProject <- function(
+  x,
+  embedding_name = character(0),
+  dataset_names = character(0),
+  output_assay_name = "TSNE",
+  perplexity = 50,
+  max_iterations = 1000L,
+  n_components = 2L,
+  seed = 1L,
+  store_as_matrix = FALSE,
+  overwrite = FALSE,
+  threads = 1L,
+  verbose = FALSE,
+  tsne_params = list(),
+  ...
+) {
+  assert_for(x, "MarchRProject")
+  assert_is_character(output_assay_name)
+  assert_len(output_assay_name, 1)
+  assert_is_character(dataset_names)
+  assert_is_character(embedding_name)
+
+  # Validate cell alignment
+  alignment <- validate_cell_alignment(x)
+  if (!all(unlist(alignment))) {
+    rlang::abort(
+      "All datasets must have aligned cells before computing t-SNE. Run align_cells() first."
+    )
+  }
+
+  # Smart-select embedding name
+  embedding_name <- select_embedding_name(x, embedding_name)
+
+  # Select datasets
+  dataset_names <- select_dataset_names(x, dataset_names)
+
+  # Check that embedding assay exists in all selected datasets
+  for (dset in dataset_names) {
+    if (!embedding_name %in% names(x$datasets[[dset]]$matrices)) {
+      rlang::abort(sprintf(
+        "Embedding assay '%s' not found in dataset '%s'. Available assays: %s",
+        embedding_name,
+        dset,
+        paste(names(x$datasets[[dset]]$matrices), collapse = ", ")
+      ))
+    }
+  }
+
+  # Check overwrite for matrix storage across all datasets
+  if (store_as_matrix) {
+    for (dset in dataset_names) {
+      if (!overwrite && output_assay_name %in% names(x$datasets[[dset]]$matrices)) {
+        rlang::abort(sprintf(
+          "Assay '%s' already exists in dataset '%s'. Use overwrite = TRUE to overwrite.",
+          output_assay_name, dset
+        ))
+      }
+    }
+  }
+
+  # Extract joint embedding across all datasets (features x cells) -> (cells x dims)
+  if (verbose) {
+    log_progress(sprintf("Extracting embedding '%s'", embedding_name))
+  }
+  embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
+
+  # Compute t-SNE jointly across all datasets
+  if (verbose) {
+    log_progress(sprintf(
+      "Computing t-SNE on %d cells with %d dimensions",
+      nrow(embedding), ncol(embedding)
+    ))
+  }
+  tsne_coords <- add_tsne.default(
+    embedding,
+    perplexity = perplexity,
+    max_iterations = max_iterations,
+    n_components = n_components,
+    seed = seed,
+    threads = threads,
+    verbose = verbose,
+    tsne_params = tsne_params
+  )
+
+  # Store t-SNE coordinates as cell metadata columns in each dataset
+  for (i in seq_len(ncol(tsne_coords))) {
+    col_values <- tsne_coords[, i]
+    names(col_values) <- rownames(tsne_coords)
+    x <- add_cell_metadata_col(
+      x,
+      values = col_values,
+      col_name = colnames(tsne_coords)[i],
+      overwrite = overwrite
+    )
+  }
+
+  # Optionally store as matrix assays
+  if (store_as_matrix) {
+    x <- add_dimred_embeddings_as_assays(
+      x,
+      tsne_coords,
+      dataset_names = dataset_names,
+      assay_name = embedding_name,
+      output_assay_name = output_assay_name,
+      overwrite = overwrite
+    )
+  }
+
+  if (verbose) {
+    log_progress(sprintf(
+      "Added t-SNE embedding as '%s' (%d components)",
+      output_assay_name, n_components
+    ))
+  }
+
+  return(x)
+}
