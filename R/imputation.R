@@ -122,11 +122,15 @@ add_impute_weights <- function(
   assert_that(inherits(proj, "MarchRProject"))
   assert_that(is.logical(scale_dims), length(scale_dims) == 1)
   assert_that(is.numeric(cor_cutoff), cor_cutoff >= 0, cor_cutoff <= 1)
-  assert_that(is.numeric(td), td >= 1)
-  assert_that(is.numeric(ka), ka >= 0)
-  assert_that(is.numeric(k), k >= 1)
+  td <- as.integer(td)
+  ka <- as.integer(ka)
+  k <- as.integer(k)
+  n_rep <- as.integer(n_rep)
+  assert_that(is.integer(td), td >= 1L)
+  assert_that(is.integer(ka), ka >= 0L)
+  assert_that(is.integer(k), k >= 1L)
   assert_that(is.numeric(epsilon), epsilon >= 0)
-  assert_that(is.numeric(n_rep), n_rep >= 1)
+  assert_that(is.integer(n_rep), n_rep >= 1L)
   assert_that(is.function(knn_method))
 
   # Smart-select embedding name
@@ -192,8 +196,8 @@ add_impute_weights <- function(
 
   # Determine block size
   if (!is.null(sample_cells) && sample_cells < n_cells) {
-    cutoffs <- vapply(seq_len(1000), function(x) n_cells / x, numeric(1))
-    bin_size <- min(cutoffs[order(abs(cutoffs - sample_cells))[1]] + 1, n_cells)
+    n_blocks <- max(round(n_cells / sample_cells), 1L)
+    bin_size <- as.integer(ceiling(n_cells / n_blocks))
   } else {
     bin_size <- n_cells
     n_rep <- 1L

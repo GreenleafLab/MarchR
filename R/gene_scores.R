@@ -33,11 +33,15 @@
 #'   Default is 4, matching ArchR's `ceiling` parameter.
 #' @param scale_factor (numeric) Depth normalization scaling factor. Default is
 #'   10000, matching ArchR.
+#' @param addArchRBug (logical) If `TRUE`, replicate ArchR's handling of nested
+#'   genes (genes completely within another gene's body). Default is `FALSE`
+#'   (corrected behavior). See `BPCells::gene_score_weights_archr()` for details.
 #' @param output_assay_name (character) Name of the assay to store gene scores
 #'   in. Default is `"GeneScoreMatrix"`.
+#' @param overwrite (logical) If `TRUE`, overwrite an existing assay with the
+#'   same name. Default is `FALSE`.
 #' @param return_matrix (logical) If `TRUE`, returns the gene score matrix
 #'   directly instead of adding it to the project. Default is `FALSE`.
-#' @param ... Additional arguments passed to `BPCells::gene_score_archr()`.
 #'
 #' @return If `return_matrix` is `FALSE`, returns the project/dataset with
 #'   gene scores added as a new assay. If `return_matrix` is `TRUE`, returns
@@ -69,6 +73,9 @@ NULL
 #' @noRd
 add_gene_score_matrix <- function(
   proj,
+  frags_name = NULL,
+  dataset_names = character(0),
+  genome = NULL,
   genes = NULL,
   gene_name_column = "gene_name",
   chromosome_sizes = NULL,
@@ -76,9 +83,10 @@ add_gene_score_matrix <- function(
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
+  addArchRBug = FALSE,
   output_assay_name = "GeneScoreMatrix",
-  return_matrix = FALSE,
-  ...
+  overwrite = FALSE,
+  return_matrix = FALSE
 ) {
   UseMethod("add_gene_score_matrix")
 }
@@ -101,9 +109,10 @@ add_gene_score_matrix.MarchRDataset <- function(
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
+  addArchRBug = FALSE,
   output_assay_name = "GeneScoreMatrix",
-  return_matrix = FALSE,
-  ...
+  overwrite = FALSE,
+  return_matrix = FALSE
 ) {
   # Select fragments
   if (is.null(frags_name) || length(frags_name) == 0) {
@@ -147,8 +156,14 @@ add_gene_score_matrix.MarchRDataset <- function(
     genes <- genes[!duplicated(genes[[gene_name_column]]), ]
   }
 
+  # Filter genes to chromosomes present in both chromosome_sizes and fragments.
+  # gene_score_archr() internally reorders chromosome_sizes by chrNames(fragments),
+  # so genes must only reference chromosomes in that intersection.
+  valid_chrs <- intersect(unique(chromosome_sizes$chr), chrNames(frags))
+  genes <- genes[genes$chr %in% valid_chrs, ]
+
   # Compute gene score matrix via BPCells
-  gene_score_mat <- BPCells::gene_score_archr(
+  gene_score_mat <- gene_score_archr(
     fragments = frags,
     genes = genes,
     chromosome_sizes = chromosome_sizes,
@@ -157,7 +172,7 @@ add_gene_score_matrix.MarchRDataset <- function(
     gene_name_column = gene_name_column,
     tile_max_count = tile_max_count,
     scale_factor = scale_factor,
-    ...
+    addArchRBug = addArchRBug
   )
 
   if (return_matrix) {
@@ -169,7 +184,7 @@ add_gene_score_matrix.MarchRDataset <- function(
     proj,
     gene_score_mat,
     mat_name = output_assay_name,
-    overwrite = TRUE
+    overwrite = overwrite
   )
   return(proj)
 }
@@ -189,9 +204,10 @@ add_gene_score_matrix.MarchRProject <- function(
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
+  addArchRBug = FALSE,
   output_assay_name = "GeneScoreMatrix",
-  return_matrix = FALSE,
-  ...
+  overwrite = FALSE,
+  return_matrix = FALSE
 ) {
   # Select fragments name
   if (is.null(frags_name) || length(frags_name) == 0) {
@@ -243,16 +259,22 @@ add_gene_score_matrix.MarchRProject <- function(
 
     frags <- get_fragments(proj, dataset_name = dataset_name, frags_name)
 
-    gene_score_mat <- BPCells::gene_score_archr(
+    # Filter genes to chromosomes in both chromosome_sizes and this dataset's
+    # fragments. gene_score_archr() reorders chromosome_sizes by
+    # chrNames(fragments), so genes must only reference that intersection.
+    valid_chrs <- intersect(unique(chromosome_sizes$chr), chrNames(frags))
+    dataset_genes <- genes[genes$chr %in% valid_chrs, ]
+
+    gene_score_mat <- gene_score_archr(
       fragments = frags,
-      genes = genes,
+      genes = dataset_genes,
       chromosome_sizes = chromosome_sizes,
       blacklist = blacklist,
       tile_width = tile_width,
       gene_name_column = gene_name_column,
       tile_max_count = tile_max_count,
       scale_factor = scale_factor,
-      ...
+      addArchRBug = addArchRBug
     )
 
     if (return_matrix) {
@@ -265,7 +287,7 @@ add_gene_score_matrix.MarchRProject <- function(
       gene_score_mat,
       dataset_name = dataset_name,
       mat_name = output_assay_name,
-      overwrite = TRUE
+      overwrite = overwrite
     )
   }
 

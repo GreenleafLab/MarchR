@@ -210,6 +210,65 @@ test_that("gene scores are non-negative", {
   expect_true(all(vals >= 0))
 })
 
+test_that("add_gene_score_matrix errors when overwrite = FALSE and assay exists", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+
+  proj <- add_gene_score_matrix(
+    proj,
+    genes = test_data$genes,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE
+  )
+
+  expect_error(
+    add_gene_score_matrix(
+      proj,
+      genes = test_data$genes,
+      chromosome_sizes = test_data$chrom_sizes,
+      blacklist = FALSE,
+      overwrite = FALSE
+    )
+  )
+
+  # Should succeed with overwrite = TRUE
+  expect_no_error(
+    add_gene_score_matrix(
+      proj,
+      genes = test_data$genes,
+      chromosome_sizes = test_data$chrom_sizes,
+      blacklist = FALSE,
+      overwrite = TRUE
+    )
+  )
+})
+
+test_that("add_gene_score_matrix filters genes to valid chromosomes", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+
+  # Add a gene on chrM (not in chrom_sizes or fragments)
+  genes_with_extra <- rbind(
+    test_data$genes,
+    tibble::tibble(
+      chr = "chrM", start = 1000L, end = 2000L,
+      strand = "+", gene_name = "MT_GENE"
+    )
+  )
+
+  proj <- add_gene_score_matrix(
+    proj,
+    genes = genes_with_extra,
+    chromosome_sizes = test_data$chrom_sizes,
+    blacklist = FALSE
+  )
+
+  gs_mat <- proj$datasets[["demo"]]$matrices[["GeneScoreMatrix"]]
+  # chrM gene should be filtered out, leaving only the original 5
+  expect_equal(nrow(gs_mat), 5)
+  expect_false("MT_GENE" %in% rownames(gs_mat))
+})
+
 ########################################################################
 # Multi-dataset tests
 ########################################################################

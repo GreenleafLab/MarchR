@@ -55,14 +55,68 @@ set_gene_annotations.Genome <- function(
   }
 
   # Get gene annotations
+  # Capture user-supplied args to detect default annotation_set
+  dots <- list(...)
+  user_set <- dots[["annotation_set"]]
+
   if (annotation_type == "transcripts") {
-    gene_annotation <- BPCells::read_gencode_transcripts(
-      dir = dir_name,
-      features = 'transcript',
-      ...
+    gene_annotation <- tryCatch(
+      BPCells::read_gencode_transcripts(
+        dir = dir_name,
+        features = 'transcript',
+        ...
+      ),
+      error = function(e) {
+        if (is.null(user_set) && grepl("basic", conditionMessage(e), fixed = TRUE)) {
+          rlang::abort(c(
+            sprintf(
+              "GENCODE release '%s' does not have a 'basic' annotation set.",
+              dots[["release"]] %||% "latest"
+            ),
+            i = "Releases before 23 do not provide 'basic' annotations.",
+            i = "Use: annotation_set = \"comprehensive\""
+          ))
+        }
+        stop(e)
+      }
     )
   } else {
-    gene_annotation <- BPCells::read_gencode_genes(dir = dir_name, ...)
+    gene_annotation <- tryCatch(
+      BPCells::read_gencode_genes(dir = dir_name, ...),
+      error = function(e) {
+        if (is.null(user_set) && grepl("basic", conditionMessage(e), fixed = TRUE)) {
+          rlang::abort(c(
+            sprintf(
+              "GENCODE release '%s' does not have a 'basic' annotation set.",
+              dots[["release"]] %||% "latest"
+            ),
+            i = "Releases before 23 do not provide 'basic' annotations.",
+            i = "Use: annotation_set = \"comprehensive\""
+          ))
+        }
+        stop(e)
+      }
+    )
+  }
+
+  # Warn if no annotations were returned (common with older GENCODE releases)
+  if (nrow(gene_annotation) == 0) {
+    user_choice <- dots[["transcript_choice"]]
+    release_str <- dots[["release"]] %||% "latest"
+    rlang::abort(c(
+      sprintf(
+        "GENCODE release '%s' returned 0 %s.",
+        release_str, annotation_type
+      ),
+      if (annotation_type == "transcripts" && (is.null(user_choice) || user_choice != "all"))
+        c(
+          i = sprintf(
+            "Release '%s' may not support transcript_choice = '%s' (MANE_Select requires release >= 38, Ensembl_Canonical >= 28).",
+            release_str, user_choice %||% "MANE_Select"
+          ),
+          i = "Use: transcript_choice = \"all\""
+        )
+    ))
   }
 
   # Add `gene_annotation` to `annotations`
