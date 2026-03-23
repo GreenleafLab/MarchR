@@ -20,8 +20,11 @@
 #' @param ... Additional arguments passed to specific methods.
 #'
 #' @details
-#' This function delegates all clustering work to
-#' \code{BPCells::cluster_cells_graph()}.
+#' This function delegates graph-based clustering to
+#' \code{BPCells::cluster_cells_graph()}, then applies ArchR-compatible
+#' post-processing: outlier reassignment, max-cluster merging, and
+#' hierarchical relabeling.
+#'
 #' Users can configure the KNN method, graph construction, and graph clustering
 #' algorithm by passing pre-parameterized BPCells functions, exactly as in
 #' \code{IterativeLSI()}'s \code{cluster_method} parameter.
@@ -35,15 +38,33 @@
 #'   )
 #' }
 #'
-#' The defaults (\code{knn_hnsw}, \code{knn_to_snn_graph},
-#' \code{cluster_graph_louvain}) match the MarchR PBMC 3k tutorial workflow.
+#' The defaults (\code{knn_hnsw(k = 20)}, \code{knn_to_snn_graph},
+#' \code{cluster_graph_louvain(resolution = 0.8)}) match ArchR's
+#' \code{addClusters()} defaults (Seurat's \code{FindNeighbors(k.param = 20)}
+#' and \code{FindClusters(resolution = 0.8)}).
+#'
+#' @section Post-processing (matching ArchR):
+#' After initial graph clustering, three post-processing steps are applied:
+#' \enumerate{
+#'   \item \strong{Outlier reassignment}: Clusters with fewer than
+#'     \code{n_outlier} cells are dissolved — each outlier cell is reassigned
+#'     to the most frequent cluster among its 10 nearest neighbors.
+#'   \item \strong{Max-cluster merging}: If the number of clusters exceeds
+#'     \code{max_clusters}, cluster centroids are hierarchically clustered
+#'     and merged via \code{cutree}.
+#'   \item \strong{Hierarchical relabeling}: Final clusters are relabeled
+#'     \code{C1, C2, ...} in hierarchical order of their centroids, so
+#'     similar clusters receive adjacent numbers.
+#' }
 #'
 #' @section ArchR correspondence:
 #' This function is analogous to ArchR's \code{addClusters()}.
 #' ArchR's \code{method = "Seurat"} corresponds to Louvain clustering
 #' (\code{cluster_graph_louvain}), which is MarchR's default.
 #' ArchR's \code{knnAssign} maps to the \code{k} argument inside
-#' \code{knn_method} (e.g. \code{knn_hnsw(k = 10)}).
+#' \code{knn_method} (e.g. \code{knn_hnsw(k = 20)}).
+#' ArchR's \code{nOutlier} maps to \code{n_outlier}.
+#' ArchR's \code{maxClusters} maps to \code{max_clusters}.
 #'
 #' @seealso \code{BPCells::cluster_cells_graph()} \code{IterativeLSI()}
 #'   \code{add_cell_metadata_col()}
@@ -63,25 +84,39 @@ add_clusters <- function(x, ...) {
 #'   dimensions. For \code{IterableMatrix}: dimensions (features) x cells
 #'   (following BPCells convention), which is transposed internally.
 #' @param knn_method (function) BPCells KNN method. Default is
-#'   \code{knn_hnsw}. See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.
+#'   \code{knn_hnsw(k = 20)}, matching ArchR/Seurat's \code{k.param = 20}.
+#'   See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.
 #' @param knn_to_graph_method (function) BPCells graph construction method.
 #'   Default is \code{knn_to_snn_graph}.
 #'   See \code{BPCells::knn_to_snn_graph()}, \code{BPCells::knn_to_geodesic_graph()}.
 #' @param cluster_graph_method (function) BPCells graph clustering method.
-#'   Default is \code{cluster_graph_louvain}.
+#'   Default is \code{cluster_graph_louvain(resolution = 0.8)}, matching
+#'   ArchR/Seurat's default resolution.
 #'   See \code{BPCells::cluster_graph_louvain()}, \code{BPCells::cluster_graph_leiden()}.
 #'   \code{BPCells::cluster_graph_seurat()} also available (requires Seurat installation).
+#' @param n_outlier (integer) Minimum cluster size. Clusters with fewer than
+#'   this many cells are reassigned to the nearest larger cluster via KNN.
+#'   Default is 5, matching ArchR's \code{nOutlier}.
+#' @param max_clusters (integer) Maximum number of clusters. If the initial
+#'   clustering exceeds this, clusters are merged via hierarchical clustering
+#'   on cluster centroids. Default is 25, matching ArchR's \code{maxClusters}.
+#'   Set to \code{NULL} to disable.
+#' @param prefix (character) Prefix for cluster labels. Default is \code{"C"},
+#'   producing labels \code{"C1"}, \code{"C2"}, etc.
 #' @param seed (integer) Random seed for reproducibility.
 #' @param threads (integer) Number of threads. Injected into BPCells functions
 #'   via \code{partial_apply()}.
 #' @param verbose (logical) Whether to print progress messages.
-#' @return A named integer vector of cluster labels (names = cell names).
+#' @return A named character vector of cluster labels (names = cell names).
 #' @export
 add_clusters.default <- function(
   x,
-  knn_method = knn_hnsw,
+  knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_louvain,
+  cluster_graph_method = cluster_graph_louvain(resolution = 0.8),
+  n_outlier = 5L,
+  max_clusters = 25L,
+  prefix = "C",
   seed = 1L,
   threads = 1L,
   verbose = FALSE,
@@ -118,7 +153,95 @@ add_clusters.default <- function(
   )
   clusters <- cluster_method(x)
   names(clusters) <- rownames(x)
+
+  # --- Post-processing (matching ArchR's addClusters) ---
+
+  # 1. Reassign outlier clusters (< n_outlier cells) via KNN
+  if (n_outlier > 0) {
+    tab <- table(clusters)
+    small_clusts <- names(tab[tab < n_outlier])
+    if (length(small_clusts) > 0) {
+      if (verbose) {
+        message(sprintf(
+          "Reassigning %d outlier cluster(s) with < %d cells",
+          length(small_clusts), n_outlier
+        ))
+      }
+      # Batch all outlier cells into a single KNN query to avoid rebuilding
+      # the HNSW index per cluster
+      all_outlier_idx <- which(clusters %in% small_clusts)
+      non_outlier_idx <- which(!clusters %in% small_clusts)
+      knn_res <- knn_method(
+        data = x[non_outlier_idx, , drop = FALSE],
+        query = x[all_outlier_idx, , drop = FALSE],
+        k = min(10L, length(non_outlier_idx))
+      )
+      for (j in seq_along(all_outlier_idx)) {
+        neighbor_clusters <- clusters[non_outlier_idx[knn_res$idx[j, ]]]
+        clusters[all_outlier_idx[j]] <- names(sort(
+          table(neighbor_clusters),
+          decreasing = TRUE
+        ))[1]
+      }
+    }
+  }
+
+  # 2. Merge clusters if exceeding max_clusters via hierarchical clustering
+  if (!is.null(max_clusters) && length(unique(clusters)) > max_clusters) {
+    if (verbose) {
+      message(sprintf(
+        "Merging %d clusters down to %d via hierarchical clustering",
+        length(unique(clusters)), max_clusters
+      ))
+    }
+    cluster_means <- .compute_cluster_means(x, clusters)
+    hc <- stats::hclust(stats::dist(cluster_means))
+    ct <- stats::cutree(hc, k = max_clusters)
+    clusters <- ct[clusters]
+    names(clusters) <- rownames(x)
+  }
+
+  # 3. Relabel clusters by hierarchical order (similar clusters get adjacent labels)
+  unique_clusts <- unique(clusters)
+  if (length(unique_clusts) > 1) {
+    cluster_means <- .compute_cluster_means(x, clusters)
+    hc <- stats::hclust(stats::dist(cluster_means))
+    old_labels <- as.character(hc$labels[hc$order])
+    new_labels <- paste0(prefix, seq_along(old_labels))
+    label_map <- stats::setNames(new_labels, old_labels)
+    clusters <- label_map[as.character(clusters)]
+    names(clusters) <- rownames(x)
+  } else {
+    clusters <- rep(paste0(prefix, "1"), length(clusters))
+    names(clusters) <- rownames(x)
+  }
+
+  if (verbose) {
+    message(sprintf("Found %d clusters", length(unique(clusters))))
+  }
+
   return(clusters)
+}
+
+#' Compute per-cluster mean coordinates in reduced dimension space
+#'
+#' @param mat (matrix) Cells x dimensions embedding matrix.
+#' @param clusters (vector) Cluster labels, one per row of \code{mat}.
+#' @return A matrix of cluster centroids (clusters x dimensions).
+#' @keywords internal
+#' @noRd
+.compute_cluster_means <- function(mat, clusters) {
+  unique_clusts <- unique(clusters)
+  means <- matrix(
+    nrow = length(unique_clusts),
+    ncol = ncol(mat),
+    dimnames = list(unique_clusts, colnames(mat))
+  )
+  for (cl in unique_clusts) {
+    idx <- which(clusters == cl)
+    means[cl, ] <- colMeans(mat[idx, , drop = FALSE])
+  }
+  means
 }
 
 #' @describeIn add_clusters Cluster cells in a MarchRDataset and store labels
@@ -137,9 +260,12 @@ add_clusters.MarchRDataset <- function(
   x,
   embedding_name = character(0),
   col_name = "clusters",
-  knn_method = knn_hnsw,
+  knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_louvain,
+  cluster_graph_method = cluster_graph_louvain(resolution = 0.8),
+  n_outlier = 5L,
+  max_clusters = 25L,
+  prefix = "C",
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
@@ -187,6 +313,9 @@ add_clusters.MarchRDataset <- function(
     knn_method = knn_method,
     knn_to_graph_method = knn_to_graph_method,
     cluster_graph_method = cluster_graph_method,
+    n_outlier = n_outlier,
+    max_clusters = max_clusters,
+    prefix = prefix,
     seed = seed,
     threads = threads,
     verbose = verbose
@@ -230,9 +359,12 @@ add_clusters.MarchRProject <- function(
   embedding_name = character(0),
   dataset_names = character(0),
   col_name = "clusters",
-  knn_method = knn_hnsw,
+  knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_louvain,
+  cluster_graph_method = cluster_graph_louvain(resolution = 0.8),
+  n_outlier = 5L,
+  max_clusters = 25L,
+  prefix = "C",
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
@@ -300,6 +432,9 @@ add_clusters.MarchRProject <- function(
     knn_method = knn_method,
     knn_to_graph_method = knn_to_graph_method,
     cluster_graph_method = cluster_graph_method,
+    n_outlier = n_outlier,
+    max_clusters = max_clusters,
+    prefix = prefix,
     seed = seed,
     threads = threads,
     verbose = verbose

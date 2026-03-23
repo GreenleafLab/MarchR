@@ -9,9 +9,12 @@
 \usage{
 \method{add_clusters}{default}(
   x,
-  knn_method = knn_hnsw,
+  knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_louvain,
+  cluster_graph_method = cluster_graph_louvain(resolution = 0.8),
+  n_outlier = 5L,
+  max_clusters = 25L,
+  prefix = "C",
   seed = 1L,
   threads = 1L,
   verbose = FALSE,
@@ -22,9 +25,12 @@
   x,
   embedding_name = character(0),
   col_name = "clusters",
-  knn_method = knn_hnsw,
+  knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_louvain,
+  cluster_graph_method = cluster_graph_louvain(resolution = 0.8),
+  n_outlier = 5L,
+  max_clusters = 25L,
+  prefix = "C",
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
@@ -37,9 +43,12 @@
   embedding_name = character(0),
   dataset_names = character(0),
   col_name = "clusters",
-  knn_method = knn_hnsw,
+  knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_louvain,
+  cluster_graph_method = cluster_graph_louvain(resolution = 0.8),
+  n_outlier = 5L,
+  max_clusters = 25L,
+  prefix = "C",
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
@@ -51,16 +60,30 @@
 \item{x}{(MarchRProject) Project containing embedding assays.}
 
 \item{knn_method}{(function) BPCells KNN method. Default is
-\code{knn_hnsw}. See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.}
+\code{knn_hnsw(k = 20)}, matching ArchR/Seurat's \code{k.param = 20}.
+See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.}
 
 \item{knn_to_graph_method}{(function) BPCells graph construction method.
 Default is \code{knn_to_snn_graph}.
 See \code{BPCells::knn_to_snn_graph()}, \code{BPCells::knn_to_geodesic_graph()}.}
 
 \item{cluster_graph_method}{(function) BPCells graph clustering method.
-Default is \code{cluster_graph_louvain}.
+Default is \code{cluster_graph_louvain(resolution = 0.8)}, matching
+ArchR/Seurat's default resolution.
 See \code{BPCells::cluster_graph_louvain()}, \code{BPCells::cluster_graph_leiden()}.
 \code{BPCells::cluster_graph_seurat()} also available (requires Seurat installation).}
+
+\item{n_outlier}{(integer) Minimum cluster size. Clusters with fewer than
+this many cells are reassigned to the nearest larger cluster via KNN.
+Default is 5, matching ArchR's \code{nOutlier}.}
+
+\item{max_clusters}{(integer) Maximum number of clusters. If the initial
+clustering exceeds this, clusters are merged via hierarchical clustering
+on cluster centroids. Default is 25, matching ArchR's \code{maxClusters}.
+Set to \code{NULL} to disable.}
+
+\item{prefix}{(character) Prefix for cluster labels. Default is \code{"C"},
+producing labels \code{"C1"}, \code{"C2"}, etc.}
 
 \item{seed}{(integer) Random seed for reproducibility.}
 
@@ -86,7 +109,7 @@ column with the same name.}
 all datasets.}
 }
 \value{
-A named integer vector of cluster labels (names = cell names).
+A named character vector of cluster labels (names = cell names).
 
 The modified MarchRDataset with cluster labels in cell metadata.
 
@@ -98,8 +121,11 @@ embedding from a MarchR object, clusters cells, and writes the resulting
 labels back as a cell metadata column.
 }
 \details{
-This function delegates all clustering work to
-\code{BPCells::cluster_cells_graph()}.
+This function delegates graph-based clustering to
+\code{BPCells::cluster_cells_graph()}, then applies ArchR-compatible
+post-processing: outlier reassignment, max-cluster merging, and
+hierarchical relabeling.
+
 Users can configure the KNN method, graph construction, and graph clustering
 algorithm by passing pre-parameterized BPCells functions, exactly as in
 \code{IterativeLSI()}'s \code{cluster_method} parameter.
@@ -113,8 +139,10 @@ For example, to use Leiden clustering at resolution 0.5 with annoy KNN:
   )
 }
 
-The defaults (\code{knn_hnsw}, \code{knn_to_snn_graph},
-\code{cluster_graph_louvain}) match the MarchR PBMC 3k tutorial workflow.
+The defaults (\code{knn_hnsw(k = 20)}, \code{knn_to_snn_graph},
+\code{cluster_graph_louvain(resolution = 0.8)}) match ArchR's
+\code{addClusters()} defaults (Seurat's \code{FindNeighbors(k.param = 20)}
+and \code{FindClusters(resolution = 0.8)}).
 
 The MarchRProject method extracts the joint embedding across all selected
 datasets, clusters all cells together (so cluster labels are comparable
@@ -134,13 +162,31 @@ in cell metadata
 in cell metadata
 
 }}
+\section{Post-processing (matching ArchR)}{
+
+After initial graph clustering, three post-processing steps are applied:
+\enumerate{
+\item \strong{Outlier reassignment}: Clusters with fewer than
+\code{n_outlier} cells are dissolved — each outlier cell is reassigned
+to the most frequent cluster among its 10 nearest neighbors.
+\item \strong{Max-cluster merging}: If the number of clusters exceeds
+\code{max_clusters}, cluster centroids are hierarchically clustered
+and merged via \code{cutree}.
+\item \strong{Hierarchical relabeling}: Final clusters are relabeled
+\code{C1, C2, ...} in hierarchical order of their centroids, so
+similar clusters receive adjacent numbers.
+}
+}
+
 \section{ArchR correspondence}{
 
 This function is analogous to ArchR's \code{addClusters()}.
 ArchR's \code{method = "Seurat"} corresponds to Louvain clustering
 (\code{cluster_graph_louvain}), which is MarchR's default.
 ArchR's \code{knnAssign} maps to the \code{k} argument inside
-\code{knn_method} (e.g. \code{knn_hnsw(k = 10)}).
+\code{knn_method} (e.g. \code{knn_hnsw(k = 20)}).
+ArchR's \code{nOutlier} maps to \code{n_outlier}.
+ArchR's \code{maxClusters} maps to \code{max_clusters}.
 }
 
 \seealso{
