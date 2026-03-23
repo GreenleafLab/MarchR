@@ -114,7 +114,6 @@ add_dimred_embeddings_as_assays <- function(
 ) {
   assert_is_mat(cell_embeddings)
   cell_embeddings <- as.matrix(cell_embeddings)
-  cell_embeddings <- as.matrix(cell_embeddings)
   # Get number of columns per dataset
   ncol_per_dataset <- purrr::map(
     x$datasets[dataset_names],
@@ -897,6 +896,16 @@ project.LSI <- function(x, mat, threads = 1L, ...) {
     lsi_method = fitted_params$lsi_method,
     threads = threads
   )
+
+  # Flush to disk to avoid re-evaluating the lazy TF-IDF chain per column during %*%
+  temp_mat_dir <- tempfile("mat")
+  mat <- write_matrix_dir(
+    convert_matrix_type(mat, type = "float"),
+    temp_mat_dir,
+    compress = TRUE
+  )
+  on.exit(unlink(temp_mat_dir, recursive = TRUE, expand = FALSE), add = TRUE)
+
   feature_loadings <- fitted_params$feature_loadings
   res <- t(mat) %*% feature_loadings
   if (length(fitted_params$pcs_to_keep) != ncol(res)) {
@@ -1242,6 +1251,15 @@ project.IterativeLSI <- function(
     lsi_method = lsi_attr$lsi_method,
     threads = threads
   )
+
+  # Flush to disk to avoid re-evaluating the lazy TF-IDF chain per column during %*%
+  temp_mat_dir <- tempfile("mat")
+  mat <- write_matrix_dir(
+    convert_matrix_type(mat, type = "float"),
+    temp_mat_dir,
+    compress = TRUE
+  )
+  on.exit(unlink(temp_mat_dir, recursive = TRUE, expand = FALSE), add = TRUE)
 
   feature_loadings <- iter_info$feature_loadings[[1]]
   res <- t(mat) %*% feature_loadings
