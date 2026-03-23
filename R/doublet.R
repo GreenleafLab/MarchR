@@ -132,7 +132,6 @@ add_doublet_scores.MarchRDataset <- function(
     unlink(attr(sim_doublets, "tmp_dirs"), recursive = TRUE, expand = FALSE),
     add = TRUE
   )
-  gc()
 
   # Project doublets in LSI and UMAP spaces
   project_res <- project_doublets(
@@ -205,12 +204,10 @@ add_doublet_scores.MarchRProject <- function(
 
   # Split scoring process depending on if samples are replicates
   if (combine && length(dataset_names) > 1) {
-    if (verbose) {
-      log_progress(sprintf(
-        "Processing dataset(s): %s as replicates",
-        paste(dataset_names, collapse = ", ")
-      ))
-    }
+    log_progress(sprintf(
+      "Processing dataset(s): %s as replicates",
+      paste(dataset_names, collapse = ", ")
+    ))
 
     input_mats <- lapply(seq_along(dataset_names), function(i) {
       ds <- dataset_names[i]
@@ -256,12 +253,11 @@ add_doublet_scores.MarchRProject <- function(
     # TODO parallelize this (based on threads)
     for (i in seq_along(dataset_names)) {
       ds <- dataset_names[i]
-      if (verbose) {
-        log_progress(sprintf(
-          "Processing dataset %d of %d: %s",
-          i, n_datasets, ds
-        ))
-      }
+      log_progress(sprintf(
+        "Processing dataset %d of %d: %s",
+        i, n_datasets, ds
+      ))
+
       x$datasets[[ds]] <- add_doublet_scores(
         x$datasets[[ds]],
         assay_name = assay_name,
@@ -382,14 +378,12 @@ simulate_doublets.default <- function(
     tmp_dir <- tempfile("doublet_sim_")
     result <- write_matrix_dir(combined_batch, tmp_dir)
     tmp_dirs <<- c(tmp_dirs, tmp_dir)
-    gc()
     result
   })
 
   sim_doublets <- do.call(cbind, flushed)
 
-  # Free the source dgCMatrix
-  rm(mat_dgc, flushed); gc()
+  rm(mat_dgc, flushed)
   attr(sim_doublets, "tmp_dirs") <- tmp_dirs
 
   # Result is (features x (n_doublets x n_trials))
@@ -465,10 +459,8 @@ simulate_doublets.default <- function(
       return(NULL)
     }
   }
-  
-  if (verbose) {
-    log_progress(sprintf("Re-projection Correlation: R^2 = %.3f", R_squared))
-  }
+
+  log_progress(sprintf("UMAP Re-projection Correlation: R^2 = %.3f", R_squared))
 
   return(umap_model)
 }
