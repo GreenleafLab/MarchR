@@ -787,7 +787,8 @@ LSI.default <- function(
     feature_means = mat_stats$row_stats["mean", ],
     pcs_to_keep = pca_feats_to_keep,
     feature_loadings = svd_attr$u,
-    n_dimensions = ncol(pca_res)
+    n_dimensions = ncol(pca_res),
+    depth_correlations = as.numeric(pca_corrs[pca_feats_to_keep])
   )
   dim_reduction <- DimReduction(
     fitted_params = fitted_params,
@@ -1182,6 +1183,7 @@ IterativeLSI.default <- function(
     log_progress("Finished running Iterative LSI")
   }
   fitted_params$n_dimensions <- ncol(lsi_embeddings)
+  fitted_params$depth_correlations <- lsi_dimred$fitted_params$depth_correlations
   dim_reduction <- DimReduction(
     fitted_params = fitted_params,
     feature_names = rownames(x)
