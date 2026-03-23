@@ -17,9 +17,10 @@
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
+  addArchRBug = FALSE,
   output_assay_name = "GeneScoreMatrix",
-  return_matrix = FALSE,
-  ...
+  overwrite = FALSE,
+  return_matrix = FALSE
 )
 
 \method{add_gene_score_matrix}{MarchRProject}(
@@ -33,9 +34,10 @@
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
+  addArchRBug = FALSE,
   output_assay_name = "GeneScoreMatrix",
-  return_matrix = FALSE,
-  ...
+  overwrite = FALSE,
+  return_matrix = FALSE
 )
 }
 \arguments{
@@ -73,13 +75,18 @@ Default is 4, matching ArchR's \code{ceiling} parameter.}
 \item{scale_factor}{(numeric) Depth normalization scaling factor. Default is
 10000, matching ArchR.}
 
+\item{addArchRBug}{(logical) If \code{TRUE}, replicate ArchR's handling of nested
+genes (genes completely within another gene's body). Default is \code{FALSE}
+(corrected behavior). See \code{BPCells::gene_score_weights_archr()} for details.}
+
 \item{output_assay_name}{(character) Name of the assay to store gene scores
 in. Default is \code{"GeneScoreMatrix"}.}
 
+\item{overwrite}{(logical) If \code{TRUE}, overwrite an existing assay with the
+same name. Default is \code{FALSE}.}
+
 \item{return_matrix}{(logical) If \code{TRUE}, returns the gene score matrix
 directly instead of adding it to the project. Default is \code{FALSE}.}
-
-\item{...}{Additional arguments passed to \code{BPCells::gene_score_archr()}.}
 
 \item{dataset_names}{(character) Names of datasets to compute gene scores for.
 If not provided, uses all datasets that have fragments.}
