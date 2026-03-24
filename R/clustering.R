@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # add_clusters() method definition
-########################################################################
+#################
 
 #' Add cluster labels to cell metadata
 #'
@@ -80,9 +80,6 @@ add_clusters <- function(x, ...) {
 #' @describeIn add_clusters Cluster a cells x dimensions embedding matrix
 #'
 #' @param x (matrix, dgCMatrix, IterableMatrix) An embedding to cluster.
-#'   For \code{matrix} and \code{dgCMatrix}: rows are cells, columns are
-#'   dimensions. For \code{IterableMatrix}: dimensions (features) x cells
-#'   (following BPCells convention), which is transposed internally.
 #' @param knn_method (function) BPCells KNN method. Default is
 #'   \code{knn_hnsw(k = 20)}, matching ArchR/Seurat's \code{k.param = 20}.
 #'   See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.
@@ -122,11 +119,11 @@ add_clusters.default <- function(
   verbose = FALSE,
   ...
 ) {
-  # Convert IterableMatrix (features x cells) to dense (cells x dims)
+  # BPCells stores as features x cells; clustering expects cells x dims
   if (is(x, "IterableMatrix")) {
     x <- as.matrix(t(x))
   }
-  # Convert dgCMatrix to dense matrix
+  # Sparse matrices need densification for distance computation
   if (is(x, "dgCMatrix")) {
     x <- as.matrix(x)
   }
@@ -156,7 +153,7 @@ add_clusters.default <- function(
 
   # --- Post-processing (matching ArchR's addClusters) ---
 
-  # 1. Reassign outlier clusters (< n_outlier cells) via KNN
+  # 1. Dissolve tiny clusters — assign each orphan cell to the majority cluster among its nearest neighbors
   if (n_outlier > 0) {
     tab <- table(clusters)
     small_clusts <- names(tab[tab < n_outlier])
@@ -186,7 +183,7 @@ add_clusters.default <- function(
     }
   }
 
-  # 2. Merge clusters if exceeding max_clusters via hierarchical clustering
+  # 2. If too many clusters, merge similar ones by cutting a hierarchical tree of cluster centroids
   if (!is.null(max_clusters) && length(unique(clusters)) > max_clusters) {
     if (verbose) {
       message(sprintf(
@@ -201,7 +198,7 @@ add_clusters.default <- function(
     names(clusters) <- rownames(x)
   }
 
-  # 3. Relabel clusters by hierarchical order (similar clusters get adjacent labels)
+  # 3. Assign final labels so that biologically similar clusters get adjacent numbers (C1, C2, ...)
   unique_clusts <- unique(clusters)
   if (length(unique_clusts) > 1) {
     cluster_means <- .compute_cluster_means(x, clusters)
@@ -231,16 +228,13 @@ add_clusters.default <- function(
 #' @keywords internal
 #' @noRd
 .compute_cluster_means <- function(mat, clusters) {
+  # Compute the centroid of each cluster in embedding space
   unique_clusts <- unique(clusters)
-  means <- matrix(
-    nrow = length(unique_clusts),
-    ncol = ncol(mat),
-    dimnames = list(unique_clusts, colnames(mat))
-  )
-  for (cl in unique_clusts) {
-    idx <- which(clusters == cl)
-    means[cl, ] <- colMeans(mat[idx, , drop = FALSE])
-  }
+  means <- purrr::map(unique_clusts, function(cl) {
+    colMeans(mat[clusters == cl, , drop = FALSE])
+  }) %>% do.call(rbind, .)
+  rownames(means) <- unique_clusts
+  colnames(means) <- colnames(mat)
   means
 }
 
@@ -276,17 +270,17 @@ add_clusters.MarchRDataset <- function(
   assert_is_character(col_name)
   assert_len(col_name, 1)
 
-  # Validate cell alignment
+  # Matrices and fragments must share the same cell set before clustering
   if (!validate_cell_alignment(x)) {
     rlang::abort(
       "Cells must be aligned across matrices and fragments before clustering. Run align_cells() first."
     )
   }
 
-  # Smart-select embedding name
+  # Auto-select if only one embedding exists, error if ambiguous
   embedding_name <- select_assay_name(x, embedding_name)
 
-  # Check overwrite
+  # Guard against silently overwriting existing cluster assignments
   if (
     !overwrite &&
     !is.null(x$cell_metadata) &&
@@ -298,7 +292,7 @@ add_clusters.MarchRDataset <- function(
     ))
   }
 
-  # Extract embedding (features x cells) -> transpose to (cells x dims)
+  # BPCells stores embeddings as features x cells; transpose to cells x dims for KNN/clustering
   embedding <- as.matrix(t(x$matrices[[embedding_name]]))
 
   if (verbose) {
@@ -377,7 +371,7 @@ add_clusters.MarchRProject <- function(
   assert_is_character(dataset_names)
   assert_is_character(embedding_name)
 
-  # Validate cell alignment
+  # Matrices and fragments must share the same cell set before clustering
   alignment <- validate_cell_alignment(x)
   if (!all(unlist(alignment))) {
     rlang::abort(
@@ -385,13 +379,13 @@ add_clusters.MarchRProject <- function(
     )
   }
 
-  # Smart-select embedding name
+  # Auto-select if only one embedding exists, error if ambiguous
   embedding_name <- select_embedding_name(x, embedding_name)
 
   # Select datasets
   dataset_names <- select_dataset_names(x, dataset_names)
 
-  # Check that embedding assay exists in all selected datasets
+  # Ensure all datasets have the requested embedding before clustering
   for (dset in dataset_names) {
     if (!embedding_name %in% names(x$datasets[[dset]]$matrices)) {
       rlang::abort(sprintf(
@@ -403,7 +397,7 @@ add_clusters.MarchRProject <- function(
     }
   }
 
-  # Check overwrite across all datasets before clustering
+  # Guard against silently overwriting cluster labels in any dataset
   for (dset in dataset_names) {
     meta <- x$datasets[[dset]]$cell_metadata
     if (!overwrite && !is.null(meta) && col_name %in% colnames(meta)) {
@@ -414,13 +408,13 @@ add_clusters.MarchRProject <- function(
     }
   }
 
-  # Extract joint embedding across all datasets (features x cells) -> (cells x dims)
+  # Pull the shared embedding across datasets for joint clustering
   if (verbose) {
     log_progress(sprintf("Extracting embedding '%s'", embedding_name))
   }
   embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
 
-  # Cluster jointly across all datasets
+  # Cluster all cells together so labels are comparable across datasets
   if (verbose) {
     log_progress(sprintf(
       "Clustering %d cells with %d dimensions",
@@ -440,7 +434,7 @@ add_clusters.MarchRProject <- function(
     verbose = verbose
   )
 
-  # Write cluster labels back to each dataset's cell metadata
+  # Distribute the joint cluster labels back to each dataset
   for (dset in dataset_names) {
     ds_cells <- cell_names(x$datasets[[dset]])
     ds_clusters <- clusters[ds_cells]
@@ -462,9 +456,9 @@ add_clusters.MarchRProject <- function(
   return(x)
 }
 
-########################################################################
+#################
 # Helper: select_embedding_name
-########################################################################
+#################
 
 #' Smart selection for an embedding assay name
 #'

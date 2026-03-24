@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # add_umap() method definition
-########################################################################
+#################
 
 #' Add UMAP embedding to a MarchR object
 #'
@@ -83,11 +83,11 @@ add_umap.default <- function(
 ) {
   assert_has_package("uwot")
 
-  # Convert IterableMatrix (features x cells) to dense (cells x dims)
+  # BPCells stores as features x cells; uwot/Rtsne expect cells x dims
   if (is(x, "IterableMatrix")) {
     x <- as.matrix(t(x))
   }
-  # Convert dgCMatrix to dense matrix
+  # Sparse matrices need densification for uwot/Rtsne
   if (is(x, "dgCMatrix")) {
     x <- as.matrix(x)
   }
@@ -102,7 +102,7 @@ add_umap.default <- function(
     msg = "Input matrix must have at least 2 cells."
   )
 
-  # Adjust n_neighbors if too large for the dataset
+  # uwot requires n_neighbors < nrow; cap to avoid errors on small datasets
   max_neighbors <- nrow(x) - 1
   if (n_neighbors > max_neighbors) {
     if (verbose) {
@@ -128,7 +128,7 @@ add_umap.default <- function(
   umap_args <- modifyList(umap_defaults, umap_params)
   umap_result <- do.call(uwot::umap, umap_args)
 
-  # uwot::umap returns a matrix when ret_model = FALSE (default)
+  # uwot returns either a bare matrix or a list with $embedding depending on ret_model
   if (is.list(umap_result)) {
     umap_coords <- umap_result$embedding
   } else {
@@ -179,17 +179,17 @@ add_umap.MarchRDataset <- function(
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)
 
-  # Validate cell alignment
+  # Matrices and fragments must share the same cell set before computing embeddings
   if (!validate_cell_alignment(x)) {
     rlang::abort(
       "Cells must be aligned across matrices and fragments before computing UMAP. Run align_cells() first."
     )
   }
 
-  # Smart-select embedding name
+  # Auto-select if only one embedding exists, error if ambiguous
   embedding_name <- select_assay_name(x, embedding_name)
 
-  # Check overwrite for matrix storage
+  # Guard against silently overwriting existing assays
   if (
     store_as_matrix && !overwrite &&
     output_assay_name %in% names(x$matrices)
@@ -200,7 +200,7 @@ add_umap.MarchRDataset <- function(
     ))
   }
 
-  # Extract embedding (features x cells) -> transpose to (cells x dims)
+  # BPCells stores embeddings as features x cells; transpose to cells x dims for uwot/Rtsne
   embedding <- as.matrix(t(x$matrices[[embedding_name]]))
 
   if (verbose) {
@@ -222,7 +222,7 @@ add_umap.MarchRDataset <- function(
     umap_params = umap_params
   )
 
-  # Store as cell metadata columns
+  # Write each UMAP/t-SNE dimension as a separate metadata column (UMAP_1, UMAP_2, ...)
   for (i in seq_len(ncol(umap_coords))) {
     col_values <- umap_coords[, i]
     names(col_values) <- rownames(umap_coords)
@@ -234,7 +234,7 @@ add_umap.MarchRDataset <- function(
     )
   }
 
-  # Optionally store as matrix assay (features x cells format)
+  # Optionally persist as a full IterableMatrix for downstream matrix operations
   if (store_as_matrix) {
     umap_mat <- t(umap_coords) %>% as("IterableMatrix")
     rownames(umap_mat) <- paste0("dim_", seq_len(nrow(umap_mat)))
@@ -300,7 +300,7 @@ add_umap.MarchRProject <- function(
   assert_is_character(dataset_names)
   assert_is_character(embedding_name)
 
-  # Validate cell alignment
+  # Matrices and fragments must share the same cell set before computing embeddings
   alignment <- validate_cell_alignment(x)
   if (!all(unlist(alignment))) {
     rlang::abort(
@@ -308,13 +308,13 @@ add_umap.MarchRProject <- function(
     )
   }
 
-  # Smart-select embedding name
+  # Auto-select if only one embedding exists, error if ambiguous
   embedding_name <- select_embedding_name(x, embedding_name)
 
   # Select datasets
   dataset_names <- select_dataset_names(x, dataset_names)
 
-  # Check that embedding assay exists in all selected datasets
+  # Ensure all datasets have the requested embedding before computing
   for (dset in dataset_names) {
     if (!embedding_name %in% names(x$datasets[[dset]]$matrices)) {
       rlang::abort(sprintf(
@@ -326,7 +326,7 @@ add_umap.MarchRProject <- function(
     }
   }
 
-  # Check overwrite for matrix storage across all datasets
+  # Guard against silently overwriting existing assays in any dataset
   if (store_as_matrix) {
     for (dset in dataset_names) {
       if (!overwrite && output_assay_name %in% names(x$datasets[[dset]]$matrices)) {
@@ -338,13 +338,13 @@ add_umap.MarchRProject <- function(
     }
   }
 
-  # Extract joint embedding across all datasets (features x cells) -> (cells x dims)
+  # Pull the shared embedding across datasets; BPCells returns features x cells
   if (verbose) {
     log_progress(sprintf("Extracting embedding '%s'", embedding_name))
   }
   embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
 
-  # Compute UMAP jointly across all datasets
+  # Compute UMAP on the concatenated embedding so coordinates are comparable across datasets
   if (verbose) {
     log_progress(sprintf(
       "Computing UMAP on %d cells with %d dimensions",
@@ -363,7 +363,7 @@ add_umap.MarchRProject <- function(
     umap_params = umap_params
   )
 
-  # Store UMAP coordinates as cell metadata columns in each dataset
+  # Distribute the joint UMAP coordinates back to each dataset's cell metadata
   for (i in seq_len(ncol(umap_coords))) {
     col_values <- umap_coords[, i]
     names(col_values) <- rownames(umap_coords)
@@ -375,7 +375,7 @@ add_umap.MarchRProject <- function(
     )
   }
 
-  # Optionally store as matrix assays
+  # Optionally persist as IterableMatrix assays for downstream matrix operations
   if (store_as_matrix) {
     x <- add_dimred_embeddings_as_assays(
       x,
@@ -398,9 +398,9 @@ add_umap.MarchRProject <- function(
 }
 
 
-########################################################################
+#################
 # add_tsne() method definition
-########################################################################
+#################
 
 #' Add t-SNE embedding to a MarchR object
 #'
@@ -470,11 +470,11 @@ add_tsne.default <- function(
 ) {
   assert_has_package("Rtsne")
 
-  # Convert IterableMatrix (features x cells) to dense (cells x dims)
+  # BPCells stores as features x cells; uwot/Rtsne expect cells x dims
   if (is(x, "IterableMatrix")) {
     x <- as.matrix(t(x))
   }
-  # Convert dgCMatrix to dense matrix
+  # Sparse matrices need densification for uwot/Rtsne
   if (is(x, "dgCMatrix")) {
     x <- as.matrix(x)
   }
@@ -489,8 +489,7 @@ add_tsne.default <- function(
     msg = "Input matrix must have at least 2 cells."
   )
 
-  # Adjust perplexity if too large for the number of cells
-  # Rtsne requires perplexity < nrow(x) / 3
+  # Rtsne requires perplexity < n/3; cap to avoid errors on small datasets
   max_perplexity <- floor((nrow(x) - 1) / 3)
   if (perplexity > max_perplexity) {
     if (verbose) {
@@ -561,17 +560,17 @@ add_tsne.MarchRDataset <- function(
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)
 
-  # Validate cell alignment
+  # Matrices and fragments must share the same cell set before computing embeddings
   if (!validate_cell_alignment(x)) {
     rlang::abort(
       "Cells must be aligned across matrices and fragments before computing t-SNE. Run align_cells() first."
     )
   }
 
-  # Smart-select embedding name
+  # Auto-select if only one embedding exists, error if ambiguous
   embedding_name <- select_assay_name(x, embedding_name)
 
-  # Check overwrite for matrix storage
+  # Guard against silently overwriting existing assays
   if (
     store_as_matrix && !overwrite &&
     output_assay_name %in% names(x$matrices)
@@ -582,7 +581,7 @@ add_tsne.MarchRDataset <- function(
     ))
   }
 
-  # Extract embedding (features x cells) -> transpose to (cells x dims)
+  # BPCells stores embeddings as features x cells; transpose to cells x dims for uwot/Rtsne
   embedding <- as.matrix(t(x$matrices[[embedding_name]]))
 
   if (verbose) {
@@ -603,7 +602,7 @@ add_tsne.MarchRDataset <- function(
     tsne_params = tsne_params
   )
 
-  # Store as cell metadata columns
+  # Write each dimension as a separate metadata column (e.g. TSNE_1, TSNE_2)
   for (i in seq_len(ncol(tsne_coords))) {
     col_values <- tsne_coords[, i]
     names(col_values) <- rownames(tsne_coords)
@@ -615,7 +614,7 @@ add_tsne.MarchRDataset <- function(
     )
   }
 
-  # Optionally store as matrix assay (features x cells format)
+  # Optionally persist as a full IterableMatrix for downstream matrix operations
   if (store_as_matrix) {
     tsne_mat <- t(tsne_coords) %>% as("IterableMatrix")
     rownames(tsne_mat) <- paste0("dim_", seq_len(nrow(tsne_mat)))
@@ -680,7 +679,7 @@ add_tsne.MarchRProject <- function(
   assert_is_character(dataset_names)
   assert_is_character(embedding_name)
 
-  # Validate cell alignment
+  # Matrices and fragments must share the same cell set before computing embeddings
   alignment <- validate_cell_alignment(x)
   if (!all(unlist(alignment))) {
     rlang::abort(
@@ -688,13 +687,13 @@ add_tsne.MarchRProject <- function(
     )
   }
 
-  # Smart-select embedding name
+  # Auto-select if only one embedding exists, error if ambiguous
   embedding_name <- select_embedding_name(x, embedding_name)
 
   # Select datasets
   dataset_names <- select_dataset_names(x, dataset_names)
 
-  # Check that embedding assay exists in all selected datasets
+  # Ensure all datasets have the requested embedding before computing
   for (dset in dataset_names) {
     if (!embedding_name %in% names(x$datasets[[dset]]$matrices)) {
       rlang::abort(sprintf(
@@ -706,7 +705,7 @@ add_tsne.MarchRProject <- function(
     }
   }
 
-  # Check overwrite for matrix storage across all datasets
+  # Guard against silently overwriting existing assays in any dataset
   if (store_as_matrix) {
     for (dset in dataset_names) {
       if (!overwrite && output_assay_name %in% names(x$datasets[[dset]]$matrices)) {
@@ -718,13 +717,13 @@ add_tsne.MarchRProject <- function(
     }
   }
 
-  # Extract joint embedding across all datasets (features x cells) -> (cells x dims)
+  # Pull the shared embedding across datasets; BPCells returns features x cells
   if (verbose) {
     log_progress(sprintf("Extracting embedding '%s'", embedding_name))
   }
   embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
 
-  # Compute t-SNE jointly across all datasets
+  # Compute t-SNE on the concatenated embedding so coordinates are comparable across datasets
   if (verbose) {
     log_progress(sprintf(
       "Computing t-SNE on %d cells with %d dimensions",
@@ -742,7 +741,7 @@ add_tsne.MarchRProject <- function(
     tsne_params = tsne_params
   )
 
-  # Store t-SNE coordinates as cell metadata columns in each dataset
+  # Distribute the joint t-SNE coordinates back to each dataset's cell metadata
   for (i in seq_len(ncol(tsne_coords))) {
     col_values <- tsne_coords[, i]
     names(col_values) <- rownames(tsne_coords)
@@ -754,7 +753,7 @@ add_tsne.MarchRProject <- function(
     )
   }
 
-  # Optionally store as matrix assays
+  # Optionally persist as IterableMatrix assays for downstream matrix operations
   if (store_as_matrix) {
     x <- add_dimred_embeddings_as_assays(
       x,

@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # add_group_coverages() method definition
-########################################################################
+#################
 
 #' Create pseudobulk replicate groups for coverage-based analyses
 #'
@@ -84,8 +84,7 @@
 #'
 #' **ArchR correspondence**: This function implements the cell assignment
 #' logic of ArchR's \code{addGroupCoverages()}. Coverage computation is
-#' handled lazily via \code{BPCells::merge_cells()} on the stored groups
-#' rather than writing HDF5 coverage files.
+#' handled lazily via \code{BPCells::merge_cells()}.
 #'
 #' @seealso
 #' \code{\link{get_group_coverages}} for retrieving stored groups
@@ -188,7 +187,7 @@ add_group_coverages.MarchRProject <- function(
       use.names = FALSE
     )
 
-    # Check the column exists before extracting
+    # Validate that the grouping column exists in cell metadata
     tryCatch(
       groups <- extract_metadata_column(proj, group_by),
       error = function(e) {
@@ -202,7 +201,7 @@ add_group_coverages.MarchRProject <- function(
       }
     )
 
-    # Validate groups cover all cells
+    # Every cell must have a group assignment — no gaps allowed
     missing <- setdiff(all_cell_names, names(groups))
     if (length(missing) > 0) {
       rlang::abort(sprintf(
@@ -219,7 +218,7 @@ add_group_coverages.MarchRProject <- function(
     groups <- group_by
     group_by_name <- "custom_groups"
 
-    # Validate against project cell names
+    # Cross-check the user-provided group labels against the project's actual cells
     all_cell_names <- unlist(
       lapply(dataset_names, function(ds) cell_names(proj$datasets[[ds]])),
       use.names = FALSE
@@ -241,7 +240,7 @@ add_group_coverages.MarchRProject <- function(
     }
   }
 
-  # Remove NAs
+  # Drop cells with missing group assignments
   na_idx <- is.na(groups)
   if (any(na_idx)) {
     if (verbose) {
@@ -250,7 +249,7 @@ add_group_coverages.MarchRProject <- function(
     groups <- groups[!na_idx]
   }
 
-  # Extract sample labels across all datasets
+  # Pull sample-of-origin labels for replicate-aware assignment
   labels <- NULL
   if (use_labels) {
     tryCatch({
@@ -282,19 +281,16 @@ add_group_coverages.MarchRProject <- function(
     verbose = verbose
   )
 
-  # Store on the project
-  if (is.null(proj$group_coverages)) {
-    proj$group_coverages <- list()
-  }
+  # Attach the replicate assignments to the project for downstream peak calling
   proj$group_coverages[[group_by_name]] <- cell_groups
 
   return(proj)
 }
 
 
-########################################################################
+#################
 # get_group_coverages()
-########################################################################
+#################
 
 #' Retrieve stored pseudobulk replicate groups
 #'
@@ -340,9 +336,9 @@ get_group_coverages <- function(proj, group_by = character(0)) {
 }
 
 
-########################################################################
+#################
 # Internal helpers
-########################################################################
+#################
 
 #' Build group coverages from resolved inputs
 #'
@@ -374,7 +370,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
     ))
   }
 
-  cell_groups <- lapply(stats::setNames(unique_groups, unique_groups), function(grp) {
+  cell_groups <- lapply(purrr::set_names(unique_groups), function(grp) {
     grp_cells <- all_cells[groups == grp]
     n_cells <- length(grp_cells)
 
@@ -438,7 +434,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
 ) {
   n_cells <- length(cell_names)
 
-  # Strategy 1: Abundant cells with sample labels
+  # Strategy 1: Enough cells to split by sample — each large sample becomes its own replicate
   if (n_cells >= min_cells * min_replicates && use_labels && !is.null(sample_labels)) {
     reps <- .assign_by_labels(
       cell_names = cell_names,
@@ -447,7 +443,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
       min_replicates = min_replicates
     )
   } else if (n_cells >= ceiling(min_cells / sample_ratio)) {
-    # Strategy 2: Moderate cells — overlap-minimizing sampling without replacement
+    # Strategy 2: Not enough to split by sample, but enough for non-overlapping random sampling
     reps <- .least_overlap_cells(
       cell_names = cell_names,
       n = min_replicates,
@@ -455,7 +451,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
       replace = FALSE
     )
   } else {
-    # Strategy 3: Few cells — sampling with replacement
+    # Strategy 3: Very few cells — must sample with replacement to reach min_cells per replicate
     reps <- .least_overlap_cells(
       cell_names = cell_names,
       n = min_replicates,
@@ -464,7 +460,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
     )
   }
 
-  # Cap each replicate at max_cells
+  # Downsample oversized replicates to keep pseudobulk coverage balanced
   reps <- lapply(reps, function(r) {
     if (length(r) > max_cells) {
       sample(r, max_cells)
@@ -473,14 +469,14 @@ get_group_coverages <- function(proj, group_by = character(0)) {
     }
   })
 
-  # Rank by number of unique cells (descending) and cap at max_replicates
+  # Keep the most informative replicates (most unique cells) and discard extras
   n_unique <- vapply(reps, function(r) length(unique(r)), integer(1))
   reps <- reps[order(n_unique, decreasing = TRUE)]
   if (length(reps) > max_replicates) {
     reps <- reps[seq_len(max_replicates)]
   }
 
-  # Name replicates
+  # Label replicates Rep1, Rep2, ... for downstream reference
   names(reps) <- paste0("Rep", seq_along(reps))
 
   reps
@@ -500,16 +496,16 @@ get_group_coverages <- function(proj, group_by = character(0)) {
   min_cells,
   min_replicates
 ) {
-  # Split cells by sample label
+  # Partition cells by their sample of origin to respect biological replicates
   cells_by_sample <- split(cell_names, sample_labels)
 
-  # Samples with enough cells become their own replicates
+  # Large samples naturally form individual replicates
   passing <- vapply(cells_by_sample, length, integer(1)) >= min_cells
   pass_reps <- cells_by_sample[passing]
   remaining_cells <- unlist(cells_by_sample[!passing], use.names = FALSE)
 
   if (length(pass_reps) >= min_replicates) {
-    # Enough passing samples — merge remaining into "Other" if sufficient
+    # If enough large samples exist, pool leftover cells into one extra replicate
     reps <- unname(pass_reps)
     if (length(remaining_cells) >= min_cells) {
       reps <- c(reps, list(remaining_cells))
@@ -518,7 +514,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
     # Passing samples + merged remaining meets threshold
     reps <- c(unname(pass_reps), list(remaining_cells))
   } else {
-    # Not enough passing samples — redistribute all cells evenly
+    # Fall back to random even partitioning when sample structure doesn't yield enough replicates
     all_cells <- c(unlist(pass_reps, use.names = FALSE), remaining_cells)
     shuffled <- sample(all_cells)
     reps <- split(shuffled, ceiling(seq_along(shuffled) / max(ceiling(length(shuffled) / min_replicates), 1)))
@@ -555,14 +551,14 @@ get_group_coverages <- function(proj, group_by = character(0)) {
   best_mat <- NULL
 
   for (iter in seq_len(n_iter)) {
-    # Build an n_cells x n assignment matrix
+    # Binary assignment matrix: rows = cells, cols = replicates
     assignment <- matrix(0L, nrow = n_cells, ncol = n)
     for (j in seq_len(n)) {
       idx <- sample(n_cells, n_sample, replace = replace)
       assignment[idx, j] <- 1L
     }
 
-    # Compute distance between replicate columns
+    # Euclidean distance between columns measures overlap — maximize to minimize shared cells
     d <- sum(stats::dist(t(assignment))^2)
     if (d > best_dist) {
       best_dist <- d
@@ -570,7 +566,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
     }
   }
 
-  # Convert assignment matrix to cell name lists
+  # Extract cell names for each replicate from the best (least-overlapping) assignment
   reps <- lapply(seq_len(n), function(j) {
     cell_names[which(best_mat[, j] == 1L)]
   })

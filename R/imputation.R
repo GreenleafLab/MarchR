@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # MAGIC Imputation Weights
-########################################################################
+#################
 
 #' Add MAGIC imputation weights to a MarchRProject
 #'
@@ -133,20 +133,21 @@ add_impute_weights <- function(
   assert_that(is.integer(n_rep), n_rep >= 1L)
   assert_that(is.function(knn_method))
 
-  # Smart-select embedding name
+  # Resolve which dimensionality reduction to use for building the KNN graph
   embedding_name <- select_embedding_name(proj, embedding_name)
 
-  # Get the reduced dimensions matrix (features x cells) -> (cells x dims)
-  # Materialization is required: KNN algorithms need dense cells x dims input
+  # Transpose to cells x dims and materialize — KNN algorithms require
+  # dense input, so this is one of the necessary materialization points
   mat_dr <- as.matrix(t(proj[[embedding_name]]))
 
-  # Optionally subset dimensions
+  # Restrict to user-specified dimensions (e.g., first 30 of 50 LSI components)
   if (!is.null(dims_to_use)) {
     assert_that(all(dims_to_use <= ncol(mat_dr)))
     mat_dr <- mat_dr[, dims_to_use, drop = FALSE]
   }
 
-  # Filter depth-correlated dimensions using stored correlations from LSI
+  # Remove dimensions that correlate with sequencing depth, which would
+  # cause the KNN graph to reflect technical variation rather than biology
   if (cor_cutoff < 1) {
     dim_reduction <- get_dim_reduction(proj, embedding_name)
     depth_corrs <- dim_reduction$fitted_params$depth_correlations
@@ -176,8 +177,8 @@ add_impute_weights <- function(
     }
   }
 
-  # Optionally z-score scale dimensions (per cell, across dims)
-  # Matches ArchR's .scaleDims() / .rowZscores() behavior
+  # Z-score each cell's embedding across dimensions so that no single
+  # component dominates KNN distance. Matches ArchR's .scaleDims() behavior.
   if (scale_dims) {
     row_means <- rowMeans(mat_dr)
     row_sds <- apply(mat_dr, 1, stats::sd)
@@ -194,7 +195,8 @@ add_impute_weights <- function(
     rownames(mat_dr) <- cell_names
   }
 
-  # Determine block size
+  # Split cells into blocks to bound memory usage — KNN on all cells at
+  # once would require an O(n^2) distance matrix; blocks keep it O(block^2)
   if (!is.null(sample_cells) && sample_cells < n_cells) {
     n_blocks <- max(round(n_cells / sample_cells), 1L)
     bin_size <- as.integer(ceiling(n_cells / n_blocks))
@@ -205,7 +207,8 @@ add_impute_weights <- function(
 
   set.seed(seed)
 
-  # Create a temp directory for disk-backed weight matrices
+  # Weight matrices are written to disk to avoid holding large sparse
+  # matrices in memory across all replicates and blocks simultaneously
   weight_dir <- tempfile("impute_weights_")
   dir.create(weight_dir, recursive = TRUE)
 
@@ -219,7 +222,8 @@ add_impute_weights <- function(
   weight_list <- lapply(seq_len(n_rep), function(rep_i) {
     if (verbose) message(sprintf("  Replicate %d of %d", rep_i, n_rep))
 
-    # Random partition into blocks
+    # Randomly shuffle cells so each replicate sees different block boundaries,
+    # reducing edge effects from cells near block boundaries
     idx <- sample(seq_len(n_cells), n_cells)
     blocks <- split(cell_names[idx], ceiling(seq_along(idx) / bin_size))
 
@@ -228,17 +232,19 @@ add_impute_weights <- function(
       nx <- length(ix)
       block_data <- mat_dr[ix, , drop = FALSE]
 
-      # Compute KNN within block using BPCells
+      # Build the local KNN graph — the foundation for the MAGIC diffusion kernel
       knn_result <- knn_method(data = block_data, k = k)
       knn_idx <- knn_result$idx
       knn_dist <- knn_result$dist
 
-      # Auto-tune distances by ka-th neighbor distance
+      # Normalize distances by the ka-th neighbor distance so that cells
+      # in dense and sparse regions have comparable neighborhood scales
       if (ka > 0) {
         knn_dist <- knn_dist / knn_dist[, ka]
       }
 
-      # Build sparse affinity matrix
+      # Convert KNN distances to a sparse affinity matrix using a Gaussian kernel,
+      # where closer neighbors receive exponentially higher weight
       if (epsilon > 0) {
         w <- Matrix::sparseMatrix(
           i = rep(seq_len(nx), k),
@@ -255,18 +261,22 @@ add_impute_weights <- function(
         )
       }
 
-      # Symmetrize
+      # Symmetrize so that affinity is mutual — KNN is directional but
+      # the diffusion operator should be undirected
       w <- w + t(w)
 
-      # Apply Gaussian kernel
+      # Apply Gaussian kernel to convert distances into similarity weights
       if (epsilon > 0) {
         w@x <- exp(-(w@x / epsilon^2))
       }
 
-      # Markov normalize
+      # Row-normalize to create a Markov transition matrix — each row sums
+      # to 1, giving the probability of transitioning from cell i to cell j
       w <- w / Matrix::rowSums(w)
 
-      # Diffuse td times (sparse %*% sparse stays sparse)
+      # Raise the Markov matrix to the td-th power via repeated multiplication.
+      # Each power step propagates signal one more hop through the graph,
+      # increasing the effective smoothing neighborhood
       wt <- w
       for (i in seq_len(td)) {
         wt <- wt %*% w
@@ -275,7 +285,8 @@ add_impute_weights <- function(
       rownames(wt) <- ix
       colnames(wt) <- ix
 
-      # Store as disk-backed IterableMatrix for memory efficiency
+      # Flush to disk as a BPCells IterableMatrix — avoids holding all block
+      # weight matrices in memory across replicates
       block_dir <- tempfile(
         pattern = sprintf("impute_rep%d_block%d_", rep_i, block_i),
         tmpdir = weight_dir
@@ -290,7 +301,7 @@ add_impute_weights <- function(
     block_weights
   })
 
-  # Store weights in project with reference to temp directory
+  # Attach weights and their disk directory to the project for later imputation
   proj$impute_weights <- list(
     weights = weight_list,
     weight_dir = weight_dir,
@@ -379,7 +390,8 @@ impute_matrix <- function(
       w <- blocks[[block_i]]
       bn <- colnames(w)
 
-      # Check cells exist
+      # Verify block cells still exist in the matrix (guards against
+      # post-filtering without re-running add_impute_weights)
       missing <- bn[!bn %in% all_cell_names]
       if (length(missing) > 0) {
         stop(sprintf(
@@ -388,18 +400,20 @@ impute_matrix <- function(
         ))
       }
 
-      # Materialize only this block's columns (keeps disk-backed mat lazy)
+      # Materialize only this block's columns — the rest of mat stays lazy
+      # on disk, keeping peak memory proportional to block size, not total cells
       block_mat <- as.matrix(mat[, bn, drop = FALSE])
 
-      # Impute: t(W %*% t(block_mat))
+      # Apply diffusion: each cell becomes a weighted average of its neighbors
       t(w %*% t(block_mat))
     })
 
-    # Combine blocks column-wise
+    # Reassemble all blocks into a single features x cells matrix for this replicate
     do.call(cbind, block_results)
   })
 
-  # Average across replicates, reorder to match original column order
+  # Average across replicates to smooth out block boundary artifacts,
+  # then reorder columns to match the original matrix's cell ordering
   result <- Reduce("+", impute_mat) / length(impute_mat)
   result <- result[, all_cell_names, drop = FALSE]
 
@@ -448,7 +462,8 @@ impute_weights_to_smooth <- function(
 
   weight_list <- impute_weights$weights
 
-  # Accumulate sparse triplets across replicates and blocks
+  # Collect COO triplets from all blocks and replicates to build
+  # one unified sparse smoothing matrix in global cell-index space
   all_i <- integer(0)
   all_j <- integer(0)
   all_x <- numeric(0)
@@ -460,7 +475,7 @@ impute_weights_to_smooth <- function(
       w <- blocks[[block_i]]
       bn <- colnames(w)
 
-      # Map block cell names to global indices
+      # Translate block-local cell names to global row/column indices
       global_idx <- cell_idx[bn]
 
       # Skip cells not in cell_names (e.g. filtered after imputation)
@@ -468,7 +483,7 @@ impute_weights_to_smooth <- function(
       if (!any(valid)) next
       global_idx <- global_idx[valid]
 
-      # Materialize block weights to dgCMatrix for triplet extraction
+      # Convert to dgCMatrix to extract (i, j, x) triplets for aggregation
       w_sub <- as(w[valid, valid, drop = FALSE], "dgCMatrix")
       w_t <- Matrix::summary(w_sub)
       all_i <- c(all_i, global_idx[w_t$i])
@@ -477,7 +492,8 @@ impute_weights_to_smooth <- function(
     }
   }
 
-  # Build single sparse matrix and average across replicates
+  # Combine all triplets into one sparse matrix and average over replicates
+  # so each cell's smoothing weights reflect the mean across random partitions
   smooth_mat <- Matrix::sparseMatrix(
     i = all_i, j = all_j, x = all_x,
     dims = c(n_cells, n_cells),

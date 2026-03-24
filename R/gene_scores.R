@@ -114,13 +114,14 @@ add_gene_score_matrix.MarchRDataset <- function(
   overwrite = FALSE,
   return_matrix = FALSE
 ) {
-  # Select fragments
+  # Resolve which fragment object to use for tile counting
   if (is.null(frags_name) || length(frags_name) == 0) {
     frags_name <- select_fragment_name(proj, frags_name = character(0))
   }
   frags <- get_fragments(proj, frags_name)
 
-  # Resolve gene annotations
+  # Gene coordinates define the promoter anchors and body boundaries
+  # for the distance-weighted scoring model
   if (is.null(genes)) {
     assertthat::assert_that(
       is(genome, "Genome"),
@@ -129,7 +130,7 @@ add_gene_score_matrix.MarchRDataset <- function(
     genes <- get_gene_annotations(genome)
   }
 
-  # Resolve chromosome sizes
+  # Chromosome sizes define the tiling boundaries for the genome
   if (is.null(chromosome_sizes)) {
     assertthat::assert_that(
       is(genome, "Genome"),
@@ -138,7 +139,8 @@ add_gene_score_matrix.MarchRDataset <- function(
     chromosome_sizes <- get_chrom_sizes(genome)
   }
 
-  # Resolve blacklist
+  # Blacklist regions (e.g., centromeres, high-mappability artifacts) are
+  # excluded so their spurious signal doesn't inflate nearby gene scores
   if (isTRUE(blacklist)) {
     if (is(genome, "Genome") && "blacklist" %in% names(genome$annotations)) {
       blacklist <- get_blacklist(genome)
@@ -149,20 +151,24 @@ add_gene_score_matrix.MarchRDataset <- function(
     blacklist <- NULL
   }
 
-  # Deduplicate genes by name (e.g., PAR genes on chrX/chrY)
+  # Deduplicate genes by name (e.g., PAR genes appearing on both chrX and chrY).
   # BPCells gene_score_weights_archr uses max(gene_idx) for matrix dims
-  # but assigns all gene_names as rownames, causing a mismatch if duplicates exist
+  # but assigns all gene_names as rownames, causing a dimension mismatch if
+  # duplicate names exist.
   if (!is.null(gene_name_column) && gene_name_column %in% colnames(genes)) {
     genes <- genes[!duplicated(genes[[gene_name_column]]), ]
   }
 
-  # Filter genes to chromosomes present in both chromosome_sizes and fragments.
+  # Restrict to chromosomes present in both the reference and the fragment data.
   # gene_score_archr() internally reorders chromosome_sizes by chrNames(fragments),
-  # so genes must only reference chromosomes in that intersection.
+  # so genes on chromosomes absent from fragments would cause index errors.
   valid_chrs <- intersect(unique(chromosome_sizes$chr), chrNames(frags))
   genes <- genes[genes$chr %in% valid_chrs, ]
 
-  # Compute gene score matrix via BPCells
+  # Compute the distance-weighted gene activity score matrix:
+  # tiles near the TSS get high weight (exponential decay with distance),
+  # tiles inside neighboring gene bodies are excluded (boundary constraint),
+  # and per-cell counts are depth-normalized by scale_factor
   gene_score_mat <- gene_score_archr(
     fragments = frags,
     genes = genes,
@@ -179,7 +185,7 @@ add_gene_score_matrix.MarchRDataset <- function(
     return(gene_score_mat)
   }
 
-  # Add to dataset
+  # Store the lazy IterableMatrix as a named assay in the dataset
   proj <- add_matrix(
     proj,
     gene_score_mat,
@@ -209,13 +215,14 @@ add_gene_score_matrix.MarchRProject <- function(
   overwrite = FALSE,
   return_matrix = FALSE
 ) {
-  # Select fragments name
+  # Resolve which fragment assay to use across datasets
   if (is.null(frags_name) || length(frags_name) == 0) {
     frags_name <- select_fragment_name(proj, frags_name = character(0))
   }
   dataset_names <- select_dataset_names(proj, dataset_names = dataset_names)
 
-  # Resolve gene annotations from project genome
+  # Gene annotations provide the TSS positions and gene body boundaries
+  # that define the distance-decay weighting model
   if (is.null(genes)) {
     assertthat::assert_that(
       !is.null(proj$genome),
@@ -224,7 +231,7 @@ add_gene_score_matrix.MarchRProject <- function(
     genes <- get_gene_annotations(proj)
   }
 
-  # Resolve chromosome sizes from project genome
+  # Chromosome sizes define the genomic tiling boundaries
   if (is.null(chromosome_sizes)) {
     assertthat::assert_that(
       !is.null(proj$genome),
