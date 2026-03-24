@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # Genome Definition
-########################################################################
+#################
 new_Genome <- function(
   chromosome_size = list(),
   annotations = list(),
@@ -76,15 +76,16 @@ print.Genome <- function(x, ...) {
   }
 }
 
-########################################################################
+#################
 # MarchRDataset Definition
-########################################################################
+#################
 new_MarchRDataset <- function(
   matrices = list(),
   fragments = list(),
   cell_metadata = NULL,
   qc_frags = list(),
-  qc_matrices = list()
+  qc_matrices = list(),
+  doublet_data = NULL
 ) {
   dataset_object <- list(
     matrices = matrices,
@@ -92,6 +93,7 @@ new_MarchRDataset <- function(
     cell_metadata = cell_metadata,
     qc_frags = qc_frags,
     qc_matrices = qc_matrices,
+    doublet_data = doublet_data,
     cells_matching = TRUE
   )
   return(structure(dataset_object, class = c("MarchRDataset")))
@@ -106,14 +108,16 @@ MarchRDataset <- function(
   fragments = list(),
   cell_metadata = NULL,
   qc_frags = list(),
-  qc_matrices = list()
+  qc_matrices = list(),
+  doublet_data = NULL
 ) {
   bpcells_dataset_object <- new_MarchRDataset(
     matrices = matrices,
     fragments = fragments,
     cell_metadata = cell_metadata,
     qc_frags = qc_frags,
-    qc_matrices = qc_matrices
+    qc_matrices = qc_matrices,
+    doublet_data = doublet_data
   )
   return(validate_MarchRDataset(bpcells_dataset_object))
 }
@@ -160,7 +164,7 @@ print.MarchRDataset <- function(x) {
     for (frags_name in names(x$fragments)) {
       cat(sprintf(
         "  %s: %s chromosome%s %s\n",
-        mat_name,
+        frags_name,
         length(chrNames(x$fragments[[frags_name]])),
         ifelse(length(chrNames(x$fragments[[frags_name]])) == 1, "", "s"),
         ifelse(
@@ -181,15 +185,16 @@ print.MarchRDataset <- function(x) {
   }
 }
 
-########################################################################
+#################
 # MarchRProject Definition
-########################################################################
+#################
 new_MarchRProject <- function(
   dir,
   genome = Genome(),
   datasets = list(),
   feature_metadata = list(),
   dim_reductions = list(),
+  group_coverages = list(),
   threads = numeric(0)
 ) {
   project_object <- list(
@@ -198,6 +203,7 @@ new_MarchRProject <- function(
     datasets = datasets,
     feature_metadata = feature_metadata,
     dim_reductions = dim_reductions,
+    group_coverages = group_coverages,
     project_attr = list(
       threads = threads,
       cells_matching = list(),
@@ -220,6 +226,11 @@ validate_MarchRProject <- function(x) {
     assertthat::assert_that(inherits(x$dim_reductions, "list"))
   }
 
+  # Check group_coverages
+  if ("group_coverages" %in% names(x)) {
+    assertthat::assert_that(inherits(x$group_coverages, "list"))
+  }
+
   return(x)
 }
 
@@ -229,6 +240,7 @@ MarchRProject <- function(
   datasets = list(),
   feature_metadata = list(),
   dim_reductions = list(),
+  group_coverages = list(),
   threads = numeric(0)
 ) {
   project_object <- new_MarchRProject(
@@ -237,6 +249,7 @@ MarchRProject <- function(
     datasets = datasets,
     feature_metadata = feature_metadata,
     dim_reductions = dim_reductions,
+    group_coverages = group_coverages,
     threads = threads
   )
   return(validate_MarchRProject(project_object))
@@ -422,6 +435,16 @@ print_dimreductions_section <- function(x) {
   }
 }
 
+# Helper function to print group coverages information
+print_group_coverages_section <- function(x) {
+  if (length(x$group_coverages) > 0) {
+    cat(sprintf(
+      "Group Coverages: %s\n",
+      pretty_print_vector(names(x$group_coverages))
+    ))
+  }
+}
+
 #' @export
 print.MarchRProject <- function(x, ...) {
   cat("MarchRProject Object\n")
@@ -431,4 +454,5 @@ print.MarchRProject <- function(x, ...) {
   print_assays_section(x)
   print_genome_section(x)
   print_dimreductions_section(x)
+  print_group_coverages_section(x)
 }
