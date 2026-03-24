@@ -16,6 +16,8 @@ Imports:
     methods,
     assertthat,
     magrittr,
+    purrr,
+    rlang,
     Rcpp (>= 1.0.13)
 Remotes:
     github::bnprks/BPCells/r
@@ -30,7 +32,8 @@ Suggests:
     uwot,
     Rtsne,
     ComplexHeatmap,
-    circlize
+    circlize,
+    Seurat
 Config/testthat/edition: 3
 LinkingTo: 
     Rcpp
