@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # cell_names() definition
-########################################################################
+#################
 
 #' Get all cell names in an aligned dataset/project.
 #' @param proj (MarchRDataset, MarchRProject) The project/dataset of interest.

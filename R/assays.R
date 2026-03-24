@@ -61,9 +61,9 @@ select_assay_name <- function(
   return(assay_name)
 }
 
-########################################################################
+#################
 # get_feature_names() method definition
-########################################################################
+#################
 
 #' Get all feature names
 #' @param proj (MarchRDataset or MarchRProject) Object to get feature names from.
@@ -150,9 +150,9 @@ get_feature_names.MarchRProject <- function(proj, assay_names = character(0)) {
   return(feature_names)
 }
 
-########################################################################
+#################
 # get_assay_names() method definition
-########################################################################
+#################
 
 #' Get assay names from a MarchRProject or MarchRDataset.
 #' @param proj (MarchRDataset or MarchRProject) Object to query.
@@ -198,9 +198,9 @@ get_assay_names.MarchRProject <- function(
   return(assay_names)
 }
 
-########################################################################
+#################
 # align_assays() method definition
-########################################################################
+#################
 
 #' Align assays in a MarchRProject.
 #' @export

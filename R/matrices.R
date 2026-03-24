@@ -438,9 +438,9 @@ plot_knee.MarchRProject <- function(
 }
 
 
-########################################################################
+#################
 # add_matrix() method definition
-########################################################################
+#################
 
 #' Add a matrix.
 #' @param proj (MarchRProject or MarchRDataset) The project or dataset to add the matrix to.
@@ -531,9 +531,9 @@ add_matrix.MarchRProject <- function(
   return(proj)
 }
 
-########################################################################
+#################
 # get_values() method definition
-########################################################################
+#################
 
 #' Retrieve the concatenated matrix values for a given project or dataset.
 #' @param proj (MarchRProject or MarchRDataset) The project or dataset to retrieve values from.
@@ -580,9 +580,9 @@ get_values.MarchRProject <- function(proj) {
   return(values)
 }
 
-########################################################################
+#################
 # get_matrix() method definition
-########################################################################
+#################
 
 #' Get a matrix object from a MarchRDataset or MarchRProject
 #' @param proj (MarchRDataset; MarchRProject) The project or dataset to get the matrix from.

@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # add_feature_metadata() method definition
-########################################################################
+#################
 
 #' Add feature metadata to a  project.
 #' @param proj (MarchRDataset or MarchRProject) Object to add metadata to.
@@ -77,9 +77,9 @@ add_feature_metadata.MarchRProject <- function(
   return(proj)
 }
 
-########################################################################
+#################
 # get_feature_metadata() method definition
-########################################################################
+#################
 
 #' Get feature metadata
 #'

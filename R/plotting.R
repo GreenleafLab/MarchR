@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # Continuous color palettes (ArchR-compatible)
-########################################################################
+#################
 
 #' ArchR-compatible continuous color palettes
 #'
