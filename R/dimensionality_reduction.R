@@ -91,6 +91,66 @@ project.default <- function(x, mat, ...) {
 }
 
 #################
+# Shared DimReduction helpers
+#################
+
+#' Filter embedding dimensions correlated with sequencing depth
+#'
+#' Removes columns from a cells x dimensions embedding matrix whose absolute
+#' correlation with sequencing depth exceeds \code{cor_cutoff}. Matches ArchR's
+#' \code{getReducedDims(corCutOff)} preprocessing.
+#'
+#' @param embedding (matrix) Cells x dimensions embedding matrix.
+#' @param dim_reduction (DimReduction) DimReduction object containing
+#'   \code{fitted_params$depth_correlations}.
+#' @param cor_cutoff (numeric) Maximum absolute correlation with sequencing
+#'   depth. Dimensions exceeding this are removed. Set to 1 to skip filtering.
+#' @param dims_to_use (integer or NULL) If not NULL, subset
+#'   \code{depth_correlations} to these indices before filtering.
+#' @param verbose (logical) Whether to log filtered dimension count.
+#' @return The embedding matrix with correlated dimensions removed.
+#' @keywords internal
+#' @noRd
+.apply_cor_cutoff <- function(
+  embedding,
+  dim_reduction,
+  cor_cutoff = 0.75,
+  dims_to_use = NULL,
+  verbose = FALSE
+) {
+  if (cor_cutoff >= 1) return(embedding)
+
+  depth_corrs <- dim_reduction$fitted_params$depth_correlations
+  if (is.null(depth_corrs)) {
+    warning(
+      "cor_cutoff < 1 but no depth_correlations found in DimReduction. ",
+      "Skipping depth-correlation filtering. ",
+      "Re-run IterativeLSI()/PCA() to store depth correlations.",
+      call. = FALSE
+    )
+    return(embedding)
+  }
+
+  if (!is.null(dims_to_use)) {
+    depth_corrs <- depth_corrs[dims_to_use]
+  }
+
+  dims_to_keep <- which(abs(depth_corrs) <= cor_cutoff)
+  n_filtered <- ncol(embedding) - length(dims_to_keep)
+  if (n_filtered > 0) {
+    if (verbose) {
+      log_progress(sprintf(
+        "Filtering %d dimensions correlated > %g with sequencing depth",
+        n_filtered, cor_cutoff
+      ))
+    }
+    embedding <- embedding[, dims_to_keep, drop = FALSE]
+  }
+
+  embedding
+}
+
+#################
 # Helper function for adding DimReduction results as assays
 #################
 
@@ -912,6 +972,7 @@ project.LSI <- function(x, mat, threads = 1L, ...) {
   if (length(fitted_params$pcs_to_keep) != ncol(res)) {
     res <- res[, fitted_params$pcs_to_keep, drop = FALSE]
   }
+
   return(res)
 }
 
@@ -931,6 +992,11 @@ project_test <- function(mat, ...) {
 #' @param n_iterations (int) The number of LSI iterations to perform.
 #' @param feature_selection_method (function) Method to use for selecting features for LSI.
 #' Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
+#' @param scale_dims (logical) Whether to apply row-wise z-score scaling to
+#'   the LSI embedding. When \code{TRUE} (default, matching ArchR), each cell's
+#'   coordinates are z-scored across dimensions so no single PC dominates
+#'   distance-based operations. Applied both during intermediate clustering
+#'   (affecting feature selection) and to the final stored embeddings.
 #' @param cluster_method (function) Method to use for clustering the post-SVD matrix.
 #' The user can pass in partial parameters to the cluster method, such as by passing
 #' `cluster_cells_graph(mat, graph_to_cluster_method = cluster_graph_louvain(resolution = 0.5))` into `cluster_method`.
@@ -1029,6 +1095,7 @@ IterativeLSI <- function(
   binarize = FALSE,
   n_dimensions = 50L,
   corr_cutoff = 1,
+  scale_dims = TRUE,
   cluster_method = cluster_cells_graph,
   threads = 1L,
   verbose = FALSE,
@@ -1048,6 +1115,7 @@ IterativeLSI.default <- function(
   binarize = FALSE,
   n_dimensions = 50L,
   corr_cutoff = 1,
+  scale_dims = TRUE,
   cluster_method = cluster_cells_graph,
   threads = 1L,
   verbose = FALSE
@@ -1058,6 +1126,7 @@ IterativeLSI.default <- function(
   assert_is_wholenumber(n_iterations)
   assert_is_wholenumber(threads)
   assert_for(verbose, "logical")
+  assert_for(scale_dims, "logical")
 
   # Binarize for both LSI and feature selection
   if (binarize) {
@@ -1165,7 +1234,10 @@ IterativeLSI.default <- function(
     if (verbose) {
       log_progress("Clustering LSI results")
     }
-    clustering_res <- lsi_embeddings %>%
+    # Scale dimensions before clustering to equalize PC contributions
+    # (matching ArchR's scaleDims behavior in addIterativeLSI)
+    cluster_input <- if (scale_dims) .scale_dims(lsi_embeddings) else lsi_embeddings
+    clustering_res <- cluster_input %>%
       partial_apply(
         cluster_method,
         threads = threads,
@@ -1182,6 +1254,15 @@ IterativeLSI.default <- function(
   if (verbose) {
     log_progress("Finished running Iterative LSI")
   }
+
+  # Apply scale_dims to final embeddings so the stored result is ready for
+  # direct use by downstream functions (clustering, UMAP, imputation)
+  # without needing retrieval-time scaling
+  if (scale_dims) {
+    lsi_embeddings <- .scale_dims(lsi_embeddings)
+  }
+
+  fitted_params$scale_dims <- scale_dims
   fitted_params$n_dimensions <- ncol(lsi_embeddings)
   fitted_params$depth_correlations <- lsi_dimred$fitted_params$depth_correlations
   dim_reduction <- DimReduction(
@@ -1268,6 +1349,12 @@ project.IterativeLSI <- function(
   if (length(iter_info$pcs_to_keep[[1]]) != ncol(res)) {
     res <- res[, iter_info$pcs_to_keep[[1]], drop = FALSE]
   }
+
+  # Apply scale_dims to match the stored embedding
+  if (isTRUE(fitted_params$scale_dims)) {
+    res <- .scale_dims(res)
+  }
+
   return(res)
 }
 
@@ -1289,6 +1376,7 @@ IterativeLSI.MarchRProject <- function(
   lsi_method = 2,
   n_dimensions = 50L,
   corr_cutoff = 1,
+  scale_dims = TRUE,
   cluster_method = cluster_cells_graph,
   overwrite = FALSE,
   threads = 1L,
@@ -1309,6 +1397,7 @@ IterativeLSI.MarchRProject <- function(
     lsi_method = lsi_method,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
+    scale_dims = scale_dims,
     cluster_method = cluster_method,
     threads = threads,
     verbose = verbose
