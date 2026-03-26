@@ -148,43 +148,16 @@ add_impute_weights <- function(
 
   # Remove dimensions that correlate with sequencing depth, which would
   # cause the KNN graph to reflect technical variation rather than biology
-  if (cor_cutoff < 1) {
-    dim_reduction <- get_dim_reduction(proj, embedding_name)
-    depth_corrs <- dim_reduction$fitted_params$depth_correlations
-    if (!is.null(depth_corrs)) {
-      # If dims_to_use was applied, subset correlations to match
-      if (!is.null(dims_to_use)) {
-        depth_corrs <- depth_corrs[dims_to_use]
-      }
-      dims_to_keep <- which(abs(depth_corrs) <= cor_cutoff)
-      n_filtered <- ncol(mat_dr) - length(dims_to_keep)
-      if (n_filtered > 0) {
-        if (verbose) {
-          message(sprintf(
-            "Filtering %d dimensions correlated > %g with sequencing depth",
-            n_filtered, cor_cutoff
-          ))
-        }
-        mat_dr <- mat_dr[, dims_to_keep, drop = FALSE]
-      }
-    } else {
-      warning(
-        "cor_cutoff < 1 but no depth_correlations found in DimReduction '",
-        embedding_name, "'. Skipping depth-correlation filtering. ",
-        "Re-run LSI()/IterativeLSI() to store depth correlations.",
-        call. = FALSE
-      )
-    }
-  }
+  dim_reduction <- get_dim_reduction(proj, embedding_name)
+  mat_dr <- .apply_cor_cutoff(
+    mat_dr, dim_reduction, cor_cutoff,
+    dims_to_use = dims_to_use, verbose = verbose
+  )
 
   # Z-score each cell's embedding across dimensions so that no single
   # component dominates KNN distance. Matches ArchR's .scaleDims() behavior.
   if (scale_dims) {
-    row_means <- rowMeans(mat_dr)
-    row_sds <- apply(mat_dr, 1, stats::sd)
-    # Avoid division by zero for cells with constant embedding values
-    row_sds[row_sds == 0] <- 1
-    mat_dr <- (mat_dr - row_means) / row_sds
+    mat_dr <- .scale_dims(mat_dr)
   }
 
   n_cells <- nrow(mat_dr)
