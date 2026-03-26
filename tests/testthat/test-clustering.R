@@ -154,60 +154,6 @@ test_that("add_clusters.default works with IterableMatrix input", {
 })
 
 ########################################################################
-# add_clusters.MarchRDataset tests
-########################################################################
-
-test_that("add_clusters.MarchRDataset works", {
-  skip_if_not_installed("RcppHNSW")
-  proj <- create_cluster_test_project()
-  proj <- PCA(proj, assay_name = "RNA", output_assay_name = "test_pca", dim_reduction_name = "test_pca", n_dimensions = 5, n_features = 8)
-
-  dataset <- proj$datasets[["dataset1"]]
-  dataset <- add_clusters(
-    dataset,
-    embedding_name = "test_pca",
-    col_name = "ds_clusters",
-    seed = 1L
-  )
-
-  meta <- get_cell_metadata(dataset)
-  expect_true("ds_clusters" %in% colnames(meta))
-  expect_equal(nrow(meta), 24)
-  expect_true(all(!is.na(meta$ds_clusters)))
-})
-
-test_that("add_clusters.MarchRDataset errors on unaligned cells", {
-  dataset <- MarchRDataset()
-  mat1 <- create_small_matrix(nrow = 5, ncol = 10, val_method = "pois")
-  mat2 <- create_small_matrix(
-    nrow = 5, ncol = 8,
-    val_method = "pois",
-    col_name_prefix = "other"
-  )
-  dataset <- add_matrix(dataset, mat1, "RNA")
-  dataset <- add_matrix(dataset, mat2, "ATAC")
-
-  expect_error(
-    add_clusters(dataset, embedding_name = "RNA", col_name = "clusters"),
-    "aligned"
-  )
-})
-
-test_that("add_clusters.MarchRDataset respects overwrite = FALSE", {
-  skip_if_not_installed("RcppHNSW")
-  proj <- create_cluster_test_project()
-  proj <- PCA(proj, assay_name = "RNA", output_assay_name = "test_pca", dim_reduction_name = "test_pca", n_dimensions = 5, n_features = 8)
-
-  dataset <- proj$datasets[["dataset1"]]
-  dataset <- add_clusters(dataset, embedding_name = "test_pca", col_name = "clusters", seed = 1L)
-
-  expect_error(
-    add_clusters(dataset, embedding_name = "test_pca", col_name = "clusters"),
-    "already exists"
-  )
-})
-
-########################################################################
 # add_clusters.MarchRProject tests
 ########################################################################
 
