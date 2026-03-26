@@ -33,7 +33,7 @@ create_marker_test_project <- function() {
   proj <- add_gene_score_matrix(
     proj,
     genes = genes,
-    chromosome_sizes = chrom_sizes,
+    chrom_sizes = chrom_sizes,
     blacklist = FALSE,
     output_assay_name = "GeneScoreMatrix"
   )
@@ -387,7 +387,7 @@ test_that("get_marker_features works with multi-dataset project", {
   proj <- add_gene_score_matrix(
     proj,
     genes = genes,
-    chromosome_sizes = chrom_sizes,
+    chrom_sizes = chrom_sizes,
     blacklist = FALSE
   )
 

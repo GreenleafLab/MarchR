@@ -4,7 +4,7 @@
 \alias{add_tile_matrix}
 \alias{add_tile_matrix.MarchRDataset}
 \alias{add_tile_matrix.MarchRProject}
-\title{Add a tile matrix/matrices given specified fragments}
+\title{Add a tile matrix from fragment data}
 \usage{
 \method{add_tile_matrix}{MarchRDataset}(
   proj,
@@ -17,6 +17,7 @@
   exclude_chr = c("chrM", "chrY"),
   tile_size = 500,
   mode = c("insertions", "fragments"),
+  overwrite = TRUE,
   return_matrix = FALSE,
   ...
 )
@@ -32,55 +33,60 @@
   exclude_chr = c("chrM", "chrY"),
   tile_size = 500,
   mode = c("insertions", "fragments"),
+  overwrite = TRUE,
   return_matrix = FALSE,
   ...
 )
 }
 \arguments{
-\item{proj}{MarchRProject/MarchRDataset}
+\item{proj}{(MarchRProject or MarchRDataset) Object containing fragments.}
 
-\item{frags_name}{(character) The name of the fragment assay to use for the tile matrix.
-If there is only one fragment assay in the dataset/project and \code{frag_name} is not provided, it will be used.
-If there are multiple fragment assays, \code{frag_name} must be provided.}
+\item{frags_name}{(character) Fragment assay name. Auto-selected if only one
+exists.}
 
-\item{output_assay_name}{(character) Name of the assay to store the tile matrix in.
-If not provided, defaults to "TileMatrix".}
+\item{output_assay_name}{(character) Assay name for the tile matrix. Default:
+\code{"TileMatrix"}.}
 
-\item{genome}{(Genome; optional) The genome object to use for grabbing chromosome sizes, and blacklist regions.}
+\item{genome}{(Genome; optional) Genome object for chromosome sizes and
+blacklist. Required for MarchRDataset when \code{chrom_sizes} or
+\code{blacklist = TRUE} are not provided explicitly.}
 
-\item{ranges}{(GRanges; optional) The genomic ranges to use for the tile matrix.
-Ignores tile_size, blacklist, exclude_chr, and binarize if given.}
+\item{ranges}{(data.frame; optional) Genomic ranges for tiling. If provided,
+\code{tile_size}, \code{blacklist}, \code{exclude_chr}, and
+\code{chrom_sizes} are ignored.}
 
-\item{blacklist}{(Granges; boolean) A set of genomic ranges to exclude from the tile matrix. If
-is instead \code{TRUE}, uses the \code{blacklist} from the \code{Genome} object in the project.  If \code{FALSE}, no blacklist is applied.}
+\item{blacklist}{(logical, data.frame, or GRanges) Blacklist regions to
+exclude. \code{TRUE} retrieves from genome/project; \code{FALSE} skips.}
 
-\item{chrom_sizes}{(data.frame; optional) A data frame with chromosome sizes to use for the tile matrix.
-If not provided, uses the chromosome sizes from the \code{Genome} object in the project.}
+\item{chrom_sizes}{(data.frame; optional) Chromosome sizes. If not provided,
+uses genome/project chromosome sizes.}
 
-\item{exclude_chr}{(character) A character vector of chromosome names to exclude from the tile matrix.}
+\item{exclude_chr}{(character) Chromosomes to exclude. Default:
+\code{c("chrM", "chrY")}.}
 
-\item{tile_size}{(numeric) The size of the tiles used for binning counts in the "TileMatrix".}
+\item{tile_size}{(numeric) Tile width in base pairs. Default: 500.}
 
-\item{mode}{(factor) One of \code{insertions} or \code{fragments}.  If \code{insertions}, start and end coordinates are separately overlapped with
-each tile.  If \code{fragments}, the each fragment can contribute at most 1 count to each tile, even if both the start and end coordinates overlap.}
+\item{mode}{(character) One of \code{"insertions"} or \code{"fragments"}.}
 
-\item{return_matrix}{(boolean) If \code{TRUE}, returns the tile matrix as a \code{IterableMatrix} objects instead of adding it to the project/dataset.
-Within the MarchRProject context, this will instead return a names list of \code{IterableMatrix} objects, one for each dataset.}
+\item{overwrite}{(logical) If \code{TRUE}, overwrite an existing assay with
+the same name. Default: \code{TRUE}.}
+
+\item{return_matrix}{(logical) If \code{TRUE}, returns the \code{IterableMatrix}
+instead of adding it to the object.}
 
 \item{...}{Additional arguments passed to \code{BPCells::tile_matrix()}.}
 
-\item{dataset_names}{(character) A vector of dataset names to take the fragments from, and to
-add the tile matrix to.  If not provided, uses all datasets in the project.}
+\item{dataset_names}{(character) Datasets to process. Defaults to all
+datasets with fragments.}
 }
 \value{
-If \code{return_matrix} is \code{TRUE}, returns a \code{IterableMatrix} object containing the tile matrix. or a list of \code{IterableMatrix} objects if
-proj is a \code{MarchRProject}.  Otherwise, returns \code{proj} with the tile matrix/matrices added as an assay.
-
-A \code{MarchRDataset}/\code{MarchRProject} object with a new assay containing the tile matrix.
+Modified object with tile matrix assay, or an \code{IterableMatrix}
+if \code{return_matrix = TRUE}.
 }
 \description{
-Add a tile matrix/matrices given specified fragments
+Add a tile matrix from fragment data
 }
 \details{
-Calls \code{BPCells::tile_matrix()} to convert each \code{IterableMatrix} object into a tile matrix.
+Wraps \code{BPCells::tile_matrix()} to produce a tiles x cells
+count matrix from fragment data.
 }
