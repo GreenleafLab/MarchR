@@ -46,6 +46,7 @@
   min_dist = 0.4,
   metric = "cosine",
   n_components = 2L,
+  cor_cutoff = 0.75,
   seed = 1L,
   store_as_matrix = FALSE,
   overwrite = FALSE,
@@ -98,6 +99,11 @@ columns or assays.}
 
 \item{dataset_names}{(character) Names of datasets to include. Defaults to
 all datasets.}
+
+\item{cor_cutoff}{(numeric) Maximum absolute correlation with sequencing
+depth allowed per dimension. Dimensions exceeding this are removed before
+UMAP computation. Default is 0.75, matching ArchR's
+\code{getReducedDims(corCutOff = 0.75)}.}
 }
 \value{
 A matrix of UMAP coordinates (cells x \code{n_components}) with
