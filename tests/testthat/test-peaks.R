@@ -1,0 +1,837 @@
+# Copyright 2025 MarchRProjects contributors
+#
+# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
+# option. This file may not be copied, modified, or distributed
+# except according to those terms.
+
+########################################################################
+# Test helper
+########################################################################
+
+#' Build a MarchRProject with fragments, cluster metadata, and group coverages
+#' for peak calling tests.
+create_peaks_test_project <- function(
+  n_cells_per_dataset = 80,
+  n_datasets = 2,
+  n_clusters = 3
+) {
+  proj <- MarchRProject()
+
+  all_cells <- character(0)
+
+  for (i in seq_len(n_datasets)) {
+    prefix <- paste0("cell_", i)
+    n_cells <- n_cells_per_dataset
+
+    # Build fragments spanning multiple chromosomes
+    frag_list <- list()
+    for (cell_idx in seq_len(n_cells)) {
+      cell_name <- paste0(prefix, "_", cell_idx)
+      # Place fragments on chr1 and chr2
+      frags <- tibble::tibble(
+        chr = rep(c("chr1", "chr2"), each = 10),
+        start = as.integer(c(seq(100, 1000, length.out = 10),
+                              seq(200, 2000, length.out = 10))),
+        end = start + sample(100:300, 20, replace = TRUE),
+        cell_id = cell_name
+      )
+      frag_list <- c(frag_list, list(frags))
+    }
+    frags_df <- do.call(rbind, frag_list)
+    frags <- frags_df %>% as("IterableFragments")
+
+    # Build dataset with RNA matrix and fragments
+    mat <- create_small_matrix(
+      nrow = 5, ncol = n_cells,
+      val_method = "pois",
+      row_name_prefix = "gene",
+      col_name_prefix = prefix
+    )
+    dataset <- MarchRDataset()
+    dataset <- add_matrix(dataset, mat, mat_name = "RNA")
+    dataset <- add_fragments(dataset, frags, "fragments")
+
+    # Add cluster metadata
+    cell_names <- paste0(prefix, "_", seq_len(n_cells))
+    cluster_labels <- paste0("C", rep(seq_len(n_clusters),
+                                       length.out = n_cells))
+    sample_labels <- paste0("S", rep(seq_len(2), length.out = n_cells))
+    metadata <- data.frame(
+      clusters = cluster_labels,
+      Sample = sample_labels,
+      row.names = cell_names,
+      stringsAsFactors = FALSE
+    )
+    dataset$cell_metadata <- metadata
+    all_cells <- c(all_cells, cell_names)
+
+    proj <- insert_dataset(proj, dataset,
+                           dataset_name = paste0("dataset_", i))
+  }
+
+  # Add chromosome sizes to genome
+  proj$genome$chromosome_size <- c(chr1 = 10000L, chr2 = 20000L)
+
+  # Add gene annotations for peak annotation tests
+  proj$genome$annotations[["genes"]] <- tibble::tibble(
+    chr = c("chr1", "chr1", "chr2"),
+    start = c(100L, 5000L, 500L),
+    end = c(2000L, 7000L, 3000L),
+    strand = c("+", "-", "+"),
+    gene_name = c("GENE1", "GENE2", "GENE3")
+  )
+
+  # Add group coverages (pre-computed so peak tests don't depend on
+  # add_group_coverages internals)
+  all_cell_names <- unlist(
+    lapply(names(proj$datasets), function(ds) {
+      cell_names(proj$datasets[[ds]])
+    }),
+    use.names = FALSE
+  )
+  cluster_vec <- unlist(
+    lapply(names(proj$datasets), function(ds) {
+      meta <- proj$datasets[[ds]]$cell_metadata
+      setNames(meta$clusters, rownames(meta))
+    }),
+    use.names = FALSE
+  )
+  names(cluster_vec) <- all_cell_names
+
+  # Build group coverages manually: 2 replicates per cluster
+  group_cov <- list()
+  for (cl in unique(cluster_vec)) {
+    cl_cells <- names(cluster_vec[cluster_vec == cl])
+    half <- ceiling(length(cl_cells) / 2)
+    group_cov[[cl]] <- list(
+      Rep1 = cl_cells[seq_len(half)],
+      Rep2 = cl_cells[(half + 1):length(cl_cells)]
+    )
+  }
+  proj$group_coverages[["clusters"]] <- group_cov
+
+  proj
+}
+
+
+########################################################################
+# Internal: .overlaps_any()
+########################################################################
+
+test_that(".overlaps_any detects overlapping intervals", {
+  # Query: [100, 300), Subject: [200, 400) -> overlaps
+  result <- MarchR:::.overlaps_any(
+    q_chr = "chr1", q_start = 100L, q_end = 300L,
+    s_chr = "chr1", s_start = 200L, s_end = 400L
+  )
+  expect_true(result)
+})
+
+test_that(".overlaps_any returns FALSE for non-overlapping intervals", {
+  # Query: [100, 200), Subject: [300, 400) -> no overlap
+  result <- MarchR:::.overlaps_any(
+    q_chr = "chr1", q_start = 100L, q_end = 200L,
+    s_chr = "chr1", s_start = 300L, s_end = 400L
+  )
+  expect_false(result)
+})
+
+test_that(".overlaps_any returns FALSE for adjacent intervals", {
+  # [100, 200) and [200, 300) are adjacent, not overlapping (end-exclusive)
+  result <- MarchR:::.overlaps_any(
+    q_chr = "chr1", q_start = 100L, q_end = 200L,
+    s_chr = "chr1", s_start = 200L, s_end = 300L
+  )
+  expect_false(result)
+})
+
+test_that(".overlaps_any handles different chromosomes", {
+  result <- MarchR:::.overlaps_any(
+    q_chr = "chr1", q_start = 100L, q_end = 300L,
+    s_chr = "chr2", s_start = 100L, s_end = 300L
+  )
+  expect_false(result)
+})
+
+test_that(".overlaps_any handles multiple queries and subjects", {
+  result <- MarchR:::.overlaps_any(
+    q_chr = c("chr1", "chr1", "chr2"),
+    q_start = c(100L, 500L, 100L),
+    q_end = c(200L, 600L, 200L),
+    s_chr = c("chr1", "chr2"),
+    s_start = c(150L, 150L),
+    s_end = c(250L, 250L)
+  )
+  # chr1:[100,200) overlaps chr1:[150,250) -> TRUE
+  # chr1:[500,600) does NOT overlap chr1:[150,250) -> FALSE
+  # chr2:[100,200) overlaps chr2:[150,250) -> TRUE
+  expect_equal(result, c(TRUE, FALSE, TRUE))
+})
+
+test_that(".overlaps_any handles empty query", {
+  result <- MarchR:::.overlaps_any(
+    q_chr = character(0), q_start = integer(0), q_end = integer(0),
+    s_chr = "chr1", s_start = 100L, s_end = 200L
+  )
+  expect_length(result, 0)
+  expect_type(result, "logical")
+})
+
+test_that(".overlaps_any handles empty subject", {
+  result <- MarchR:::.overlaps_any(
+    q_chr = c("chr1", "chr1"), q_start = c(100L, 300L), q_end = c(200L, 400L),
+    s_chr = character(0), s_start = integer(0), s_end = integer(0)
+  )
+  expect_equal(result, c(FALSE, FALSE))
+})
+
+
+########################################################################
+# Internal: .count_replicate_overlaps()
+########################################################################
+
+test_that(".count_replicate_overlaps counts correctly", {
+  candidates <- tibble::tibble(
+    chr = c("chr1", "chr1", "chr2"),
+    start = c(100L, 500L, 100L),
+    end = c(200L, 600L, 200L)
+  )
+
+  # Rep1 has peaks overlapping candidates 1 and 3
+  # Rep2 has peaks overlapping candidate 1 only
+  all_peaks <- tibble::tibble(
+    chr = c("chr1", "chr2", "chr1"),
+    start = c(150L, 120L, 150L),
+    end = c(250L, 220L, 250L),
+    replicate = c("Rep1", "Rep1", "Rep2")
+  )
+
+  counts <- MarchR:::.count_replicate_overlaps(candidates, all_peaks, "replicate")
+  # Candidate 1 (chr1:100-200): overlaps Rep1 and Rep2 -> 2
+  # Candidate 2 (chr1:500-600): overlaps none -> 0
+  # Candidate 3 (chr2:100-200): overlaps Rep1 -> 1
+  expect_equal(counts, c(2L, 0L, 1L))
+})
+
+test_that(".count_replicate_overlaps handles single replicate", {
+  candidates <- tibble::tibble(
+    chr = "chr1", start = 100L, end = 200L
+  )
+  all_peaks <- tibble::tibble(
+    chr = "chr1", start = 150L, end = 250L,
+    replicate = "Rep1"
+  )
+  counts <- MarchR:::.count_replicate_overlaps(candidates, all_peaks, "replicate")
+  expect_equal(counts, 1L)
+})
+
+test_that(".count_replicate_overlaps returns zeros when no overlaps", {
+  candidates <- tibble::tibble(
+    chr = "chr1", start = 100L, end = 200L
+  )
+  all_peaks <- tibble::tibble(
+    chr = "chr1", start = 500L, end = 600L,
+    replicate = "Rep1"
+  )
+  counts <- MarchR:::.count_replicate_overlaps(candidates, all_peaks, "replicate")
+  expect_equal(counts, 0L)
+})
+
+
+########################################################################
+# Internal: .annotate_peaks()
+########################################################################
+
+test_that(".annotate_peaks labels promoter peaks correctly", {
+  proj <- MarchRProject()
+  # Gene on chr1:100-2000, strand +, so TSS = 100
+  # Promoter region default: 2000 upstream, 100 downstream -> [0, 200)
+  proj$genome$annotations[["genes"]] <- tibble::tibble(
+    chr = "chr1",
+    start = 100L,
+    end = 2000L,
+    strand = "+",
+    gene_name = "GENE1"
+  )
+
+  peak_set <- tibble::tibble(
+    chr = "chr1",
+    start = 50L,   # midpoint = 75, within [0, 200) promoter
+    end = 100L
+  )
+
+  result <- MarchR:::.annotate_peaks(proj, peak_set, promoter_region = c(2000L, 100L))
+  expect_equal(result$peakType, "Promoter")
+})
+
+test_that(".annotate_peaks labels intronic peaks correctly", {
+  proj <- MarchRProject()
+  proj$genome$annotations[["genes"]] <- tibble::tibble(
+    chr = "chr1",
+    start = 1000L,
+    end = 5000L,
+    strand = "+",
+    gene_name = "GENE1"
+  )
+
+  # Peak midpoint at 3000, inside gene body [1000, 5000) but far from TSS=1000
+  # Promoter is [0, 1100) with default (2000, 100)
+  # midpoint 3000 is NOT in promoter, but IS in gene body -> Intronic
+  peak_set <- tibble::tibble(
+    chr = "chr1",
+    start = 2900L,
+    end = 3100L
+  )
+
+  result <- MarchR:::.annotate_peaks(proj, peak_set, promoter_region = c(2000L, 100L))
+  expect_equal(result$peakType, "Intronic")
+})
+
+test_that(".annotate_peaks labels distal peaks correctly", {
+  proj <- MarchRProject()
+  proj$genome$annotations[["genes"]] <- tibble::tibble(
+    chr = "chr1",
+    start = 1000L,
+    end = 2000L,
+    strand = "+",
+    gene_name = "GENE1"
+  )
+
+  # Peak midpoint at 50000, far from any gene
+  peak_set <- tibble::tibble(
+    chr = "chr1",
+    start = 49900L,
+    end = 50100L
+  )
+
+  result <- MarchR:::.annotate_peaks(proj, peak_set, promoter_region = c(2000L, 100L))
+  expect_equal(result$peakType, "Distal")
+})
+
+test_that(".annotate_peaks returns unchanged peak_set when no annotations", {
+  proj <- MarchRProject()
+  peak_set <- tibble::tibble(
+    chr = "chr1", start = 100L, end = 200L
+  )
+
+  result <- MarchR:::.annotate_peaks(proj, peak_set)
+  expect_false("peakType" %in% names(result))
+  expect_equal(nrow(result), 1)
+})
+
+test_that(".annotate_peaks promoter overrides intronic", {
+  proj <- MarchRProject()
+  # Gene on chr1:0-10000, strand +, TSS=0
+  # Promoter: [0, 100) with promoter_region = c(2000, 100)
+  # Actually promoter is [max(0 - 2000, 0), 0 + 100) = [0, 100)
+  proj$genome$annotations[["genes"]] <- tibble::tibble(
+    chr = "chr1",
+    start = 0L,
+    end = 10000L,
+    strand = "+",
+    gene_name = "GENE1"
+  )
+
+  # Peak midpoint at 50, inside both gene body AND promoter
+  peak_set <- tibble::tibble(
+    chr = "chr1",
+    start = 0L,
+    end = 100L
+  )
+
+  result <- MarchR:::.annotate_peaks(proj, peak_set, promoter_region = c(2000L, 100L))
+  # Promoter should override Intronic
+
+  expect_equal(result$peakType, "Promoter")
+})
+
+
+########################################################################
+# Internal: .build_reproducible_peak_set()
+########################################################################
+
+test_that(".build_reproducible_peak_set filters by reproducibility", {
+  # Simulate peaks from 2 replicates for one group
+  # Peak at chr1:100-600 appears in both replicates
+  # Peak at chr1:5000-5500 appears in only Rep1
+  all_peaks <- tibble::tibble(
+    chr = c("chr1", "chr1", "chr1"),
+    start = c(100L, 5000L, 100L),
+    end = c(600L, 5500L, 600L),
+    enrichment = c(10, 5, 8),
+    group_name = "C1",
+    replicate = c("C1_Rep1", "C1_Rep1", "C1_Rep2")
+  )
+
+  group_cov <- list(
+    C1 = list(
+      Rep1 = paste0("cell_", 1:50),
+      Rep2 = paste0("cell_", 51:100)
+    )
+  )
+
+  result <- MarchR:::.build_reproducible_peak_set(
+    all_peaks = all_peaks,
+    group_coverages = group_cov,
+    reproducibility = 2L,
+    max_peaks = 150000L,
+    peaks_per_cell = 500L,
+    min_cells = 1L,
+    peak_method = "tiles",
+    verbose = FALSE
+  )
+
+  # Only the reproducible peak (chr1:100-600) should survive
+  expect_true(nrow(result) >= 1)
+  # The non-reproducible peak should be filtered out
+  expect_false(any(result$start == 5000L))
+})
+
+test_that(".build_reproducible_peak_set respects max_peaks", {
+  # Create many peaks
+  n_peaks <- 100
+  all_peaks <- tibble::tibble(
+    chr = "chr1",
+    start = as.integer(seq(0, by = 1000, length.out = n_peaks)),
+    end = start + 500L,
+    enrichment = runif(n_peaks, 1, 20),
+    group_name = "C1",
+    replicate = rep(c("C1_Rep1", "C1_Rep2"), length.out = n_peaks)
+  )
+
+  group_cov <- list(
+    C1 = list(
+      Rep1 = paste0("cell_", 1:50),
+      Rep2 = paste0("cell_", 51:100)
+    )
+  )
+
+  result <- MarchR:::.build_reproducible_peak_set(
+    all_peaks = all_peaks,
+    group_coverages = group_cov,
+    reproducibility = 1L,
+    max_peaks = 10L,
+    peaks_per_cell = 500L,
+    min_cells = 1L,
+    peak_method = "tiles",
+    verbose = FALSE
+  )
+
+  expect_true(nrow(result) <= 10)
+})
+
+test_that(".build_reproducible_peak_set skips groups below min_cells", {
+  all_peaks <- tibble::tibble(
+    chr = "chr1",
+    start = 100L,
+    end = 600L,
+    enrichment = 10,
+    group_name = "C1",
+    replicate = "C1_Rep1"
+  )
+
+  # Only 5 cells in the group
+  group_cov <- list(
+    C1 = list(Rep1 = paste0("cell_", 1:5))
+  )
+
+  result <- MarchR:::.build_reproducible_peak_set(
+    all_peaks = all_peaks,
+    group_coverages = group_cov,
+    reproducibility = 1L,
+    max_peaks = 150000L,
+    peaks_per_cell = 500L,
+    min_cells = 25L,
+    peak_method = "tiles",
+    verbose = FALSE
+  )
+
+  expect_equal(nrow(result), 0)
+})
+
+test_that(".build_reproducible_peak_set returns expected columns", {
+  all_peaks <- tibble::tibble(
+    chr = "chr1",
+    start = c(100L, 100L),
+    end = c(600L, 600L),
+    enrichment = c(10, 8),
+    group_name = "C1",
+    replicate = c("C1_Rep1", "C1_Rep2")
+  )
+
+  group_cov <- list(
+    C1 = list(
+      Rep1 = paste0("cell_", 1:50),
+      Rep2 = paste0("cell_", 51:100)
+    )
+  )
+
+  result <- MarchR:::.build_reproducible_peak_set(
+    all_peaks = all_peaks,
+    group_coverages = group_cov,
+    reproducibility = 1L,
+    max_peaks = 150000L,
+    peaks_per_cell = 500L,
+    min_cells = 1L,
+    peak_method = "tiles",
+    verbose = FALSE
+  )
+
+  expect_true(all(c("chr", "start", "end") %in% names(result)))
+  expect_true("group_name" %in% names(result))
+  expect_true("reproducibility" %in% names(result))
+  expect_true("groupScoreQuantile" %in% names(result))
+})
+
+
+########################################################################
+# get_peak_set()
+########################################################################
+
+test_that("get_peak_set returns stored peak set", {
+  proj <- MarchRProject()
+  proj$peak_set <- tibble::tibble(
+    chr = "chr1", start = 100L, end = 600L,
+    group_name = "C1", groupScoreQuantile = 1.0,
+    reproducibility = 2L
+  )
+
+  result <- get_peak_set(proj)
+  expect_s3_class(result, "tbl_df")
+  expect_equal(nrow(result), 1)
+})
+
+test_that("get_peak_set errors when no peak set", {
+  proj <- MarchRProject()
+  expect_error(get_peak_set(proj), "No peak set found")
+})
+
+test_that("get_peak_set errors on empty peak set", {
+  proj <- MarchRProject()
+  proj$peak_set <- tibble::tibble(
+    chr = character(0), start = integer(0), end = integer(0)
+  )
+  expect_error(get_peak_set(proj), "No peak set found")
+})
+
+
+########################################################################
+# add_reproducible_peak_set() — tiles method
+########################################################################
+
+test_that("add_reproducible_peak_set works with tiles method", {
+  proj <- create_peaks_test_project()
+
+  result <- add_reproducible_peak_set(
+    proj,
+    group_by = "clusters",
+    peak_method = "tiles",
+    reproducibility = 1L,
+    min_cells = 1L,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  expect_s3_class(result, "MarchRProject")
+  expect_false(is.null(result$peak_set))
+  expect_true(nrow(result$peak_set) > 0)
+  expect_true(all(c("chr", "start", "end") %in% names(result$peak_set)))
+})
+
+test_that("add_reproducible_peak_set tiles method respects exclude_chr", {
+  proj <- create_peaks_test_project()
+
+  result <- add_reproducible_peak_set(
+    proj,
+    group_by = "clusters",
+    peak_method = "tiles",
+    reproducibility = 1L,
+    min_cells = 1L,
+    exclude_chr = "chr2",
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  peak_set <- result$peak_set
+  expect_false("chr2" %in% peak_set$chr)
+})
+
+test_that("add_reproducible_peak_set tiles method caps via max_peaks", {
+  proj <- create_peaks_test_project()
+
+  result <- add_reproducible_peak_set(
+    proj,
+    group_by = "clusters",
+    peak_method = "tiles",
+    reproducibility = 1L,
+    max_peaks = 5L,
+    min_cells = 1L,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  # max_peaks limits per-group peaks; final count depends on merging
+  # but should be reasonably small
+  expect_true(nrow(result$peak_set) <= 5 * 3 + 5) # rough bound
+})
+
+test_that("add_reproducible_peak_set prints messages when verbose", {
+  proj <- create_peaks_test_project()
+
+  expect_message(
+    add_reproducible_peak_set(
+      proj,
+      group_by = "clusters",
+      peak_method = "tiles",
+      reproducibility = 1L,
+      min_cells = 1L,
+      exclude_chr = character(0),
+      blacklist = FALSE,
+      verbose = TRUE
+    ),
+    "Calling peaks"
+  )
+})
+
+test_that("add_reproducible_peak_set annotates peaks when genes available", {
+  proj <- create_peaks_test_project()
+
+  result <- add_reproducible_peak_set(
+    proj,
+    group_by = "clusters",
+    peak_method = "tiles",
+    reproducibility = 1L,
+    min_cells = 1L,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  expect_true("peakType" %in% names(result$peak_set))
+  expect_true(all(result$peak_set$peakType %in% c("Promoter", "Intronic", "Distal")))
+})
+
+
+########################################################################
+# add_reproducible_peak_set() — parameter validation
+########################################################################
+
+test_that("add_reproducible_peak_set errors without group coverages", {
+  proj <- MarchRProject()
+  # No group coverages, but we need fragments to get past initial checks
+  expect_error(
+    add_reproducible_peak_set(proj, peak_method = "tiles", verbose = FALSE),
+    "group coverage|No group coverage|No datasets"
+  )
+})
+
+test_that("add_reproducible_peak_set auto-selects single group coverage", {
+  proj <- create_peaks_test_project()
+
+  # Should auto-select "clusters" since it's the only grouping
+  result <- add_reproducible_peak_set(
+    proj,
+    peak_method = "tiles",
+    reproducibility = 1L,
+    min_cells = 1L,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  expect_true(nrow(result$peak_set) > 0)
+})
+
+
+########################################################################
+# add_reproducible_peak_set() — MACS method (skip if unavailable)
+########################################################################
+
+test_that("add_reproducible_peak_set works with MACS method", {
+  # Check if MACS is available
+  macs_available <- tryCatch({
+    system2("macs3", "--version", stdout = TRUE, stderr = TRUE)
+    TRUE
+  }, error = function(e) FALSE, warning = function(w) FALSE)
+
+  if (!macs_available) {
+    macs_available <- tryCatch({
+      system2("macs2", "--version", stdout = TRUE, stderr = TRUE)
+      TRUE
+    }, error = function(e) FALSE, warning = function(w) FALSE)
+  }
+
+  skip_if(!macs_available, "MACS2/3 not installed")
+
+  proj <- create_peaks_test_project()
+
+  result <- add_reproducible_peak_set(
+    proj,
+    group_by = "clusters",
+    peak_method = "macs",
+    reproducibility = 1L,
+    min_cells = 1L,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  expect_s3_class(result, "MarchRProject")
+  expect_true(nrow(result$peak_set) > 0)
+})
+
+
+########################################################################
+# add_peak_matrix()
+########################################################################
+
+test_that("add_peak_matrix creates matrix from stored peak set", {
+  proj <- create_peaks_test_project()
+
+  # Add peak set via tiles
+  proj <- add_reproducible_peak_set(
+    proj,
+    group_by = "clusters",
+    peak_method = "tiles",
+    reproducibility = 1L,
+    min_cells = 1L,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  result <- add_peak_matrix(
+    proj,
+    ceiling = 4L,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  expect_s3_class(result, "MarchRProject")
+
+  # Check PeakMatrix exists in each dataset
+  for (ds in names(result$datasets)) {
+    expect_true("PeakMatrix" %in% names(result$datasets[[ds]]$matrices))
+    mat <- result$datasets[[ds]]$matrices[["PeakMatrix"]]
+    expect_equal(nrow(mat), nrow(result$peak_set))
+  }
+})
+
+test_that("add_peak_matrix stores feature_metadata", {
+  proj <- create_peaks_test_project()
+
+  proj <- add_reproducible_peak_set(
+    proj,
+    group_by = "clusters",
+    peak_method = "tiles",
+    reproducibility = 1L,
+    min_cells = 1L,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  result <- add_peak_matrix(
+    proj,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  expect_true("PeakMatrix" %in% names(result$feature_metadata))
+  feat_meta <- result$feature_metadata[["PeakMatrix"]]
+  expect_equal(nrow(feat_meta), nrow(result$peak_set))
+  expect_true(all(c("chr", "start", "end") %in% names(feat_meta)))
+})
+
+test_that("add_peak_matrix respects custom output_assay_name", {
+  proj <- create_peaks_test_project()
+
+  proj <- add_reproducible_peak_set(
+    proj,
+    group_by = "clusters",
+    peak_method = "tiles",
+    reproducibility = 1L,
+    min_cells = 1L,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  result <- add_peak_matrix(
+    proj,
+    output_assay_name = "MyPeaks",
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  for (ds in names(result$datasets)) {
+    expect_true("MyPeaks" %in% names(result$datasets[[ds]]$matrices))
+  }
+  expect_true("MyPeaks" %in% names(result$feature_metadata))
+})
+
+test_that("add_peak_matrix accepts custom peak_set", {
+  proj <- create_peaks_test_project()
+
+  custom_peaks <- tibble::tibble(
+    chr = c("chr1", "chr1"),
+    start = c(0L, 500L),
+    end = c(200L, 700L)
+  )
+
+  result <- add_peak_matrix(
+    proj,
+    peak_set = custom_peaks,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+
+  for (ds in names(result$datasets)) {
+    mat <- result$datasets[[ds]]$matrices[["PeakMatrix"]]
+    expect_equal(nrow(mat), 2)
+  }
+})
+
+test_that("add_peak_matrix errors without peak set", {
+  proj <- create_peaks_test_project()
+
+  expect_error(
+    add_peak_matrix(proj, verbose = FALSE),
+    "No peak set found"
+  )
+})
+
+test_that("add_peak_matrix validates peak_set columns", {
+  proj <- create_peaks_test_project()
+
+  bad_peaks <- tibble::tibble(x = 1, y = 2, z = 3)
+  expect_error(
+    add_peak_matrix(proj, peak_set = bad_peaks, verbose = FALSE),
+    "chr, start, end"
+  )
+})
+
+test_that("add_peak_matrix prints messages when verbose", {
+  proj <- create_peaks_test_project()
+  proj$peak_set <- tibble::tibble(
+    chr = "chr1", start = 0L, end = 200L
+  )
+
+  expect_message(
+    add_peak_matrix(
+      proj,
+      exclude_chr = character(0),
+      blacklist = FALSE,
+      verbose = TRUE
+    ),
+    "Creating peak matrix"
+  )
+})
