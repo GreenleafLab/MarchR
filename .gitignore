@@ -9,4 +9,5 @@ compile_commands.json
 *.code-workspace
 /.quarto/
 .claude
-validation__MACOSX/
+validation
+__MACOSX/
