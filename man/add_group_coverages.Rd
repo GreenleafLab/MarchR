@@ -122,8 +122,7 @@ total number of replicates is capped at \code{max_replicates}.
 
 \strong{ArchR correspondence}: This function implements the cell assignment
 logic of ArchR's \code{addGroupCoverages()}. Coverage computation is
-handled lazily via \code{BPCells::merge_cells()} on the stored groups
-rather than writing HDF5 coverage files.
+handled lazily via \code{BPCells::merge_cells()}.
 }
 \section{Methods (by class)}{
 \itemize{

@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # get_fragment_names() method definition
-########################################################################
+#################
 
 #' Get all fragment names
 #' @param proj (MarchRDataset; MarchRProject) Object with fragments to enumerate.
@@ -123,9 +123,9 @@ select_fragment_name <- function(
 }
 
 
-########################################################################
+#################
 # QC
-########################################################################
+#################
 
 #' Run pre-defined quality controls on frags that filters based on the number of frags and
 #' tss enrichment on each cell.  Returns both the filtered fragments and the qc metrics.
@@ -416,9 +416,9 @@ get_fragment_qc.MarchRProject <- function(
 }
 
 
-########################################################################
+#################
 # add_fragments() method definition
-########################################################################
+#################
 
 #' Add fragments to a MarchRDataset or a MarchRProject
 #' @param proj (MarchRDataset; MarchRProject) Object that frags will be added to.
@@ -499,9 +499,9 @@ add_fragments.MarchRProject <- function(
   return(proj)
 }
 
-########################################################################
+#################
 # get_fragments() method definition
-########################################################################
+#################
 
 #' Get a fragment object from a MarchRDataset or MarchRProject
 #' @param proj (MarchRDataset; MarchRProject) The project or dataset to get the fragments from.
@@ -544,9 +544,9 @@ get_fragments.MarchRProject <- function(
 }
 
 
-########################################################################
+#################
 # remove_fragments() method definition
-########################################################################
+#################
 
 #' Remove fragments from a MarchRDataset or MarchRProject
 #' @param proj (MarchRDataset; MarchRProject) The project or dataset to remove the fragments from.

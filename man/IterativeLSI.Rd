@@ -16,6 +16,7 @@
   binarize = FALSE,
   n_dimensions = 50L,
   corr_cutoff = 1,
+  scale_dims = TRUE,
   cluster_method = cluster_cells_graph,
   threads = 1L,
   verbose = FALSE
@@ -35,6 +36,7 @@
   lsi_method = 2,
   n_dimensions = 50L,
   corr_cutoff = 1,
+  scale_dims = TRUE,
   cluster_method = cluster_cells_graph,
   overwrite = FALSE,
   threads = 1L,
@@ -69,6 +71,12 @@ Current builtin options are \code{select_features_variance}, \code{select_featur
 
 \item{corr_cutoff}{(numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 the corr_cutoff, it will be excluded from the final PCA matrix.}
+
+\item{scale_dims}{(logical) Whether to apply row-wise z-score scaling to
+the LSI embedding. When \code{TRUE} (default, matching ArchR), each cell's
+coordinates are z-scored across dimensions so no single PC dominates
+distance-based operations. Applied both during intermediate clustering
+(affecting feature selection) and to the final stored embeddings.}
 
 \item{cluster_method}{(function) Method to use for clustering the post-SVD matrix.
 The user can pass in partial parameters to the cluster method, such as by passing

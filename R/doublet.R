@@ -1,6 +1,6 @@
-########################################################################
+#################
 # add_doublet_scores() method definition
-########################################################################
+#################
 
 #' Add doublet clustering and scores to a MarchRProject
 #' 
@@ -120,7 +120,7 @@ add_doublet_scores.MarchRDataset <- function(
   knn_method <- match.arg(knn_method)
   knn_algo <- match.arg(knn_algo)
 
-  # Simulate doublets given input matrix
+  # Generate synthetic doublets by sampling and summing cell pairs from the input
   sim_doublets <- simulate_doublets(
     input_mat,
     n_doublets = n_doublets,
@@ -133,7 +133,7 @@ add_doublet_scores.MarchRDataset <- function(
     add = TRUE
   )
 
-  # Project doublets in LSI and UMAP spaces
+  # Embed real cells and synthetic doublets into shared LSI/UMAP space for proximity scoring
   project_res <- project_doublets(
     input_mat,
     sim_doublets,
@@ -149,7 +149,7 @@ add_doublet_scores.MarchRDataset <- function(
     verbose = verbose
  )
  
-  # Score Doublets
+  # Quantify each cell's proximity to simulated doublets via KNN-based enrichment
   scores <- score_doublets(
     project_res,
     k = k,
@@ -202,7 +202,7 @@ add_doublet_scores.MarchRProject <- function(
   knn_method <- match.arg(knn_method)
   knn_algo <- match.arg(knn_algo)
 
-  # Split scoring process depending on if samples are replicates
+  # Replicates must be merged before doublet scoring so cross-sample doublets are detectable
   if (combine && length(dataset_names) > 1) {
     log_progress(sprintf(
       "Processing dataset(s): %s as replicates",
@@ -218,7 +218,7 @@ add_doublet_scores.MarchRProject <- function(
     input_mat <- do.call(cbind, input_mats)
     new_dataset_name <- paste(dataset_names, collapse = "_")
 
-    # Add new dataset with combined replicates    
+    # Store the merged replicate matrix as a new virtual dataset for joint scoring
     x <- add_matrix(
       x,
       input_mat,
@@ -285,9 +285,9 @@ add_doublet_scores.MarchRProject <- function(
   return(x)
 }
 
-########################################################################
+#################
 # simulate_doublets() method definition
-########################################################################
+#################
 
 #' Generate matrix of simulated doublets
 #' 
@@ -353,7 +353,7 @@ simulate_doublets.default <- function(
   # Still very inefficient (TODO: Addition in BPCells needed)
   mat_dgc <- as(convert_matrix_type(mat, type = "uint32_t"), "dgCMatrix")
 
-  # Split parallilized trials into flush-sized batches.
+  # Batch trials to periodically flush to disk, preventing memory buildup from many sparse matrices
   flush_every <- min(10L, n_trials)
   trial_batches <- split(seq_len(n_trials), ceiling(seq_len(n_trials) / flush_every))
   tmp_dirs <- character(0)
@@ -365,7 +365,7 @@ simulate_doublets.default <- function(
       ))
     }
 
-    # Run trials within this batch (lapply)
+    # Each trial samples random cell pairs, downsamples their counts, and sums to create synthetic doublets
     batch_results <- lapply(batch_trials, function(trial) {
       idx1 <- sample(n_cells, n_doublets, replace = TRUE)
       idx2 <- sample(n_cells, n_doublets, replace = TRUE)
@@ -386,7 +386,7 @@ simulate_doublets.default <- function(
   rm(mat_dgc, flushed)
   attr(sim_doublets, "tmp_dirs") <- tmp_dirs
 
-  # Result is (features x (n_doublets x n_trials))
+  # Concatenated disk-backed matrix of all synthetic doublets across trials
   return(sim_doublets)
 }
 
@@ -465,9 +465,9 @@ simulate_doublets.default <- function(
   return(umap_model)
 }
 
-########################################################################
+#################
 # project_doublets() method definition
-########################################################################
+#################
 
 #' Compute models and embeddings of cells and simulated doublets onto a shared lower-dimensional space (LSI and UMAP)
 #' 
@@ -558,7 +558,7 @@ project_doublets.default <- function(
     verbose = verbose
   )
 
-  # Project LSI dimension reduction model
+  # Extract the fitted LSI model to re-project simulated doublets into the same space
   lsi_dimred <- lsi_result$dim_reduction
   lsi_cells <- lsi_result$cell_embeddings
 
@@ -569,7 +569,7 @@ project_doublets.default <- function(
     threads = threads
   )
 
-  # Create UMAP model from LSI embeddings
+  # UMAP provides a 2D space where doublet proximity is more interpretable than high-dim LSI
   umap_model <- .run_umap_projections(
     lsi_cells = lsi_cells,
     umap_params = umap_params,
@@ -604,9 +604,9 @@ project_doublets.default <- function(
   )
 }
 
-########################################################################
+#################
 # score_doublets() method definition
-########################################################################
+#################
 
 #' Score cells based on their proximity to simulated doublets using k-nearest neighbors algorithms
 #'
@@ -691,7 +691,7 @@ score_doublets.default <- function(
     scale_by <- scale_to / n_cells
     sum_knn_scaled <- round(sum(count_knn) * scale_by)
 
-    pval_binom <- vapply(seq_along(count_knn), function(i) {
+    pval_binom <- purrr::map_dbl(seq_along(count_knn), function(i) {
       count_knn_scaled <- round(count_knn[i] * scale_by)
       stats::pbinom(
         count_knn_scaled - 1,
@@ -699,7 +699,7 @@ score_doublets.default <- function(
         1 / scale_to,
         lower.tail = FALSE
       )
-    }, numeric(1))
+    })
 
     padj <- p.adjust(pval_binom, method = "bonferroni")
     doublet_score  <- -log10(pmax(padj, 4.940656e-324))
@@ -718,10 +718,9 @@ score_doublets.default <- function(
   lsi_cells <- as.matrix(project_res$lsi_cells)
   lsi_doublets <- as.matrix(project_res$lsi_doublets)
 
-  # Depending on knn_methods argument AND correlation validation, choose dim reduction to run
-  # Check if umap_cells is empty (NULL model)
+  # Fall back to LSI space when UMAP projection failed (NULL model) or user explicitly chose LSI
   if (knn_method == "LSI" || (is.null(project_res$umap_cells))) {
-    # Run KNN on LSI
+    # Use higher-dimensional LSI embedding for KNN doublet scoring
     if (verbose) log_progress("Compute doublet scores and enrichments from LSI")
     scores <- .run_knn(
       cells_embed = lsi_cells,
@@ -736,7 +735,7 @@ score_doublets.default <- function(
     umap_cells <- as.matrix(project_res$umap_cells)
     umap_doublets <- as.matrix(project_res$umap_doublets)
 
-    # Run KNN on UMAP
+    # UMAP preserves local structure, making KNN doublet detection more sensitive
     if (verbose) log_progress("Compute doublet scores and enrichments from UMAP")
     scores <- .run_knn(
       cells_embed = umap_cells,
@@ -749,15 +748,15 @@ score_doublets.default <- function(
     cell_ids <- rownames(umap_cells)
   }
 
-  # Re-attach cell names (BPCells knn_hnsw bug)
+  # BPCells knn_hnsw strips rownames from results, so restore cell IDs for downstream joins
   rownames(scores) <- cell_ids
 
   return(scores)
 }
 
-########################################################################
+#################
 # filter_doublets() method definition
-########################################################################
+#################
 
 #' Filter doublets from MarchRProject
 #' 
@@ -812,11 +811,11 @@ filter_doublets.MarchRDataset <- function(
 
   scores <- proj$doublet_data$scores
 
-  # Sort enrichment descending
+  # Rank cells by enrichment so the most doublet-like cells are removed first up to the cap
   n <- nrow(scores)
   scores <- scores[order(scores$doublet_enrichment, decreasing = TRUE), , drop = FALSE]
 
-  # Apply pre-filter thresholds (ArchR)
+  # ArchR-style threshold gates: only cells exceeding both cutoffs are candidates for removal
   if (!is.null(enrich_cutoff)) {
     scores <- scores[which(scores$doublet_enrichment >= enrich_cutoff), , drop = FALSE]
   }
@@ -824,7 +823,7 @@ filter_doublets.MarchRDataset <- function(
     scores <- scores[which(scores$doublet_score >= score_cutoff), , drop = FALSE]
   }
 
-  # Filtering max cap from ArchR
+  # ArchR caps removal count proportional to n^2, scaling with expected doublet rate at higher loading
   max_cap <- filter_ratio * n * (n / 1e+05)
   remove_cells <- if (n > 0) {
     rownames(head(scores, max_cap))
@@ -843,18 +842,18 @@ filter_doublets.MarchRDataset <- function(
         n_remove, n, (100 * n_remove / n)
       ))
     }
-    # Subset primary assay before aligning matrices to filter all
+    # Remove doublet cells from the primary assay, then propagate via align_cells to all assays/fragments
     assay_name <- get_assay_names(proj)[1]
     mat <- proj$matrices[[assay_name]]
     proj$matrices[[assay_name]] <- mat[, !colnames(mat) %in% remove_cells, drop = FALSE]
     proj <- align_cells(proj, how = "intersect")
 
-    # Remove cells from metadata
+    # Metadata must be synced separately since align_cells only handles matrices and fragments
     proj$cell_metadata <- proj$cell_metadata[
       !rownames(proj$cell_metadata) %in% remove_cells, , drop = FALSE
     ]
 
-    # Add tag to indicate doublets filtered
+    # Prevent accidental double-filtering by marking this dataset as already processed
     proj$filtered_doublets <- TRUE
     if (verbose) log_progress("Dataset successfully filtered.")
   }
@@ -906,9 +905,9 @@ filter_doublets.MarchRProject <- function(
   return(proj)
 }
 
-########################################################################
+#################
 # Doublet MarchRProject Storage
-########################################################################
+#################
 
 #' All doublet inference artifacts are stored together in \code{$doublet_data} on each MarchRDataset.
 #' This slot is a named list containing: \code{scores} (per-cell scores data.frame), \code{cell_umap}
@@ -919,9 +918,9 @@ filter_doublets.MarchRProject <- function(
 #' Convenience accessors \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
 #' operate on \code{$doublet_data$sim_umap}. The entire slot is freed by \code{proj$doublet_data <- NULL}.
 
-########################################################################
+#################
 # add_doublet_umap() method definition
-########################################################################
+#################
 #' Store a simulated doublet UMAP coordinates on a dataset
 #'
 #' @param proj (MarchRProject or MarchRDataset)
@@ -951,7 +950,7 @@ add_doublet_umap.MarchRDataset <- function(
     )
   }
 
-  # Ensure columns are properly named
+  # Downstream plotting and accessors expect UMAP1/UMAP2 column names
   if (is.null(colnames(umap_doublets))) {
     colnames(umap_doublets) <- paste0("UMAP", seq_len(ncol(umap_doublets)))
   }
@@ -995,9 +994,9 @@ add_doublet_umap.MarchRProject <- function(
   return(proj)
 }
 
-########################################################################
+#################
 # get_doublet_umap() method definition
-########################################################################
+#################
 
 #' Retrieve simulated doublet UMAP from a dataset
 #'
@@ -1034,9 +1033,9 @@ get_doublet_umap.MarchRProject <- function(
   get_doublet_umap.MarchRDataset(proj$datasets[[dataset_name]])
 }
 
-########################################################################
+#################
 # remove_doublet_umap() method definition
-########################################################################
+#################
 
 #' Remove doublet_umap matrix from a dataset
 #'
@@ -1079,9 +1078,9 @@ remove_doublet_umap.MarchRProject <- function(
   return(proj)
 }
 
-###########################################
+#################
 # Plotting functions for Doublet Inference
-###########################################
+#################
 
 # Assign a 2D KDE density value to each input point.
 # Uses MASS::kde2d on an n x n grid, then does a nearest-grid-cell lookup.

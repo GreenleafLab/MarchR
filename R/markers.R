@@ -95,10 +95,10 @@ get_marker_features.MarchRDataset <- function(
   # Resolve group_by to a vector of group labels
   groups <- .resolve_groups(proj, group_by)
 
-  # Run BPCells marker_features
+  # Delegate to BPCells for the actual statistical test
   result <- BPCells::marker_features(mat, groups, method = method)
 
-  # Add adjusted p-values and log2 fold change
+  # BPCells returns raw p-values; add multiple testing correction and effect sizes
   result <- .annotate_markers(result, p_adjust_method)
 
   return(result)
@@ -121,27 +121,24 @@ get_marker_features.MarchRProject <- function(
   assay_name <- select_assay_name(proj, assay_name)
   dataset_names <- select_dataset_names(proj, dataset_names = dataset_names)
 
-  # Concatenate matrices across datasets
-  matrices <- list()
-  all_groups <- c()
-  for (dset_name in dataset_names) {
-    if (!assay_name %in% get_assay_names(proj$datasets[[dset_name]])) {
-      next
-    }
-    mat <- get_matrix(proj, dataset_name = dset_name, assay_name = assay_name)
-    matrices[[dset_name]] <- mat
-
-    # Resolve groups for this dataset
-    dset_groups <- .resolve_groups(proj$datasets[[dset_name]], group_by)
-    all_groups <- c(all_groups, dset_groups)
-  }
+  # Combine per-dataset matrices into a single matrix for joint testing
+  available_dsets <- purrr::keep(dataset_names, function(ds) {
+    assay_name %in% get_assay_names(proj$datasets[[ds]])
+  })
+  matrices <- purrr::map(available_dsets, function(ds) {
+    get_matrix(proj, dataset_name = ds, assay_name = assay_name)
+  })
+  names(matrices) <- available_dsets
+  all_groups <- purrr::map(available_dsets, function(ds) {
+    .resolve_groups(proj$datasets[[ds]], group_by)
+  }) %>% unlist()
 
   assertthat::assert_that(
     length(matrices) > 0,
     msg = sprintf("No datasets contain assay '%s'.", assay_name)
   )
 
-  # Combine matrices
+  # Merge into a single column-bound matrix (all datasets must share features)
   if (length(matrices) == 1) {
     combined_mat <- matrices[[1]]
   } else {
@@ -153,10 +150,10 @@ get_marker_features.MarchRProject <- function(
     combined_mat <- do.call(cbind, matrices)
   }
 
-  # Run BPCells marker_features
+  # Delegate to BPCells for the actual statistical test
   result <- BPCells::marker_features(combined_mat, all_groups, method = method)
 
-  # Add adjusted p-values and log2 fold change
+  # BPCells returns raw p-values; add multiple testing correction and effect sizes
   result <- .annotate_markers(result, p_adjust_method)
 
   return(result)
@@ -184,7 +181,7 @@ get_marker_features.MarchRProject <- function(
     groups <- group_by
   }
 
-  # Remove NAs
+  # Drop cells without group assignments to avoid NA propagation in statistical tests
   groups <- groups[!is.na(groups)]
 
   assertthat::assert_that(
@@ -256,11 +253,11 @@ get_markers <- function(
   direction <- match.arg(direction)
   assert_for(marker_result, c("data.frame", "tbl_df"))
 
-  # Filter by p-value
+  # Keep only statistically significant features
   result <- marker_result %>%
     dplyr::filter(p_val_adj < p_val_cutoff)
 
-  # Filter by fold change direction
+  # Apply directional fold change filter to select enriched or depleted markers
   if (direction == "up") {
     result <- result %>%
       dplyr::filter(log2_fc > log2_fc_cutoff)
@@ -272,8 +269,7 @@ get_markers <- function(
       dplyr::filter(abs(log2_fc) > log2_fc_cutoff)
   }
 
-  # Optionally limit to top N per group
-
+  # Optionally keep only the most significant markers per group
   if (!is.null(n_top)) {
     assertthat::assert_that(
       is.numeric(n_top) && n_top > 0,
@@ -290,9 +286,9 @@ get_markers <- function(
 }
 
 
-########################################################################
+#################
 # plot_marker_heatmap() method definition
-########################################################################
+#################
 
 #' Plot a heatmap of marker features
 #'
@@ -471,16 +467,17 @@ plot_marker_heatmap.MarchRProject <- function(
   assay_name <- select_assay_name(proj, assay_name)
   dataset_names <- select_dataset_names(proj, dataset_names = dataset_names)
 
-  # Concatenate matrices across datasets
-  matrices <- list()
-  all_groups <- c()
-  for (dset_name in dataset_names) {
-    if (!assay_name %in% get_assay_names(proj$datasets[[dset_name]])) next
-    mat <- get_matrix(proj, dataset_name = dset_name, assay_name = assay_name)
-    matrices[[dset_name]] <- mat
-    dset_groups <- .resolve_groups(proj$datasets[[dset_name]], group_by)
-    all_groups <- c(all_groups, dset_groups)
-  }
+  # Combine per-dataset matrices into a single matrix for joint testing
+  available_dsets <- purrr::keep(dataset_names, function(ds) {
+    assay_name %in% get_assay_names(proj$datasets[[ds]])
+  })
+  matrices <- purrr::map(available_dsets, function(ds) {
+    get_matrix(proj, dataset_name = ds, assay_name = assay_name)
+  })
+  names(matrices) <- available_dsets
+  all_groups <- purrr::map(available_dsets, function(ds) {
+    .resolve_groups(proj$datasets[[ds]], group_by)
+  }) %>% unlist()
 
   assert_that(
     length(matrices) > 0,
@@ -544,7 +541,7 @@ plot_marker_heatmap.MarchRProject <- function(
   show_dend,
   pdf_path
 ) {
-  # Select features from marker results if not provided
+  # If no explicit feature list, pick top significant markers per group
   if (is.null(features)) {
     sig <- get_markers(
       marker_result,
@@ -561,7 +558,7 @@ plot_marker_heatmap.MarchRProject <- function(
     msg = "No features to plot. Try relaxing p_val_cutoff or log2_fc_cutoff."
   )
 
-  # Subset matrix to selected features
+  # Restrict to features present in the matrix
   available <- features[features %in% rownames(mat)]
   assert_that(
     length(available) > 0,
@@ -569,7 +566,7 @@ plot_marker_heatmap.MarchRProject <- function(
   )
   features <- available
 
-  # Subset to cells with group assignments
+  # Only use cells that have both a group label and matrix data
   cells_with_groups <- names(groups)
   cells_in_mat <- colnames(mat)
   common_cells <- intersect(cells_with_groups, cells_in_mat)
@@ -584,10 +581,11 @@ plot_marker_heatmap.MarchRProject <- function(
   cell_groups <- groups[common_cells]
   unique_groups <- sort(unique(cell_groups))
 
-  mean_mat <- do.call(cbind, lapply(unique_groups, function(grp) {
+  # Compute per-group mean expression for each feature (produces features x groups matrix)
+  mean_mat <- purrr::map(unique_groups, function(grp) {
     grp_cells <- common_cells[cell_groups == grp]
     Matrix::rowMeans(mat[features, grp_cells, drop = FALSE])
-  }))
+  }) %>% do.call(cbind, .)
   colnames(mean_mat) <- unique_groups
   rownames(mean_mat) <- features
 
@@ -613,7 +611,7 @@ plot_marker_heatmap.MarchRProject <- function(
     mean_mat[mean_mat < min(limits)] <- min(limits)
   }
 
-  # Remove rows with zero variance (matches ArchR filter)
+  # Drop constant features that would produce NaN z-scores
   row_vars <- apply(mean_mat, 1, stats::var)
   keep <- !is.na(row_vars) & row_vars != 0
   mean_mat <- mean_mat[keep, , drop = FALSE]
@@ -628,7 +626,7 @@ plot_marker_heatmap.MarchRProject <- function(
     return(mean_mat)
   }
 
-  # Check for optional plotting dependencies
+  # ComplexHeatmap and circlize are optional deps — give install instructions if missing
   if (!requireNamespace("ComplexHeatmap", quietly = TRUE)) {
     stop("Package 'ComplexHeatmap' is required for marker heatmaps. ",
          "Install with: BiocManager::install('ComplexHeatmap')")
@@ -654,7 +652,7 @@ plot_marker_heatmap.MarchRProject <- function(
   breaks <- seq(0, 1, length.out = length(colors))
   col_fun <- circlize::colorRamp2(breaks, colors)
 
-  # Prefix row names with "C_" for display
+  # Use cluster-prefixed row names to match ArchR's heatmap labels
   row_labels <- paste0("C", unique_groups)
   rownames(scaled_mat) <- row_labels
 
@@ -689,7 +687,7 @@ plot_marker_heatmap.MarchRProject <- function(
     )
   }
 
-  # Heatmap legend title
+  # Legend title includes feature count for quick reference
   heatmap_name <- if (scale_rows) {
     sprintf("Column Z-Scores\n%d features", ncol(scaled_mat))
   } else {

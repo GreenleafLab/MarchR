@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # set_gene_annotations() method definition
-########################################################################
+#################
 
 #' Add gene annotations to an object
 #'
@@ -156,9 +156,9 @@ set_gene_annotations.MarchRProject <- function(
   return(x)
 }
 
-########################################################################
+#################
 # get_gene_annotations() method definition
-########################################################################
+#################
 
 #' Get gene annotations from a Genome or MarchRProject object.
 #' @param x (Genome or MarchRProject) The object to get gene annotations from.
@@ -198,9 +198,9 @@ get_gene_annotations.MarchRProject <- function(x, name = character(0), ...) {
   return(get_gene_annotations(x$genome, name = name, ...))
 }
 
-########################################################################
+#################
 # set_blacklist() method definition
-########################################################################
+#################
 
 #' Add a blacklist to an object
 #' @param x (Genome or MarchRProject) The object to add the blacklist to.
@@ -260,9 +260,9 @@ set_blacklist.MarchRProject <- function(
   return(x)
 }
 
-########################################################################
+#################
 # get_blacklist() method definition
-########################################################################
+#################
 
 #' Get the blacklist from a Genome or MarchRProject object.
 #' @param x (Genome or MarchRProject) The object to get the blacklist from.
@@ -296,9 +296,9 @@ get_blacklist.MarchRProject <- function(x, name = "blacklist", ...) {
   return(x$genome$annotations[[name]])
 }
 
-########################################################################
+#################
 # set_chrom_sizes() method definition
-########################################################################
+#################
 #' Set chromosome sizes for a Genome or MarchRProject object
 #' @param x (Genome or MarchRProject) The object to set chromosome sizes for.
 #' @param genome (character) The genome assembly to use. Default is "hg38".
@@ -343,9 +343,9 @@ set_chrom_sizes.MarchRProject <- function(
   return(x)
 }
 
-########################################################################
+#################
 # get_chrom_sizes() method definition
-########################################################################
+#################
 
 #' Get chromosome sizes from a Genome or MarchRProject object
 #' @param x (Genome or MarchRProject) The object to get chromosome sizes from.

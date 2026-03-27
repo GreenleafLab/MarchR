@@ -3,7 +3,6 @@
 \name{add_clusters}
 \alias{add_clusters}
 \alias{add_clusters.default}
-\alias{add_clusters.MarchRDataset}
 \alias{add_clusters.MarchRProject}
 \title{Add cluster labels to cell metadata}
 \usage{
@@ -11,28 +10,11 @@
   x,
   knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_louvain(resolution = 0.8),
+  cluster_graph_method = cluster_graph_seurat(resolution = 0.8),
   n_outlier = 5L,
   max_clusters = 25L,
   prefix = "C",
   seed = 1L,
-  threads = 1L,
-  verbose = FALSE,
-  ...
-)
-
-\method{add_clusters}{MarchRDataset}(
-  x,
-  embedding_name = character(0),
-  col_name = "clusters",
-  knn_method = knn_hnsw(k = 20L),
-  knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_louvain(resolution = 0.8),
-  n_outlier = 5L,
-  max_clusters = 25L,
-  prefix = "C",
-  seed = 1L,
-  overwrite = FALSE,
   threads = 1L,
   verbose = FALSE,
   ...
@@ -45,7 +27,8 @@
   col_name = "clusters",
   knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_louvain(resolution = 0.8),
+  cluster_graph_method = cluster_graph_seurat(resolution = 0.8),
+  cor_cutoff = 0.75,
   n_outlier = 5L,
   max_clusters = 25L,
   prefix = "C",
@@ -68,10 +51,10 @@ Default is \code{knn_to_snn_graph}.
 See \code{BPCells::knn_to_snn_graph()}, \code{BPCells::knn_to_geodesic_graph()}.}
 
 \item{cluster_graph_method}{(function) BPCells graph clustering method.
-Default is \code{cluster_graph_louvain(resolution = 0.8)}, matching
-ArchR/Seurat's default resolution.
-See \code{BPCells::cluster_graph_louvain()}, \code{BPCells::cluster_graph_leiden()}.
-\code{BPCells::cluster_graph_seurat()} also available (requires Seurat installation).}
+Default is \code{cluster_graph_seurat(resolution = 0.8)}, matching
+ArchR/Seurat's default resolution. Requires Seurat installation.
+See \code{BPCells::cluster_graph_seurat()}, \code{BPCells::cluster_graph_louvain()},
+\code{BPCells::cluster_graph_leiden()}.}
 
 \item{n_outlier}{(integer) Minimum cluster size. Clusters with fewer than
 this many cells are reassigned to the nearest larger cluster via KNN.
@@ -99,19 +82,26 @@ via \code{partial_apply()}.}
 If not provided and only one dimensionality reduction exists, it is
 auto-selected.}
 
+\item{dataset_names}{(character) Names of datasets to include. Defaults to
+all datasets.}
+
 \item{col_name}{(character) Name of the metadata column to write cluster
 labels to. Default is \code{"clusters"}.}
 
+\item{cor_cutoff}{(numeric) Maximum absolute correlation with sequencing
+depth for a dimension to be retained. Dimensions with
+\code{abs(depth_correlation) > cor_cutoff} are removed before clustering.
+Default is \code{0.75}, matching ArchR's \code{corCutOff}. Requires
+\code{depth_correlations} to be stored in the embedding's
+\code{fitted_params} (computed by \code{IterativeLSI()} / \code{PCA()}).
+Set to \code{1} to disable filtering. Only used by the MarchRProject
+method (the default method operates on a plain matrix).}
+
 \item{overwrite}{(logical) If \code{TRUE}, overwrite an existing metadata
 column with the same name.}
-
-\item{dataset_names}{(character) Names of datasets to include. Defaults to
-all datasets.}
 }
 \value{
 A named character vector of cluster labels (names = cell names).
-
-The modified MarchRDataset with cluster labels in cell metadata.
 
 The modified MarchRProject with cluster labels in cell metadata.
 }
@@ -140,9 +130,10 @@ For example, to use Leiden clustering at resolution 0.5 with annoy KNN:
 }
 
 The defaults (\code{knn_hnsw(k = 20)}, \code{knn_to_snn_graph},
-\code{cluster_graph_louvain(resolution = 0.8)}) match ArchR's
-\code{addClusters()} defaults (Seurat's \code{FindNeighbors(k.param = 20)}
-and \code{FindClusters(resolution = 0.8)}).
+\code{cluster_graph_seurat(resolution = 0.8)}, \code{cor_cutoff = 0.75})
+match ArchR's \code{addClusters()} defaults (Seurat's
+\code{FindNeighbors(k.param = 20)} and \code{FindClusters(resolution = 0.8)},
+with depth-correlated dimensions filtered via \code{corCutOff = 0.75}).
 
 The MarchRProject method extracts the joint embedding across all selected
 datasets, clusters all cells together (so cluster labels are comparable
@@ -154,9 +145,6 @@ the correct approach when embeddings were computed jointly (e.g. via
 \section{Methods (by class)}{
 \itemize{
 \item \code{add_clusters(default)}: Cluster a cells x dimensions embedding matrix
-
-\item \code{add_clusters(MarchRDataset)}: Cluster cells in a MarchRDataset and store labels
-in cell metadata
 
 \item \code{add_clusters(MarchRProject)}: Cluster cells in a MarchRProject and store labels
 in cell metadata
@@ -181,8 +169,8 @@ similar clusters receive adjacent numbers.
 \section{ArchR correspondence}{
 
 This function is analogous to ArchR's \code{addClusters()}.
-ArchR's \code{method = "Seurat"} corresponds to Louvain clustering
-(\code{cluster_graph_louvain}), which is MarchR's default.
+ArchR's \code{method = "Seurat"} corresponds to MarchR's default
+\code{cluster_graph_seurat}, which uses Seurat's \code{FindClusters()}.
 ArchR's \code{knnAssign} maps to the \code{k} argument inside
 \code{knn_method} (e.g. \code{knn_hnsw(k = 20)}).
 ArchR's \code{nOutlier} maps to \code{n_outlier}.

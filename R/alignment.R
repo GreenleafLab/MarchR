@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # align_cells() method definition
-########################################################################
+#################
 
 #' Coerce all matrices in datasets to use the same cells
 #' @param proj (MarchRDataset or MarchRProject) The project or dataset to align cells in.
@@ -100,9 +100,9 @@ align_cells.MarchRProject <- function(
 }
 
 
-########################################################################
+#################
 # validate_cell_alignment() method definition
-########################################################################
+#################
 
 #' Check matrices and fragments to see if they all have the same cells.
 #'

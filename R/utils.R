@@ -88,6 +88,28 @@ log_progress <- function(msg, add_timestamp = TRUE) {
 }
 
 #################
+# Embedding helpers
+#################
+
+#' Row-wise z-score scaling of an embedding matrix
+#'
+#' For each cell (row), subtracts the mean across dimensions and divides
+#' by the standard deviation. This equalizes the contribution of each PC
+#' to distance-based operations (KNN, clustering, UMAP).
+#' Matches ArchR's \code{.scaleDims()} behavior.
+#'
+#' @param mat (matrix) Cells x dimensions embedding matrix.
+#' @return A matrix of the same dimensions with row-wise z-scores.
+#' @keywords internal
+#' @noRd
+.scale_dims <- function(mat) {
+  row_means <- rowMeans(mat)
+  row_sds <- apply(mat, 1, stats::sd)
+  row_sds[row_sds == 0] <- 1
+  (mat - row_means) / row_sds
+}
+
+#################
 # Assertion helpers from BPCells
 #################
 

@@ -6,9 +6,9 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-########################################################################
+#################
 # subset_cells() definition
-########################################################################
+#################
 
 #' Subset cells in a MarchRDataset/MarchRProject object.
 #' @param proj (MarchRDataset, MarchRProject) The project/dataset to subset.
@@ -59,7 +59,7 @@ subset_cells.MarchRDataset <- function(
   }
   # metadata subsetting
   if (is.data.frame(proj$cell_metadata) || is.matrix(proj$cell_metadata)) {
-    proj$cell_metadata <- proj$cell_metadata[, cell_subset, drop = FALSE]
+    proj$cell_metadata <- proj$cell_metadata[cell_subset, , drop = FALSE]
   } else if (!is.null(proj$cell_metadata)) {
     rlang::abort("cell_metadata must be a data frame to subset by cells")
   }
@@ -153,9 +153,9 @@ subset_cells.MarchRProject <- function(
   return(proj)
 }
 
-########################################################################
+#################
 # subset_assays() definition
-########################################################################
+#################
 
 #' Subset assays in a MarchRDataset/MarchRProject object.
 #' @param proj (MarchRDataset, MarchRProject) The project/dataset to subset.
@@ -323,9 +323,9 @@ subset_assays.MarchRProject <- function(
   return(proj)
 }
 
-########################################################################
+#################
 # subset_project() definition
-########################################################################
+#################
 
 #' @export
 subset_project <- function(proj, ...) {
@@ -440,9 +440,9 @@ subset_project.MarchRProject <- function(
   return(proj)
 }
 
-########################################################################
+#################
 # subset operator methods
-########################################################################
+#################
 
 #' Subset MarchR datasets and projects using `[` and `[[`.
 #'
