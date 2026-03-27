@@ -51,7 +51,7 @@ test_that("add_gene_score_matrix.MarchRDataset adds gene score assay", {
     dataset,
     genome = genome,
     genes = test_data$genes,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE,
     output_assay_name = "GeneScoreMatrix"
   )
@@ -76,7 +76,7 @@ test_that("add_gene_score_matrix.MarchRDataset returns matrix when return_matrix
     dataset,
     genome = genome,
     genes = test_data$genes,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE,
     return_matrix = TRUE
   )
@@ -108,7 +108,7 @@ test_that("add_gene_score_matrix.MarchRProject adds gene scores across datasets"
   proj <- add_gene_score_matrix(
     proj,
     genes = test_data$genes,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE,
     output_assay_name = "GeneScoreMatrix"
   )
@@ -127,7 +127,7 @@ test_that("add_gene_score_matrix.MarchRProject returns matrix list when return_m
   result <- add_gene_score_matrix(
     proj,
     genes = test_data$genes,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE,
     return_matrix = TRUE
   )
@@ -154,7 +154,7 @@ test_that("add_gene_score_matrix respects custom output_assay_name", {
   proj <- add_gene_score_matrix(
     proj,
     genes = test_data$genes,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE,
     output_assay_name = "CustomGS"
   )
@@ -171,7 +171,7 @@ test_that("add_gene_score_matrix respects tile_width parameter", {
   proj_500 <- add_gene_score_matrix(
     proj,
     genes = test_data$genes,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE,
     tile_width = 500,
     output_assay_name = "GS_500"
@@ -179,7 +179,7 @@ test_that("add_gene_score_matrix respects tile_width parameter", {
   proj_1000 <- add_gene_score_matrix(
     proj,
     genes = test_data$genes,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE,
     tile_width = 1000,
     output_assay_name = "GS_1000"
@@ -200,7 +200,7 @@ test_that("gene scores are non-negative", {
   gs_mat <- add_gene_score_matrix(
     proj,
     genes = test_data$genes,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE,
     return_matrix = TRUE
   )[["demo"]]
@@ -217,7 +217,7 @@ test_that("add_gene_score_matrix errors when overwrite = FALSE and assay exists"
   proj <- add_gene_score_matrix(
     proj,
     genes = test_data$genes,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE
   )
 
@@ -225,7 +225,7 @@ test_that("add_gene_score_matrix errors when overwrite = FALSE and assay exists"
     add_gene_score_matrix(
       proj,
       genes = test_data$genes,
-      chromosome_sizes = test_data$chrom_sizes,
+      chrom_sizes = test_data$chrom_sizes,
       blacklist = FALSE,
       overwrite = FALSE
     )
@@ -236,7 +236,7 @@ test_that("add_gene_score_matrix errors when overwrite = FALSE and assay exists"
     add_gene_score_matrix(
       proj,
       genes = test_data$genes,
-      chromosome_sizes = test_data$chrom_sizes,
+      chrom_sizes = test_data$chrom_sizes,
       blacklist = FALSE,
       overwrite = TRUE
     )
@@ -259,7 +259,7 @@ test_that("add_gene_score_matrix filters genes to valid chromosomes", {
   proj <- add_gene_score_matrix(
     proj,
     genes = genes_with_extra,
-    chromosome_sizes = test_data$chrom_sizes,
+    chrom_sizes = test_data$chrom_sizes,
     blacklist = FALSE
   )
 
@@ -308,7 +308,7 @@ test_that("add_gene_score_matrix works with multi-dataset project", {
   proj <- add_gene_score_matrix(
     proj,
     genes = genes,
-    chromosome_sizes = chrom_sizes,
+    chrom_sizes = chrom_sizes,
     blacklist = FALSE
   )
 

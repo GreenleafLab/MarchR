@@ -6,31 +6,87 @@
 # option. This file may not be copied, modified, or distributed
 # except according to those terms.
 
-#' Add a tile matrix/matrices given specified fragments
+#################
+# Internal helpers
+#################
+
+#' Resolve blacklist regions from a source object
 #'
-#' @param proj MarchRProject/MarchRDataset
-#' @param ranges (GRanges; optional) The genomic ranges to use for the tile matrix.
-#' Ignores tile_size, blacklist, exclude_chr, and binarize if given.
-#' @param blacklist (Granges; boolean) A set of genomic ranges to exclude from the tile matrix. If
-#' is instead `TRUE`, uses the `blacklist` from the `Genome` object in the project.  If `FALSE`, no blacklist is applied.
-#' @param chrom_sizes (data.frame; optional) A data frame with chromosome sizes to use for the tile matrix.
-#' If not provided, uses the chromosome sizes from the `Genome` object in the project.
-#' @param exclude_chr (character) A character vector of chromosome names to exclude from the tile matrix.
-#' @param tile_size (numeric) The size of the tiles used for binning counts in the "TileMatrix".
-#' @param mode (factor) One of `insertions` or `fragments`.  If `insertions`, start and end coordinates are separately overlapped with
-#' each tile.  If `fragments`, the each fragment can contribute at most 1 count to each tile, even if both the start and end coordinates overlap.
-#' @param return_matrix (boolean) If `TRUE`, returns the tile matrix as a `IterableMatrix` objects instead of adding it to the project/dataset.
-#' Within the MarchRProject context, this will instead return a names list of `IterableMatrix` objects, one for each dataset.
-#' @return
-#' If `return_matrix` is `TRUE`, returns a `IterableMatrix` object containing the tile matrix. or a list of `IterableMatrix` objects if
-#' proj is a `MarchRProject`.  Otherwise, returns `proj` with the tile matrix/matrices added as an assay.
-#' @param ... Additional arguments passed to `BPCells::tile_matrix()`.
-#' @return A `MarchRDataset`/`MarchRProject` object with a new assay containing the tile matrix.
-#' @details
-#' Calls `BPCells::tile_matrix()` to convert each `IterableMatrix` object into a tile matrix.
+#' @param source (Genome, MarchRProject, or NULL) Source to retrieve blacklist
+#'   from when \code{blacklist = TRUE}.
+#' @param blacklist (logical, data.frame, or GRanges) If \code{TRUE}, retrieves
+#'   blacklist from \code{source}. If \code{FALSE} or \code{NULL}, returns
+#'   \code{NULL}. If data.frame/GRanges, passes through.
+#' @return A data.frame/GRanges of blacklist regions, or \code{NULL}.
+#' @keywords internal
+#' @noRd
+resolve_blacklist <- function(source, blacklist) {
+  if (isTRUE(blacklist)) {
+    bl <- tryCatch(get_blacklist(source), error = function(e) NULL)
+    return(bl)
+  }
+  if (isFALSE(blacklist) || is.null(blacklist)) {
+    return(NULL)
+  }
+  # Pass through data.frame or GRanges as-is
+  blacklist
+}
+
+#' Resolve chromosome sizes from a source object
+#'
+#' @param source (Genome, MarchRProject, or NULL) Source to retrieve chrom
+#'   sizes from when \code{chrom_sizes} is \code{NULL}.
+#' @param chrom_sizes (data.frame or NULL) Explicit chromosome sizes, or
+#'   \code{NULL} to retrieve from \code{source}.
+#' @param exclude_chr (character) Chromosome names to exclude.
+#' @return A data.frame of chromosome sizes.
+#' @keywords internal
+#' @noRd
+resolve_chrom_sizes <- function(source, chrom_sizes, exclude_chr = character(0)) {
+  if (is.null(chrom_sizes)) {
+    chrom_sizes <- get_chrom_sizes(source)
+  }
+  assertthat::assert_that(
+    is.data.frame(chrom_sizes),
+    msg = "chrom_sizes must be a data.frame or resolvable from genome/project."
+  )
+  if (length(exclude_chr) > 0) {
+    # Handle both 'chr' and 'seqnames' column conventions
+    chr_col <- if ("chr" %in% colnames(chrom_sizes)) "chr" else "seqnames"
+    chrom_sizes <- chrom_sizes[!chrom_sizes[[chr_col]] %in% exclude_chr, ]
+  }
+  chrom_sizes
+}
+
+#################
+# add_tile_matrix() method definition
+#################
+
+#' Add a tile matrix from fragment data
+#'
+#' @param proj (MarchRProject or MarchRDataset) Object containing fragments.
+#' @param ranges (data.frame; optional) Genomic ranges for tiling. If provided,
+#'   \code{tile_size}, \code{blacklist}, \code{exclude_chr}, and
+#'   \code{chrom_sizes} are ignored.
+#' @param blacklist (logical, data.frame, or GRanges) Blacklist regions to
+#'   exclude. \code{TRUE} retrieves from genome/project; \code{FALSE} skips.
+#' @param chrom_sizes (data.frame; optional) Chromosome sizes. If not provided,
+#'   uses genome/project chromosome sizes.
+#' @param exclude_chr (character) Chromosomes to exclude. Default:
+#'   \code{c("chrM", "chrY")}.
+#' @param tile_size (numeric) Tile width in base pairs. Default: 500.
+#' @param mode (character) One of \code{"insertions"} or \code{"fragments"}.
+#' @param return_matrix (logical) If \code{TRUE}, returns the \code{IterableMatrix}
+#'   instead of adding it to the object.
+#' @param ... Additional arguments passed to \code{BPCells::tile_matrix()}.
+#' @return Modified object with tile matrix assay, or an \code{IterableMatrix}
+#'   if \code{return_matrix = TRUE}.
+#' @details Wraps \code{BPCells::tile_matrix()} to produce a tiles x cells
+#'   count matrix from fragment data.
 #' @name add_tile_matrix
 NULL
 
+#' @export
 #' @noRd
 add_tile_matrix <- function(
   proj,
@@ -45,13 +101,18 @@ add_tile_matrix <- function(
 ) {
   UseMethod("add_tile_matrix")
 }
+
 #' @rdname add_tile_matrix
-#' @param genome (Genome; optional) The genome object to use for grabbing chromosome sizes, and blacklist regions.
-#' @param frags_name (character) The name of the fragment assay to use for the tile matrix.
-#' If there is only one fragment assay in the dataset/project and `frag_name` is not provided, it will be used.
-#' If there are multiple fragment assays, `frag_name` must be provided.
-#' @param output_assay_name (character) Name of the assay to store the tile matrix in.
-#' If not provided, defaults to "TileMatrix".
+#' @param genome (Genome; optional) Genome object for chromosome sizes and
+#'   blacklist. Required for MarchRDataset when \code{chrom_sizes} or
+#'   \code{blacklist = TRUE} are not provided explicitly.
+#' @param frags_name (character) Fragment assay name. Auto-selected if only one
+#'   exists.
+#' @param output_assay_name (character) Assay name for the tile matrix. Default:
+#'   \code{"TileMatrix"}.
+#' @param overwrite (logical) If \code{TRUE}, overwrite an existing assay with
+#'   the same name. Default: \code{TRUE}.
+#' @export
 add_tile_matrix.MarchRDataset <- function(
   proj,
   frags_name = NULL,
@@ -63,6 +124,7 @@ add_tile_matrix.MarchRDataset <- function(
   exclude_chr = c("chrM", "chrY"),
   tile_size = 500,
   mode = c("insertions", "fragments"),
+  overwrite = TRUE,
   return_matrix = FALSE,
   ...
 ) {
@@ -71,44 +133,28 @@ add_tile_matrix.MarchRDataset <- function(
   }
   mode <- match.arg(mode)
 
-  # If ranges is not given, try to build a range from chrom_sizes, exclude_chr
+  # Build tiling ranges from chrom_sizes if not provided explicitly
   if (is.null(ranges)) {
-    if (is.null(chrom_sizes) && is(genome, "Genome")) {
-      chrom_sizes <- get_chrom_sizes(proj)
-    } else {
-      assertthat::assert_that(
-        is.data.frame(chrom_sizes),
-        msg = "chrom_sizes must be given if ranges and genome are not provided."
-      )
-    }
-    assert_for(exclude_chr, "character")
-    if (length(exclude_chr) > 0) {
-      chrom_sizes <- chrom_sizes[!chrom_sizes$seqnames %in% exclude_chr, ]
-    }
-    # todo: build ranges out of chrom_sizes, blacklist, exclude_chr, and tile_size
+    assertthat::assert_that(
+      !is.null(chrom_sizes) || is(genome, "Genome"),
+      msg = "chrom_sizes or genome must be provided when ranges is NULL."
+    )
+    source <- if (is(genome, "Genome")) genome else proj
+    chrom_sizes <- resolve_chrom_sizes(source, chrom_sizes, exclude_chr)
     ranges <- BPCells::normalize_ranges(chrom_sizes)
     ranges$tile_width <- tile_size
-    # remove excluded chromosomes, blacklist regions
-    ranges <- ranges[!ranges$seqnames %in% exclude_chr]
   }
-  # Set up blacklist
-  if (blacklist == TRUE) {
-    assertthat::assert_that(
-      is(genome, "Genome"),
-      msg = "genome must be provided if blacklist is TRUE."
-    )
-    blacklist <- get_blacklist(genome)
-  } else if (blacklist == FALSE) {
-    blacklist = tibble::tibble(
-      seqnames = character(0),
-      start = integer(0),
-      end = integer(0)
-    )
-  }
-  assert_for(blacklist, c("GRanges", "logical"))
+
+  blacklist <- resolve_blacklist(
+    if (is(genome, "Genome")) genome else proj, blacklist
+  )
+
   frags <- get_fragments(proj, frags_name) %>%
-    BPCells::select_chromosomes(as.character(ranges$chr)) %>%
-    select_regions(blacklist, invert_selection = TRUE)
+    BPCells::select_chromosomes(as.character(ranges$chr))
+  if (!is.null(blacklist)) {
+    frags <- select_regions(frags, blacklist, invert_selection = TRUE)
+  }
+
   tile_matrix <- BPCells::tile_matrix(
     frags,
     ranges = ranges,
@@ -118,19 +164,19 @@ add_tile_matrix.MarchRDataset <- function(
   if (return_matrix) {
     return(tile_matrix)
   }
-  # Put tile matrix into project
   proj <- add_matrix(
     proj,
     tile_matrix,
     assay_name = output_assay_name,
     mat_name = output_assay_name,
-    overwrite = TRUE
+    overwrite = overwrite
   )
   return(proj)
 }
-#' @param dataset_names (character) A vector of dataset names to take the fragments from, and to
-#' add the tile matrix to.  If not provided, uses all datasets in the project.
+
 #' @rdname add_tile_matrix
+#' @param dataset_names (character) Datasets to process. Defaults to all
+#'   datasets with fragments.
 #' @export
 add_tile_matrix.MarchRProject <- function(
   proj,
@@ -143,6 +189,7 @@ add_tile_matrix.MarchRProject <- function(
   exclude_chr = c("chrM", "chrY"),
   tile_size = 500,
   mode = c("insertions", "fragments"),
+  overwrite = TRUE,
   return_matrix = FALSE,
   ...
 ) {
@@ -151,48 +198,26 @@ add_tile_matrix.MarchRProject <- function(
   }
   dataset_names <- select_dataset_names(proj, dataset_names = dataset_names)
   mode <- match.arg(mode)
-  # If ranges is not given, try to build a range from chrom_sizes, exclude_chr
+
+  # Build tiling ranges from chrom_sizes if not provided explicitly
   if (is.null(ranges)) {
-    if (is.null(chrom_sizes) && !is.null(proj$genome)) {
-      chrom_sizes <- get_chrom_sizes(proj)
-    } else {
-      assertthat::assert_that(
-        is.data.frame(chrom_sizes),
-        msg = "chrom_sizes must be given if ranges is not provided and project's genome not created."
-      )
-    }
-    chrom_sizes <- BPCells::normalize_ranges(chrom_sizes)
-    assert_for(exclude_chr, "character")
-    if (length(exclude_chr) > 0) {
-      chrom_sizes <- chrom_sizes[!chrom_sizes$chr %in% exclude_chr, ]
-    }
-    ranges <- chrom_sizes
-    # todo: build ranges out of chrom_sizes, blacklist, exclude_chr, and tile_size
+    chrom_sizes <- resolve_chrom_sizes(proj, chrom_sizes, exclude_chr)
+    ranges <- BPCells::normalize_ranges(chrom_sizes)
     ranges$tile_width <- tile_size
-    # remove excluded chromosomes, blacklist regions
-    ranges <- ranges[!ranges$chr %in% exclude_chr, ]
   }
-  # Set up blacklist
-  if (blacklist == TRUE) {
-    blacklist <- get_blacklist(proj)
-  } else if (blacklist == FALSE) {
-    blacklist = tibble::tibble(
-      seqnames = character(0),
-      start = integer(0),
-      end = integer(0)
-    )
-  }
-  assert_for(blacklist, c("GRanges", "logical", "data.frame"))
-  # Iteratively rebuild tile matrix for each dataset
-  return_mats = list()
+
+  blacklist <- resolve_blacklist(proj, blacklist)
+
+  return_mats <- list()
   for (dataset_name in dataset_names) {
-    # Skip if the fragments are not present in the dataset
     if (!frags_name %in% get_fragment_names(proj, dataset_name)) {
       next
     }
     frags <- get_fragments(proj, dataset_name = dataset_name, frags_name) %>%
-      BPCells::select_chromosomes(as.character(ranges$chr)) %>%
-      select_regions(blacklist, invert_selection = TRUE)
+      BPCells::select_chromosomes(as.character(ranges$chr))
+    if (!is.null(blacklist)) {
+      frags <- select_regions(frags, blacklist, invert_selection = TRUE)
+    }
     tile_matrix <- BPCells::tile_matrix(
       frags,
       ranges = ranges,
@@ -208,11 +233,247 @@ add_tile_matrix.MarchRProject <- function(
       tile_matrix,
       dataset_name = dataset_name,
       mat_name = output_assay_name,
-      overwrite = TRUE
+      overwrite = overwrite
     )
   }
   if (return_matrix) {
     return(return_mats)
   }
   return(proj)
+}
+
+#################
+# add_gene_score_matrix() method definition
+#################
+
+#' Add a gene score matrix from fragment data
+#'
+#' Computes gene activity scores using ArchR's distance-weighted model.
+#' Wraps \code{BPCells::gene_score_archr()} — see that function for
+#' algorithmic details.
+#'
+#' @param proj (MarchRProject or MarchRDataset) Object containing fragments.
+#' @param frags_name (character) Fragment assay name. Auto-selected if only one
+#'   exists.
+#' @param genes (data.frame; optional) Gene coordinates with columns \code{chr},
+#'   \code{start}, \code{end}, \code{strand}, and a gene name column. If not
+#'   provided, uses annotations from genome/project.
+#' @param gene_name_column (character) Column in \code{genes} for gene names.
+#'   Default: \code{"gene_name"}.
+#' @param chrom_sizes (data.frame; optional) Chromosome sizes. If not provided,
+#'   uses genome/project chromosome sizes.
+#' @param blacklist (logical, data.frame, or GRanges) Blacklist regions.
+#'   \code{TRUE} retrieves from genome/project; \code{FALSE} skips.
+#' @param tile_width (numeric) Tile width for binning insertions. Default: 500.
+#' @param tile_max_count (numeric) Per-tile count ceiling. Default: 4.
+#' @param scale_factor (numeric) Depth normalization factor. Default: 10000.
+#' @param addArchRBug (logical) Replicate ArchR's nested gene handling.
+#'   Default: \code{FALSE}. See \code{BPCells::gene_score_weights_archr()}.
+#' @param output_assay_name (character) Assay name for gene scores. Default:
+#'   \code{"GeneScoreMatrix"}.
+#' @param overwrite (logical) Overwrite existing assay. Default: \code{FALSE}.
+#' @param return_matrix (logical) If \code{TRUE}, returns the matrix directly.
+#'
+#' @return Modified object with gene score assay, or an \code{IterableMatrix}
+#'   (or named list for MarchRProject) if \code{return_matrix = TRUE}.
+#'
+#' @seealso \code{\link{add_tile_matrix}} \code{\link{set_gene_annotations}}
+#'   \code{BPCells::gene_score_archr}
+#' @name add_gene_score_matrix
+NULL
+
+#' @export
+#' @noRd
+add_gene_score_matrix <- function(
+  proj,
+  frags_name = NULL,
+  dataset_names = character(0),
+  genome = NULL,
+  genes = NULL,
+  gene_name_column = "gene_name",
+  chrom_sizes = NULL,
+  blacklist = TRUE,
+  tile_width = 500,
+  tile_max_count = 4,
+  scale_factor = 10000,
+  addArchRBug = FALSE,
+  output_assay_name = "GeneScoreMatrix",
+  overwrite = FALSE,
+  return_matrix = FALSE
+) {
+  UseMethod("add_gene_score_matrix")
+}
+
+#' @rdname add_gene_score_matrix
+#' @param genome (Genome; optional) Genome object for gene annotations,
+#'   chromosome sizes, and blacklist. Required for MarchRDataset when these
+#'   are not provided explicitly.
+#' @export
+add_gene_score_matrix.MarchRDataset <- function(
+  proj,
+  frags_name = NULL,
+  genome = NULL,
+  genes = NULL,
+  gene_name_column = "gene_name",
+  chrom_sizes = NULL,
+  blacklist = TRUE,
+  tile_width = 500,
+  tile_max_count = 4,
+  scale_factor = 10000,
+  addArchRBug = FALSE,
+  output_assay_name = "GeneScoreMatrix",
+  overwrite = FALSE,
+  return_matrix = FALSE
+) {
+  if (is.null(frags_name) || length(frags_name) == 0) {
+    frags_name <- select_fragment_name(proj, frags_name = character(0))
+  }
+  frags <- get_fragments(proj, frags_name)
+
+  # Resolve genome-derived annotations
+  assertthat::assert_that(
+    !is.null(genes) || is(genome, "Genome"),
+    msg = "genes or genome must be provided to compute gene scores."
+  )
+  if (is.null(genes)) {
+    genes <- get_gene_annotations(genome)
+  }
+  source <- if (is(genome, "Genome")) genome else proj
+  chrom_sizes <- resolve_chrom_sizes(source, chrom_sizes)
+  blacklist <- resolve_blacklist(source, blacklist)
+
+  gene_score_mat <- .compute_gene_scores(
+    frags, genes, chrom_sizes, blacklist,
+    gene_name_column = gene_name_column,
+    tile_width = tile_width,
+    tile_max_count = tile_max_count,
+    scale_factor = scale_factor,
+    addArchRBug = addArchRBug
+  )
+
+  if (return_matrix) {
+    return(gene_score_mat)
+  }
+  proj <- add_matrix(
+    proj,
+    gene_score_mat,
+    mat_name = output_assay_name,
+    overwrite = overwrite
+  )
+  return(proj)
+}
+
+#' @rdname add_gene_score_matrix
+#' @param dataset_names (character) Datasets to compute gene scores for.
+#'   Defaults to all datasets with fragments.
+#' @export
+add_gene_score_matrix.MarchRProject <- function(
+  proj,
+  frags_name = NULL,
+  dataset_names = character(0),
+  genes = NULL,
+  gene_name_column = "gene_name",
+  chrom_sizes = NULL,
+  blacklist = TRUE,
+  tile_width = 500,
+  tile_max_count = 4,
+  scale_factor = 10000,
+  addArchRBug = FALSE,
+  output_assay_name = "GeneScoreMatrix",
+  overwrite = FALSE,
+  return_matrix = FALSE
+) {
+  if (is.null(frags_name) || length(frags_name) == 0) {
+    frags_name <- select_fragment_name(proj, frags_name = character(0))
+  }
+  dataset_names <- select_dataset_names(proj, dataset_names = dataset_names)
+
+  # Resolve genome-derived annotations from project
+  if (is.null(genes)) {
+    assertthat::assert_that(
+      !is.null(proj$genome),
+      msg = "genes must be provided or project must have gene annotations set via set_gene_annotations()."
+    )
+    genes <- get_gene_annotations(proj)
+  }
+  chrom_sizes <- resolve_chrom_sizes(proj, chrom_sizes)
+  blacklist <- resolve_blacklist(proj, blacklist)
+
+  return_mats <- list()
+  for (dataset_name in dataset_names) {
+    if (!frags_name %in% get_fragment_names(proj, dataset_name)) {
+      next
+    }
+    frags <- get_fragments(proj, dataset_name = dataset_name, frags_name)
+
+    gene_score_mat <- .compute_gene_scores(
+      frags, genes, chrom_sizes, blacklist,
+      gene_name_column = gene_name_column,
+      tile_width = tile_width,
+      tile_max_count = tile_max_count,
+      scale_factor = scale_factor,
+      addArchRBug = addArchRBug
+    )
+
+    if (return_matrix) {
+      return_mats[[dataset_name]] <- gene_score_mat
+      next
+    }
+    proj <- add_matrix(
+      proj,
+      gene_score_mat,
+      dataset_name = dataset_name,
+      mat_name = output_assay_name,
+      overwrite = overwrite
+    )
+  }
+
+  if (return_matrix) {
+    return(return_mats)
+  }
+  return(proj)
+}
+
+#' Shared gene score computation logic
+#'
+#' @param frags Fragment object.
+#' @param genes Gene annotation data.frame.
+#' @param chrom_sizes Chromosome sizes data.frame.
+#' @param blacklist Blacklist regions or NULL.
+#' @param gene_name_column Column name for gene names.
+#' @param tile_width Tile width.
+#' @param tile_max_count Per-tile count ceiling.
+#' @param scale_factor Depth normalization factor.
+#' @param addArchRBug Replicate ArchR nested gene bug.
+#' @return An IterableMatrix of gene scores.
+#' @keywords internal
+#' @noRd
+.compute_gene_scores <- function(
+  frags, genes, chrom_sizes, blacklist,
+  gene_name_column = "gene_name",
+  tile_width = 500,
+  tile_max_count = 4,
+  scale_factor = 10000,
+  addArchRBug = FALSE
+) {
+  # Deduplicate genes by name (e.g., PAR genes on chrX/chrY)
+  if (!is.null(gene_name_column) && gene_name_column %in% colnames(genes)) {
+    genes <- genes[!duplicated(genes[[gene_name_column]]), ]
+  }
+
+  # Restrict to chromosomes present in both reference and fragment data
+  valid_chrs <- intersect(unique(chrom_sizes$chr), chrNames(frags))
+  genes <- genes[genes$chr %in% valid_chrs, ]
+
+  gene_score_archr(
+    fragments = frags,
+    genes = genes,
+    chromosome_sizes = chrom_sizes,
+    blacklist = blacklist,
+    tile_width = tile_width,
+    gene_name_column = gene_name_column,
+    tile_max_count = tile_max_count,
+    scale_factor = scale_factor,
+    addArchRBug = addArchRBug
+  )
 }

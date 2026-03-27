@@ -195,6 +195,7 @@ new_MarchRProject <- function(
   feature_metadata = list(),
   dim_reductions = list(),
   group_coverages = list(),
+  peak_set = NULL,
   threads = numeric(0)
 ) {
   project_object <- list(
@@ -204,6 +205,7 @@ new_MarchRProject <- function(
     feature_metadata = feature_metadata,
     dim_reductions = dim_reductions,
     group_coverages = group_coverages,
+    peak_set = peak_set,
     project_attr = list(
       threads = threads,
       cells_matching = list(),
@@ -231,6 +233,14 @@ validate_MarchRProject <- function(x) {
     assertthat::assert_that(inherits(x$group_coverages, "list"))
   }
 
+  # Check peak_set
+  if (!is.null(x$peak_set)) {
+    assertthat::assert_that(
+      inherits(x$peak_set, "data.frame"),
+      msg = "peak_set must be a data.frame or NULL"
+    )
+  }
+
   return(x)
 }
 
@@ -241,6 +251,7 @@ MarchRProject <- function(
   feature_metadata = list(),
   dim_reductions = list(),
   group_coverages = list(),
+  peak_set = NULL,
   threads = numeric(0)
 ) {
   project_object <- new_MarchRProject(
@@ -250,6 +261,7 @@ MarchRProject <- function(
     feature_metadata = feature_metadata,
     dim_reductions = dim_reductions,
     group_coverages = group_coverages,
+    peak_set = peak_set,
     threads = threads
   )
   return(validate_MarchRProject(project_object))
@@ -435,6 +447,13 @@ print_dimreductions_section <- function(x) {
   }
 }
 
+# Helper function to print peak set information
+print_peak_set_section <- function(x) {
+  if (!is.null(x$peak_set) && nrow(x$peak_set) > 0) {
+    cat(sprintf("Peak Set: %d peaks\n", nrow(x$peak_set)))
+  }
+}
+
 # Helper function to print group coverages information
 print_group_coverages_section <- function(x) {
   if (length(x$group_coverages) > 0) {
@@ -455,4 +474,5 @@ print.MarchRProject <- function(x, ...) {
   print_genome_section(x)
   print_dimreductions_section(x)
   print_group_coverages_section(x)
+  print_peak_set_section(x)
 }
