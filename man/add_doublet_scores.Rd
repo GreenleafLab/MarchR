@@ -14,6 +14,7 @@ add_doublet_scores(
   lsi_method = 1,
   binarize = TRUE,
   corr_cutoff = 0.75,
+  scale_dims = FALSE,
   umap_params = list(),
   k = 10,
   knn_method = c("UMAP", "LSI"),
@@ -47,6 +48,11 @@ See \code{IterativeLSI()} for details.}
 
 \item{corr_cutoff}{(numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 the corr_cutoff, it will be excluded from the final matrix.}
+
+\item{scale_dims}{(logical) Whether to apply row-wise z-score scaling to
+the LSI embedding during doublet inference. Default is \code{FALSE},
+matching ArchR's \code{addDoubletScores(scaleDims = FALSE)}. Passed
+through to \code{IterativeLSI()}.}
 
 \item{umap_params}{(list) List of parameters to pass to the UMAP function if "UMAP" is designated to \code{knn_method}.
 See the function \code{umap} in the \code{uwot} package.}

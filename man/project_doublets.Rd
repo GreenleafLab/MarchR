@@ -12,6 +12,7 @@ project_doublets(
   lsi_method = 1,
   binarize = TRUE,
   corr_cutoff = 0.75,
+  scale_dims = FALSE,
   umap_params = list(),
   force = FALSE,
   seed = 1,

@@ -26,9 +26,13 @@
 #' @param binarize (logical) Binarize input matrix prior to LSI (ArchR default is TRUE)
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final matrix.
+#' @param scale_dims (logical) Whether to apply row-wise z-score scaling to
+#'   the LSI embedding during doublet inference. Default is \code{FALSE},
+#'   matching ArchR's \code{addDoubletScores(scaleDims = FALSE)}. Passed
+#'   through to \code{IterativeLSI()}.
 #' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `knn_method`.
 #'   See the function `umap` in the `uwot` package.
-#' 
+#'
 #' @param k (numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets.
 #' @param knn_method (character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
 #'   This effects results in output columns: `doublet_enrichment` and `doublet_scores`
@@ -77,6 +81,7 @@ add_doublet_scores <- function(
   lsi_method = 1,
   binarize = TRUE,
   corr_cutoff = 0.75,
+  scale_dims = FALSE,
   umap_params = list(),
   k = 10,
   knn_method = c("UMAP", "LSI"),
@@ -103,6 +108,7 @@ add_doublet_scores.MarchRDataset <- function(
   lsi_method = 1,
   binarize = TRUE,
   corr_cutoff = 0.75,
+  scale_dims = FALSE,
   umap_params = list(),
   k = 10,
   knn_method = c("UMAP", "LSI"),
@@ -142,6 +148,7 @@ add_doublet_scores.MarchRDataset <- function(
     lsi_method = lsi_method,
     binarize = binarize,
     corr_cutoff = corr_cutoff,
+    scale_dims = scale_dims,
     umap_params = umap_params,
     force = force,
     seed = seed,
@@ -183,6 +190,7 @@ add_doublet_scores.MarchRProject <- function(
   lsi_method = 1,
   binarize = TRUE,
   corr_cutoff = 0.75,
+  scale_dims = FALSE,
   umap_params = list(),
   k = 10,
   knn_method = c("UMAP", "LSI"),
@@ -238,6 +246,7 @@ add_doublet_scores.MarchRProject <- function(
       lsi_method = lsi_method,
       binarize = binarize,
       corr_cutoff = corr_cutoff,
+      scale_dims = scale_dims,
       umap_params = umap_params,
       k = k,
       knn_method = knn_method,
@@ -269,6 +278,7 @@ add_doublet_scores.MarchRProject <- function(
         lsi_method = lsi_method,
         binarize = binarize,
         corr_cutoff = corr_cutoff,
+        scale_dims = scale_dims,
         umap_params = umap_params,
         k = k,
         knn_method = knn_method,
@@ -512,6 +522,7 @@ project_doublets <- function(
   lsi_method = 1,
   binarize = TRUE,
   corr_cutoff = 0.75,
+  scale_dims = FALSE,
   umap_params = list(),
   force = FALSE,
   seed = 1,
@@ -534,6 +545,7 @@ project_doublets.default <- function(
   lsi_method = 1,
   binarize = TRUE,
   corr_cutoff = 0.75,
+  scale_dims = FALSE,
   umap_params = list(),
   force = FALSE,
   seed = 1,
@@ -552,6 +564,7 @@ project_doublets.default <- function(
     n_iterations = n_iterations,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
+    scale_dims = scale_dims,
     lsi_method = lsi_method,
     binarize = binarize,
     threads = threads,
