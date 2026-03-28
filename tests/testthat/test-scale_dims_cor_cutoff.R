@@ -150,6 +150,8 @@ test_that("IterativeLSI with scale_dims = TRUE produces z-scored embeddings", {
     mat,
     n_iterations = 2,
     n_dimensions = 10L,
+    first_selection = "var",
+    binarize = FALSE,
     scale_dims = TRUE,
     cluster_method = cluster_cells_graph(knn_method = knn_annoy)
   )
@@ -177,6 +179,8 @@ test_that("IterativeLSI with scale_dims = FALSE produces unscaled embeddings", {
     mat,
     n_iterations = 2,
     n_dimensions = 10L,
+    first_selection = "var",
+    binarize = FALSE,
     scale_dims = FALSE,
     cluster_method = cluster_cells_graph(knn_method = knn_annoy)
   )

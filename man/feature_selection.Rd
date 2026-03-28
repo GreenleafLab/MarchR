@@ -6,6 +6,7 @@
 \alias{select_features_dispersion}
 \alias{select_features_mean}
 \alias{select_features_binned_dispersion}
+\alias{select_features_top}
 \alias{select_features_variance.default}
 \alias{select_features_dispersion.default}
 \alias{select_features_mean.default}
@@ -39,6 +40,14 @@
   n_bins = 20,
   threads = 1L
 )
+
+select_features_top(
+  mat,
+  num_feats = 25000,
+  filter_quantile = 0.995,
+  threads = 1L,
+  ...
+)
 }
 \arguments{
 \item{mat}{(IterableMatrix) Counts matrix with dimensions \verb{(features x cells)}.}
@@ -49,6 +58,11 @@
 For example, pass \code{normalize_log()} or \code{normalize_tfidf()}.}
 
 \item{threads}{(integer) Number of threads to use. Also overrides the threads argument in \code{normalize_method}}
+
+\item{filter_quantile}{(numeric) Quantile threshold for removing universal-open
+outlier features. Features above this quantile by mean accessibility are excluded
+before selecting the top \code{num_feats}. Default \code{0.995} removes the top
+0.5\\%, matching ArchR's \code{filterQuantile}.}
 }
 \value{
 Return a dataframe with the following columns:
@@ -71,6 +85,14 @@ apply normalizations prior to feature selection via the normalize argument (if a
 Instead of directly subsetting the input matrix,
 an output dataframe is returned, indicating which features are highly variable, and the scoring of each feature.
 }
+\section{Functions}{
+\itemize{
+\item \code{select_features_top()}: Select features by total accessibility (rowMeans),
+removing the top \code{(1 - filter_quantile)} fraction of universal-open outlier
+features. Best for ATAC data (TileMatrix/PeakMatrix) where raw accessibility is a
+robust proxy for informativeness. Matches ArchR's \code{firstSelection = "top"}.
+
+}}
 \examples{
 ## Prep data
 set.seed(12345)

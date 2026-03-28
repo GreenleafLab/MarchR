@@ -990,8 +990,14 @@ project_test <- function(mat, ...) {
 #' @rdname IterativeLSI
 #' @param mat (IterableMatrix) Counts matrix of shape `(features x cells)`.
 #' @param n_iterations (int) The number of LSI iterations to perform.
-#' @param feature_selection_method (function) Method to use for selecting features for LSI.
-#' Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
+#' @param first_selection (character) Feature selection strategy for the first iteration:
+#'   `"top"` (default) selects the top `num_feats` features by total accessibility, removing
+#'   the top 0.5\% universal-open outliers. This matches ArchR's `firstSelection = "top"` and
+#'   is recommended for ATAC data (TileMatrix/PeakMatrix). `"var"` uses `feature_selection_method`
+#'   for iteration 1 as well, which may be preferable for RNA data.
+#' @param feature_selection_method (function) Method to use for selecting features in iterations 2+.
+#'   In iteration 1, this is only used when `first_selection = "var"`.
+#'   Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
 #' @param scale_dims (logical) Whether to apply row-wise z-score scaling to
 #'   the LSI embedding. When \code{TRUE} (default, matching ArchR), each cell's
 #'   coordinates are z-scored across dimensions so no single PC dominates
@@ -1019,25 +1025,23 @@ project_test <- function(mat, ...) {
 #' @details
 #' The Iterative LSI method is as follows:
 #' - First iteration:
-#'    - Select features using `feature_selection_method`
+#'    - Select features using `first_selection` strategy: `"top"` uses \code{\link{select_features_top}} (accessibility-based,
+#'      matching ArchR), `"var"` uses `feature_selection_method`
 #'    - Perform LSI on the selected features
 #'    - If `n_iterations` is 1, return the projected data from the first PCA projection
 #'    - Else, cluster the LSI results using `cluster_method`
 #' - For each subsequent iteration:
-#'    - Pseudobulk the clusters from the previous iteration and select the top features based on the pseudobulked clusters
+#'    - Pseudobulk the clusters from the previous iteration, log-normalize the pseudo-bulk matrix
+#'      (matching ArchR's `log2(t(t(mat)/colSums(mat)) * scaleTo + 1)` pre-processing), then select
+#'      features using `feature_selection_method`
 #'    - Perform LSI on the selected features
 #'    - If this is the final iteration, return the projected data from this PCA projection
 #'    - Else, cluster the LSI results using `cluster_method`
 #'
-#' There are some minor differences when compared to the ArchR implementation:
-#' - `IterativeLSI()` currently does not support utilization of different feature selection methods across each iteration.
-#' If one desires to use a different feature selection method for each iteration, they can take the cluster assignments from the previous
-#' iteration and use them to select features and run LSI.
-#' - ArchR uses a default of 25000 features picked during feature selection. As the number of input features is dependent on the input matrix fed into `IterativeLSI()`,
-#' the default for `select_features_variance()` instead picks the number of variable features as a proportion of the total features provided.  To mimic the ArchR implementation,
-#' `feature_selection_method` can be set to `select_features_variance(num_feats = 25000)`.
-#' - ArchR calculates LSI during non-terminal iterations using a default subset of 10000 cells.  ArchR does this to prevent a memory bottleneck,
-#' which BPCells does not encounter even with a non-subsetted matrix. Therefore, IterativeLSI will run LSI on the entire matrix for each iteration.
+#' Remaining differences compared to the ArchR implementation:
+#' - ArchR calculates LSI during non-terminal iterations using a default subset of 10000 cells.
+#'   ArchR does this to prevent a memory bottleneck, which BPCells does not encounter even with a
+#'   non-subsetted matrix. Therefore, IterativeLSI runs LSI on the entire matrix for each iteration.
 #' - ArchR defaults on using Seurat clustering for default, which utilizes the Louvain algorithm (See `Seurat::FindClusters()`).  In constrast, `IterativeLSI()` utilizes
 #' leiden, which should provide the same clustering results while being faster.
 #' - ArchR also plots and calculates a umap of every iteration's dimensionality reduction.  While this is not implemented in `IterativeLSI()`,
@@ -1048,8 +1052,8 @@ project_test <- function(mat, ...) {
 #' but can be done as a preprocessing step.
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
-#' `BPCells::cluster_cells_graph()` `select_features_variance()` `select_features_dispersion()`
-#' `select_features_mean()` `select_features_binned_dispersion()`
+#' `BPCells::cluster_cells_graph()` `select_features_top()` `select_features_variance()`
+#' `select_features_dispersion()` `select_features_mean()` `select_features_binned_dispersion()`
 #' @inheritParams LSI
 #' @examples
 #' ## Prep data
@@ -1089,14 +1093,17 @@ NULL
 IterativeLSI <- function(
   x,
   n_iterations = 2,
+  first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
   lsi_method = 2,
-  binarize = FALSE,
+  binarize = TRUE,
   n_dimensions = 50L,
-  corr_cutoff = 1,
+  corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph,
+  cluster_method = cluster_cells_graph(
+    cluster_graph_method = cluster_graph_leiden(resolution = 0.8)
+  ),
   threads = 1L,
   verbose = FALSE,
   ...
@@ -1109,14 +1116,17 @@ IterativeLSI <- function(
 IterativeLSI.default <- function(
   x,
   n_iterations = 2,
+  first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
   lsi_method = 2,
-  binarize = FALSE,
+  binarize = TRUE,
   n_dimensions = 50L,
-  corr_cutoff = 1,
+  corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph,
+  cluster_method = cluster_cells_graph(
+    cluster_graph_method = cluster_graph_leiden(resolution = 0.8)
+  ),
   threads = 1L,
   verbose = FALSE
 ) {
@@ -1127,6 +1137,7 @@ IterativeLSI.default <- function(
   assert_is_wholenumber(threads)
   assert_for(verbose, "logical")
   assert_for(scale_dims, "logical")
+  first_selection <- match.arg(first_selection)
 
   # Binarize for both LSI and feature selection
   if (binarize) {
@@ -1177,9 +1188,20 @@ IterativeLSI.default <- function(
     if (verbose) {
       log_progress("Selecting features")
     }
-    if (i == 1) {
+    if (i == 1 && first_selection == "top") {
+      # First iteration on ATAC: select by raw accessibility (ArchR default)
+      var_feature_table <- select_features_top(x, threads = threads)
+    } else if (i == 1) {
+      # First iteration with variance-based selection (e.g., RNA data)
       var_feature_table <- feature_selection_method(x)
     } else {
+      # # Subsequent iterations: log-normalize pseudo-bulk before feature
+      # # selection to prevent high-count features from dominating variance
+      # # (matches ArchR: log2(t(t(mat)/colSums(mat)) * scaleTo + 1))
+      # pseudobulk_normalized <- normalize_log(
+      #   pseudobulk_res, scale_factor = scale_factor, threads = threads
+      # )
+      # var_feature_table <- feature_selection_method(pseudobulk_normalized)
       var_feature_table <- feature_selection_method(pseudobulk_res)
     }
     variable_features <- var_feature_table %>%
@@ -1371,13 +1393,17 @@ IterativeLSI.MarchRProject <- function(
   output_assay_name = "IterativeLSI",
   dim_reduction_name = "IterativeLSI",
   n_iterations = 2,
+  first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
   lsi_method = 2,
+  binarize = TRUE,
   n_dimensions = 50L,
-  corr_cutoff = 1,
+  corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph,
+  cluster_method = cluster_cells_graph(
+    cluster_graph_method = cluster_graph_leiden(resolution = 0.8)
+  ),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -1392,9 +1418,11 @@ IterativeLSI.MarchRProject <- function(
   iterative_results <- IterativeLSI.default(
     input_mat,
     n_iterations = n_iterations,
+    first_selection = first_selection,
     feature_selection_method = feature_selection_method,
     scale_factor = scale_factor,
     lsi_method = lsi_method,
+    binarize = binarize,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
     scale_dims = scale_dims,

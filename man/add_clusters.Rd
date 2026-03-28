@@ -10,7 +10,7 @@
   x,
   knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_seurat(resolution = 0.8),
+  cluster_graph_method = cluster_graph_seurat(),
   n_outlier = 5L,
   max_clusters = 25L,
   prefix = "C",

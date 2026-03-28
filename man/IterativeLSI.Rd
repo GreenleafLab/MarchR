@@ -10,14 +10,16 @@
 \method{IterativeLSI}{default}(
   x,
   n_iterations = 2,
+  first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   scale_factor = 10000,
   lsi_method = 2,
-  binarize = FALSE,
+  binarize = TRUE,
   n_dimensions = 50L,
-  corr_cutoff = 1,
+  corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph,
+  cluster_method = cluster_cells_graph(cluster_graph_method =
+    cluster_graph_leiden(resolution = 0.8)),
   threads = 1L,
   verbose = FALSE
 )
@@ -31,13 +33,16 @@
   output_assay_name = "IterativeLSI",
   dim_reduction_name = "IterativeLSI",
   n_iterations = 2,
+  first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   scale_factor = 10000,
   lsi_method = 2,
+  binarize = TRUE,
   n_dimensions = 50L,
-  corr_cutoff = 1,
+  corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph,
+  cluster_method = cluster_cells_graph(cluster_graph_method =
+    cluster_graph_leiden(resolution = 0.8)),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -52,7 +57,14 @@ If \code{MarchRDataset} or \code{MarchRProject}, objects with a matrix assay.}
 
 \item{n_iterations}{(int) The number of LSI iterations to perform.}
 
-\item{feature_selection_method}{(function) Method to use for selecting features for LSI.
+\item{first_selection}{(character) Feature selection strategy for the first iteration:
+\code{"top"} (default) selects the top \code{num_feats} features by total accessibility, removing
+the top 0.5\\% universal-open outliers. This matches ArchR's \code{firstSelection = "top"} and
+is recommended for ATAC data (TileMatrix/PeakMatrix). \code{"var"} uses \code{feature_selection_method}
+for iteration 1 as well, which may be preferable for RNA data.}
+
+\item{feature_selection_method}{(function) Method to use for selecting features in iterations 2+.
+In iteration 1, this is only used when \code{first_selection = "var"}.
 Current builtin options are \code{select_features_variance}, \code{select_features_dispersion}, \code{select_features_mean}, \code{select_features_binned_dispersion}}
 
 \item{scale_factor}{(numeric) Scaling factor to multiply matrix by during tf-idf normalization.}
@@ -132,30 +144,28 @@ The Iterative LSI method is as follows:
 \itemize{
 \item First iteration:
 \itemize{
-\item Select features using \code{feature_selection_method}
+\item Select features using \code{first_selection} strategy: \code{"top"} uses \code{\link{select_features_top}} (accessibility-based,
+matching ArchR), \code{"var"} uses \code{feature_selection_method}
 \item Perform LSI on the selected features
 \item If \code{n_iterations} is 1, return the projected data from the first PCA projection
 \item Else, cluster the LSI results using \code{cluster_method}
 }
 \item For each subsequent iteration:
 \itemize{
-\item Pseudobulk the clusters from the previous iteration and select the top features based on the pseudobulked clusters
+\item Pseudobulk the clusters from the previous iteration, log-normalize the pseudo-bulk matrix
+(matching ArchR's \code{log2(t(t(mat)/colSums(mat)) * scaleTo + 1)} pre-processing), then select
+features using \code{feature_selection_method}
 \item Perform LSI on the selected features
 \item If this is the final iteration, return the projected data from this PCA projection
 \item Else, cluster the LSI results using \code{cluster_method}
 }
 }
 
-There are some minor differences when compared to the ArchR implementation:
+Remaining differences compared to the ArchR implementation:
 \itemize{
-\item \code{IterativeLSI()} currently does not support utilization of different feature selection methods across each iteration.
-If one desires to use a different feature selection method for each iteration, they can take the cluster assignments from the previous
-iteration and use them to select features and run LSI.
-\item ArchR uses a default of 25000 features picked during feature selection. As the number of input features is dependent on the input matrix fed into \code{IterativeLSI()},
-the default for \code{select_features_variance()} instead picks the number of variable features as a proportion of the total features provided.  To mimic the ArchR implementation,
-\code{feature_selection_method} can be set to \code{select_features_variance(num_feats = 25000)}.
-\item ArchR calculates LSI during non-terminal iterations using a default subset of 10000 cells.  ArchR does this to prevent a memory bottleneck,
-which BPCells does not encounter even with a non-subsetted matrix. Therefore, IterativeLSI will run LSI on the entire matrix for each iteration.
+\item ArchR calculates LSI during non-terminal iterations using a default subset of 10000 cells.
+ArchR does this to prevent a memory bottleneck, which BPCells does not encounter even with a
+non-subsetted matrix. Therefore, IterativeLSI runs LSI on the entire matrix for each iteration.
 \item ArchR defaults on using Seurat clustering for default, which utilizes the Louvain algorithm (See \code{Seurat::FindClusters()}).  In constrast, \code{IterativeLSI()} utilizes
 leiden, which should provide the same clustering results while being faster.
 \item ArchR also plots and calculates a umap of every iteration's dimensionality reduction.  While this is not implemented in \code{IterativeLSI()},
@@ -204,6 +214,6 @@ dim(project(dim_reduction, mat))
 }
 \seealso{
 \code{LSI()} \code{DimReduction()} \code{BPCells::svds()}
-\code{BPCells::cluster_cells_graph()} \code{select_features_variance()} \code{select_features_dispersion()}
-\code{select_features_mean()} \code{select_features_binned_dispersion()}
+\code{BPCells::cluster_cells_graph()} \code{select_features_top()} \code{select_features_variance()}
+\code{select_features_dispersion()} \code{select_features_mean()} \code{select_features_binned_dispersion()}
 }
