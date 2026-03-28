@@ -46,7 +46,7 @@ print.DimReduction <- function(x, ...) {
   cat("Input feature names:", pretty_print_vector(x$feature_names), "\n")
 
   n_dims <- x$fitted_params$n_dimensions %||% NA_integer_
-  if (n_dims != NA_integer_) {
+  if (!is.na(n_dims)) {
     cat(sprintf(
       "Number of recorded embedding dimensions: %s\n",
       n_dims
