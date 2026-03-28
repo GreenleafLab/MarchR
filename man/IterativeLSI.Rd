@@ -18,8 +18,9 @@
   n_dimensions = 50L,
   corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph(cluster_graph_method =
-    cluster_graph_leiden(resolution = 0.8)),
+  cluster_method = cluster_cells_graph(knn_method = knn_hnsw(k = 20L),
+    knn_to_graph_method = knn_to_snn_graph, cluster_graph_method =
+    cluster_graph_leiden(resolution = 2)),
   threads = 1L,
   verbose = FALSE
 )
@@ -41,8 +42,9 @@
   n_dimensions = 50L,
   corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph(cluster_graph_method =
-    cluster_graph_leiden(resolution = 0.8)),
+  cluster_method = cluster_cells_graph(knn_method = knn_hnsw(k = 20L),
+    knn_to_graph_method = knn_to_snn_graph, cluster_graph_method =
+    cluster_graph_leiden(resolution = 2)),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -91,8 +93,13 @@ distance-based operations. Applied both during intermediate clustering
 (affecting feature selection) and to the final stored embeddings.}
 
 \item{cluster_method}{(function) Method to use for clustering the post-SVD matrix.
-The user can pass in partial parameters to the cluster method, such as by passing
-\code{cluster_cells_graph(mat, graph_to_cluster_method = cluster_graph_louvain(resolution = 0.5))} into \code{cluster_method}.}
+Default uses \code{cluster_cells_graph(knn_method = knn_hnsw(k = 20L),
+  knn_to_graph_method = knn_to_snn_graph, cluster_graph_method =
+  cluster_graph_leiden(resolution = 2))}, matching ArchR's internal clustering
+(SNN graph, k=20 from Seurat's FindNeighbors default, resolution=2 from
+ArchR's \code{clusterParams}). Users can override with partial application,
+e.g. \code{cluster_cells_graph(cluster_graph_method =
+  cluster_graph_louvain(resolution = 0.5))}.}
 
 \item{threads}{(integer) Number of threads to use.  Also gets passed down into \code{feature_selection_method} and \code{cluster_method}}
 
