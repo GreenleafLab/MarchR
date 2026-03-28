@@ -94,62 +94,6 @@ project.default <- function(x, mat, ...) {
 # Shared DimReduction helpers
 #################
 
-#' Filter embedding dimensions correlated with sequencing depth
-#'
-#' Removes columns from a cells x dimensions embedding matrix whose absolute
-#' correlation with sequencing depth exceeds \code{cor_cutoff}. Matches ArchR's
-#' \code{getReducedDims(corCutOff)} preprocessing.
-#'
-#' @param embedding (matrix) Cells x dimensions embedding matrix.
-#' @param dim_reduction (DimReduction) DimReduction object containing
-#'   \code{fitted_params$depth_correlations}.
-#' @param cor_cutoff (numeric) Maximum absolute correlation with sequencing
-#'   depth. Dimensions exceeding this are removed. Set to 1 to skip filtering.
-#' @param dims_to_use (integer or NULL) If not NULL, subset
-#'   \code{depth_correlations} to these indices before filtering.
-#' @param verbose (logical) Whether to log filtered dimension count.
-#' @return The embedding matrix with correlated dimensions removed.
-#' @keywords internal
-#' @noRd
-.apply_cor_cutoff <- function(
-  embedding,
-  dim_reduction,
-  cor_cutoff = 0.75,
-  dims_to_use = NULL,
-  verbose = FALSE
-) {
-  if (cor_cutoff >= 1) return(embedding)
-
-  depth_corrs <- dim_reduction$fitted_params$depth_correlations
-  if (is.null(depth_corrs)) {
-    warning(
-      "cor_cutoff < 1 but no depth_correlations found in DimReduction. ",
-      "Skipping depth-correlation filtering. ",
-      "Re-run IterativeLSI()/PCA() to store depth correlations.",
-      call. = FALSE
-    )
-    return(embedding)
-  }
-
-  if (!is.null(dims_to_use)) {
-    depth_corrs <- depth_corrs[dims_to_use]
-  }
-
-  dims_to_keep <- which(abs(depth_corrs) <= cor_cutoff)
-  n_filtered <- ncol(embedding) - length(dims_to_keep)
-  if (n_filtered > 0) {
-    if (verbose) {
-      log_progress(sprintf(
-        "Filtering %d dimensions correlated > %g with sequencing depth",
-        n_filtered, cor_cutoff
-      ))
-    }
-    embedding <- embedding[, dims_to_keep, drop = FALSE]
-  }
-
-  embedding
-}
-
 #################
 # Helper function for adding DimReduction results as assays
 #################
@@ -1189,20 +1133,17 @@ IterativeLSI.default <- function(
       log_progress("Selecting features")
     }
     if (i == 1 && first_selection == "top") {
-      # First iteration on ATAC: select by raw accessibility (ArchR default)
-      var_feature_table <- select_features_top(x, threads = threads)
+      var_feature_table <- select_features_top(x)
     } else if (i == 1) {
-      # First iteration with variance-based selection (e.g., RNA data)
       var_feature_table <- feature_selection_method(x)
     } else {
-      # # Subsequent iterations: log-normalize pseudo-bulk before feature
-      # # selection to prevent high-count features from dominating variance
-      # # (matches ArchR: log2(t(t(mat)/colSums(mat)) * scaleTo + 1))
-      # pseudobulk_normalized <- normalize_log(
-      #   pseudobulk_res, scale_factor = scale_factor, threads = threads
-      # )
-      # var_feature_table <- feature_selection_method(pseudobulk_normalized)
-      var_feature_table <- feature_selection_method(pseudobulk_res)
+      # Subsequent iterations: log-normalize pseudo-bulk before feature selection (match ArchR)
+      var_feature_table <- feature_selection_method(
+        pseudobulk_res,
+        normalize_method = normalize_log(
+          scale_factor = scale_factor
+        )
+      )
     }
     variable_features <- var_feature_table %>%
       dplyr::filter(highly_variable) %>%
