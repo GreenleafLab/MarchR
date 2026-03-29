@@ -1000,7 +1000,7 @@ project_test <- function(mat, ...) {
 #' - ArchR also plots and calculates a umap of every iteration's dimensionality reduction.  While this is not implemented in `IterativeLSI()`,
 #' one can use the `project()` method with the `iteration` argument set to the desired iteration to get projected data.  This can then be fed into `uwot::umap()`
 #' - ArchR filters out PCs with a correlation to sequencing depth greater than 0.75.
-#' While corr_cutoff is provided as an argument in `IterativeLSI()`, it is set to not removing any PCs by default.
+#' `corr_cutoff` defaults to 0.75 in `IterativeLSI()`, matching ArchR.
 #' - ArchR filters out outliers dependent on number of accesible regions of cells, by the bottom and top quantiles.  This is not implemented in `IterativeLSI()`,
 #' but can be done as a preprocessing step.
 #'
