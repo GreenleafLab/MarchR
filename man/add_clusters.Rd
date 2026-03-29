@@ -4,7 +4,7 @@
 \alias{add_clusters}
 \alias{add_clusters.default}
 \alias{add_clusters.MarchRProject}
-\title{Add cluster labels to cell metadata}
+\title{Perform clustering and add labels to cell metadata}
 \usage{
 \method{add_clusters}{default}(
   x,
@@ -41,135 +41,67 @@
 \arguments{
 \item{x}{(MarchRProject) Project containing embedding assays.}
 
-\item{knn_method}{(function) BPCells KNN method. Default is
-\code{knn_hnsw(k = 20)}, matching ArchR/Seurat's \code{k.param = 20}.
-See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.}
+\item{knn_method}{(function) KNN method. Default \code{knn_hnsw(k = 20L)}.}
 
-\item{knn_to_graph_method}{(function) BPCells graph construction method.
-Default is \code{knn_to_snn_graph}.
-See \code{BPCells::knn_to_snn_graph()}, \code{BPCells::knn_to_geodesic_graph()}.}
+\item{knn_to_graph_method}{(function) Graph construction. Default
+\code{knn_to_snn_graph}.}
 
-\item{cluster_graph_method}{(function) BPCells graph clustering method.
-Default is \code{cluster_graph_seurat(resolution = 0.8)}, matching
-ArchR/Seurat's default resolution. Requires Seurat installation.
-See \code{BPCells::cluster_graph_seurat()}, \code{BPCells::cluster_graph_louvain()},
-\code{BPCells::cluster_graph_leiden()}.}
+\item{cluster_graph_method}{(function) Graph clustering. Default
+\code{cluster_graph_seurat(resolution = 0.8)}.}
 
-\item{n_outlier}{(integer) Minimum cluster size. Clusters with fewer than
-this many cells are reassigned to the nearest larger cluster via KNN.
-Default is 5, matching ArchR's \code{nOutlier}.}
+\item{n_outlier}{(integer) Minimum cluster size; smaller clusters are
+reassigned via KNN. Default 5.}
 
-\item{max_clusters}{(integer) Maximum number of clusters. If the initial
-clustering exceeds this, clusters are merged via hierarchical clustering
-on cluster centroids. Default is 25, matching ArchR's \code{maxClusters}.
-Set to \code{NULL} to disable.}
+\item{max_clusters}{(integer) Maximum clusters; excess merged via
+hierarchical clustering on centroids. Default 25. \code{NULL} to disable.}
 
-\item{prefix}{(character) Prefix for cluster labels. Default is \code{"C"},
-producing labels \code{"C1"}, \code{"C2"}, etc.}
+\item{prefix}{(character) Label prefix. Default \code{"C"}.}
 
-\item{seed}{(integer) Random seed for reproducibility.}
+\item{seed}{(integer) Random seed.}
 
-\item{threads}{(integer) Number of threads. Injected into BPCells functions
-via \code{partial_apply()}.}
+\item{threads}{(integer) Thread count for BPCells functions.}
 
-\item{verbose}{(logical) Whether to print progress messages.}
+\item{verbose}{(logical) Print progress messages.}
 
 \item{...}{Additional arguments passed to specific methods.}
 
-\item{embedding_name}{(character) Name of the embedding assay to cluster on
-(e.g. \code{"RNA_PCA"}, \code{"ATAC_LSI"}, \code{"Harmony"}).
-If not provided and only one dimensionality reduction exists, it is
-auto-selected.}
+\item{embedding_name}{(character) Embedding to cluster on. Auto-selected
+if only one exists.}
 
-\item{dataset_names}{(character) Names of datasets to include. Defaults to
-all datasets.}
+\item{dataset_names}{(character) Datasets to include. Default all.}
 
-\item{col_name}{(character) Name of the metadata column to write cluster
-labels to. Default is \code{"clusters"}.}
+\item{col_name}{(character) Metadata column for labels. Default
+\code{"clusters"}.}
 
-\item{overwrite}{(logical) If \code{TRUE}, overwrite an existing metadata
-column with the same name.}
+\item{overwrite}{(logical) Overwrite existing column.}
 }
 \value{
-A named character vector of cluster labels (names = cell names).
+Named character vector of cluster labels.
 
-The modified MarchRProject with cluster labels in cell metadata.
+Modified MarchRProject with cluster labels in cell metadata.
 }
 \description{
-Wrapper around \code{BPCells::cluster_cells_graph()} that extracts an
-embedding from a MarchR object, clusters cells, and writes the resulting
-labels back as a cell metadata column.
+Graph-based clustering via \code{BPCells::cluster_cells_graph()} with
+ArchR-compatible post-processing: outlier reassignment, max-cluster
+merging, and hierarchical relabeling.
 }
 \details{
-This function delegates graph-based clustering to
-\code{BPCells::cluster_cells_graph()}, then applies ArchR-compatible
-post-processing: outlier reassignment, max-cluster merging, and
-hierarchical relabeling.
+Defaults match ArchR's \code{addClusters()}: SNN graph with k=20
+(\code{FindNeighbors}), Seurat clustering at resolution 0.8
+(\code{FindClusters}), outlier reassignment (\code{nOutlier = 5}),
+and max-cluster merging (\code{maxClusters = 25}).
 
-Users can configure the KNN method, graph construction, and graph clustering
-algorithm by passing pre-parameterized BPCells functions, exactly as in
-\code{IterativeLSI()}'s \code{cluster_method} parameter.
-
-For example, to use Leiden clustering at resolution 0.5 with annoy KNN:
-\preformatted{
-  add_clusters(proj,
-    embedding_name = "RNA_PCA",
-    knn_method = knn_annoy(k = 25),
-    cluster_graph_method = cluster_graph_leiden(resolution = 0.5)
-  )
-}
-
-The defaults (\code{knn_hnsw(k = 20)}, \code{knn_to_snn_graph},
-\code{cluster_graph_seurat(resolution = 0.8)})
-match ArchR's \code{addClusters()} defaults (Seurat's
-\code{FindNeighbors(k.param = 20)} and \code{FindClusters(resolution = 0.8)}).
-Depth-correlated dimensions are filtered during \code{IterativeLSI()} /
-\code{LSI()} via \code{corr_cutoff}, so the embedding used here is already
-filtered.
-
-The MarchRProject method extracts the joint embedding across all selected
-datasets, clusters all cells together (so cluster labels are comparable
-across datasets), then writes labels back to each dataset's cell metadata.
-The joint clustering is performed on the concatenated embedding, which is
-the correct approach when embeddings were computed jointly (e.g. via
-\code{IterativeLSI()}, \code{PCA()}, or \code{run_harmony()}).
+Depth-correlated dimensions are already filtered during
+\code{IterativeLSI()} / \code{LSI()} via \code{corr_cutoff}.
 }
 \section{Methods (by class)}{
 \itemize{
 \item \code{add_clusters(default)}: Cluster a cells x dimensions embedding matrix
 
-\item \code{add_clusters(MarchRProject)}: Cluster cells in a MarchRProject and store labels
-in cell metadata
+\item \code{add_clusters(MarchRProject)}: Cluster cells across datasets in a MarchRProject
 
 }}
-\section{Post-processing (matching ArchR)}{
-
-After initial graph clustering, three post-processing steps are applied:
-\enumerate{
-\item \strong{Outlier reassignment}: Clusters with fewer than
-\code{n_outlier} cells are dissolved — each outlier cell is reassigned
-to the most frequent cluster among its 10 nearest neighbors.
-\item \strong{Max-cluster merging}: If the number of clusters exceeds
-\code{max_clusters}, cluster centroids are hierarchically clustered
-and merged via \code{cutree}.
-\item \strong{Hierarchical relabeling}: Final clusters are relabeled
-\code{C1, C2, ...} in hierarchical order of their centroids, so
-similar clusters receive adjacent numbers.
-}
-}
-
-\section{ArchR correspondence}{
-
-This function is analogous to ArchR's \code{addClusters()}.
-ArchR's \code{method = "Seurat"} corresponds to MarchR's default
-\code{cluster_graph_seurat}, which uses Seurat's \code{FindClusters()}.
-ArchR's \code{knnAssign} maps to the \code{k} argument inside
-\code{knn_method} (e.g. \code{knn_hnsw(k = 20)}).
-ArchR's \code{nOutlier} maps to \code{n_outlier}.
-ArchR's \code{maxClusters} maps to \code{max_clusters}.
-}
-
 \seealso{
-\code{BPCells::cluster_cells_graph()} \code{IterativeLSI()}
+\code{BPCells::cluster_cells_graph()}, \code{IterativeLSI()},
 \code{add_cell_metadata_col()}
 }

@@ -2,22 +2,19 @@
 % Please edit documentation in R/clustering.R
 \name{select_embedding_name}
 \alias{select_embedding_name}
-\title{Smart selection for an embedding assay name}
+\title{Auto-select or validate an embedding assay name}
 \usage{
 select_embedding_name(proj, embedding_name)
 }
 \arguments{
-\item{proj}{(MarchRProject) The project.}
+\item{proj}{(MarchRProject)}
 
-\item{embedding_name}{(character) User-supplied embedding name, or
-\code{character(0)} for auto-selection.}
+\item{embedding_name}{(character) Name or \code{character(0)} for auto-selection.}
 }
 \value{
-(character) The resolved embedding assay name.
+Resolved embedding name.
 }
 \description{
-If \code{embedding_name} is provided, validates it exists as an assay.
-If empty and exactly one dimensionality reduction exists, auto-selects
-its name as the embedding assay. Otherwise, errors with available options.
+Auto-select or validate an embedding assay name
 }
 \keyword{internal}
