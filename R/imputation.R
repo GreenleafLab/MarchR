@@ -92,9 +92,7 @@
 #' @seealso
 #' \code{\link{get_impute_weights}} for retrieving weights
 #' \code{\link{impute_matrix}} for applying imputation to a matrix
-#' \code{\link{impute_weights_to_smooth}} for building a smooth matrix
 #' \code{BPCells::knn_hnsw}, \code{BPCells::knn_annoy} for KNN methods
-#' \code{BPCells::plot_embedding} which accepts a \code{smooth} parameter
 #'
 #' @export
 add_impute_weights <- function(
@@ -337,6 +335,9 @@ impute_matrix <- function(
 
   weight_list <- impute_weights$weights
   all_cell_names <- colnames(mat)
+  # Use integer index lookup to avoid BPCells' ban on duplicate character
+  # subscripts (cell names can repeat across datasets in multi-sample projects)
+  cell_idx <- stats::setNames(seq_along(all_cell_names), all_cell_names)
 
   impute_mat <- lapply(seq_along(weight_list), function(rep_i) {
     if (verbose) message(sprintf("Imputing replicate %d of %d", rep_i, length(weight_list)))
@@ -349,17 +350,18 @@ impute_matrix <- function(
 
       # Verify block cells still exist in the matrix (guards against
       # post-filtering without re-running add_impute_weights)
-      missing <- bn[!bn %in% all_cell_names]
-      if (length(missing) > 0) {
+      bn_idx <- cell_idx[bn]
+      missing <- is.na(bn_idx)
+      if (any(missing)) {
         stop(sprintf(
           "%d cells from impute weights not found in matrix. Re-run add_impute_weights().",
-          length(missing)
+          sum(missing)
         ))
       }
 
       # Materialize only this block's columns — the rest of mat stays lazy
       # on disk, keeping peak memory proportional to block size, not total cells
-      block_mat <- as.matrix(mat[, bn, drop = FALSE])
+      block_mat <- as.matrix(mat[, bn_idx, drop = FALSE])
 
       # Apply diffusion: each cell becomes a weighted average of its neighbors
       t(w %*% t(block_mat))
@@ -380,9 +382,14 @@ impute_matrix <- function(
 
 #' Build a sparse smoothing matrix for BPCells plot_embedding
 #'
-#' Converts MAGIC impute weights into a single sparse `dgCMatrix` suitable
-#' for passing to `BPCells::plot_embedding(smooth = ...)`. This averages
-#' across replicates and combines all blocks.
+#' @description
+#' `r lifecycle::badge("deprecated")`
+#'
+#' Use \code{\link{impute_matrix}} instead, which pre-computes smoothed values
+#' directly (matching ArchR's \code{imputeMatrix()} approach). The
+#' \code{BPCells::plot_embedding(smooth = ...)} code path can produce NaN for
+#' features with zero values across smoothed neighborhoods, causing downstream
+#' errors.
 #'
 #' @param impute_weights Impute weights object from `get_impute_weights()`.
 #' @param cell_names (character) Cell names in the order matching the
@@ -390,23 +397,23 @@ impute_matrix <- function(
 #'
 #' @return A sparse `dgCMatrix` of dimensions `n_cells x n_cells`.
 #'
-#' @details
-#' BPCells' `plot_embedding()` accepts a `smooth` parameter — a sparse
-#' cells x cells matrix. This function builds that matrix from the block
-#' weight matrices computed by `add_impute_weights()`.
-#'
-#' Each cell appears in exactly one block per replicate. The function maps
-#' block-local indices to global cell indices and averages across replicates.
-#'
 #' @seealso
-#' \code{\link{add_impute_weights}} for computing weights
-#' \code{BPCells::plot_embedding} for using the smooth matrix
+#' \code{\link{impute_matrix}} for the recommended approach
 #'
+#' @keywords internal
 #' @export
 impute_weights_to_smooth <- function(
   impute_weights,
   cell_names
 ) {
+  .Deprecated(
+    "impute_matrix",
+    msg = paste0(
+      "'impute_weights_to_smooth()' is deprecated.\n",
+      "Use 'impute_matrix()' to pre-compute smoothed values, then pass the ",
+      "result as `source` to plot_embedding()."
+    )
+  )
   assert_that(!is.null(impute_weights))
   assert_that("weights" %in% names(impute_weights))
   assert_that(

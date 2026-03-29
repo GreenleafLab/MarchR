@@ -16,19 +16,15 @@ embedding matrix rows.}
 A sparse \code{dgCMatrix} of dimensions \verb{n_cells x n_cells}.
 }
 \description{
-Converts MAGIC impute weights into a single sparse \code{dgCMatrix} suitable
-for passing to \code{BPCells::plot_embedding(smooth = ...)}. This averages
-across replicates and combines all blocks.
-}
-\details{
-BPCells' \code{plot_embedding()} accepts a \code{smooth} parameter — a sparse
-cells x cells matrix. This function builds that matrix from the block
-weight matrices computed by \code{add_impute_weights()}.
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#deprecated}{\figure{lifecycle-deprecated.svg}{options: alt='[Deprecated]'}}}{\strong{[Deprecated]}}
 
-Each cell appears in exactly one block per replicate. The function maps
-block-local indices to global cell indices and averages across replicates.
+Use \code{\link{impute_matrix}} instead, which pre-computes smoothed values
+directly (matching ArchR's \code{imputeMatrix()} approach). The
+\code{BPCells::plot_embedding(smooth = ...)} code path can produce NaN for
+features with zero values across smoothed neighborhoods, causing downstream
+errors.
 }
 \seealso{
-\code{\link{add_impute_weights}} for computing weights
-\code{BPCells::plot_embedding} for using the smooth matrix
+\code{\link{impute_matrix}} for the recommended approach
 }
+\keyword{internal}

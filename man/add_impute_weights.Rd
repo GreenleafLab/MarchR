@@ -115,7 +115,5 @@ dimensions) matching ArchR's \code{.scaleDims()} behavior
 \seealso{
 \code{\link{get_impute_weights}} for retrieving weights
 \code{\link{impute_matrix}} for applying imputation to a matrix
-\code{\link{impute_weights_to_smooth}} for building a smooth matrix
 \code{BPCells::knn_hnsw}, \code{BPCells::knn_annoy} for KNN methods
-\code{BPCells::plot_embedding} which accepts a \code{smooth} parameter
 }
