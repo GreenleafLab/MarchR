@@ -10,7 +10,7 @@
   x,
   knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_seurat(resolution = 0.8),
+  cluster_graph_method = cluster_graph_seurat(),
   n_outlier = 5L,
   max_clusters = 25L,
   prefix = "C",
@@ -27,8 +27,7 @@
   col_name = "clusters",
   knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_seurat(resolution = 0.8),
-  cor_cutoff = 0.75,
+  cluster_graph_method = cluster_graph_seurat(),
   n_outlier = 5L,
   max_clusters = 25L,
   prefix = "C",
@@ -88,15 +87,6 @@ all datasets.}
 \item{col_name}{(character) Name of the metadata column to write cluster
 labels to. Default is \code{"clusters"}.}
 
-\item{cor_cutoff}{(numeric) Maximum absolute correlation with sequencing
-depth for a dimension to be retained. Dimensions with
-\code{abs(depth_correlation) > cor_cutoff} are removed before clustering.
-Default is \code{0.75}, matching ArchR's \code{corCutOff}. Requires
-\code{depth_correlations} to be stored in the embedding's
-\code{fitted_params} (computed by \code{IterativeLSI()} / \code{PCA()}).
-Set to \code{1} to disable filtering. Only used by the MarchRProject
-method (the default method operates on a plain matrix).}
-
 \item{overwrite}{(logical) If \code{TRUE}, overwrite an existing metadata
 column with the same name.}
 }
@@ -130,10 +120,12 @@ For example, to use Leiden clustering at resolution 0.5 with annoy KNN:
 }
 
 The defaults (\code{knn_hnsw(k = 20)}, \code{knn_to_snn_graph},
-\code{cluster_graph_seurat(resolution = 0.8)}, \code{cor_cutoff = 0.75})
+\code{cluster_graph_seurat(resolution = 0.8)})
 match ArchR's \code{addClusters()} defaults (Seurat's
-\code{FindNeighbors(k.param = 20)} and \code{FindClusters(resolution = 0.8)},
-with depth-correlated dimensions filtered via \code{corCutOff = 0.75}).
+\code{FindNeighbors(k.param = 20)} and \code{FindClusters(resolution = 0.8)}).
+Depth-correlated dimensions are filtered during \code{IterativeLSI()} /
+\code{LSI()} via \code{corr_cutoff}, so the embedding used here is already
+filtered.
 
 The MarchRProject method extracts the joint embedding across all selected
 datasets, clusters all cells together (so cluster labels are comparable

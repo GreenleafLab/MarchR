@@ -94,6 +94,8 @@ test_that("Iterative LSI works", {
     mat,
     n_iterations = 2,
     n_dimensions = 10L,
+    first_selection = "var",
+    binarize = FALSE,
     cluster_method = cluster_cells_graph(knn_method = knn_annoy)
   ))
   lsi_dimred <- lsi_res_obj$dim_reduction
@@ -122,6 +124,8 @@ test_that("Iterative LSI works with parameterized clustering", {
     IterativeLSI(
       mat,
       n_dimensions = 10L,
+      first_selection = "var",
+      binarize = FALSE,
       cluster_method = cluster_cells_graph(
         knn_method = knn_annoy(k = 12),
         knn_to_graph_method = knn_to_snn_graph(min_val = 0.1)
@@ -281,6 +285,8 @@ test_that("project_dim_reduction passes through additional arguments", {
     dim_reduction_name = "iter_lsi",
     n_dimensions = 5,
     n_iterations = 2,
+    first_selection = "var",
+    binarize = FALSE,
     feature_selection_method = select_features_variance(num_feats = 0.5),
     cluster_method = cluster_cells_graph(knn_method = knn_annoy)
   )

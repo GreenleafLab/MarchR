@@ -46,7 +46,7 @@ print.DimReduction <- function(x, ...) {
   cat("Input feature names:", pretty_print_vector(x$feature_names), "\n")
 
   n_dims <- x$fitted_params$n_dimensions %||% NA_integer_
-  if (n_dims != NA_integer_) {
+  if (!is.na(n_dims)) {
     cat(sprintf(
       "Number of recorded embedding dimensions: %s\n",
       n_dims
@@ -93,62 +93,6 @@ project.default <- function(x, mat, ...) {
 #################
 # Shared DimReduction helpers
 #################
-
-#' Filter embedding dimensions correlated with sequencing depth
-#'
-#' Removes columns from a cells x dimensions embedding matrix whose absolute
-#' correlation with sequencing depth exceeds \code{cor_cutoff}. Matches ArchR's
-#' \code{getReducedDims(corCutOff)} preprocessing.
-#'
-#' @param embedding (matrix) Cells x dimensions embedding matrix.
-#' @param dim_reduction (DimReduction) DimReduction object containing
-#'   \code{fitted_params$depth_correlations}.
-#' @param cor_cutoff (numeric) Maximum absolute correlation with sequencing
-#'   depth. Dimensions exceeding this are removed. Set to 1 to skip filtering.
-#' @param dims_to_use (integer or NULL) If not NULL, subset
-#'   \code{depth_correlations} to these indices before filtering.
-#' @param verbose (logical) Whether to log filtered dimension count.
-#' @return The embedding matrix with correlated dimensions removed.
-#' @keywords internal
-#' @noRd
-.apply_cor_cutoff <- function(
-  embedding,
-  dim_reduction,
-  cor_cutoff = 0.75,
-  dims_to_use = NULL,
-  verbose = FALSE
-) {
-  if (cor_cutoff >= 1) return(embedding)
-
-  depth_corrs <- dim_reduction$fitted_params$depth_correlations
-  if (is.null(depth_corrs)) {
-    warning(
-      "cor_cutoff < 1 but no depth_correlations found in DimReduction. ",
-      "Skipping depth-correlation filtering. ",
-      "Re-run IterativeLSI()/PCA() to store depth correlations.",
-      call. = FALSE
-    )
-    return(embedding)
-  }
-
-  if (!is.null(dims_to_use)) {
-    depth_corrs <- depth_corrs[dims_to_use]
-  }
-
-  dims_to_keep <- which(abs(depth_corrs) <= cor_cutoff)
-  n_filtered <- ncol(embedding) - length(dims_to_keep)
-  if (n_filtered > 0) {
-    if (verbose) {
-      log_progress(sprintf(
-        "Filtering %d dimensions correlated > %g with sequencing depth",
-        n_filtered, cor_cutoff
-      ))
-    }
-    embedding <- embedding[, dims_to_keep, drop = FALSE]
-  }
-
-  embedding
-}
 
 #################
 # Helper function for adding DimReduction results as assays
@@ -990,16 +934,27 @@ project_test <- function(mat, ...) {
 #' @rdname IterativeLSI
 #' @param mat (IterableMatrix) Counts matrix of shape `(features x cells)`.
 #' @param n_iterations (int) The number of LSI iterations to perform.
-#' @param feature_selection_method (function) Method to use for selecting features for LSI.
-#' Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
+#' @param first_selection (character) Feature selection strategy for the first iteration:
+#'   `"top"` (default) selects the top `num_feats` features by total accessibility, removing
+#'   the top 0.5\% universal-open outliers. This matches ArchR's `firstSelection = "top"` and
+#'   is recommended for ATAC data (TileMatrix/PeakMatrix). `"var"` uses `feature_selection_method`
+#'   for iteration 1 as well, which may be preferable for RNA data.
+#' @param feature_selection_method (function) Method to use for selecting features in iterations 2+.
+#'   In iteration 1, this is only used when `first_selection = "var"`.
+#'   Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
 #' @param scale_dims (logical) Whether to apply row-wise z-score scaling to
 #'   the LSI embedding. When \code{TRUE} (default, matching ArchR), each cell's
 #'   coordinates are z-scored across dimensions so no single PC dominates
 #'   distance-based operations. Applied both during intermediate clustering
 #'   (affecting feature selection) and to the final stored embeddings.
 #' @param cluster_method (function) Method to use for clustering the post-SVD matrix.
-#' The user can pass in partial parameters to the cluster method, such as by passing
-#' `cluster_cells_graph(mat, graph_to_cluster_method = cluster_graph_louvain(resolution = 0.5))` into `cluster_method`.
+#'   Default uses \code{cluster_cells_graph(knn_method = knn_hnsw(k = 20L),
+#'   knn_to_graph_method = knn_to_snn_graph, cluster_graph_method =
+#'   cluster_graph_leiden(resolution = 2))}, matching ArchR's internal clustering
+#'   (SNN graph, k=20 from Seurat's FindNeighbors default, resolution=2 from
+#'   ArchR's \code{clusterParams}). Users can override with partial application,
+#'   e.g. \code{cluster_cells_graph(cluster_graph_method =
+#'   cluster_graph_louvain(resolution = 0.5))}.
 #' @param threads (integer) Number of threads to use.  Also gets passed down into `feature_selection_method` and `cluster_method`
 #' @return
 #' `IterativeLSI()` A named list with two elements:
@@ -1019,25 +974,23 @@ project_test <- function(mat, ...) {
 #' @details
 #' The Iterative LSI method is as follows:
 #' - First iteration:
-#'    - Select features using `feature_selection_method`
+#'    - Select features using `first_selection` strategy: `"top"` uses \code{\link{select_features_top}} (accessibility-based,
+#'      matching ArchR), `"var"` uses `feature_selection_method`
 #'    - Perform LSI on the selected features
 #'    - If `n_iterations` is 1, return the projected data from the first PCA projection
 #'    - Else, cluster the LSI results using `cluster_method`
 #' - For each subsequent iteration:
-#'    - Pseudobulk the clusters from the previous iteration and select the top features based on the pseudobulked clusters
+#'    - Pseudobulk the clusters from the previous iteration, log-normalize the pseudo-bulk matrix
+#'      (matching ArchR's `log2(t(t(mat)/colSums(mat)) * scaleTo + 1)` pre-processing), then select
+#'      features using `feature_selection_method`
 #'    - Perform LSI on the selected features
 #'    - If this is the final iteration, return the projected data from this PCA projection
 #'    - Else, cluster the LSI results using `cluster_method`
 #'
-#' There are some minor differences when compared to the ArchR implementation:
-#' - `IterativeLSI()` currently does not support utilization of different feature selection methods across each iteration.
-#' If one desires to use a different feature selection method for each iteration, they can take the cluster assignments from the previous
-#' iteration and use them to select features and run LSI.
-#' - ArchR uses a default of 25000 features picked during feature selection. As the number of input features is dependent on the input matrix fed into `IterativeLSI()`,
-#' the default for `select_features_variance()` instead picks the number of variable features as a proportion of the total features provided.  To mimic the ArchR implementation,
-#' `feature_selection_method` can be set to `select_features_variance(num_feats = 25000)`.
-#' - ArchR calculates LSI during non-terminal iterations using a default subset of 10000 cells.  ArchR does this to prevent a memory bottleneck,
-#' which BPCells does not encounter even with a non-subsetted matrix. Therefore, IterativeLSI will run LSI on the entire matrix for each iteration.
+#' Remaining differences compared to the ArchR implementation:
+#' - ArchR calculates LSI during non-terminal iterations using a default subset of 10000 cells.
+#'   ArchR does this to prevent a memory bottleneck, which BPCells does not encounter even with a
+#'   non-subsetted matrix. Therefore, IterativeLSI runs LSI on the entire matrix for each iteration.
 #' - ArchR defaults on using Seurat clustering for default, which utilizes the Louvain algorithm (See `Seurat::FindClusters()`).  In constrast, `IterativeLSI()` utilizes
 #' leiden, which should provide the same clustering results while being faster.
 #' - ArchR also plots and calculates a umap of every iteration's dimensionality reduction.  While this is not implemented in `IterativeLSI()`,
@@ -1048,8 +1001,8 @@ project_test <- function(mat, ...) {
 #' but can be done as a preprocessing step.
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
-#' `BPCells::cluster_cells_graph()` `select_features_variance()` `select_features_dispersion()`
-#' `select_features_mean()` `select_features_binned_dispersion()`
+#' `BPCells::cluster_cells_graph()` `select_features_top()` `select_features_variance()`
+#' `select_features_dispersion()` `select_features_mean()` `select_features_binned_dispersion()`
 #' @inheritParams LSI
 #' @examples
 #' ## Prep data
@@ -1089,14 +1042,19 @@ NULL
 IterativeLSI <- function(
   x,
   n_iterations = 2,
+  first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
   lsi_method = 2,
-  binarize = FALSE,
+  binarize = TRUE,
   n_dimensions = 50L,
-  corr_cutoff = 1,
+  corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph,
+  cluster_method = cluster_cells_graph(
+    knn_method = knn_hnsw(k = 20L),
+    knn_to_graph_method = knn_to_snn_graph,
+    cluster_graph_method = cluster_graph_leiden(resolution = 2)
+  ),
   threads = 1L,
   verbose = FALSE,
   ...
@@ -1109,14 +1067,19 @@ IterativeLSI <- function(
 IterativeLSI.default <- function(
   x,
   n_iterations = 2,
+  first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
   lsi_method = 2,
-  binarize = FALSE,
+  binarize = TRUE,
   n_dimensions = 50L,
-  corr_cutoff = 1,
+  corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph,
+  cluster_method = cluster_cells_graph(
+    knn_method = knn_hnsw(k = 20L),
+    knn_to_graph_method = knn_to_snn_graph,
+    cluster_graph_method = cluster_graph_leiden(resolution = 2)
+  ),
   threads = 1L,
   verbose = FALSE
 ) {
@@ -1127,6 +1090,7 @@ IterativeLSI.default <- function(
   assert_is_wholenumber(threads)
   assert_for(verbose, "logical")
   assert_for(scale_dims, "logical")
+  first_selection <- match.arg(first_selection)
 
   # Binarize for both LSI and feature selection
   if (binarize) {
@@ -1177,10 +1141,18 @@ IterativeLSI.default <- function(
     if (verbose) {
       log_progress("Selecting features")
     }
-    if (i == 1) {
+    if (i == 1 && first_selection == "top") {
+      var_feature_table <- select_features_top(x)
+    } else if (i == 1) {
       var_feature_table <- feature_selection_method(x)
     } else {
-      var_feature_table <- feature_selection_method(pseudobulk_res)
+      # Subsequent iterations: log-normalize pseudo-bulk before feature selection (match ArchR)
+      var_feature_table <- feature_selection_method(
+        pseudobulk_res,
+        normalize_method = normalize_log(
+          scale_factor = scale_factor
+        )
+      )
     }
     variable_features <- var_feature_table %>%
       dplyr::filter(highly_variable) %>%
@@ -1371,13 +1343,19 @@ IterativeLSI.MarchRProject <- function(
   output_assay_name = "IterativeLSI",
   dim_reduction_name = "IterativeLSI",
   n_iterations = 2,
+  first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   scale_factor = 1e4,
   lsi_method = 2,
+  binarize = TRUE,
   n_dimensions = 50L,
-  corr_cutoff = 1,
+  corr_cutoff = 0.75,
   scale_dims = TRUE,
-  cluster_method = cluster_cells_graph,
+  cluster_method = cluster_cells_graph(
+    knn_method = knn_hnsw(k = 20L),
+    knn_to_graph_method = knn_to_snn_graph,
+    cluster_graph_method = cluster_graph_leiden(resolution = 2)
+  ),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -1392,9 +1370,11 @@ IterativeLSI.MarchRProject <- function(
   iterative_results <- IterativeLSI.default(
     input_mat,
     n_iterations = n_iterations,
+    first_selection = first_selection,
     feature_selection_method = feature_selection_method,
     scale_factor = scale_factor,
     lsi_method = lsi_method,
+    binarize = binarize,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
     scale_dims = scale_dims,

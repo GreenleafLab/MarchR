@@ -9,7 +9,6 @@ add_impute_weights(
   embedding_name = character(0),
   dims_to_use = NULL,
   scale_dims = FALSE,
-  cor_cutoff = 0.75,
   td = 3L,
   ka = 4L,
   knn_method = knn_hnsw,
@@ -35,13 +34,6 @@ is all available dimensions.}
 embedding vector across dimensions before KNN. This normalizes the
 contribution of each dimension. Matches ArchR's \code{scaleDims}
 parameter in \code{getReducedDims()}. Default is FALSE.}
-
-\item{cor_cutoff}{(numeric) Maximum absolute correlation with sequencing
-depth allowed for a dimension. Dimensions exceeding this cutoff are
-excluded. Requires that the DimReduction object stores
-\code{depth_correlations} in \code{fitted_params} (computed by
-\code{LSI()} and \code{IterativeLSI()}). Set to 1 to disable
-filtering. Default is 0.75.}
 
 \item{td}{(integer) Diffusion time — number of matrix power iterations.
 Higher values produce more smoothing. Default is 3 (matching ArchR).}
@@ -88,8 +80,8 @@ smoothed visualization of sparse gene scores or accessibility signals.
 \details{
 \strong{Algorithm} (adapted from ArchR's reimplementation of MAGIC):
 \enumerate{
-\item Retrieve reduced dimensions and optionally exclude
-depth-correlated components (via \code{cor_cutoff})
+\item Retrieve reduced dimensions (depth-correlated components are
+already filtered during \code{IterativeLSI()} / \code{LSI()})
 \item Optionally z-score scale dimensions (via \code{scale_dims})
 \item For each replicate, randomly partition cells into blocks of
 \code{sample_cells} size

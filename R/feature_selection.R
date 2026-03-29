@@ -63,7 +63,7 @@
 #'
 #' @seealso `normalize_tfidf()` `normalize_log()`
 #' @name feature_selection
-#' @aliases select_features_variance select_features_dispersion select_features_mean select_features_binned_dispersion
+#' @aliases select_features_variance select_features_dispersion select_features_mean select_features_binned_dispersion select_features_top
 NULL
 
 #' @export
@@ -382,5 +382,77 @@ select_features_binned_dispersion.default <- function(
       "bin"
     )) %>%
     dplyr::rename("raw_log_dispersion" = "dispersion")
+  return(features_df)
+}
+
+#################
+# Top Accessibility Feature Selection
+#################
+
+#' @describeIn feature_selection Select features by total accessibility (rowMeans),
+#'   removing the top \code{(1 - filter_quantile)} fraction of universal-open outlier
+#'   features. Best for ATAC data (TileMatrix/PeakMatrix) where raw accessibility is a
+#'   robust proxy for informativeness. Matches ArchR's \code{firstSelection = "top"}.
+#' @param filter_quantile (numeric) Quantile threshold for removing universal-open
+#'   outlier features. Features above this quantile by mean accessibility are excluded
+#'   before selecting the top \code{num_feats}. Default \code{0.995} removes the top
+#'   0.5\%, matching ArchR's \code{filterQuantile}.
+#' @export
+select_features_top <- function(
+  mat,
+  num_feats = 25000,
+  filter_quantile = 0.995,
+  threads = 1L,
+  ...
+) {
+  if (rlang::is_missing(mat)) {
+    return(create_s3_partial())
+  }
+  UseMethod("select_features_top")
+}
+
+#' @export
+select_features_top.default <- function(
+  mat,
+  num_feats = 25000,
+  filter_quantile = 0.995,
+  threads = 1L,
+  ...
+) {
+  assert_greater_than_zero(num_feats)
+  assert_len(num_feats, 1)
+  assert_is_wholenumber(threads)
+  if (rlang::is_missing(mat)) {
+    return(create_partial())
+  }
+  assert_is_mat(mat)
+
+  # Support fractional num_feats (e.g. 0.5 = 50% of features)
+  if (num_feats < 1 && num_feats > 0) {
+    num_feats <- floor(nrow(mat) * num_feats)
+  }
+  num_feats <- min(max(num_feats, 0), nrow(mat))
+
+  feature_means <- matrix_stats(
+    mat, row_stats = "mean", threads = threads
+  )$row_stats["mean", ]
+
+  # Rank features by mean accessibility (descending)
+  rank_desc <- rank(-feature_means, ties.method = "first")
+
+  # Remove the top (1 - filter_quantile) fraction of features to exclude
+  # universally open tiles that would dominate TF-IDF normalization
+  n_remove <- ceiling((1 - filter_quantile) * nrow(mat))
+  is_outlier <- rank_desc <= n_remove
+
+  # Select the next num_feats features after removing outliers
+  adjusted_rank <- rank_desc - n_remove
+  is_selected <- !is_outlier & adjusted_rank >= 1 & adjusted_rank <= num_feats
+
+  features_df <- tibble::tibble(
+    feature = rownames(mat),
+    score = feature_means,
+    highly_variable = is_selected
+  )
   return(features_df)
 }

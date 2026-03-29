@@ -31,80 +31,6 @@ create_test_project <- function(nrow = 10, ncol1 = 24, ncol2 = 24, seed = 12345)
 }
 
 ########################################################################
-# .apply_cor_cutoff() tests
-########################################################################
-
-test_that(".apply_cor_cutoff skips filtering when cor_cutoff >= 1", {
-  embedding <- matrix(rnorm(50), nrow = 10, ncol = 5)
-  dim_reduction <- DimReduction(
-    fitted_params = list(depth_correlations = c(0.9, 0.5, 0.3, 0.8, 0.1))
-  )
-
-  result <- MarchR:::.apply_cor_cutoff(embedding, dim_reduction, cor_cutoff = 1)
-  expect_equal(result, embedding)
-})
-
-test_that(".apply_cor_cutoff removes correlated dimensions", {
-  set.seed(42)
-  embedding <- matrix(rnorm(50), nrow = 10, ncol = 5)
-  colnames(embedding) <- paste0("dim_", 1:5)
-  rownames(embedding) <- paste0("cell_", 1:10)
-
-  # Dims 1 and 4 have abs correlation > 0.75
-  dim_reduction <- DimReduction(
-    fitted_params = list(depth_correlations = c(0.9, 0.5, 0.3, 0.8, 0.1))
-  )
-
-  result <- MarchR:::.apply_cor_cutoff(embedding, dim_reduction, cor_cutoff = 0.75)
-  expect_equal(ncol(result), 3)
-  expect_equal(colnames(result), c("dim_2", "dim_3", "dim_5"))
-})
-
-test_that(".apply_cor_cutoff respects dims_to_use", {
-  set.seed(42)
-  embedding <- matrix(rnorm(30), nrow = 10, ncol = 3)
-  colnames(embedding) <- paste0("dim_", c(2, 3, 5))
-  rownames(embedding) <- paste0("cell_", 1:10)
-
-  # Full correlations for 5 dims; only dims 2, 3, 5 are in the embedding
-  dim_reduction <- DimReduction(
-    fitted_params = list(depth_correlations = c(0.9, 0.5, 0.3, 0.8, 0.1))
-  )
-
-  # dims_to_use = c(2, 3, 5) means use correlations at indices 2, 3, 5
-  result <- MarchR:::.apply_cor_cutoff(
-    embedding, dim_reduction, cor_cutoff = 0.75, dims_to_use = c(2, 3, 5)
-  )
-  # Correlations for dims 2,3,5 are 0.5, 0.3, 0.1 — all pass, no filtering
-  expect_equal(ncol(result), 3)
-})
-
-test_that(".apply_cor_cutoff warns when depth_correlations missing", {
-  embedding <- matrix(rnorm(50), nrow = 10, ncol = 5)
-  dim_reduction <- DimReduction(fitted_params = list())
-
-  expect_warning(
-    result <- MarchR:::.apply_cor_cutoff(embedding, dim_reduction, cor_cutoff = 0.75),
-    "no depth_correlations found"
-  )
-  expect_equal(result, embedding)
-})
-
-test_that(".apply_cor_cutoff handles negative correlations", {
-  set.seed(42)
-  embedding <- matrix(rnorm(50), nrow = 10, ncol = 5)
-  rownames(embedding) <- paste0("cell_", 1:10)
-
-  # Negative correlation exceeding cutoff in absolute value
-  dim_reduction <- DimReduction(
-    fitted_params = list(depth_correlations = c(-0.9, 0.5, -0.3, 0.2, 0.1))
-  )
-
-  result <- MarchR:::.apply_cor_cutoff(embedding, dim_reduction, cor_cutoff = 0.75)
-  expect_equal(ncol(result), 4) # dim 1 removed (abs(-0.9) > 0.75)
-})
-
-########################################################################
 # .scale_dims() tests
 ########################################################################
 
@@ -150,6 +76,8 @@ test_that("IterativeLSI with scale_dims = TRUE produces z-scored embeddings", {
     mat,
     n_iterations = 2,
     n_dimensions = 10L,
+    first_selection = "var",
+    binarize = FALSE,
     scale_dims = TRUE,
     cluster_method = cluster_cells_graph(knn_method = knn_annoy)
   )
@@ -177,6 +105,8 @@ test_that("IterativeLSI with scale_dims = FALSE produces unscaled embeddings", {
     mat,
     n_iterations = 2,
     n_dimensions = 10L,
+    first_selection = "var",
+    binarize = FALSE,
     scale_dims = FALSE,
     cluster_method = cluster_cells_graph(knn_method = knn_annoy)
   )
@@ -189,132 +119,3 @@ test_that("IterativeLSI with scale_dims = FALSE produces unscaled embeddings", {
   expect_false(lsi_unscaled$dim_reduction$fitted_params$scale_dims)
 })
 
-########################################################################
-# cor_cutoff in add_clusters.MarchRProject tests
-########################################################################
-
-test_that("add_clusters.MarchRProject respects cor_cutoff", {
-  skip_if_not_installed("RcppHNSW")
-  proj <- create_test_project()
-  proj <- LSI(
-    proj, assay_name = "RNA", output_assay_name = "test_lsi",
-    dim_reduction_name = "test_lsi", n_dimensions = 5
-  )
-
-  # With cor_cutoff = 1 (no filtering) — should work
-  proj <- add_clusters(
-    proj,
-    embedding_name = "test_lsi",
-    col_name = "clusters_no_filter",
-    cor_cutoff = 1,
-    seed = 1L
-  )
-  meta <- get_cell_metadata(proj, add_dataset_column = FALSE)
-  expect_true("clusters_no_filter" %in% colnames(meta))
-
-  # With strict cor_cutoff — should still work (may remove some dims)
-  proj <- add_clusters(
-    proj,
-    embedding_name = "test_lsi",
-    col_name = "clusters_strict",
-    cor_cutoff = 0.1,
-    seed = 1L,
-    overwrite = TRUE
-  )
-  meta <- get_cell_metadata(proj, add_dataset_column = FALSE)
-  expect_true("clusters_strict" %in% colnames(meta))
-})
-
-test_that("add_clusters.MarchRProject cor_cutoff filters dimensions", {
-  skip_if_not_installed("RcppHNSW")
-  proj <- create_test_project()
-  proj <- LSI(
-    proj, assay_name = "RNA", output_assay_name = "test_lsi",
-    dim_reduction_name = "test_lsi", n_dimensions = 5
-  )
-
-  # Verify depth_correlations exist
-  dr <- get_dim_reduction(proj, "test_lsi")
-  depth_corrs <- dr$fitted_params$depth_correlations
-  expect_false(is.null(depth_corrs))
-
-  # cor_cutoff = 0 should filter ALL dimensions — expect an error or
-  # at minimum a different result than cor_cutoff = 1
-  n_filtered <- sum(abs(depth_corrs) > 0.75)
-  # At least verify the parameter is accepted and doesn't error
-  expect_no_error(add_clusters(
-    proj,
-    embedding_name = "test_lsi",
-    col_name = "clusters_filtered",
-    cor_cutoff = 0.75,
-    seed = 1L
-  ))
-})
-
-########################################################################
-# cor_cutoff in add_umap.MarchRProject tests
-########################################################################
-
-test_that("add_umap.MarchRProject respects cor_cutoff", {
-  skip_if_not_installed("uwot")
-  proj <- create_test_project()
-  proj <- LSI(
-    proj, assay_name = "RNA", output_assay_name = "test_lsi",
-    dim_reduction_name = "test_lsi", n_dimensions = 5
-  )
-
-  # cor_cutoff = 1 should not filter any dimensions
-  proj <- add_umap(
-    proj,
-    embedding_name = "test_lsi",
-    output_assay_name = "UMAP",
-    cor_cutoff = 1,
-    seed = 1L
-  )
-  meta <- get_cell_metadata(proj, add_dataset_column = FALSE)
-  expect_true("UMAP_1" %in% colnames(meta))
-  expect_true("UMAP_2" %in% colnames(meta))
-})
-
-test_that("add_umap.MarchRProject with strict cor_cutoff still produces output", {
-  skip_if_not_installed("uwot")
-  proj <- create_test_project()
-  proj <- LSI(
-    proj, assay_name = "RNA", output_assay_name = "test_lsi",
-    dim_reduction_name = "test_lsi", n_dimensions = 5
-  )
-
-  proj <- add_umap(
-    proj,
-    embedding_name = "test_lsi",
-    output_assay_name = "UMAP",
-    cor_cutoff = 0.5,
-    seed = 1L
-  )
-  meta <- get_cell_metadata(proj, add_dataset_column = FALSE)
-  expect_true("UMAP_1" %in% colnames(meta))
-})
-
-########################################################################
-# cor_cutoff in add_tsne.MarchRProject tests
-########################################################################
-
-test_that("add_tsne.MarchRProject respects cor_cutoff", {
-  skip_if_not_installed("Rtsne")
-  proj <- create_test_project()
-  proj <- LSI(
-    proj, assay_name = "RNA", output_assay_name = "test_lsi",
-    dim_reduction_name = "test_lsi", n_dimensions = 5
-  )
-
-  proj <- add_tsne(
-    proj,
-    embedding_name = "test_lsi",
-    output_assay_name = "TSNE",
-    cor_cutoff = 0.75,
-    seed = 1L
-  )
-  meta <- get_cell_metadata(proj, add_dataset_column = FALSE)
-  expect_true("TSNE_1" %in% colnames(meta))
-  expect_true("TSNE_2" %in% colnames(meta))
-})

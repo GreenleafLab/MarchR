@@ -39,10 +39,12 @@
 #' }
 #'
 #' The defaults (\code{knn_hnsw(k = 20)}, \code{knn_to_snn_graph},
-#' \code{cluster_graph_seurat(resolution = 0.8)}, \code{cor_cutoff = 0.75})
+#' \code{cluster_graph_seurat(resolution = 0.8)})
 #' match ArchR's \code{addClusters()} defaults (Seurat's
-#' \code{FindNeighbors(k.param = 20)} and \code{FindClusters(resolution = 0.8)},
-#' with depth-correlated dimensions filtered via \code{corCutOff = 0.75}).
+#' \code{FindNeighbors(k.param = 20)} and \code{FindClusters(resolution = 0.8)}).
+#' Depth-correlated dimensions are filtered during \code{IterativeLSI()} /
+#' \code{LSI()} via \code{corr_cutoff}, so the embedding used here is already
+#' filtered.
 #'
 #' @section Post-processing (matching ArchR):
 #' After initial graph clustering, three post-processing steps are applied:
@@ -99,14 +101,6 @@ add_clusters <- function(x, ...) {
 #'   clustering exceeds this, clusters are merged via hierarchical clustering
 #'   on cluster centroids. Default is 25, matching ArchR's \code{maxClusters}.
 #'   Set to \code{NULL} to disable.
-#' @param cor_cutoff (numeric) Maximum absolute correlation with sequencing
-#'   depth for a dimension to be retained. Dimensions with
-#'   \code{abs(depth_correlation) > cor_cutoff} are removed before clustering.
-#'   Default is \code{0.75}, matching ArchR's \code{corCutOff}. Requires
-#'   \code{depth_correlations} to be stored in the embedding's
-#'   \code{fitted_params} (computed by \code{IterativeLSI()} / \code{PCA()}).
-#'   Set to \code{1} to disable filtering. Only used by the MarchRProject
-#'   method (the default method operates on a plain matrix).
 #' @param prefix (character) Prefix for cluster labels. Default is \code{"C"},
 #'   producing labels \code{"C1"}, \code{"C2"}, etc.
 #' @param seed (integer) Random seed for reproducibility.
@@ -119,7 +113,7 @@ add_clusters.default <- function(
   x,
   knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_seurat(resolution = 0.8),
+  cluster_graph_method = cluster_graph_seurat(),
   n_outlier = 5L,
   max_clusters = 25L,
   prefix = "C",
@@ -150,7 +144,6 @@ add_clusters.default <- function(
   set.seed(seed)
 
   # Wrap cluster_graph_method to ensure the graph has rownames,
-  # which Seurat::as.Graph() requires but BPCells' graph builders don't set
   wrapped_cluster_graph <- function(mat, ...) {
     if (is.null(rownames(mat))) {
       rownames(mat) <- colnames(mat) <- seq_len(nrow(mat))
@@ -286,8 +279,7 @@ add_clusters.MarchRProject <- function(
   col_name = "clusters",
   knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_seurat(resolution = 0.8),
-  cor_cutoff = 0.75,
+  cluster_graph_method = cluster_graph_seurat(),
   n_outlier = 5L,
   max_clusters = 25L,
   prefix = "C",
@@ -302,10 +294,6 @@ add_clusters.MarchRProject <- function(
   assert_len(col_name, 1)
   assert_is_character(dataset_names)
   assert_is_character(embedding_name)
-  assertthat::assert_that(
-    is.numeric(cor_cutoff), cor_cutoff >= 0, cor_cutoff <= 1
-  )
-
   # Matrices and fragments must share the same cell set before clustering
   alignment <- validate_cell_alignment(x)
   if (!all(unlist(alignment))) {
@@ -348,13 +336,6 @@ add_clusters.MarchRProject <- function(
     log_progress(sprintf("Extracting embedding '%s'", embedding_name))
   }
   embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
-
-  # Remove dimensions correlated with sequencing depth (matching ArchR's
-  # getReducedDims(corCutOff = 0.75) preprocessing before clustering)
-  dim_reduction <- get_dim_reduction(x, embedding_name)
-  embedding <- .apply_cor_cutoff(
-    embedding, dim_reduction, cor_cutoff, verbose = verbose
-  )
 
   # Cluster all cells together so labels are comparable across datasets
   if (verbose) {

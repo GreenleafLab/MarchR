@@ -263,10 +263,6 @@ add_umap.MarchRDataset <- function(
 #'   cell metadata. Default is \code{"UMAP"}, producing columns \code{UMAP_1},
 #'   \code{UMAP_2}, etc. Also used as the assay name when
 #'   \code{store_as_matrix = TRUE}.
-#' @param cor_cutoff (numeric) Maximum absolute correlation with sequencing
-#'   depth allowed per dimension. Dimensions exceeding this are removed before
-#'   UMAP computation. Default is 0.75, matching ArchR's
-#'   \code{getReducedDims(corCutOff = 0.75)}.
 #' @param store_as_matrix (logical) If \code{TRUE}, also store the UMAP
 #'   coordinates as \code{IterableMatrix} assays in addition to cell metadata.
 #'   Default is \code{FALSE}.
@@ -290,7 +286,6 @@ add_umap.MarchRProject <- function(
   min_dist = 0.4,
   metric = "cosine",
   n_components = 2L,
-  cor_cutoff = 0.75,
   seed = 1L,
   store_as_matrix = FALSE,
   overwrite = FALSE,
@@ -348,12 +343,6 @@ add_umap.MarchRProject <- function(
     log_progress(sprintf("Extracting embedding '%s'", embedding_name))
   }
   embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
-
-  # Remove dimensions correlated with sequencing depth before computing UMAP
-  dim_reduction <- get_dim_reduction(x, embedding_name)
-  embedding <- .apply_cor_cutoff(
-    embedding, dim_reduction, cor_cutoff, verbose = verbose
-  )
 
   # Compute UMAP on the concatenated embedding so coordinates are comparable across datasets
   if (verbose) {
@@ -654,10 +643,6 @@ add_tsne.MarchRDataset <- function(
 #'   cell metadata. Default is \code{"TSNE"}, producing columns \code{TSNE_1},
 #'   \code{TSNE_2}, etc. Also used as the assay name when
 #'   \code{store_as_matrix = TRUE}.
-#' @param cor_cutoff (numeric) Maximum absolute correlation with sequencing
-#'   depth allowed per dimension. Dimensions exceeding this are removed before
-#'   t-SNE computation. Default is 0.75, matching ArchR's
-#'   \code{getReducedDims(corCutOff = 0.75)}.
 #' @param store_as_matrix (logical) If \code{TRUE}, also store the t-SNE
 #'   coordinates as \code{IterableMatrix} assays in addition to cell metadata.
 #'   Default is \code{FALSE}.
@@ -680,7 +665,6 @@ add_tsne.MarchRProject <- function(
   perplexity = 50,
   max_iterations = 1000L,
   n_components = 2L,
-  cor_cutoff = 0.75,
   seed = 1L,
   store_as_matrix = FALSE,
   overwrite = FALSE,
@@ -738,12 +722,6 @@ add_tsne.MarchRProject <- function(
     log_progress(sprintf("Extracting embedding '%s'", embedding_name))
   }
   embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
-
-  # Remove dimensions correlated with sequencing depth before computing t-SNE
-  dim_reduction <- get_dim_reduction(x, embedding_name)
-  embedding <- .apply_cor_cutoff(
-    embedding, dim_reduction, cor_cutoff, verbose = verbose
-  )
 
   # Compute t-SNE on the concatenated embedding so coordinates are comparable across datasets
   if (verbose) {
