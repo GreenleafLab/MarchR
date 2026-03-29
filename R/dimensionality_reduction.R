@@ -955,6 +955,10 @@ project_test <- function(mat, ...) {
 #'   ArchR's \code{clusterParams}). Users can override with partial application,
 #'   e.g. \code{cluster_cells_graph(cluster_graph_method =
 #'   cluster_graph_louvain(resolution = 0.5))}.
+#' @param max_clusters (integer) Maximum clusters per iteration. If exceeded,
+#'   clusters are merged via hierarchical clustering on centroids. Default is
+#'   \code{6L}, matching ArchR's \code{clusterParams$maxClusters}. Set to
+#'   \code{NULL} to disable.
 #' @param threads (integer) Number of threads to use.  Also gets passed down into `feature_selection_method` and `cluster_method`
 #' @return
 #' `IterativeLSI()` A named list with two elements:
@@ -1055,6 +1059,7 @@ IterativeLSI <- function(
     knn_to_graph_method = knn_to_snn_graph,
     cluster_graph_method = cluster_graph_leiden(resolution = 2)
   ),
+  max_clusters = 6L,
   threads = 1L,
   verbose = FALSE,
   ...
@@ -1080,6 +1085,7 @@ IterativeLSI.default <- function(
     knn_to_graph_method = knn_to_snn_graph,
     cluster_graph_method = cluster_graph_leiden(resolution = 2)
   ),
+  max_clusters = 6L,
   threads = 1L,
   verbose = FALSE
 ) {
@@ -1215,6 +1221,9 @@ IterativeLSI.default <- function(
         threads = threads,
         .missing_args_error = FALSE
       )()
+    clustering_res <- .merge_clusters(
+      cluster_input, clustering_res, max_clusters, verbose = verbose
+    )
     fitted_params$iter_info$clusters[[i]] <- clustering_res
     # pseudobulk and pass onto next iteration
     if (verbose) {
@@ -1356,6 +1365,7 @@ IterativeLSI.MarchRProject <- function(
     knn_to_graph_method = knn_to_snn_graph,
     cluster_graph_method = cluster_graph_leiden(resolution = 2)
   ),
+  max_clusters = 6L,
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -1379,6 +1389,7 @@ IterativeLSI.MarchRProject <- function(
     corr_cutoff = corr_cutoff,
     scale_dims = scale_dims,
     cluster_method = cluster_method,
+    max_clusters = max_clusters,
     threads = threads,
     verbose = verbose
   )

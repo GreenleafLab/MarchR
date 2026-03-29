@@ -21,6 +21,7 @@
   cluster_method = cluster_cells_graph(knn_method = knn_hnsw(k = 20L),
     knn_to_graph_method = knn_to_snn_graph, cluster_graph_method =
     cluster_graph_leiden(resolution = 2)),
+  max_clusters = 6L,
   threads = 1L,
   verbose = FALSE
 )
@@ -45,6 +46,7 @@
   cluster_method = cluster_cells_graph(knn_method = knn_hnsw(k = 20L),
     knn_to_graph_method = knn_to_snn_graph, cluster_graph_method =
     cluster_graph_leiden(resolution = 2)),
+  max_clusters = 6L,
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -100,6 +102,11 @@ Default uses \code{cluster_cells_graph(knn_method = knn_hnsw(k = 20L),
 ArchR's \code{clusterParams}). Users can override with partial application,
 e.g. \code{cluster_cells_graph(cluster_graph_method =
   cluster_graph_louvain(resolution = 0.5))}.}
+
+\item{max_clusters}{(integer) Maximum clusters per iteration. If exceeded,
+clusters are merged via hierarchical clustering on centroids. Default is
+\code{6L}, matching ArchR's \code{clusterParams$maxClusters}. Set to
+\code{NULL} to disable.}
 
 \item{threads}{(integer) Number of threads to use.  Also gets passed down into \code{feature_selection_method} and \code{cluster_method}}
 

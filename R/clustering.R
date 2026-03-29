@@ -7,69 +7,28 @@
 # except according to those terms.
 
 #################
-# add_clusters() method definition
+# add_clusters
 #################
 
-#' Add cluster labels to cell metadata
+#' Perform clustering and add labels to cell metadata
 #'
-#' Wrapper around \code{BPCells::cluster_cells_graph()} that extracts an
-#' embedding from a MarchR object, clusters cells, and writes the resulting
-#' labels back as a cell metadata column.
+#' Graph-based clustering via \code{BPCells::cluster_cells_graph()} with
+#' ArchR-compatible post-processing: outlier reassignment, max-cluster
+#' merging, and hierarchical relabeling.
 #'
 #' @param x (matrix, MarchRProject) Input to cluster.
 #' @param ... Additional arguments passed to specific methods.
 #'
 #' @details
-#' This function delegates graph-based clustering to
-#' \code{BPCells::cluster_cells_graph()}, then applies ArchR-compatible
-#' post-processing: outlier reassignment, max-cluster merging, and
-#' hierarchical relabeling.
+#' Defaults match ArchR's \code{addClusters()}: SNN graph with k=20
+#' (\code{FindNeighbors}), Seurat clustering at resolution 0.8
+#' (\code{FindClusters}), outlier reassignment (\code{nOutlier = 5}),
+#' and max-cluster merging (\code{maxClusters = 25}).
 #'
-#' Users can configure the KNN method, graph construction, and graph clustering
-#' algorithm by passing pre-parameterized BPCells functions, exactly as in
-#' \code{IterativeLSI()}'s \code{cluster_method} parameter.
+#' Depth-correlated dimensions are already filtered during
+#' \code{IterativeLSI()} / \code{LSI()} via \code{corr_cutoff}.
 #'
-#' For example, to use Leiden clustering at resolution 0.5 with annoy KNN:
-#' \preformatted{
-#'   add_clusters(proj,
-#'     embedding_name = "RNA_PCA",
-#'     knn_method = knn_annoy(k = 25),
-#'     cluster_graph_method = cluster_graph_leiden(resolution = 0.5)
-#'   )
-#' }
-#'
-#' The defaults (\code{knn_hnsw(k = 20)}, \code{knn_to_snn_graph},
-#' \code{cluster_graph_seurat(resolution = 0.8)})
-#' match ArchR's \code{addClusters()} defaults (Seurat's
-#' \code{FindNeighbors(k.param = 20)} and \code{FindClusters(resolution = 0.8)}).
-#' Depth-correlated dimensions are filtered during \code{IterativeLSI()} /
-#' \code{LSI()} via \code{corr_cutoff}, so the embedding used here is already
-#' filtered.
-#'
-#' @section Post-processing (matching ArchR):
-#' After initial graph clustering, three post-processing steps are applied:
-#' \enumerate{
-#'   \item \strong{Outlier reassignment}: Clusters with fewer than
-#'     \code{n_outlier} cells are dissolved — each outlier cell is reassigned
-#'     to the most frequent cluster among its 10 nearest neighbors.
-#'   \item \strong{Max-cluster merging}: If the number of clusters exceeds
-#'     \code{max_clusters}, cluster centroids are hierarchically clustered
-#'     and merged via \code{cutree}.
-#'   \item \strong{Hierarchical relabeling}: Final clusters are relabeled
-#'     \code{C1, C2, ...} in hierarchical order of their centroids, so
-#'     similar clusters receive adjacent numbers.
-#' }
-#'
-#' @section ArchR correspondence:
-#' This function is analogous to ArchR's \code{addClusters()}.
-#' ArchR's \code{method = "Seurat"} corresponds to MarchR's default
-#' \code{cluster_graph_seurat}, which uses Seurat's \code{FindClusters()}.
-#' ArchR's \code{knnAssign} maps to the \code{k} argument inside
-#' \code{knn_method} (e.g. \code{knn_hnsw(k = 20)}).
-#' ArchR's \code{nOutlier} maps to \code{n_outlier}.
-#' ArchR's \code{maxClusters} maps to \code{max_clusters}.
-#'
-#' @seealso \code{BPCells::cluster_cells_graph()} \code{IterativeLSI()}
+#' @seealso \code{BPCells::cluster_cells_graph()}, \code{IterativeLSI()},
 #'   \code{add_cell_metadata_col()}
 #' @name add_clusters
 NULL
@@ -82,32 +41,21 @@ add_clusters <- function(x, ...) {
 
 #' @describeIn add_clusters Cluster a cells x dimensions embedding matrix
 #'
-#' @param x (matrix, dgCMatrix, IterableMatrix) An embedding to cluster.
-#' @param knn_method (function) BPCells KNN method. Default is
-#'   \code{knn_hnsw(k = 20)}, matching ArchR/Seurat's \code{k.param = 20}.
-#'   See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.
-#' @param knn_to_graph_method (function) BPCells graph construction method.
-#'   Default is \code{knn_to_snn_graph}.
-#'   See \code{BPCells::knn_to_snn_graph()}, \code{BPCells::knn_to_geodesic_graph()}.
-#' @param cluster_graph_method (function) BPCells graph clustering method.
-#'   Default is \code{cluster_graph_seurat(resolution = 0.8)}, matching
-#'   ArchR/Seurat's default resolution. Requires Seurat installation.
-#'   See \code{BPCells::cluster_graph_seurat()}, \code{BPCells::cluster_graph_louvain()},
-#'   \code{BPCells::cluster_graph_leiden()}.
-#' @param n_outlier (integer) Minimum cluster size. Clusters with fewer than
-#'   this many cells are reassigned to the nearest larger cluster via KNN.
-#'   Default is 5, matching ArchR's \code{nOutlier}.
-#' @param max_clusters (integer) Maximum number of clusters. If the initial
-#'   clustering exceeds this, clusters are merged via hierarchical clustering
-#'   on cluster centroids. Default is 25, matching ArchR's \code{maxClusters}.
-#'   Set to \code{NULL} to disable.
-#' @param prefix (character) Prefix for cluster labels. Default is \code{"C"},
-#'   producing labels \code{"C1"}, \code{"C2"}, etc.
-#' @param seed (integer) Random seed for reproducibility.
-#' @param threads (integer) Number of threads. Injected into BPCells functions
-#'   via \code{partial_apply()}.
-#' @param verbose (logical) Whether to print progress messages.
-#' @return A named character vector of cluster labels (names = cell names).
+#' @param x (matrix, dgCMatrix, IterableMatrix) Embedding to cluster.
+#' @param knn_method (function) KNN method. Default \code{knn_hnsw(k = 20L)}.
+#' @param knn_to_graph_method (function) Graph construction. Default
+#'   \code{knn_to_snn_graph}.
+#' @param cluster_graph_method (function) Graph clustering. Default
+#'   \code{cluster_graph_seurat(resolution = 0.8)}.
+#' @param n_outlier (integer) Minimum cluster size; smaller clusters are
+#'   reassigned via KNN. Default 5.
+#' @param max_clusters (integer) Maximum clusters; excess merged via
+#'   hierarchical clustering on centroids. Default 25. \code{NULL} to disable.
+#' @param prefix (character) Label prefix. Default \code{"C"}.
+#' @param seed (integer) Random seed.
+#' @param threads (integer) Thread count for BPCells functions.
+#' @param verbose (logical) Print progress messages.
+#' @return Named character vector of cluster labels.
 #' @export
 add_clusters.default <- function(
   x,
@@ -122,28 +70,18 @@ add_clusters.default <- function(
   verbose = FALSE,
   ...
 ) {
-  # BPCells stores as features x cells; clustering expects cells x dims
-  if (is(x, "IterableMatrix")) {
-    x <- as.matrix(t(x))
-  }
-  # Sparse matrices need densification for distance computation
-  if (is(x, "dgCMatrix")) {
-    x <- as.matrix(x)
-  }
+  if (is(x, "IterableMatrix")) x <- as.matrix(t(x))
+  if (is(x, "dgCMatrix")) x <- as.matrix(x)
 
   assert_for(x, "matrix")
-  assertthat::assert_that(
-    !is.null(rownames(x)),
-    msg = "Input matrix must have rownames (cell names)."
-  )
-  assertthat::assert_that(
-    nrow(x) >= 2,
-    msg = "Input matrix must have at least 2 cells."
-  )
+  assertthat::assert_that(!is.null(rownames(x)),
+    msg = "Input matrix must have rownames (cell names).")
+  assertthat::assert_that(nrow(x) >= 2,
+    msg = "Input matrix must have at least 2 cells.")
 
   set.seed(seed)
 
-  # Wrap cluster_graph_method to ensure the graph has rownames,
+  # Seurat requires rownames on the SNN graph matrix
   wrapped_cluster_graph <- function(mat, ...) {
     if (is.null(rownames(mat))) {
       rownames(mat) <- colnames(mat) <- seq_len(nrow(mat))
@@ -151,20 +89,17 @@ add_clusters.default <- function(
     cluster_graph_method(mat, ...)
   }
 
-  cluster_method <- partial_apply(
+  clusters <- partial_apply(
     cluster_cells_graph,
     knn_method = knn_method,
     knn_to_graph_method = knn_to_graph_method,
     cluster_graph_method = wrapped_cluster_graph,
     threads = threads,
     .missing_args_error = FALSE
-  )
-  clusters <- cluster_method(x)
+  )(x)
   names(clusters) <- rownames(x)
 
-  # --- Post-processing (matching ArchR's addClusters) ---
-
-  # 1. Dissolve tiny clusters — assign each orphan cell to the majority cluster among its nearest neighbors
+  # Reassign outlier cells (small clusters) to nearest large cluster
   if (n_outlier > 0) {
     tab <- table(clusters)
     small_clusts <- names(tab[tab < n_outlier])
@@ -175,8 +110,6 @@ add_clusters.default <- function(
           length(small_clusts), n_outlier
         ))
       }
-      # Batch all outlier cells into a single KNN query to avoid rebuilding
-      # the HNSW index per cluster
       all_outlier_idx <- which(clusters %in% small_clusts)
       non_outlier_idx <- which(!clusters %in% small_clusts)
       knn_res <- knn_method(
@@ -194,22 +127,9 @@ add_clusters.default <- function(
     }
   }
 
-  # 2. If too many clusters, merge similar ones by cutting a hierarchical tree of cluster centroids
-  if (!is.null(max_clusters) && length(unique(clusters)) > max_clusters) {
-    if (verbose) {
-      message(sprintf(
-        "Merging %d clusters down to %d via hierarchical clustering",
-        length(unique(clusters)), max_clusters
-      ))
-    }
-    cluster_means <- .compute_cluster_means(x, clusters)
-    hc <- stats::hclust(stats::dist(cluster_means))
-    ct <- stats::cutree(hc, k = max_clusters)
-    clusters <- ct[clusters]
-    names(clusters) <- rownames(x)
-  }
+  clusters <- .merge_clusters(x, clusters, max_clusters, verbose = verbose)
 
-  # 3. Assign final labels so that biologically similar clusters get adjacent numbers (C1, C2, ...)
+  # Relabel so similar clusters get adjacent numbers (C1, C2, ...)
   unique_clusts <- unique(clusters)
   if (length(unique_clusts) > 1) {
     cluster_means <- .compute_cluster_means(x, clusters)
@@ -231,46 +151,17 @@ add_clusters.default <- function(
   return(clusters)
 }
 
-#' Compute per-cluster mean coordinates in reduced dimension space
-#'
-#' @param mat (matrix) Cells x dimensions embedding matrix.
-#' @param clusters (vector) Cluster labels, one per row of \code{mat}.
-#' @return A matrix of cluster centroids (clusters x dimensions).
-#' @keywords internal
-#' @noRd
-.compute_cluster_means <- function(mat, clusters) {
-  # Compute the centroid of each cluster in embedding space
-  unique_clusts <- unique(clusters)
-  means <- purrr::map(unique_clusts, function(cl) {
-    colMeans(mat[clusters == cl, , drop = FALSE])
-  }) %>% do.call(rbind, .)
-  rownames(means) <- unique_clusts
-  colnames(means) <- colnames(mat)
-  means
-}
 
-#' @describeIn add_clusters Cluster cells in a MarchRProject and store labels
-#'   in cell metadata
+#' @describeIn add_clusters Cluster cells across datasets in a MarchRProject
 #'
 #' @param x (MarchRProject) Project containing embedding assays.
-#' @param embedding_name (character) Name of the embedding assay to cluster on
-#'   (e.g. \code{"RNA_PCA"}, \code{"ATAC_LSI"}, \code{"Harmony"}).
-#'   If not provided and only one dimensionality reduction exists, it is
-#'   auto-selected.
-#' @param dataset_names (character) Names of datasets to include. Defaults to
-#'   all datasets.
-#' @param col_name (character) Name of the metadata column to write cluster
-#'   labels to. Default is \code{"clusters"}.
-#' @param overwrite (logical) If \code{TRUE}, overwrite an existing metadata
-#'   column with the same name.
-#' @return The modified MarchRProject with cluster labels in cell metadata.
-#' @details
-#' The MarchRProject method extracts the joint embedding across all selected
-#' datasets, clusters all cells together (so cluster labels are comparable
-#' across datasets), then writes labels back to each dataset's cell metadata.
-#' The joint clustering is performed on the concatenated embedding, which is
-#' the correct approach when embeddings were computed jointly (e.g. via
-#' \code{IterativeLSI()}, \code{PCA()}, or \code{run_harmony()}).
+#' @param embedding_name (character) Embedding to cluster on. Auto-selected
+#'   if only one exists.
+#' @param dataset_names (character) Datasets to include. Default all.
+#' @param col_name (character) Metadata column for labels. Default
+#'   \code{"clusters"}.
+#' @param overwrite (logical) Overwrite existing column.
+#' @return Modified MarchRProject with cluster labels in cell metadata.
 #' @export
 add_clusters.MarchRProject <- function(
   x,
@@ -294,7 +185,7 @@ add_clusters.MarchRProject <- function(
   assert_len(col_name, 1)
   assert_is_character(dataset_names)
   assert_is_character(embedding_name)
-  # Matrices and fragments must share the same cell set before clustering
+
   alignment <- validate_cell_alignment(x)
   if (!all(unlist(alignment))) {
     rlang::abort(
@@ -302,25 +193,19 @@ add_clusters.MarchRProject <- function(
     )
   }
 
-  # Auto-select if only one embedding exists, error if ambiguous
   embedding_name <- select_embedding_name(x, embedding_name)
-
-  # Select datasets
   dataset_names <- select_dataset_names(x, dataset_names)
 
-  # Ensure all datasets have the requested embedding before clustering
   for (dset in dataset_names) {
     if (!embedding_name %in% names(x$datasets[[dset]]$matrices)) {
       rlang::abort(sprintf(
         "Embedding assay '%s' not found in dataset '%s'. Available assays: %s",
-        embedding_name,
-        dset,
+        embedding_name, dset,
         paste(names(x$datasets[[dset]]$matrices), collapse = ", ")
       ))
     }
   }
 
-  # Guard against silently overwriting cluster labels in any dataset
   for (dset in dataset_names) {
     meta <- x$datasets[[dset]]$cell_metadata
     if (!overwrite && !is.null(meta) && col_name %in% colnames(meta)) {
@@ -331,13 +216,9 @@ add_clusters.MarchRProject <- function(
     }
   }
 
-  # Pull the shared embedding across datasets for joint clustering
-  if (verbose) {
-    log_progress(sprintf("Extracting embedding '%s'", embedding_name))
-  }
+  if (verbose) log_progress(sprintf("Extracting embedding '%s'", embedding_name))
   embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
 
-  # Cluster all cells together so labels are comparable across datasets
   if (verbose) {
     log_progress(sprintf(
       "Clustering %d cells with %d dimensions",
@@ -357,7 +238,6 @@ add_clusters.MarchRProject <- function(
     verbose = verbose
   )
 
-  # Distribute the joint cluster labels back to each dataset
   for (dset in dataset_names) {
     ds_cells <- cell_names(x$datasets[[dset]])
     ds_clusters <- clusters[ds_cells]
@@ -380,19 +260,13 @@ add_clusters.MarchRProject <- function(
 }
 
 #################
-# Helper: select_embedding_name
+# select_embedding_name
 #################
 
-#' Smart selection for an embedding assay name
-#'
-#' If \code{embedding_name} is provided, validates it exists as an assay.
-#' If empty and exactly one dimensionality reduction exists, auto-selects
-#' its name as the embedding assay. Otherwise, errors with available options.
-#'
-#' @param proj (MarchRProject) The project.
-#' @param embedding_name (character) User-supplied embedding name, or
-#'   \code{character(0)} for auto-selection.
-#' @return (character) The resolved embedding assay name.
+#' Auto-select or validate an embedding assay name
+#' @param proj (MarchRProject)
+#' @param embedding_name (character) Name or \code{character(0)} for auto-selection.
+#' @return Resolved embedding name.
 #' @keywords internal
 select_embedding_name <- function(proj, embedding_name) {
   assert_for(proj, "MarchRProject")
@@ -401,7 +275,6 @@ select_embedding_name <- function(proj, embedding_name) {
   all_assays <- unique(unlist(get_assay_names(proj)))
 
   if (length(embedding_name) == 0) {
-    # Try auto-selecting from dim reduction names
     dr_names <- dim_reduction_names(proj)
     if (length(dr_names) == 1) {
       embedding_name <- dr_names
@@ -422,7 +295,6 @@ select_embedding_name <- function(proj, embedding_name) {
     msg = "embedding_name must be a single character string."
   )
 
-  # Validate that the embedding exists as an assay
   if (!embedding_name %in% all_assays) {
     rlang::abort(sprintf(
       "Embedding assay '%s' not found. Available assays: %s",
@@ -432,4 +304,37 @@ select_embedding_name <- function(proj, embedding_name) {
   }
 
   return(embedding_name)
+}
+
+#' @keywords internal
+#' @noRd
+.compute_cluster_means <- function(mat, clusters) {
+  unique_clusts <- unique(clusters)
+  means <- purrr::map(unique_clusts, function(cl) {
+    colMeans(mat[clusters == cl, , drop = FALSE])
+  }) %>% do.call(rbind, .)
+  rownames(means) <- unique_clusts
+  colnames(means) <- colnames(mat)
+  means
+}
+
+#' Merge clusters via hierarchical clustering on centroids
+#' @keywords internal
+#' @noRd
+.merge_clusters <- function(mat, clusters, max_clusters, verbose = FALSE) {
+  if (is.null(max_clusters) || length(unique(clusters)) <= max_clusters) {
+    return(clusters)
+  }
+  if (verbose) {
+    log_progress(sprintf(
+      "Merging %d clusters down to %d via hierarchical clustering",
+      length(unique(clusters)), max_clusters
+    ))
+  }
+  cluster_means <- .compute_cluster_means(mat, clusters)
+  hc <- stats::hclust(stats::dist(cluster_means))
+  ct <- stats::cutree(hc, k = max_clusters)
+  merged <- ct[as.character(clusters)]
+  names(merged) <- names(clusters)
+  merged
 }
