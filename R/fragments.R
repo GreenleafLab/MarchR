@@ -454,6 +454,7 @@ add_fragments.MarchRDataset <- function(
 }
 #' @rdname add_fragments
 #' @param dataset_name (character) Which dataset in a MarchRProject that the fragments will be added to.
+#' @param prefix_cells (logical) If `TRUE` (default), prefix `dataset_name#` to cell names to ensure uniqueness across datasets.
 #' @details
 #' ** Fragment dataset placement **
 #' `add_fragments()` attempts to route to the dataset with the same name as `dataset_name`.  In the case
@@ -465,6 +466,7 @@ add_fragments.MarchRProject <- function(
   frags,
   frags_name,
   dataset_name = character(0),
+  prefix_cells = TRUE,
   ...
 ) {
   # Validate data
@@ -488,6 +490,9 @@ add_fragments.MarchRProject <- function(
   if (!(dataset_name %in% names(proj$datasets))) {
     dataset_name <- dataset_name
     proj$datasets[[dataset_name]] <- MarchRDataset()
+  }
+  if (prefix_cells) {
+    frags <- .prefix_cell_names_fragments(frags, dataset_name)
   }
   proj$datasets[[dataset_name]] <- add_fragments(
     proj$datasets[[dataset_name]],

@@ -8,7 +8,14 @@
 \usage{
 \method{add_fragments}{MarchRDataset}(proj, frags, frags_name, ...)
 
-\method{add_fragments}{MarchRProject}(proj, frags, frags_name, dataset_name = character(0), ...)
+\method{add_fragments}{MarchRProject}(
+  proj,
+  frags,
+  frags_name,
+  dataset_name = character(0),
+  prefix_cells = TRUE,
+  ...
+)
 }
 \arguments{
 \item{proj}{(MarchRDataset; MarchRProject) Object that frags will be added to.}
@@ -18,6 +25,8 @@
 \item{frags_name}{(character) What \code{frags} will be named in \code{proj}.}
 
 \item{dataset_name}{(character) Which dataset in a MarchRProject that the fragments will be added to.}
+
+\item{prefix_cells}{(logical) If \code{TRUE} (default), prefix \code{dataset_name#} to cell names to ensure uniqueness across datasets.}
 }
 \description{
 Add fragments to a MarchRDataset or a MarchRProject

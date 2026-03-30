@@ -83,3 +83,33 @@ cell_names.MarchRProject <- function(
     )
   )
 }
+
+#################
+# Cell name prefixing
+#################
+
+#' Strip dataset prefix from cell names added when inserting into \code{MarchRProject}
+#'
+#' @param cell_names (character) Cell names, potentially prefixed with `dataset_name<sep>`.
+#' @param sep (character) Separator between dataset name and barcode. Default `#`
+#' @return Character vector with prefixes removed. Names without the separator are returned unchanged.
+#'
+#' @export
+strip_cell_prefix <- function(cell_names, sep = "#") {
+  sub(paste0("^[^", sep, "]+", sep), "", cell_names)
+}
+
+.prefix_cell_names_matrix <- function(mat, dataset_name, sep = "#") {
+  prefix <- paste0(dataset_name, sep)
+  cn <- colnames(mat)
+  if (length(cn) > 0 && all(startsWith(cn, prefix))) return(mat)
+  colnames(mat) <- paste0(prefix, cn)
+  mat
+}
+
+.prefix_cell_names_fragments <- function(frags, dataset_name, sep = "#") {
+  prefix <- paste0(dataset_name, sep)
+  cn <- cellNames(frags)
+  if (length(cn) > 0 && all(startsWith(cn, prefix))) return(frags)
+  prefix_cell_names(frags, prefix)
+}
