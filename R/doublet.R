@@ -232,7 +232,8 @@ add_doublet_scores.MarchRProject <- function(
       input_mat,
       dataset_name = new_dataset_name,
       mat_name = assay_name,
-      overwrite = TRUE
+      overwrite = TRUE,
+      prefix_cells = FALSE
     )
 
     x$datasets[[new_dataset_name]] <- add_doublet_scores(
