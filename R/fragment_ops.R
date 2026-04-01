@@ -17,19 +17,35 @@
 #' @param blacklist (logical, data.frame, or GRanges) If \code{TRUE}, retrieves
 #'   blacklist from \code{source}. If \code{FALSE} or \code{NULL}, returns
 #'   \code{NULL}. If data.frame/GRanges, passes through.
+#' @param keep_chr (character; optional) Chromosomes to keep in the blacklist.
 #' @return A data.frame/GRanges of blacklist regions, or \code{NULL}.
 #' @keywords internal
 #' @noRd
-resolve_blacklist <- function(source, blacklist) {
+resolve_blacklist <- function(source, blacklist, keep_chr = NULL) {
   if (isTRUE(blacklist)) {
     bl <- tryCatch(get_blacklist(source), error = function(e) NULL)
-    return(bl)
-  }
-  if (isFALSE(blacklist) || is.null(blacklist)) {
+  } else if (isFALSE(blacklist) || is.null(blacklist)) {
     return(NULL)
+  } else {
+    # Pass through data.frame or GRanges as-is
+    bl <- blacklist
   }
-  # Pass through data.frame or GRanges as-is
-  blacklist
+
+  if (!is.null(keep_chr) && !is.null(bl)) {
+    if (!is.data.frame(bl)) {
+      bl <- as.data.frame(bl)
+    }
+
+    chr_col <- if ("chr" %in% colnames(bl)) "chr" else "seqnames"
+    bl <- bl[bl[[chr_col]] %in% keep_chr, , drop = FALSE]
+
+    if (nrow(bl) > 0 && all(c("start", "end") %in% colnames(bl))) {
+      ord <- order(bl[[chr_col]], bl$end, bl$start)
+      bl <- bl[ord, , drop = FALSE]
+    }
+  }
+
+  bl
 }
 
 #' Resolve chromosome sizes from a source object
@@ -264,6 +280,8 @@ add_tile_matrix.MarchRProject <- function(
 #'   uses genome/project chromosome sizes.
 #' @param blacklist (logical, data.frame, or GRanges) Blacklist regions.
 #'   \code{TRUE} retrieves from genome/project; \code{FALSE} skips.
+#' @param exclude_chr (character) Chromosomes to exclude. Default:
+#'   \code{c("chrY", "chrM")}.
 #' @param tile_width (numeric) Tile width for binning insertions. Default: 500.
 #' @param tile_max_count (numeric) Per-tile count ceiling. Default: 4.
 #' @param scale_factor (numeric) Depth normalization factor. Default: 10000.
@@ -293,6 +311,7 @@ add_gene_score_matrix <- function(
   gene_name_column = "gene_name",
   chrom_sizes = NULL,
   blacklist = TRUE,
+  exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
@@ -317,6 +336,7 @@ add_gene_score_matrix.MarchRDataset <- function(
   gene_name_column = "gene_name",
   chrom_sizes = NULL,
   blacklist = TRUE,
+  exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
@@ -339,8 +359,10 @@ add_gene_score_matrix.MarchRDataset <- function(
     genes <- get_gene_annotations(genome)
   }
   source <- if (is(genome, "Genome")) genome else proj
-  chrom_sizes <- resolve_chrom_sizes(source, chrom_sizes)
-  blacklist <- resolve_blacklist(source, blacklist)
+  chrom_sizes <- resolve_chrom_sizes(source, chrom_sizes, exclude_chr)
+  blacklist <- resolve_blacklist(source, blacklist, keep_chr = as.character(chrom_sizes$chr))
+  # Keep fragments on the same chromosomes used to define gene regions.
+  frags <- select_chromosomes(frags, as.character(chrom_sizes$chr))
 
   gene_score_mat <- .compute_gene_scores(
     frags, genes, chrom_sizes, blacklist,
@@ -375,6 +397,7 @@ add_gene_score_matrix.MarchRProject <- function(
   gene_name_column = "gene_name",
   chrom_sizes = NULL,
   blacklist = TRUE,
+  exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
@@ -396,8 +419,8 @@ add_gene_score_matrix.MarchRProject <- function(
     )
     genes <- get_gene_annotations(proj)
   }
-  chrom_sizes <- resolve_chrom_sizes(proj, chrom_sizes)
-  blacklist <- resolve_blacklist(proj, blacklist)
+  chrom_sizes <- resolve_chrom_sizes(proj, chrom_sizes, exclude_chr)
+  blacklist <- resolve_blacklist(proj, blacklist, keep_chr = as.character(chrom_sizes$chr))
 
   return_mats <- list()
   for (dataset_name in dataset_names) {
@@ -405,6 +428,8 @@ add_gene_score_matrix.MarchRProject <- function(
       next
     }
     frags <- get_fragments(proj, dataset_name = dataset_name, frags_name)
+    # Keep fragments on the same chromosomes used to define gene regions.
+    frags <- select_chromosomes(frags, as.character(chrom_sizes$chr))
 
     gene_score_mat <- .compute_gene_scores(
       frags, genes, chrom_sizes, blacklist,

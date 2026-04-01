@@ -14,6 +14,7 @@
   gene_name_column = "gene_name",
   chrom_sizes = NULL,
   blacklist = TRUE,
+  exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
@@ -31,6 +32,7 @@
   gene_name_column = "gene_name",
   chrom_sizes = NULL,
   blacklist = TRUE,
+  exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
@@ -62,6 +64,9 @@ uses genome/project chromosome sizes.}
 
 \item{blacklist}{(logical, data.frame, or GRanges) Blacklist regions.
 \code{TRUE} retrieves from genome/project; \code{FALSE} skips.}
+
+\item{exclude_chr}{(character) Chromosomes to exclude. Default:
+\code{c("chrY", "chrM")}.}
 
 \item{tile_width}{(numeric) Tile width for binning insertions. Default: 500.}
 

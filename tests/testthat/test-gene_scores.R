@@ -87,6 +87,26 @@ test_that("add_gene_score_matrix.MarchRDataset returns matrix when return_matrix
   expect_false("GeneScoreMatrix" %in% names(dataset$matrices))
 })
 
+test_that("add_gene_score_matrix.MarchRDataset respects exclude_chr", {
+  test_data <- create_gene_score_test_project()
+  dataset <- test_data$proj$datasets[["demo"]]
+
+  genome <- Genome()
+  genome$chromosome_size <- test_data$chrom_sizes
+
+  gs_mat <- add_gene_score_matrix(
+    dataset,
+    genome = genome,
+    genes = test_data$genes,
+    chrom_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    exclude_chr = "chr4",
+    return_matrix = TRUE
+  )
+
+  expect_equal(sort(rownames(gs_mat)), c("GENE_C", "GENE_D", "GENE_E"))
+})
+
 test_that("add_gene_score_matrix.MarchRDataset errors without genes or genome", {
   test_data <- create_gene_score_test_project()
   dataset <- test_data$proj$datasets[["demo"]]
@@ -161,6 +181,22 @@ test_that("add_gene_score_matrix respects custom output_assay_name", {
 
   expect_true("CustomGS" %in% names(proj$datasets[["demo"]]$matrices))
   expect_false("GeneScoreMatrix" %in% names(proj$datasets[["demo"]]$matrices))
+})
+
+test_that("add_gene_score_matrix.MarchRProject respects exclude_chr", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+
+  proj <- add_gene_score_matrix(
+    proj,
+    genes = test_data$genes,
+    chrom_sizes = test_data$chrom_sizes,
+    blacklist = FALSE,
+    exclude_chr = "chr11"
+  )
+
+  gs_mat <- proj$datasets[["demo"]]$matrices[["GeneScoreMatrix"]]
+  expect_equal(sort(rownames(gs_mat)), c("GENE_A", "GENE_B"))
 })
 
 test_that("add_gene_score_matrix respects tile_width parameter", {

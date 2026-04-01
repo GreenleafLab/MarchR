@@ -7,9 +7,7 @@
 impute_matrix(mat, impute_weights, verbose = FALSE)
 }
 \arguments{
-\item{mat}{(matrix, dgCMatrix, or IterableMatrix) Feature-by-cell matrix
-to impute. Kept disk-backed as long as possible — only the block
-subsets needed for each imputation step are materialized.}
+\item{mat}{(matrix, dgCMatrix, or IterableMatrix) Feature-by-cell matrix to impute.}
 
 \item{impute_weights}{Impute weights object from \code{get_impute_weights()}.}
 
@@ -27,10 +25,6 @@ average of its neighborhood.
 For each replicate and block, the function subsets \code{mat} to the block's
 cells and multiplies by the sparse diffusion weights:
 \code{imputed_block = t(W \%*\% t(mat[, block_cells]))}.
-
-The input matrix is \strong{not} fully materialized upfront. If \code{mat} is an
-\code{IterableMatrix} (disk-backed), only the columns for each block are read
-into memory. The block results are combined and averaged across replicates.
 
 \strong{ArchR correspondence}: \code{imputeMatrix(mat, getImputeWeights(proj))}
 }

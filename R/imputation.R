@@ -23,29 +23,19 @@
 #'   specified.
 #' @param dims_to_use (integer; optional) Which dimensions to use. Default
 #'   is all available dimensions.
-#' @param scale_dims (logical) Whether to z-score scale each cell's
-#'   embedding vector across dimensions before KNN. This normalizes the
-#'   contribution of each dimension. Matches ArchR's \code{scaleDims}
-#'   parameter in \code{getReducedDims()}. Default is FALSE.
-#' @param td (integer) Diffusion time — number of matrix power iterations.
+#' @param td (integer) Diffusion time - number of matrix power iterations.
 #'   Higher values produce more smoothing. Default is 3 (matching ArchR).
-#' @param ka (integer) Auto-tune parameter — normalize distances by the
+#' @param ka (integer) Auto-tune parameter - normalize distances by the
 #'   ka-th nearest neighbor distance to equalize effective neighborhood
 #'   sizes across density variations. Default is 4.
-#' @param knn_method (function) BPCells KNN method. Default is
-#'   \code{knn_hnsw}. See \code{BPCells::knn_hnsw()},
-#'   \code{BPCells::knn_annoy()}. The \code{k} parameter is set
-#'   internally from the \code{k} argument; to override other KNN
-#'   parameters (e.g. \code{ef}, \code{metric}), pass a partially applied
-#'   function such as \code{knn_hnsw(ef = 500)}.
-#' @param k (integer) Number of nearest neighbors for the KNN graph.
-#'   Default is 15.
+#' @param knn_method (function) BPCells KNN method. Default is \code{knn_hnsw}.
+#'   See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.
+#' @param k (integer) Number of nearest neighbors smoothing to use for MAGIC. Default is 15.
 #' @param epsilon (numeric) Kernel bandwidth. Distances are transformed via
 #'   `exp(-(d/epsilon)^2)`. Set to 0 for unweighted KNN. Default is 1.
-#' @param sample_cells (integer; optional) Maximum block size for
-#'   sub-sampling cells. If total cells exceed this, they are split into
-#'   blocks for memory efficiency. Default is 5000. Set to NULL to use all
-#'   cells in one block.
+#' @param sample_cells (integer; optional) Maximum block size for sub-sampling cells.
+#'   If total cells exceed this, they are split into blocks for memory efficiency.
+#'   Default is 5000. Set to NULL to use all cells in one block.
 #' @param n_rep (integer) Number of imputation replicates to average.
 #'   Default is 2.
 #' @param seed (integer) Random seed. Default is 1.
@@ -55,39 +45,8 @@
 #'   `proj$impute_weights`.
 #'
 #' @details
-#' **Algorithm** (adapted from ArchR's reimplementation of MAGIC):
-#' \enumerate{
-#'   \item Retrieve reduced dimensions (depth-correlated components are
-#'     already filtered during \code{IterativeLSI()} / \code{LSI()})
-#'   \item Optionally z-score scale dimensions (via \code{scale_dims})
-#'   \item For each replicate, randomly partition cells into blocks of
-#'     `sample_cells` size
-#'   \item Within each block:
-#'     \enumerate{
-#'       \item Compute KNN via BPCells (\code{knn_hnsw} or \code{knn_annoy})
-#'       \item Auto-tune distances by dividing by the \code{ka}-th neighbor
-#'         distance
-#'       \item Build sparse affinity matrix:
-#'         \code{W[i,j] = exp(-(dist/epsilon)^2)}
-#'       \item Symmetrize: \code{W = W + t(W)}
-#'       \item Markov normalize: \code{W = W / rowSums(W)}
-#'       \item Diffuse \code{td} times:
-#'         \code{Wt = W; for(i in 1:td) Wt = Wt \%*\% W}
-#'     }
-#'   \item Store block weight matrices as disk-backed \code{IterableMatrix}
-#'     objects via \code{write_matrix_dir()} for later imputation
-#' }
-#'
-#' **ArchR correspondence**: This function corresponds to ArchR's
-#' `addImputeWeights()`. Key differences:
-#' \itemize{
-#'   \item MarchR uses BPCells KNN (\code{knn_hnsw}/\code{knn_annoy})
-#'     instead of \code{nabor::knn()}
-#'   \item MarchR stores weights as disk-backed \code{IterableMatrix} objects
-#'     (via \code{write_matrix_dir()}) instead of HDF5
-#'   \item \code{scale_dims} performs row-wise z-scoring (per cell, across
-#'     dimensions) matching ArchR's \code{.scaleDims()} behavior
-#' }
+#' **ArchR correspondence**: This function corresponds to ArchR's `addImputeWeights()`.
+#'  MarchR uses BPCells KNN (\code{knn_hnsw}/\code{knn_annoy}) instead of \code{nabor::knn()}
 #'
 #' @seealso
 #' \code{\link{get_impute_weights}} for retrieving weights
@@ -99,7 +58,6 @@ add_impute_weights <- function(
   proj,
   embedding_name = character(0),
   dims_to_use = NULL,
-  scale_dims = FALSE,
   td = 3L,
   ka = 4L,
   knn_method = knn_hnsw,
@@ -111,7 +69,6 @@ add_impute_weights <- function(
   verbose = TRUE
 ) {
   assert_that(inherits(proj, "MarchRProject"))
-  assert_that(is.logical(scale_dims), length(scale_dims) == 1)
   td <- as.integer(td)
   ka <- as.integer(ka)
   k <- as.integer(k)
@@ -125,21 +82,12 @@ add_impute_weights <- function(
 
   # Resolve which dimensionality reduction to use for building the KNN graph
   embedding_name <- select_embedding_name(proj, embedding_name)
-
-  # Transpose to cells x dims and materialize — KNN algorithms require
-  # dense input, so this is one of the necessary materialization points
   mat_dr <- as.matrix(t(proj[[embedding_name]]))
 
-  # Restrict to user-specified dimensions (e.g., first 30 of 50 LSI components)
+  # Restrict dimensions
   if (!is.null(dims_to_use)) {
     assert_that(all(dims_to_use <= ncol(mat_dr)))
     mat_dr <- mat_dr[, dims_to_use, drop = FALSE]
-  }
-
-  # Z-score each cell's embedding across dimensions so that no single
-  # component dominates KNN distance. Matches ArchR's .scaleDims() behavior.
-  if (scale_dims) {
-    mat_dr <- .scale_dims(mat_dr)
   }
 
   n_cells <- nrow(mat_dr)
@@ -150,8 +98,6 @@ add_impute_weights <- function(
     rownames(mat_dr) <- cell_names
   }
 
-  # Split cells into blocks to bound memory usage — KNN on all cells at
-  # once would require an O(n^2) distance matrix; blocks keep it O(block^2)
   if (!is.null(sample_cells) && sample_cells < n_cells) {
     n_blocks <- max(round(n_cells / sample_cells), 1L)
     bin_size <- as.integer(ceiling(n_cells / n_blocks))
@@ -177,8 +123,6 @@ add_impute_weights <- function(
   weight_list <- lapply(seq_len(n_rep), function(rep_i) {
     if (verbose) message(sprintf("  Replicate %d of %d", rep_i, n_rep))
 
-    # Randomly shuffle cells so each replicate sees different block boundaries,
-    # reducing edge effects from cells near block boundaries
     idx <- sample(seq_len(n_cells), n_cells)
     blocks <- split(cell_names[idx], ceiling(seq_along(idx) / bin_size))
 
@@ -187,19 +131,17 @@ add_impute_weights <- function(
       nx <- length(ix)
       block_data <- mat_dr[ix, , drop = FALSE]
 
-      # Build the local KNN graph — the foundation for the MAGIC diffusion kernel
+      # Build the local KNN graph
       knn_result <- knn_method(data = block_data, k = k)
       knn_idx <- knn_result$idx
       knn_dist <- knn_result$dist
 
-      # Normalize distances by the ka-th neighbor distance so that cells
-      # in dense and sparse regions have comparable neighborhood scales
+      # Normalize distances by the ka-th neighbor distance
       if (ka > 0) {
         knn_dist <- knn_dist / knn_dist[, ka]
       }
 
-      # Convert KNN distances to a sparse affinity matrix using a Gaussian kernel,
-      # where closer neighbors receive exponentially higher weight
+      # Convert KNN distances to a sparse affinity matrix using a Gaussian kernel
       if (epsilon > 0) {
         w <- Matrix::sparseMatrix(
           i = rep(seq_len(nx), k),
@@ -216,22 +158,11 @@ add_impute_weights <- function(
         )
       }
 
-      # Symmetrize so that affinity is mutual — KNN is directional but
-      # the diffusion operator should be undirected
       w <- w + t(w)
-
-      # Apply Gaussian kernel to convert distances into similarity weights
       if (epsilon > 0) {
         w@x <- exp(-(w@x / epsilon^2))
       }
-
-      # Row-normalize to create a Markov transition matrix — each row sums
-      # to 1, giving the probability of transitioning from cell i to cell j
       w <- w / Matrix::rowSums(w)
-
-      # Raise the Markov matrix to the td-th power via repeated multiplication.
-      # Each power step propagates signal one more hop through the graph,
-      # increasing the effective smoothing neighborhood
       wt <- w
       for (i in seq_len(td)) {
         wt <- wt %*% w
@@ -240,8 +171,7 @@ add_impute_weights <- function(
       rownames(wt) <- ix
       colnames(wt) <- ix
 
-      # Flush to disk as a BPCells IterableMatrix — avoids holding all block
-      # weight matrices in memory across replicates
+      # Flush blocks to disk
       block_dir <- tempfile(
         pattern = sprintf("impute_rep%d_block%d_", rep_i, block_i),
         tmpdir = weight_dir
@@ -277,8 +207,7 @@ add_impute_weights <- function(
 
 #' Get imputation weights from a MarchRProject
 #'
-#' Retrieves the MAGIC diffusion weight matrices stored by
-#' `add_impute_weights()`.
+#' Retrieves the MAGIC diffusion weight matrices stored by `add_impute_weights()`.
 #'
 #' @param proj (MarchRProject) Project with imputation weights.
 #'
@@ -301,9 +230,7 @@ get_impute_weights <- function(proj) {
 #' The result is a dense matrix where each cell's values are a weighted
 #' average of its neighborhood.
 #'
-#' @param mat (matrix, dgCMatrix, or IterableMatrix) Feature-by-cell matrix
-#'   to impute. Kept disk-backed as long as possible — only the block
-#'   subsets needed for each imputation step are materialized.
+#' @param mat (matrix, dgCMatrix, or IterableMatrix) Feature-by-cell matrix to impute.
 #' @param impute_weights Impute weights object from `get_impute_weights()`.
 #' @param verbose (logical) Whether to print progress. Default is FALSE.
 #'
@@ -313,10 +240,6 @@ get_impute_weights <- function(proj) {
 #' For each replicate and block, the function subsets `mat` to the block's
 #' cells and multiplies by the sparse diffusion weights:
 #' `imputed_block = t(W %*% t(mat[, block_cells]))`.
-#'
-#' The input matrix is **not** fully materialized upfront. If `mat` is an
-#' `IterableMatrix` (disk-backed), only the columns for each block are read
-#' into memory. The block results are combined and averaged across replicates.
 #'
 #' **ArchR correspondence**: `imputeMatrix(mat, getImputeWeights(proj))`
 #'
@@ -335,9 +258,10 @@ impute_matrix <- function(
 
   weight_list <- impute_weights$weights
   all_cell_names <- colnames(mat)
-  # Use integer index lookup to avoid BPCells' ban on duplicate character
-  # subscripts (cell names can repeat across datasets in multi-sample projects)
-  cell_idx <- stats::setNames(seq_along(all_cell_names), all_cell_names)
+  assert_that(
+    !is.null(all_cell_names),
+    msg = "Matrix must have cell names to match impute weights."
+  )
 
   impute_mat <- lapply(seq_along(weight_list), function(rep_i) {
     if (verbose) message(sprintf("Imputing replicate %d of %d", rep_i, length(weight_list)))
@@ -348,31 +272,24 @@ impute_matrix <- function(
       w <- blocks[[block_i]]
       bn <- colnames(w)
 
-      # Verify block cells still exist in the matrix (guards against
-      # post-filtering without re-running add_impute_weights)
-      bn_idx <- cell_idx[bn]
-      missing <- is.na(bn_idx)
-      if (any(missing)) {
+      missing <- bn[!bn %in% all_cell_names]
+      if (length(missing) > 0) {
         stop(sprintf(
           "%d cells from impute weights not found in matrix. Re-run add_impute_weights().",
-          sum(missing)
+          length(missing)
         ))
       }
 
-      # Materialize only this block's columns — the rest of mat stays lazy
-      # on disk, keeping peak memory proportional to block size, not total cells
-      block_mat <- as.matrix(mat[, bn_idx, drop = FALSE])
+      # Materialize only this block's columns
+      block_mat <- as.matrix(mat[, bn, drop = FALSE])
 
-      # Apply diffusion: each cell becomes a weighted average of its neighbors
       t(w %*% t(block_mat))
     })
 
-    # Reassemble all blocks into a single features x cells matrix for this replicate
     do.call(cbind, block_results)
   })
 
-  # Average across replicates to smooth out block boundary artifacts,
-  # then reorder columns to match the original matrix's cell ordering
+  # Average across replicates to smooth out block boundary artifacts then reorder
   result <- Reduce("+", impute_mat) / length(impute_mat)
   result <- result[, all_cell_names, drop = FALSE]
 
