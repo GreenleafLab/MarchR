@@ -482,13 +482,15 @@ add_matrix.MarchRDataset <- function(
   return(proj)
 }
 #' @rdname add_matrix
+#' @param prefix_cells (logical) If `TRUE` (default), prefix `dataset_name#` to cell names to ensure uniqueness across datasets.
 #' @export
 add_matrix.MarchRProject <- function(
   proj,
   mat,
   mat_name = character(0),
   dataset_name = character(0),
-  overwrite = FALSE
+  overwrite = FALSE,
+  prefix_cells = TRUE
 ) {
   # Validate data
   assert_for(proj, "MarchRProject")
@@ -512,6 +514,9 @@ add_matrix.MarchRProject <- function(
   if (!(dataset_name %in% names(proj$datasets))) {
     dataset_name <- dataset_name
     proj <- insert_dataset(proj, dataset_name = dataset_name)
+  }
+  if (prefix_cells) {
+    mat <- .prefix_cell_names_matrix(mat, dataset_name)
   }
   proj$datasets[[dataset_name]] <- add_matrix(
     proj$datasets[[dataset_name]],

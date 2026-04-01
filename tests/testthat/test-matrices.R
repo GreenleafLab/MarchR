@@ -7,7 +7,8 @@ test_that("Adding matrices to a project works", {
   proj <- add_matrix(
     proj,
     mat_1,
-    mat_name = "RNA"
+    mat_name = "RNA",
+    prefix_cells = FALSE
   )
   expect_true(length(proj$datasets) == 1)
   # Check if the matrix is inside dataset
@@ -17,7 +18,8 @@ test_that("Adding matrices to a project works", {
   proj <- add_matrix(
     proj,
     mat_2,
-    mat_name = "PEAKS"
+    mat_name = "PEAKS",
+    prefix_cells = FALSE
   )
   dset_auto_named <- proj$datasets[[names(proj$datasets)[[1]]]]
   expect_equal(dset_auto_named$matrices[['PEAKS']], mat_2)
@@ -87,7 +89,8 @@ test_that("get_matrix works with MarchRProject", {
     proj,
     demo_mat,
     dataset_name = "test_dataset",
-    mat_name = "RNA"
+    mat_name = "RNA",
+    prefix_cells = FALSE
   )
 
   # Test explicit parameters
@@ -162,13 +165,15 @@ test_that("get_matrix works with multiple datasets when dataset_name specified",
     proj,
     demo_mat1,
     dataset_name = "dataset1",
-    mat_name = "RNA"
+    mat_name = "RNA",
+    prefix_cells = FALSE
   )
   proj <- add_matrix(
     proj,
     demo_mat2,
     dataset_name = "dataset2",
-    mat_name = "RNA"
+    mat_name = "RNA",
+    prefix_cells = FALSE
   )
 
   # Should get correct matrix for each dataset

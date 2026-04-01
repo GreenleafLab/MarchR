@@ -13,7 +13,8 @@
   mat,
   mat_name = character(0),
   dataset_name = character(0),
-  overwrite = FALSE
+  overwrite = FALSE,
+  prefix_cells = TRUE
 )
 }
 \arguments{
@@ -25,6 +26,8 @@
 
 \item{overwrite}{(logical) If \code{TRUE}, overwrite the matrix if it already exists.
 If \code{FALSE}, an error will be raised if the matrix already exists.}
+
+\item{prefix_cells}{(logical) If \code{TRUE} (default), prefix \code{dataset_name#} to cell names to ensure uniqueness across datasets.}
 }
 \description{
 Add a matrix.
