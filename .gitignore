@@ -8,6 +8,7 @@ compile_commands.json
 .clang-format
 *.code-workspace
 /.quarto/
+.codex
 .claude
 validation
 __MACOSX/
