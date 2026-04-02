@@ -10,8 +10,7 @@ add_impute_weights(
   dims_to_use = NULL,
   td = 3L,
   ka = 4L,
-  knn_method = knn_hnsw,
-  k = 15L,
+  knn_method = knn_hnsw(k = 15L),
   epsilon = 1,
   sample_cells = 5000L,
   n_rep = 2L,
@@ -36,10 +35,10 @@ Higher values produce more smoothing. Default is 3 (matching ArchR).}
 ka-th nearest neighbor distance to equalize effective neighborhood
 sizes across density variations. Default is 4.}
 
-\item{knn_method}{(function) BPCells KNN method. Default is \code{knn_hnsw}.
-See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.}
-
-\item{k}{(integer) Number of nearest neighbors smoothing to use for MAGIC. Default is 15.}
+\item{knn_method}{(function) BPCells KNN method. Default is
+\code{knn_hnsw(k = 15L)}. Put KNN-specific arguments such as \code{k},
+\code{metric}, or \code{ef} inside the partial function. See
+\code{BPCells::knn_hnsw()} and \code{BPCells::knn_annoy()}.}
 
 \item{epsilon}{(numeric) Kernel bandwidth. Distances are transformed via
 \code{exp(-(d/epsilon)^2)}. Set to 0 for unweighted KNN. Default is 1.}

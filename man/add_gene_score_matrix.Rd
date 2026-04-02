@@ -9,17 +9,17 @@
 \method{add_gene_score_matrix}{MarchRDataset}(
   proj,
   frags_name = NULL,
+  output_assay_name = "GeneScoreMatrix",
   genome = NULL,
   genes = NULL,
   gene_name_column = "gene_name",
-  chrom_sizes = NULL,
   blacklist = TRUE,
+  chrom_sizes = NULL,
   exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
   addArchRBug = FALSE,
-  output_assay_name = "GeneScoreMatrix",
   overwrite = FALSE,
   return_matrix = FALSE
 )
@@ -28,16 +28,16 @@
   proj,
   frags_name = NULL,
   dataset_names = character(0),
+  output_assay_name = "GeneScoreMatrix",
   genes = NULL,
   gene_name_column = "gene_name",
-  chrom_sizes = NULL,
   blacklist = TRUE,
+  chrom_sizes = NULL,
   exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
   addArchRBug = FALSE,
-  output_assay_name = "GeneScoreMatrix",
   overwrite = FALSE,
   return_matrix = FALSE
 )
@@ -48,22 +48,25 @@
 \item{frags_name}{(character) Fragment assay name. Auto-selected if only one
 exists.}
 
+\item{output_assay_name}{(character) Assay name for gene scores. Default:
+\code{"GeneScoreMatrix"}.}
+
 \item{genome}{(Genome; optional) Genome object for gene annotations,
 chromosome sizes, and blacklist. Required for MarchRDataset when these
 are not provided explicitly.}
 
 \item{genes}{(data.frame; optional) Gene coordinates with columns \code{chr},
 \code{start}, \code{end}, \code{strand}, and a gene name column. If not
-provided, uses annotations from genome/project.}
+provided, uses the stored \code{"genes"} annotations from genome/project.}
 
 \item{gene_name_column}{(character) Column in \code{genes} for gene names.
 Default: \code{"gene_name"}.}
 
-\item{chrom_sizes}{(data.frame; optional) Chromosome sizes. If not provided,
-uses genome/project chromosome sizes.}
-
 \item{blacklist}{(logical, data.frame, or GRanges) Blacklist regions.
 \code{TRUE} retrieves from genome/project; \code{FALSE} skips.}
+
+\item{chrom_sizes}{(data.frame; optional) Chromosome sizes. If not provided,
+uses genome/project chromosome sizes.}
 
 \item{exclude_chr}{(character) Chromosomes to exclude. Default:
 \code{c("chrY", "chrM")}.}
@@ -76,9 +79,6 @@ uses genome/project chromosome sizes.}
 
 \item{addArchRBug}{(logical) Replicate ArchR's nested gene handling.
 Default: \code{FALSE}. See \code{BPCells::gene_score_weights_archr()}.}
-
-\item{output_assay_name}{(character) Assay name for gene scores. Default:
-\code{"GeneScoreMatrix"}.}
 
 \item{overwrite}{(logical) Overwrite existing assay. Default: \code{FALSE}.}
 

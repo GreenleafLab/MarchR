@@ -38,7 +38,7 @@ See \code{IterativeLSI()} for details.}
 \item{corr_cutoff}{(numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 the corr_cutoff, it will be excluded from the final matrix.}
 
-\item{umap_params}{(list) List of parameters to pass to the UMAP function if "UMAP" is designated to \code{knn_method}.
+\item{umap_params}{(list) List of parameters to pass to the UMAP function when UMAP projections are computed.
 See the function \code{umap} in the \code{uwot} package.}
 
 \item{force}{(logical) Return UMAP models regardless of correlation threshold.}

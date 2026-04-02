@@ -273,7 +273,7 @@ add_tile_matrix.MarchRProject <- function(
 #'   exists.
 #' @param genes (data.frame; optional) Gene coordinates with columns \code{chr},
 #'   \code{start}, \code{end}, \code{strand}, and a gene name column. If not
-#'   provided, uses annotations from genome/project.
+#'   provided, uses the stored \code{"genes"} annotations from genome/project.
 #' @param gene_name_column (character) Column in \code{genes} for gene names.
 #'   Default: \code{"gene_name"}.
 #' @param chrom_sizes (data.frame; optional) Chromosome sizes. If not provided,
@@ -304,21 +304,17 @@ NULL
 #' @noRd
 add_gene_score_matrix <- function(
   proj,
-  frags_name = NULL,
-  dataset_names = character(0),
-  genome = NULL,
   genes = NULL,
   gene_name_column = "gene_name",
-  chrom_sizes = NULL,
   blacklist = TRUE,
+  chrom_sizes = NULL,
   exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
   addArchRBug = FALSE,
-  output_assay_name = "GeneScoreMatrix",
-  overwrite = FALSE,
-  return_matrix = FALSE
+  return_matrix = FALSE,
+  ...
 ) {
   UseMethod("add_gene_score_matrix")
 }
@@ -331,17 +327,17 @@ add_gene_score_matrix <- function(
 add_gene_score_matrix.MarchRDataset <- function(
   proj,
   frags_name = NULL,
+  output_assay_name = "GeneScoreMatrix",
   genome = NULL,
   genes = NULL,
   gene_name_column = "gene_name",
-  chrom_sizes = NULL,
   blacklist = TRUE,
+  chrom_sizes = NULL,
   exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
   addArchRBug = FALSE,
-  output_assay_name = "GeneScoreMatrix",
   overwrite = FALSE,
   return_matrix = FALSE
 ) {
@@ -356,7 +352,18 @@ add_gene_score_matrix.MarchRDataset <- function(
     msg = "genes or genome must be provided to compute gene scores."
   )
   if (is.null(genes)) {
-    genes <- get_gene_annotations(genome)
+    genes <- tryCatch(
+      get_gene_annotations(genome, name = "genes"),
+      error = function(e) NULL
+    )
+    assertthat::assert_that(
+      !is.null(genes),
+      msg = paste(
+        "Stored gene annotations named 'genes' are required for add_gene_score_matrix().",
+        "Run set_gene_annotations(annotation_type = \"genes\", name = \"genes\")",
+        "or provide the `genes` argument directly."
+      )
+    )
   }
   source <- if (is(genome, "Genome")) genome else proj
   chrom_sizes <- resolve_chrom_sizes(source, chrom_sizes, exclude_chr)
@@ -393,16 +400,16 @@ add_gene_score_matrix.MarchRProject <- function(
   proj,
   frags_name = NULL,
   dataset_names = character(0),
+  output_assay_name = "GeneScoreMatrix",
   genes = NULL,
   gene_name_column = "gene_name",
-  chrom_sizes = NULL,
   blacklist = TRUE,
+  chrom_sizes = NULL,
   exclude_chr = c("chrY", "chrM"),
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
   addArchRBug = FALSE,
-  output_assay_name = "GeneScoreMatrix",
   overwrite = FALSE,
   return_matrix = FALSE
 ) {
@@ -417,7 +424,18 @@ add_gene_score_matrix.MarchRProject <- function(
       !is.null(proj$genome),
       msg = "genes must be provided or project must have gene annotations set via set_gene_annotations()."
     )
-    genes <- get_gene_annotations(proj)
+    genes <- tryCatch(
+      get_gene_annotations(proj, name = "genes"),
+      error = function(e) NULL
+    )
+    assertthat::assert_that(
+      !is.null(genes),
+      msg = paste(
+        "Project genome must contain gene annotations named 'genes' for add_gene_score_matrix().",
+        "Run set_gene_annotations(annotation_type = \"genes\", name = \"genes\")",
+        "or provide the `genes` argument directly."
+      )
+    )
   }
   chrom_sizes <- resolve_chrom_sizes(proj, chrom_sizes, exclude_chr)
   blacklist <- resolve_blacklist(proj, blacklist, keep_chr = as.character(chrom_sizes$chr))

@@ -321,6 +321,24 @@ test_that(".annotate_peaks returns unchanged peak_set when no annotations", {
   expect_equal(nrow(result), 1)
 })
 
+test_that(".annotate_peaks ignores transcript-only annotations", {
+  proj <- MarchRProject()
+  proj$genome$annotations[["transcripts"]] <- tibble::tibble(
+    chr = "chr1",
+    start = 100L,
+    end = 2000L,
+    strand = "+",
+    gene_name = "GENE1"
+  )
+  peak_set <- tibble::tibble(
+    chr = "chr1", start = 100L, end = 200L
+  )
+
+  result <- MarchR:::.annotate_peaks(proj, peak_set)
+  expect_false("peakType" %in% names(result))
+  expect_equal(result, peak_set)
+})
+
 test_that(".annotate_peaks promoter overrides intronic", {
   proj <- MarchRProject()
   # Gene on chr1:0-10000, strand +, TSS=0
