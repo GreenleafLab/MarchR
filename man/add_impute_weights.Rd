@@ -8,7 +8,6 @@ add_impute_weights(
   proj,
   embedding_name = character(0),
   dims_to_use = NULL,
-  scale_dims = FALSE,
   td = 3L,
   ka = 4L,
   knn_method = knn_hnsw,
@@ -30,35 +29,24 @@ specified.}
 \item{dims_to_use}{(integer; optional) Which dimensions to use. Default
 is all available dimensions.}
 
-\item{scale_dims}{(logical) Whether to z-score scale each cell's
-embedding vector across dimensions before KNN. This normalizes the
-contribution of each dimension. Matches ArchR's \code{scaleDims}
-parameter in \code{getReducedDims()}. Default is FALSE.}
-
-\item{td}{(integer) Diffusion time — number of matrix power iterations.
+\item{td}{(integer) Diffusion time - number of matrix power iterations.
 Higher values produce more smoothing. Default is 3 (matching ArchR).}
 
-\item{ka}{(integer) Auto-tune parameter — normalize distances by the
+\item{ka}{(integer) Auto-tune parameter - normalize distances by the
 ka-th nearest neighbor distance to equalize effective neighborhood
 sizes across density variations. Default is 4.}
 
-\item{knn_method}{(function) BPCells KNN method. Default is
-\code{knn_hnsw}. See \code{BPCells::knn_hnsw()},
-\code{BPCells::knn_annoy()}. The \code{k} parameter is set
-internally from the \code{k} argument; to override other KNN
-parameters (e.g. \code{ef}, \code{metric}), pass a partially applied
-function such as \code{knn_hnsw(ef = 500)}.}
+\item{knn_method}{(function) BPCells KNN method. Default is \code{knn_hnsw}.
+See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.}
 
-\item{k}{(integer) Number of nearest neighbors for the KNN graph.
-Default is 15.}
+\item{k}{(integer) Number of nearest neighbors smoothing to use for MAGIC. Default is 15.}
 
 \item{epsilon}{(numeric) Kernel bandwidth. Distances are transformed via
 \code{exp(-(d/epsilon)^2)}. Set to 0 for unweighted KNN. Default is 1.}
 
-\item{sample_cells}{(integer; optional) Maximum block size for
-sub-sampling cells. If total cells exceed this, they are split into
-blocks for memory efficiency. Default is 5000. Set to NULL to use all
-cells in one block.}
+\item{sample_cells}{(integer; optional) Maximum block size for sub-sampling cells.
+If total cells exceed this, they are split into blocks for memory efficiency.
+Default is 5000. Set to NULL to use all cells in one block.}
 
 \item{n_rep}{(integer) Number of imputation replicates to average.
 Default is 2.}
@@ -78,39 +66,8 @@ combination of neighboring cells in reduced-dimension space, enabling
 smoothed visualization of sparse gene scores or accessibility signals.
 }
 \details{
-\strong{Algorithm} (adapted from ArchR's reimplementation of MAGIC):
-\enumerate{
-\item Retrieve reduced dimensions (depth-correlated components are
-already filtered during \code{IterativeLSI()} / \code{LSI()})
-\item Optionally z-score scale dimensions (via \code{scale_dims})
-\item For each replicate, randomly partition cells into blocks of
-\code{sample_cells} size
-\item Within each block:
-\enumerate{
-\item Compute KNN via BPCells (\code{knn_hnsw} or \code{knn_annoy})
-\item Auto-tune distances by dividing by the \code{ka}-th neighbor
-distance
-\item Build sparse affinity matrix:
-\code{W[i,j] = exp(-(dist/epsilon)^2)}
-\item Symmetrize: \code{W = W + t(W)}
-\item Markov normalize: \code{W = W / rowSums(W)}
-\item Diffuse \code{td} times:
-\code{Wt = W; for(i in 1:td) Wt = Wt \%*\% W}
-}
-\item Store block weight matrices as disk-backed \code{IterableMatrix}
-objects via \code{write_matrix_dir()} for later imputation
-}
-
-\strong{ArchR correspondence}: This function corresponds to ArchR's
-\code{addImputeWeights()}. Key differences:
-\itemize{
-\item MarchR uses BPCells KNN (\code{knn_hnsw}/\code{knn_annoy})
-instead of \code{nabor::knn()}
-\item MarchR stores weights as disk-backed \code{IterableMatrix} objects
-(via \code{write_matrix_dir()}) instead of HDF5
-\item \code{scale_dims} performs row-wise z-scoring (per cell, across
-dimensions) matching ArchR's \code{.scaleDims()} behavior
-}
+\strong{ArchR correspondence}: This function corresponds to ArchR's \code{addImputeWeights()}.
+MarchR uses BPCells KNN (\code{knn_hnsw}/\code{knn_annoy}) instead of \code{nabor::knn()}
 }
 \seealso{
 \code{\link{get_impute_weights}} for retrieving weights

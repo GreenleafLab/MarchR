@@ -13,6 +13,5 @@ get_impute_weights(proj)
 The impute weights list, or NULL if not computed.
 }
 \description{
-Retrieves the MAGIC diffusion weight matrices stored by
-\code{add_impute_weights()}.
+Retrieves the MAGIC diffusion weight matrices stored by \code{add_impute_weights()}.
 }
