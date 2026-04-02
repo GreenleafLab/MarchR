@@ -117,6 +117,25 @@ test_that("add_gene_score_matrix.MarchRDataset errors without genes or genome", 
   )
 })
 
+test_that("add_gene_score_matrix.MarchRDataset requires stored 'genes' annotations", {
+  test_data <- create_gene_score_test_project()
+  dataset <- test_data$proj$datasets[["demo"]]
+
+  genome <- Genome()
+  genome$chromosome_size <- test_data$chrom_sizes
+  genome$annotations[["transcripts"]] <- test_data$genes
+
+  expect_error(
+    add_gene_score_matrix(
+      dataset,
+      genome = genome,
+      chrom_sizes = test_data$chrom_sizes,
+      blacklist = FALSE
+    ),
+    "annotations named 'genes'"
+  )
+})
+
 ########################################################################
 # add_gene_score_matrix.MarchRProject tests
 ########################################################################
@@ -164,6 +183,21 @@ test_that("add_gene_score_matrix.MarchRProject errors without genes or genome", 
 
   expect_error(
     add_gene_score_matrix(proj, blacklist = FALSE)
+  )
+})
+
+test_that("add_gene_score_matrix.MarchRProject requires stored 'genes' annotations", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+  proj$genome$annotations[["transcripts"]] <- test_data$genes
+
+  expect_error(
+    add_gene_score_matrix(
+      proj,
+      chrom_sizes = test_data$chrom_sizes,
+      blacklist = FALSE
+    ),
+    "annotations named 'genes'"
   )
 })
 

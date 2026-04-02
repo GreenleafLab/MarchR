@@ -30,16 +30,15 @@
 #'   the LSI embedding during doublet inference. Default is \code{FALSE},
 #'   matching ArchR's \code{addDoubletScores(scaleDims = FALSE)}. Passed
 #'   through to \code{IterativeLSI()}.
-#' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `knn_method`.
+#' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `scoring_method`.
 #'   See the function `umap` in the `uwot` package.
 #'
-#' @param k (numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets.
-#' @param knn_method (character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
-#'   This effects results in output columns: `doublet_enrichment` and `doublet_scores`
+#' @param scoring_method (character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
+#'   This affects results in output columns: `doublet_enrichment` and `doublet_scores`
 #'   Possible values are "UMAP" or "LSI". Default is "UMAP".
-#' @param knn_algo (character) The name of the k-nearest neighbors algorithm to use. See `knn_hnsw` and `knn_annoy` in the `BPCells` package.
-#'   Possible values are "hnsw" or "annoy". Default is "hnsw".
-#' @param knn_params (list) A list of parameters to pass to the BPCells::knn_hnsw or BPCells::knn_annoy functions.
+#' @param knn_method (function) KNN method. Default
+#'   \code{knn_hnsw(k = 10L, metric = "euclidean")}. Put KNN-specific
+#'   arguments such as \code{k} or \code{metric} inside the partial function.
 #' 
 #' @param combine (logical) MarchRProject only. If TRUE, will combine matrices from `dataset_names` as replicates of the same experiment.
 #'   Matricies must have the same `assay_name`. 
@@ -69,7 +68,7 @@
 #'   \item Project the simulated doublets onto the 
 #'   \item Score the simulated doublets based on KNN-cluster identification
 #' }
-#'#' @seealso `IterativeLSI()` `uwot::umap()` `BPCells::knn_hnsw()` `BPCells::knn_annoy()`
+#' @seealso `IterativeLSI()` `uwot::umap()` `BPCells::knn_hnsw()` `BPCells::knn_annoy()`
 #' @export
 add_doublet_scores <- function(
   x,
@@ -83,10 +82,8 @@ add_doublet_scores <- function(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
-  k = 10,
-  knn_method = c("UMAP", "LSI"),
-  knn_algo = c("hnsw", "annoy"),
-  knn_params = list(metric="euclidean"),
+  scoring_method = c("UMAP", "LSI"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
   force = FALSE,
   seed = 1,
   threads = 1L,
@@ -110,10 +107,8 @@ add_doublet_scores.MarchRDataset <- function(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
-  k = 10,
-  knn_method = c("UMAP", "LSI"),
-  knn_algo = c("hnsw", "annoy"),
-  knn_params = list(metric="euclidean"),
+  scoring_method = c("UMAP", "LSI"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
   force = FALSE,
   seed = 1,
   threads = 1L,
@@ -123,8 +118,8 @@ add_doublet_scores.MarchRDataset <- function(
   assay_name <- select_assay_name(x, assay_name)
   input_mat <- x[[assay_name]]
 
-  knn_method <- match.arg(knn_method)
-  knn_algo <- match.arg(knn_algo)
+  scoring_method <- match.arg(scoring_method)
+  assert_that(is.function(knn_method))
 
   # Generate synthetic doublets by sampling and summing cell pairs from the input
   sim_doublets <- simulate_doublets(
@@ -159,10 +154,8 @@ add_doublet_scores.MarchRDataset <- function(
   # Quantify each cell's proximity to simulated doublets via KNN-based enrichment
   scores <- score_doublets(
     project_res,
-    k = k,
+    scoring_method = scoring_method,
     knn_method = knn_method,
-    knn_algo = knn_algo,
-    knn_params = knn_params,
     verbose = verbose
   )
 
@@ -192,10 +185,8 @@ add_doublet_scores.MarchRProject <- function(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
-  k = 10,
-  knn_method = c("UMAP", "LSI"),
-  knn_algo = c("hnsw", "annoy"),
-  knn_params = list(metric="euclidean"),
+  scoring_method = c("UMAP", "LSI"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
   combine = FALSE,
   force = FALSE,
   seed = 1,
@@ -207,8 +198,8 @@ add_doublet_scores.MarchRProject <- function(
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
 
-  knn_method <- match.arg(knn_method)
-  knn_algo <- match.arg(knn_algo)
+  scoring_method <- match.arg(scoring_method)
+  assert_that(is.function(knn_method))
 
   # Replicates must be merged before doublet scoring so cross-sample doublets are detectable
   if (combine && length(dataset_names) > 1) {
@@ -249,10 +240,8 @@ add_doublet_scores.MarchRProject <- function(
       corr_cutoff = corr_cutoff,
       scale_dims = scale_dims,
       umap_params = umap_params,
-      k = k,
+      scoring_method = scoring_method,
       knn_method = knn_method,
-      knn_algo = knn_algo,
-      knn_params = knn_params,
       force = force,
       seed = seed,
       threads = threads,
@@ -281,10 +270,8 @@ add_doublet_scores.MarchRProject <- function(
         corr_cutoff = corr_cutoff,
         scale_dims = scale_dims,
         umap_params = umap_params,
-        k = k,
+        scoring_method = scoring_method,
         knn_method = knn_method,
-        knn_algo = knn_algo,
-        knn_params = knn_params,
         force = force,
         seed = seed,
         threads = threads,
@@ -500,7 +487,7 @@ simulate_doublets.default <- function(
 #' @param binarize (logical) Binarize input matrix prior to LSI (ArchR default is TRUE)
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final matrix.
-#' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `knn_method`.
+#' @param umap_params (list) List of parameters to pass to the UMAP function when UMAP projections are computed.
 #'   See the function `umap` in the `uwot` package.
 #' @param force (logical) Return UMAP models regardless of correlation threshold. 
 #' @param seed (integer) UMAP RNG seed
@@ -629,12 +616,11 @@ project_doublets.default <- function(
 #' then normalise to an enrichment score relative to the expected fraction
 #'
 #' @param project_res (list) Named list containing reduced dimension projection results returned by \code{project_doublets}.
-#' @param k (numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets.
-#' @param knn_method (character) The name of the dimensionality reduction method to use for k-nearest neighbors calculation and scoring.
+#' @param scoring_method (character) The name of the dimensionality reduction method to use for k-nearest neighbors calculation and scoring.
 #'   Possible values are "UMAP" or "LSI". Default and recommended is "UMAP".
-#' @param knn_algo (character) The name of the k-nearest neighbors algorithm to use. See `knn_hnsw` and `knn_annoy` in the `BPCells` package.
-#'   Possible values are "hnsw" or "annoy". Default is "hnsw".
-#' @param knn_params (list) A list of parameters to pass to the BPCells::knn_hnsw or BPCells::knn_annoy functions.
+#' @param knn_method (function) KNN method. Default
+#'   \code{knn_hnsw(k = 10L, metric = "euclidean")}. Put KNN-specific
+#'   arguments such as \code{k} or \code{metric} inside the partial function.
 #' @param verbose (logical) Default FALSE.
 #'
 #' @return A list with one row per real cell:
@@ -645,10 +631,8 @@ project_doublets.default <- function(
 #' @export
 score_doublets <- function(
   project_res,
-  k = 10,
-  knn_method = c("UMAP", "LSI"),
-  knn_algo  = c("hnsw", "annoy"),
-  knn_params = list(metric = "euclidean"),
+  scoring_method = c("UMAP", "LSI"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
   verbose = FALSE,
   ...
 ) {
@@ -658,14 +642,12 @@ score_doublets <- function(
 #' @export
 score_doublets.default <- function(
   project_res,
-  k = 10,
-  knn_method = c("UMAP", "LSI"),
-  knn_algo  = c("hnsw", "annoy"),
-  knn_params = list(metric = "euclidean"),
+  scoring_method = c("UMAP", "LSI"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
   verbose = FALSE
 ) {
 
-  .run_knn <- function(cells_embed, doublets_embed, k, algo, params) {
+  .run_knn <- function(cells_embed, doublets_embed, knn_method) {
 
     rownames(cells_embed) <- NULL
     rownames(doublets_embed) <- NULL
@@ -673,26 +655,8 @@ score_doublets.default <- function(
     n_cells <- nrow(cells_embed)
 
     # Match ArchR: data = real cells, query = simulated doublets.
-    # For each simulated doublet, find its k nearest real cells, then tabulate
-    # how many times each real cell appears as a neighbor across all doublets.
-    args <- list()
-    knn_doub <- switch(algo,
-      hnsw = {
-        args$data <- cells_embed
-        args$query <- doublets_embed
-        args$k <- k
-        args$ef <- max(k * 2, 50L)
-        args <- modifyList(args, params)
-        do.call(knn_hnsw, args)
-      },
-      annoy = {
-        args$data <- cells_embed
-        args$query <- doublets_embed
-        args$k <- k
-        args <- modifyList(args, params)
-        do.call(knn_annoy, args)
-      }
-    )
+    # Count how often each real cell is returned as a doublet neighbor.
+    knn_doub <- knn_method(data = cells_embed, query = doublets_embed)
 
     # Count how many times each real cell appears as a k-NN of a simulated
     # doublet. Cells near many doublets get high counts.
@@ -726,22 +690,20 @@ score_doublets.default <- function(
     )
   }
 
-  knn_method <- match.arg(knn_method)
-  knn_algo <- match.arg(knn_algo)
+  scoring_method <- match.arg(scoring_method)
+  assert_that(is.function(knn_method))
 
   lsi_cells <- as.matrix(project_res$lsi_cells)
   lsi_doublets <- as.matrix(project_res$lsi_doublets)
 
   # Fall back to LSI space when UMAP projection failed (NULL model) or user explicitly chose LSI
-  if (knn_method == "LSI" || (is.null(project_res$umap_cells))) {
+  if (scoring_method == "LSI" || (is.null(project_res$umap_cells))) {
     # Use higher-dimensional LSI embedding for KNN doublet scoring
     if (verbose) log_progress("Compute doublet scores and enrichments from LSI")
     scores <- .run_knn(
       cells_embed = lsi_cells,
       doublets_embed = lsi_doublets,
-      k = k,
-      algo = knn_algo,
-      params = knn_params
+      knn_method = knn_method
     )
 
     cell_ids <- rownames(lsi_cells)
@@ -754,9 +716,7 @@ score_doublets.default <- function(
     scores <- .run_knn(
       cells_embed = umap_cells,
       doublets_embed = umap_doublets,
-      k = k,
-      algo = knn_algo,
-      params = knn_params
+      knn_method = knn_method
     )
 
     cell_ids <- rownames(umap_cells)

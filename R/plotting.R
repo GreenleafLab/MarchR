@@ -109,3 +109,168 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
     "#581845", "#900C3F", "#C70039", "#FF5744", "#FFC30F"
   )
 )
+
+
+#################
+# plot_gene_scores
+#################
+
+#' Plot gene scores on a UMAP embedding
+#'
+#' Extracts gene scores, optionally applies MAGIC imputation and log2
+#' transformation, and plots each gene as a colored UMAP embedding with
+#' per-gene quantile rescaling.
+#'
+#' @param proj (MarchRProject) Project with embeddings and gene scores.
+#' @param genes (character) Gene names to plot.
+#' @param embedding_name (character) Embedding name. Auto-selected if one exists.
+#' @param assay_name (character) Gene score assay. Default \code{"GeneScoreMatrix"}.
+#' @param impute (logical) Apply MAGIC imputation if weights available. Default TRUE.
+#' @param quantile_range (numeric) Quantile clipping range. NULL to disable. Ignored when \code{limits} is set.
+#' @param limits Absolute value clipping: \code{c(min, max)} or \code{"range"}
+#'   for per-gene auto range. Overrides \code{quantile_range}.
+#' @param colors_continuous (character) Color palette. Default \code{palette_continuous("blueYellow")}.
+#' @param log_transform (logical) Apply \code{log2(x + 1)}. Default TRUE.
+#' @param size (numeric) Point size.
+#' @param rasterize (logical) Use scattermore. Default FALSE.
+#' @param raster_pixels (numeric) Raster resolution. Default 512.
+#' @param verbose (logical) Print progress. Default TRUE.
+#' @param ... Additional arguments (unused).
+#'
+#' @return A named list of ggplot objects, keyed by gene name.
+#'
+#' @details
+#' **ArchR correspondence**: \code{plotEmbedding(colorBy = "GeneScoreMatrix",
+#' imputeWeights = getImputeWeights(proj))}
+#'
+#' @seealso \code{\link{add_gene_score_matrix}}, \code{\link{impute_matrix}},
+#'   \code{\link{palette_continuous}}
+#' @export
+plot_gene_scores <- function(proj, ...) {
+  UseMethod("plot_gene_scores")
+}
+
+#' @rdname plot_gene_scores
+#' @export
+plot_gene_scores.MarchRProject <- function(
+  proj,
+  genes,
+  embedding_name = character(0),
+  assay_name = "GeneScoreMatrix",
+  impute = TRUE,
+  quantile_range = c(0.01, 0.99),
+  limits = NULL,
+  colors_continuous = palette_continuous("blueYellow"),
+  log_transform = TRUE,
+  size = NULL,
+  rasterize = FALSE,
+  raster_pixels = 512,
+  verbose = TRUE,
+  ...
+) {
+  assert_that(inherits(proj, "MarchRProject"))
+  assert_that(is.character(genes), length(genes) >= 1)
+  if (!is.null(limits) && !identical(limits, "range")) {
+    assert_that(is.numeric(limits), length(limits) == 2, limits[1] < limits[2])
+  }
+  if (!is.null(quantile_range)) assert_that(is.numeric(quantile_range), length(quantile_range) == 2)
+
+  # Resolve UMAP coordinates
+  cell_meta <- get_cell_metadata(proj)
+  umap_cols <- grep("^UMAP", colnames(cell_meta), value = TRUE)
+  if (length(umap_cols) < 2) rlang::abort("UMAP columns not found. Run add_umap() first.")
+  embedding <- as.matrix(cell_meta[, umap_cols[1:2]])
+  rownames(embedding) <- NULL
+
+  # Validate genes against matrix
+  gene_score_mat <- proj[[assay_name]]
+  available_genes <- intersect(genes, rownames(gene_score_mat))
+  missing_genes <- setdiff(genes, available_genes)
+  if (length(missing_genes) > 0) {
+    rlang::warn(sprintf("Genes not found in %s: %s", assay_name, paste(missing_genes, collapse = ", ")))
+  }
+  if (length(available_genes) == 0) rlang::abort("None of the requested genes were found.")
+
+  # Impute or materialize
+  if (impute && !is.null(proj$impute_weights)) {
+    if (verbose) message("Imputing gene scores with MAGIC weights")
+    mat <- impute_matrix(gene_score_mat[available_genes, , drop = FALSE], proj$impute_weights)
+  } else {
+    if (impute && is.null(proj$impute_weights)) {
+      rlang::warn("Impute weights not found, plotting raw scores. Run add_impute_weights() first.")
+    }
+    mat <- as.matrix(gene_score_mat[available_genes, , drop = FALSE])
+  }
+
+  if (log_transform) {
+    mat <- log2(mat + 1)
+    legend_label <- "log2(score + 1)"
+  } else {
+    legend_label <- "Score"
+  }
+
+  # Point geometry
+  if (is.null(size)) size <- ifelse(rasterize, 1.01, 0.1)
+  if (!rasterize) {
+    point_geom <- ggplot2::geom_point(size = size)
+  } else {
+    if (!requireNamespace("scattermore", quietly = TRUE)) {
+      rlang::abort("Package 'scattermore' required for rasterize = TRUE.")
+    }
+    pixels <- if (length(raster_pixels) == 1) c(raster_pixels, raster_pixels) else raster_pixels
+    point_geom <- scattermore::geom_scattermore(pointsize = size, pixels = pixels)
+  }
+
+  aspect_ratio <- diff(range(embedding[, 1])) / diff(range(embedding[, 2]))
+
+  # Build one plot per gene with per-gene rescaling
+  plots <- lapply(available_genes, function(gene) {
+    values <- mat[gene, ]
+
+    use_limits <- limits
+    if (identical(use_limits, "range")) use_limits <- range(values, na.rm = TRUE)
+
+    if (!is.null(use_limits)) {
+      clipped <- pmax(pmin(values, use_limits[2]), use_limits[1])
+      rescaled <- (clipped - use_limits[1]) / (use_limits[2] - use_limits[1])
+      subtitle <- sprintf("(%.2g\u2013%.2g)", use_limits[1], use_limits[2])
+      scale_labels <- round(use_limits, 2)
+    } else if (!is.null(quantile_range)) {
+      cutoffs <- quantile(values, quantile_range, names = FALSE)
+      clipped <- pmax(pmin(values, cutoffs[2]), cutoffs[1])
+      rescaled <- (clipped - cutoffs[1]) / (cutoffs[2] - cutoffs[1])
+      subtitle <- sprintf("(%.2g\u2013%.2g)", cutoffs[1], cutoffs[2])
+      scale_labels <- sprintf("p%g", 100 * quantile_range)
+    } else {
+      rng <- range(values, na.rm = TRUE)
+      rescaled <- if (rng[2] > rng[1]) (values - rng[1]) / (rng[2] - rng[1]) else rep(0, length(values))
+      subtitle <- NULL
+      scale_labels <- round(rng, 2)
+    }
+
+    # Randomize draw order to avoid overplotting bias
+    ord <- sample.int(length(rescaled))
+    df <- data.frame(x = embedding[ord, 1], y = embedding[ord, 2], value = rescaled[ord])
+
+    ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, color = value)) +
+      point_geom +
+      ggplot2::scale_color_gradientn(
+        colors = colors_continuous,
+        limits = c(0, 1),
+        breaks = c(0, 1),
+        labels = scale_labels,
+        name = legend_label
+      ) +
+      ggplot2::labs(
+        title = gene,
+        subtitle = subtitle,
+        x = colnames(embedding)[1] %||% "UMAP_1",
+        y = colnames(embedding)[2] %||% "UMAP_2"
+      ) +
+      ggplot2::coord_fixed(aspect_ratio) +
+      ggplot2::theme_classic()
+  })
+  names(plots) <- available_genes
+
+  plots
+}

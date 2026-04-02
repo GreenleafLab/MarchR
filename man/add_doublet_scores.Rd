@@ -16,10 +16,8 @@ add_doublet_scores(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
-  k = 10,
-  knn_method = c("UMAP", "LSI"),
-  knn_algo = c("hnsw", "annoy"),
-  knn_params = list(metric = "euclidean"),
+  scoring_method = c("UMAP", "LSI"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
   force = FALSE,
   seed = 1,
   threads = 1L,
@@ -54,19 +52,16 @@ the LSI embedding during doublet inference. Default is \code{FALSE},
 matching ArchR's \code{addDoubletScores(scaleDims = FALSE)}. Passed
 through to \code{IterativeLSI()}.}
 
-\item{umap_params}{(list) List of parameters to pass to the UMAP function if "UMAP" is designated to \code{knn_method}.
+\item{umap_params}{(list) List of parameters to pass to the UMAP function if "UMAP" is designated to \code{scoring_method}.
 See the function \code{umap} in the \code{uwot} package.}
 
-\item{k}{(numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets.}
-
-\item{knn_method}{(character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
-This effects results in output columns: \code{doublet_enrichment} and \code{doublet_scores}
+\item{scoring_method}{(character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
+This affects results in output columns: \code{doublet_enrichment} and \code{doublet_scores}
 Possible values are "UMAP" or "LSI". Default is "UMAP".}
 
-\item{knn_algo}{(character) The name of the k-nearest neighbors algorithm to use. See \code{knn_hnsw} and \code{knn_annoy} in the \code{BPCells} package.
-Possible values are "hnsw" or "annoy". Default is "hnsw".}
-
-\item{knn_params}{(list) A list of parameters to pass to the BPCells::knn_hnsw or BPCells::knn_annoy functions.}
+\item{knn_method}{(function) KNN method. Default
+\code{knn_hnsw(k = 10L, metric = "euclidean")}. Put KNN-specific
+arguments such as \code{k} or \code{metric} inside the partial function.}
 
 \item{force}{(logical) Force through UMAP projection to scoring even if R^2 < 0.9 for re-projection of training data.
 This typically indicates a very homogenous population of cells, and is not recommended to continue. Default is FALSE.}
@@ -113,5 +108,7 @@ The function performs the following steps:
 \item Project the simulated doublets onto the
 \item Score the simulated doublets based on KNN-cluster identification
 }
-#' @seealso \code{IterativeLSI()} \code{uwot::umap()} \code{BPCells::knn_hnsw()} \code{BPCells::knn_annoy()}
+}
+\seealso{
+\code{IterativeLSI()} \code{uwot::umap()} \code{BPCells::knn_hnsw()} \code{BPCells::knn_annoy()}
 }

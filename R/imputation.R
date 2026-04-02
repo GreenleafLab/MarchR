@@ -28,9 +28,10 @@
 #' @param ka (integer) Auto-tune parameter - normalize distances by the
 #'   ka-th nearest neighbor distance to equalize effective neighborhood
 #'   sizes across density variations. Default is 4.
-#' @param knn_method (function) BPCells KNN method. Default is \code{knn_hnsw}.
-#'   See \code{BPCells::knn_hnsw()}, \code{BPCells::knn_annoy()}.
-#' @param k (integer) Number of nearest neighbors smoothing to use for MAGIC. Default is 15.
+#' @param knn_method (function) BPCells KNN method. Default is
+#'   \code{knn_hnsw(k = 15L)}. Put KNN-specific arguments such as \code{k},
+#'   \code{metric}, or \code{ef} inside the partial function. See
+#'   \code{BPCells::knn_hnsw()} and \code{BPCells::knn_annoy()}.
 #' @param epsilon (numeric) Kernel bandwidth. Distances are transformed via
 #'   `exp(-(d/epsilon)^2)`. Set to 0 for unweighted KNN. Default is 1.
 #' @param sample_cells (integer; optional) Maximum block size for sub-sampling cells.
@@ -60,8 +61,7 @@ add_impute_weights <- function(
   dims_to_use = NULL,
   td = 3L,
   ka = 4L,
-  knn_method = knn_hnsw,
-  k = 15L,
+  knn_method = knn_hnsw(k = 15L),
   epsilon = 1,
   sample_cells = 5000L,
   n_rep = 2L,
@@ -71,11 +71,9 @@ add_impute_weights <- function(
   assert_that(inherits(proj, "MarchRProject"))
   td <- as.integer(td)
   ka <- as.integer(ka)
-  k <- as.integer(k)
   n_rep <- as.integer(n_rep)
   assert_that(is.integer(td), td >= 1L)
   assert_that(is.integer(ka), ka >= 0L)
-  assert_that(is.integer(k), k >= 1L)
   assert_that(is.numeric(epsilon), epsilon >= 0)
   assert_that(is.integer(n_rep), n_rep >= 1L)
   assert_that(is.function(knn_method))
@@ -115,8 +113,8 @@ add_impute_weights <- function(
 
   if (verbose) {
     message(sprintf(
-      "Computing MAGIC imputation weights (k=%d, td=%d, ka=%d, blocks~%d cells, %d reps)",
-      k, td, ka, bin_size, n_rep
+      "Computing MAGIC imputation weights (td=%d, ka=%d, blocks~%d cells, %d reps)",
+      td, ka, bin_size, n_rep
     ))
   }
 
@@ -132,9 +130,10 @@ add_impute_weights <- function(
       block_data <- mat_dr[ix, , drop = FALSE]
 
       # Build the local KNN graph
-      knn_result <- knn_method(data = block_data, k = k)
+      knn_result <- knn_method(data = block_data)
       knn_idx <- knn_result$idx
       knn_dist <- knn_result$dist
+      k <- ncol(knn_idx)
 
       # Normalize distances by the ka-th neighbor distance
       if (ka > 0) {
@@ -193,7 +192,6 @@ add_impute_weights <- function(
     params = list(
       embedding_name = embedding_name,
       td = td,
-      k = k,
       ka = ka,
       epsilon = epsilon
     )

@@ -6,10 +6,8 @@
 \usage{
 score_doublets(
   project_res,
-  k = 10,
-  knn_method = c("UMAP", "LSI"),
-  knn_algo = c("hnsw", "annoy"),
-  knn_params = list(metric = "euclidean"),
+  scoring_method = c("UMAP", "LSI"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
   verbose = FALSE,
   ...
 )
@@ -17,15 +15,12 @@ score_doublets(
 \arguments{
 \item{project_res}{(list) Named list containing reduced dimension projection results returned by \code{project_doublets}.}
 
-\item{k}{(numeric) The number of cells neighboring a stimulated doublet to be considered as putative doublets.}
-
-\item{knn_method}{(character) The name of the dimensionality reduction method to use for k-nearest neighbors calculation and scoring.
+\item{scoring_method}{(character) The name of the dimensionality reduction method to use for k-nearest neighbors calculation and scoring.
 Possible values are "UMAP" or "LSI". Default and recommended is "UMAP".}
 
-\item{knn_algo}{(character) The name of the k-nearest neighbors algorithm to use. See \code{knn_hnsw} and \code{knn_annoy} in the \code{BPCells} package.
-Possible values are "hnsw" or "annoy". Default is "hnsw".}
-
-\item{knn_params}{(list) A list of parameters to pass to the BPCells::knn_hnsw or BPCells::knn_annoy functions.}
+\item{knn_method}{(function) KNN method. Default
+\code{knn_hnsw(k = 10L, metric = "euclidean")}. Put KNN-specific
+arguments such as \code{k} or \code{metric} inside the partial function.}
 
 \item{verbose}{(logical) Default FALSE.}
 }

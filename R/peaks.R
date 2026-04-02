@@ -806,7 +806,10 @@ add_peak_matrix.MarchRProject <- function(
 #' @keywords internal
 #' @noRd
 .annotate_peaks <- function(proj, peak_set, promoter_region = c(2000L, 100L)) {
-  genes <- tryCatch(get_gene_annotations(proj), error = function(e) NULL)
+  genes <- tryCatch(
+    get_gene_annotations(proj, name = "genes"),
+    error = function(e) NULL
+  )
   if (is.null(genes) || nrow(genes) == 0) {
     return(peak_set)
   }
