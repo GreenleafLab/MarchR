@@ -2,15 +2,10 @@
 % Please edit documentation in R/markers.R
 \name{plot_marker_heatmap}
 \alias{plot_marker_heatmap}
-\alias{plot_marker_heatmap.MarchRDataset}
-\alias{plot_marker_heatmap.MarchRProject}
 \title{Plot a heatmap of marker features}
 \usage{
-\method{plot_marker_heatmap}{MarchRDataset}(
-  proj,
+plot_marker_heatmap(
   marker_result,
-  assay_name = character(0),
-  group_by,
   features = NULL,
   n_top = 10L,
   p_val_cutoff = 0.01,
@@ -25,47 +20,17 @@
   return_matrix = FALSE,
   draw = TRUE,
   show_dend = TRUE,
-  pdf_path = NULL,
-  ...
-)
-
-\method{plot_marker_heatmap}{MarchRProject}(
-  proj,
-  marker_result,
-  assay_name = character(0),
-  group_by,
-  features = NULL,
-  n_top = 10L,
-  p_val_cutoff = 0.01,
-  log2_fc_cutoff = 0.5,
-  log2_norm = TRUE,
-  scale_to = 10000,
-  scale_rows = TRUE,
-  limits = c(-2, 2),
-  pal = "solarExtra",
-  cluster_cols = TRUE,
-  label_markers = NULL,
-  return_matrix = FALSE,
-  draw = TRUE,
-  show_dend = TRUE,
-  pdf_path = NULL,
-  dataset_names = character(0),
-  ...
+  pdf_path = NULL
 )
 }
 \arguments{
-\item{proj}{(MarchRProject or MarchRDataset) Object containing the
-matrix to plot.}
-
-\item{marker_result}{(tibble) Output from \code{get_marker_features()}.}
-
-\item{assay_name}{(character) Name of the matrix assay to pull values from.}
-
-\item{group_by}{(character or named vector) Group labels. Same semantics
-as \code{get_marker_features(group_by = ...)}.}
+\item{marker_result}{(MarkerResult) Output from \code{add_marker_features()}
+or \code{get_marker_features()}. Provides the matrix, group assignments,
+and statistical results internally.}
 
 \item{features}{(character; optional) Specific features to plot. If NULL,
-uses \code{n_top} features per group from \code{marker_result}.}
+uses \code{n_top} features per group filtered by \code{p_val_cutoff} and
+\code{log2_fc_cutoff}.}
 
 \item{n_top}{(integer) Number of top markers per group to include.
 Default is 10. Ignored if \code{features} is provided.}
@@ -73,7 +38,7 @@ Default is 10. Ignored if \code{features} is provided.}
 \item{p_val_cutoff}{(numeric) Maximum adjusted p-value for inclusion.
 Default is 0.01.}
 
-\item{log2_fc_cutoff}{(numeric) Minimum absolute log2FC for inclusion.
+\item{log2_fc_cutoff}{(numeric) Minimum log2FC for inclusion.
 Default is 0.5.}
 
 \item{log2_norm}{(logical) Whether to log2-transform values after
@@ -109,11 +74,6 @@ Default is TRUE.}
 \item{pdf_path}{(character; optional) If provided, saves the heatmap to
 a PDF file at this path instead of plotting to the current device.
 Width and height are auto-sized based on the matrix dimensions.}
-
-\item{...}{Additional arguments.}
-
-\item{dataset_names}{(character) Names of datasets to include (for
-MarchRProject). If not provided, uses all datasets.}
 }
 \value{
 A \code{ComplexHeatmap::Heatmap} object (invisibly if
@@ -123,7 +83,8 @@ A \code{ComplexHeatmap::Heatmap} object (invisibly if
 Creates a heatmap of marker features across cell groups, following the
 ArchR \code{plotMarkerHeatmap()} pattern. Columns are \strong{per-group means}
 (not individual cells). Values are column-normalized, log2-transformed,
-and row z-scored.
+and row z-scored. The matrix and group assignments are read directly from
+the \code{MarkerResult} returned by \code{add_marker_features()}.
 }
 \details{
 \strong{ArchR correspondence}: This function corresponds to ArchR's
@@ -139,7 +100,7 @@ The default palette for GeneScoreMatrix is \code{"blueYellow"}; for other
 matrices use \code{"solarExtra"}.
 }
 \seealso{
-\code{\link{get_marker_features}} for identifying markers
-\code{\link{get_markers}} for filtering markers
+\code{\link{add_marker_features}} for computing markers
+\code{\link{get_marker_features}} for retrieving stored results
 \code{\link{palette_continuous}} for available palettes
 }

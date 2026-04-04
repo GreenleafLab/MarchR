@@ -194,6 +194,7 @@ new_MarchRProject <- function(
   datasets = list(),
   feature_metadata = list(),
   dim_reductions = list(),
+  marker_results = list(),
   group_coverages = list(),
   peak_set = NULL,
   threads = numeric(0)
@@ -204,6 +205,7 @@ new_MarchRProject <- function(
     datasets = datasets,
     feature_metadata = feature_metadata,
     dim_reductions = dim_reductions,
+    marker_results = marker_results,
     group_coverages = group_coverages,
     peak_set = peak_set,
     project_attr = list(
@@ -250,6 +252,7 @@ MarchRProject <- function(
   datasets = list(),
   feature_metadata = list(),
   dim_reductions = list(),
+  marker_results = list(),
   group_coverages = list(),
   peak_set = NULL,
   threads = numeric(0)
@@ -260,6 +263,7 @@ MarchRProject <- function(
     datasets = datasets,
     feature_metadata = feature_metadata,
     dim_reductions = dim_reductions,
+    marker_results = marker_results,
     group_coverages = group_coverages,
     peak_set = peak_set,
     threads = threads
@@ -447,6 +451,16 @@ print_dimreductions_section <- function(x) {
   }
 }
 
+# Helper function to print marker results information
+print_marker_results_section <- function(x) {
+  if (length(x$marker_results) > 0) {
+    cat(sprintf(
+      "Marker Results: %s\n",
+      pretty_print_vector(names(x$marker_results))
+    ))
+  }
+}
+
 # Helper function to print peak set information
 print_peak_set_section <- function(x) {
   if (!is.null(x$peak_set) && nrow(x$peak_set) > 0) {
@@ -473,6 +487,7 @@ print.MarchRProject <- function(x, ...) {
   print_assays_section(x)
   print_genome_section(x)
   print_dimreductions_section(x)
+  print_marker_results_section(x)
   print_group_coverages_section(x)
   print_peak_set_section(x)
 }
