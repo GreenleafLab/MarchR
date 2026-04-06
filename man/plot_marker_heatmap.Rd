@@ -5,7 +5,8 @@
 \title{Plot a heatmap of marker features}
 \usage{
 plot_marker_heatmap(
-  marker_result,
+  proj,
+  assay_name = character(0),
   features = NULL,
   n_top = 10L,
   p_val_cutoff = 0.01,
@@ -24,9 +25,11 @@ plot_marker_heatmap(
 )
 }
 \arguments{
-\item{marker_result}{(MarkerResult) Output from \code{add_marker_features()}
-or \code{get_marker_features()}. Provides the matrix, group assignments,
-and statistical results internally.}
+\item{proj}{(MarchRProject) Project with stored marker results from
+\code{add_marker_features()}.}
+
+\item{assay_name}{(character) Which stored marker result to plot. Uses
+smart selection when only one marker result exists.}
 
 \item{features}{(character; optional) Specific features to plot. If NULL,
 uses \code{n_top} features per group filtered by \code{p_val_cutoff} and
@@ -83,21 +86,12 @@ A \code{ComplexHeatmap::Heatmap} object (invisibly if
 Creates a heatmap of marker features across cell groups, following the
 ArchR \code{plotMarkerHeatmap()} pattern. Columns are \strong{per-group means}
 (not individual cells). Values are column-normalized, log2-transformed,
-and row z-scored. The matrix and group assignments are read directly from
-the \code{MarkerResult} returned by \code{add_marker_features()}.
+and row z-scored.
 }
 \details{
 \strong{ArchR correspondence}: This function corresponds to ArchR's
-\code{plotMarkerHeatmap()}. Key differences:
-\itemize{
-\item MarchR marker results are tibbles (not SummarizedExperiment)
-\item Cutoffs are passed as numeric parameters (not string expressions)
-\item MarchR aggregates to group means internally; ArchR stores them
-in the SummarizedExperiment
-}
-
-The default palette for GeneScoreMatrix is \code{"blueYellow"}; for other
-matrices use \code{"solarExtra"}.
+\code{plotMarkerHeatmap()}. Requires \code{add_marker_features()} to have
+been run first.
 }
 \seealso{
 \code{\link{add_marker_features}} for computing markers
