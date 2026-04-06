@@ -1,11 +1,3 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
 #' Smart selection for an assay name in a BPCells{Project, Dataset} object.
 #' @param proj (MarchRDataset | MarchRProject) The project or dataset to select the assay from.
 #' @param assay_name (character) The name of the assay to select.
@@ -61,9 +53,9 @@ select_assay_name <- function(
   return(assay_name)
 }
 
-#################
+########################################################################
 # get_feature_names() method definition
-#################
+########################################################################
 
 #' Get all feature names
 #' @param proj (MarchRDataset or MarchRProject) Object to get feature names from.
@@ -150,9 +142,9 @@ get_feature_names.MarchRProject <- function(proj, assay_names = character(0)) {
   return(feature_names)
 }
 
-#################
+########################################################################
 # get_assay_names() method definition
-#################
+########################################################################
 
 #' Get assay names from a MarchRProject or MarchRDataset.
 #' @param proj (MarchRDataset or MarchRProject) Object to query.
@@ -198,9 +190,9 @@ get_assay_names.MarchRProject <- function(
   return(assay_names)
 }
 
-#################
+########################################################################
 # align_assays() method definition
-#################
+########################################################################
 
 #' Align assays in a MarchRProject.
 #' @export

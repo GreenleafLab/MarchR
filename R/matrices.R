@@ -1,11 +1,3 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
 #' Run quality control on matrices based on read depth per cell and feature prevalence.
 #' Returns both the filtered matrix and the qc metrics.
 #'
@@ -438,9 +430,9 @@ plot_knee.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # add_matrix() method definition
-#################
+########################################################################
 
 #' Add a matrix.
 #' @param proj (MarchRProject or MarchRDataset) The project or dataset to add the matrix to.
@@ -536,9 +528,9 @@ add_matrix.MarchRProject <- function(
   return(proj)
 }
 
-#################
+########################################################################
 # get_values() method definition
-#################
+########################################################################
 
 #' Retrieve the concatenated matrix values for a given project or dataset.
 #' @param proj (MarchRProject or MarchRDataset) The project or dataset to retrieve values from.
@@ -585,9 +577,9 @@ get_values.MarchRProject <- function(proj) {
   return(values)
 }
 
-#################
+########################################################################
 # get_matrix() method definition
-#################
+########################################################################
 
 #' Get a matrix object from a MarchRDataset or MarchRProject
 #' @param proj (MarchRDataset; MarchRProject) The project or dataset to get the matrix from.

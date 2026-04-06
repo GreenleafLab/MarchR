@@ -1,14 +1,6 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
-#################
+########################################################################
 # DimReduction Class Definition
-#################
+########################################################################
 
 #' Barebones definition of a DimReduction class.
 #'
@@ -90,13 +82,13 @@ project.default <- function(x, mat, ...) {
   )
 }
 
-#################
+########################################################################
 # Shared DimReduction helpers
-#################
+########################################################################
 
-#################
+########################################################################
 # Helper function for adding DimReduction results as assays
-#################
+########################################################################
 
 #' Add DimReduction embeddings as assays to datasets
 #'
@@ -156,9 +148,9 @@ add_dimred_embeddings_as_assays <- function(
 }
 
 
-#################
+########################################################################
 # DimReduction Project Methods
-#################
+########################################################################
 
 #' MarchRProject DimReduction methods
 #'
@@ -332,9 +324,9 @@ project_dim_reduction.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # Harmony Integration
-#################
+########################################################################
 
 #' Run Harmony on dimensionality reductions
 #'
@@ -629,9 +621,9 @@ extract_metadata_column <- function(x, column) {
   stop("Unsupported object type for metadata extraction.")
 }
 
-#################
+########################################################################
 # LSI Implementation
-#################
+########################################################################
 
 #' Perform latent semantic indexing (LSI) on a matrix.
 #'
@@ -1415,9 +1407,9 @@ IterativeLSI.MarchRProject <- function(
   return(x)
 }
 
-#################
+########################################################################
 # PCA Implementation
-#################
+########################################################################
 
 #' Principal Component Analysis (PCA) with log normalization and variable gene selection
 #'

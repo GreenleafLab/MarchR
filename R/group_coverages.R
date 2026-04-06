@@ -1,14 +1,6 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
-#################
+########################################################################
 # add_group_coverages() method definition
-#################
+########################################################################
 
 #' Create pseudobulk replicate groups for coverage-based analyses
 #'
@@ -288,9 +280,9 @@ add_group_coverages.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # get_group_coverages()
-#################
+########################################################################
 
 #' Retrieve stored pseudobulk replicate groups
 #'
@@ -336,9 +328,9 @@ get_group_coverages <- function(proj, group_by = character(0)) {
 }
 
 
-#################
+########################################################################
 # Internal helpers
-#################
+########################################################################
 
 #' Build group coverages from resolved inputs
 #'

@@ -1,14 +1,6 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
-#################
+########################################################################
 # subset_cells() definition
-#################
+########################################################################
 
 #' Subset cells in a MarchRDataset/MarchRProject object.
 #' @param proj (MarchRDataset, MarchRProject) The project/dataset to subset.
@@ -153,9 +145,9 @@ subset_cells.MarchRProject <- function(
   return(proj)
 }
 
-#################
+########################################################################
 # subset_assays() definition
-#################
+########################################################################
 
 #' Subset assays in a MarchRDataset/MarchRProject object.
 #' @param proj (MarchRDataset, MarchRProject) The project/dataset to subset.
@@ -323,9 +315,9 @@ subset_assays.MarchRProject <- function(
   return(proj)
 }
 
-#################
+########################################################################
 # subset_project() definition
-#################
+########################################################################
 
 #' @export
 subset_project <- function(proj, ...) {
@@ -440,9 +432,9 @@ subset_project.MarchRProject <- function(
   return(proj)
 }
 
-#################
+########################################################################
 # subset operator methods
-#################
+########################################################################
 
 #' Subset MarchR datasets and projects using `[` and `[[`.
 #'

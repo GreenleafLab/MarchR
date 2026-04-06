@@ -1,14 +1,6 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
-#################
+########################################################################
 # Feature selection
-#################
+########################################################################
 
 #' Feature selection functions
 #'
@@ -385,9 +377,9 @@ select_features_binned_dispersion.default <- function(
   return(features_df)
 }
 
-#################
+########################################################################
 # Top Accessibility Feature Selection
-#################
+########################################################################
 
 #' @describeIn feature_selection Select features by total accessibility (rowMeans),
 #'   removing the top \code{(1 - filter_quantile)} fraction of universal-open outlier

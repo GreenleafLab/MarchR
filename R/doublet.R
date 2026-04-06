@@ -1,6 +1,6 @@
-#################
+########################################################################
 # add_doublet_scores() method definition
-#################
+########################################################################
 
 #' Add doublet clustering and scores to a MarchRProject
 #' 
@@ -283,9 +283,9 @@ add_doublet_scores.MarchRProject <- function(
   return(x)
 }
 
-#################
+########################################################################
 # simulate_doublets() method definition
-#################
+########################################################################
 
 #' Generate matrix of simulated doublets
 #' 
@@ -463,9 +463,9 @@ simulate_doublets.default <- function(
   return(umap_model)
 }
 
-#################
+########################################################################
 # project_doublets() method definition
-#################
+########################################################################
 
 #' Compute models and embeddings of cells and simulated doublets onto a shared lower-dimensional space (LSI and UMAP)
 #' 
@@ -605,9 +605,9 @@ project_doublets.default <- function(
   )
 }
 
-#################
+########################################################################
 # score_doublets() method definition
-#################
+########################################################################
 
 #' Score cells based on their proximity to simulated doublets using k-nearest neighbors algorithms
 #'
@@ -728,9 +728,9 @@ score_doublets.default <- function(
   return(scores)
 }
 
-#################
+########################################################################
 # filter_doublets() method definition
-#################
+########################################################################
 
 #' Filter doublets from MarchRProject
 #' 
@@ -879,9 +879,9 @@ filter_doublets.MarchRProject <- function(
   return(proj)
 }
 
-#################
+########################################################################
 # Doublet MarchRProject Storage
-#################
+########################################################################
 
 #' All doublet inference artifacts are stored together in \code{$doublet_data} on each MarchRDataset.
 #' This slot is a named list containing: \code{scores} (per-cell scores data.frame), \code{cell_umap}
@@ -892,9 +892,9 @@ filter_doublets.MarchRProject <- function(
 #' Convenience accessors \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
 #' operate on \code{$doublet_data$sim_umap}. The entire slot is freed by \code{proj$doublet_data <- NULL}.
 
-#################
+########################################################################
 # add_doublet_umap() method definition
-#################
+########################################################################
 #' Store a simulated doublet UMAP coordinates on a dataset
 #'
 #' @param proj (MarchRProject or MarchRDataset)
@@ -968,9 +968,9 @@ add_doublet_umap.MarchRProject <- function(
   return(proj)
 }
 
-#################
+########################################################################
 # get_doublet_umap() method definition
-#################
+########################################################################
 
 #' Retrieve simulated doublet UMAP from a dataset
 #'
@@ -1007,9 +1007,9 @@ get_doublet_umap.MarchRProject <- function(
   get_doublet_umap.MarchRDataset(proj$datasets[[dataset_name]])
 }
 
-#################
+########################################################################
 # remove_doublet_umap() method definition
-#################
+########################################################################
 
 #' Remove doublet_umap matrix from a dataset
 #'
@@ -1052,9 +1052,9 @@ remove_doublet_umap.MarchRProject <- function(
   return(proj)
 }
 
-#################
+########################################################################
 # Plotting functions for Doublet Inference
-#################
+########################################################################
 
 # Assign a 2D KDE density value to each input point.
 # Uses MASS::kde2d on an n x n grid, then does a nearest-grid-cell lookup.

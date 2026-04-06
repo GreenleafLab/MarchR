@@ -1,14 +1,6 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
-#################
+########################################################################
 # Continuous color palettes (ArchR-compatible)
-#################
+########################################################################
 
 #' ArchR-compatible continuous color palettes
 #'
@@ -111,9 +103,9 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 )
 
 
-#################
+########################################################################
 # plot_gene_scores
-#################
+########################################################################
 
 #' Plot gene scores on a UMAP embedding
 #'

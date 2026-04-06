@@ -1,14 +1,6 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
-#################
+########################################################################
 # MarkerResult Class Definition
-#################
+########################################################################
 
 #' MarkerResult S3 class
 #'
@@ -52,9 +44,9 @@ as.data.frame.MarkerResult <- function(x, ...) {
   as.data.frame(x$results)
 }
 
-#################
+########################################################################
 # add_marker_features() method definition
-#################
+########################################################################
 
 #' Compute and store marker features
 #'
@@ -334,9 +326,9 @@ add_marker_features.MarchRProject <- function(
   return(proj)
 }
 
-#################
+########################################################################
 # Bias metadata helpers
-#################
+########################################################################
 
 #' Merge QC fragment metrics into cell metadata for bias matching
 #'
@@ -371,9 +363,9 @@ add_marker_features.MarchRProject <- function(
   md
 }
 
-#################
+########################################################################
 # Bias-matched background selection
-#################
+########################################################################
 
 #' KNN-based bias-matched background selection (ArchR's .matchBiasCellGroups)
 #' @keywords internal
@@ -460,9 +452,9 @@ add_marker_features.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # Group resolution and annotation helpers
-#################
+########################################################################
 
 #' @keywords internal
 #' @noRd
@@ -507,9 +499,9 @@ add_marker_features.MarchRProject <- function(
     )
 }
 
-#################
+########################################################################
 # get_marker_features() — retrieval
-#################
+########################################################################
 
 #' Retrieve stored marker feature results
 #'
@@ -552,9 +544,9 @@ get_marker_features <- function(proj, assay_name = character(0)) {
 }
 
 
-#################
+########################################################################
 # plot_marker_heatmap()
-#################
+########################################################################
 
 #' Plot a heatmap of marker features
 #'
