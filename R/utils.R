@@ -1,11 +1,3 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
 #' Allow for type checking of either single objects, or a list of objects
 #' whether they are of a certain type.  If x is a list, every item is checked to be that certain type.
 #' @param x (any) object to check the type of.  If `x` is a vector or list, will check every element inside to compare against
@@ -87,9 +79,9 @@ log_progress <- function(msg, add_timestamp = TRUE) {
   }
 }
 
-#################
+########################################################################
 # Embedding helpers
-#################
+########################################################################
 
 #' Row-wise z-score scaling of an embedding matrix
 #'
@@ -109,9 +101,9 @@ log_progress <- function(msg, add_timestamp = TRUE) {
   (mat - row_means) / row_sds
 }
 
-#################
+########################################################################
 # Assertion helpers from BPCells
-#################
+########################################################################
 
 argument_name <- function(arg, n) {
   arg_name <- substitute(arg)

@@ -1,14 +1,6 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
-#################
+########################################################################
 # Internal helpers
-#################
+########################################################################
 
 #' Resolve blacklist regions from a source object
 #'
@@ -74,9 +66,9 @@ resolve_chrom_sizes <- function(source, chrom_sizes, exclude_chr = character(0))
   chrom_sizes
 }
 
-#################
+########################################################################
 # add_tile_matrix() method definition
-#################
+########################################################################
 
 #' Add a tile matrix from fragment data
 #'
@@ -258,9 +250,9 @@ add_tile_matrix.MarchRProject <- function(
   return(proj)
 }
 
-#################
+########################################################################
 # add_gene_score_matrix() method definition
-#################
+########################################################################
 
 #' Add a gene score matrix from fragment data
 #'

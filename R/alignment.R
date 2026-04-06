@@ -1,14 +1,6 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
-#################
+########################################################################
 # align_cells() method definition
-#################
+########################################################################
 
 #' Coerce all matrices in datasets to use the same cells
 #' @param proj (MarchRDataset or MarchRProject) The project or dataset to align cells in.
@@ -100,9 +92,9 @@ align_cells.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # validate_cell_alignment() method definition
-#################
+########################################################################
 
 #' Check matrices and fragments to see if they all have the same cells.
 #'

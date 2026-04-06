@@ -1,14 +1,6 @@
-# Copyright 2025 MarchRProjects contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
-#################
+########################################################################
 # add_reproducible_peak_set()
-#################
+########################################################################
 
 #' Call peaks and build a reproducible peak set
 #'
@@ -280,9 +272,9 @@ add_reproducible_peak_set.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # get_peak_set()
-#################
+########################################################################
 
 #' Retrieve the stored peak set
 #'
@@ -304,9 +296,9 @@ get_peak_set <- function(proj) {
 }
 
 
-#################
+########################################################################
 # add_peak_matrix()
-#################
+########################################################################
 
 #' Create a peaks x cells insertion count matrix
 #'
@@ -468,9 +460,9 @@ add_peak_matrix.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # Internal: call peaks per replicate
-#################
+########################################################################
 
 #' Call peaks for each pseudobulk replicate
 #'
@@ -552,9 +544,9 @@ add_peak_matrix.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # Internal: build reproducible peak set
-#################
+########################################################################
 
 #' Filter peaks for reproducibility and merge across groups
 #'
@@ -687,9 +679,9 @@ add_peak_matrix.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # Internal: safe merge_peaks_iterative wrapper
-#################
+########################################################################
 
 #' Resolve overlapping peaks, keeping all non-overlapping peaks
 #'
@@ -719,9 +711,9 @@ add_peak_matrix.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # Internal: count replicate overlaps
-#################
+########################################################################
 
 #' Count how many replicates have a peak overlapping each candidate
 #'
@@ -749,9 +741,9 @@ add_peak_matrix.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # Internal: overlap detection
-#################
+########################################################################
 
 #' Check if each query range overlaps any subject range
 #'
@@ -790,9 +782,9 @@ add_peak_matrix.MarchRProject <- function(
 }
 
 
-#################
+########################################################################
 # Internal: peak annotation
-#################
+########################################################################
 
 #' Annotate peaks with peakType (Promoter/Intronic/Distal)
 #'
