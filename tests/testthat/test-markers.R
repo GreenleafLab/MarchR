@@ -114,84 +114,115 @@ test_that(".resolve_groups errors on empty result", {
 
 
 ########################################################################
-# get_marker_features.MarchRDataset tests
+# add_marker_features.default tests
 ########################################################################
 
-test_that("get_marker_features.MarchRDataset returns tibble with expected columns", {
+test_that("add_marker_features.default returns MarkerResult with expected columns", {
   test_data <- create_marker_test_project()
   dataset <- test_data$proj$datasets[["demo"]]
+  mat <- get_matrix(dataset, assay_name = "GeneScoreMatrix")
+  groups <- MarchR:::.resolve_groups(dataset, "cluster")
 
-  result <- get_marker_features(
-    dataset,
-    group_by = "cluster",
-    assay_name = "GeneScoreMatrix"
+  result <- add_marker_features(
+    mat,
+    group_by = groups,
+    bias = NULL
   )
 
-  expect_s3_class(result, "tbl_df")
+  expect_s3_class(result, "MarkerResult")
   expect_true(all(c(
     "foreground", "background", "feature",
     "p_val_raw", "foreground_mean", "background_mean",
     "p_val_adj", "log2_fc"
-  ) %in% colnames(result)))
+  ) %in% colnames(result$results)))
 })
 
-test_that("get_marker_features.MarchRDataset tests all groups", {
+test_that("add_marker_features.default tests all groups", {
   test_data <- create_marker_test_project()
   dataset <- test_data$proj$datasets[["demo"]]
+  mat <- get_matrix(dataset, assay_name = "GeneScoreMatrix")
+  groups <- MarchR:::.resolve_groups(dataset, "cluster")
 
-  result <- get_marker_features(
-    dataset,
-    group_by = "cluster",
-    assay_name = "GeneScoreMatrix"
+  result <- add_marker_features(
+    mat,
+    group_by = groups,
+    bias = NULL
   )
 
-  expect_true(all(c("A", "B", "C") %in% result$foreground))
+  expect_true(all(c("A", "B", "C") %in% result$results$foreground))
 })
 
-test_that("get_marker_features.MarchRDataset works with named vector", {
+test_that("add_marker_features.default works with named vector", {
   test_data <- create_marker_test_project()
   dataset <- test_data$proj$datasets[["demo"]]
+  mat <- get_matrix(dataset, assay_name = "GeneScoreMatrix")
 
-  result <- get_marker_features(
-    dataset,
+  result <- add_marker_features(
+    mat,
     group_by = test_data$cluster_labels,
-    assay_name = "GeneScoreMatrix"
+    bias = NULL
   )
 
-  expect_s3_class(result, "tbl_df")
-  expect_true(nrow(result) > 0)
+  expect_s3_class(result, "MarkerResult")
+  expect_true(nrow(result$results) > 0)
 })
 
 
 ########################################################################
-# get_marker_features.MarchRProject tests
+# add_marker_features.MarchRProject tests
 ########################################################################
 
-test_that("get_marker_features.MarchRProject returns expected results", {
+test_that("add_marker_features.MarchRProject stores MarkerResult in project", {
   test_data <- create_marker_test_project()
 
-  result <- get_marker_features(
+  proj <- add_marker_features(
     test_data$proj,
     group_by = "cluster",
-    assay_name = "GeneScoreMatrix"
+    assay_name = "GeneScoreMatrix",
+    bias = NULL
   )
 
-  expect_s3_class(result, "tbl_df")
-  expect_true(all(c("A", "B", "C") %in% result$foreground))
-  expect_true("p_val_adj" %in% colnames(result))
-  expect_true("log2_fc" %in% colnames(result))
+  expect_true("GeneScoreMatrix" %in% names(proj$marker_results))
+  mr <- proj$marker_results[["GeneScoreMatrix"]]
+  expect_s3_class(mr, "MarkerResult")
+  expect_true(all(c("A", "B", "C") %in% mr$results$foreground))
+  expect_true("p_val_adj" %in% colnames(mr$results))
+  expect_true("log2_fc" %in% colnames(mr$results))
 })
 
-test_that("get_marker_features.MarchRProject errors without assay", {
+test_that("add_marker_features.MarchRProject errors without assay", {
   frags <- BPCells::get_demo_frags()
   proj <- MarchRProject()
   proj <- insert_dataset(proj, dataset_name = "demo")
   proj <- add_fragments(proj, frags, frags_name = "ATAC", dataset_name = "demo")
 
   expect_error(
-    get_marker_features(proj, group_by = "cluster"),
+    add_marker_features(proj, group_by = "cluster", bias = NULL),
     regex = "."
   )
+})
+
+test_that("add_marker_features.MarchRProject overwrite guard works", {
+  test_data <- create_marker_test_project()
+
+  proj <- add_marker_features(
+    test_data$proj,
+    group_by = "cluster",
+    assay_name = "GeneScoreMatrix",
+    bias = NULL
+  )
+
+  # Should error without overwrite = TRUE
+  expect_error(
+    add_marker_features(proj, group_by = "cluster",
+      assay_name = "GeneScoreMatrix", bias = NULL),
+    "already exists"
+  )
+
+  # Should succeed with overwrite = TRUE
+  proj2 <- add_marker_features(proj, group_by = "cluster",
+    assay_name = "GeneScoreMatrix", bias = NULL, overwrite = TRUE)
+  expect_s3_class(proj2$marker_results[["GeneScoreMatrix"]], "MarkerResult")
 })
 
 
@@ -199,7 +230,7 @@ test_that("get_marker_features.MarchRProject errors without assay", {
 # .annotate_markers tests
 ########################################################################
 
-test_that(".annotate_markers adds p_val_adj and log2_fc", {
+test_that(".annotate_markers adds p_val_adj and log2_fc with pseudocount", {
   mock_result <- tibble::tibble(
     foreground = c("A", "A", "B", "B"),
     background = rep(NA_character_, 4),
@@ -213,107 +244,150 @@ test_that(".annotate_markers adds p_val_adj and log2_fc", {
 
   expect_true("p_val_adj" %in% colnames(result))
   expect_true("log2_fc" %in% colnames(result))
-  # log2(2/1) = 1
-  expect_equal(result$log2_fc[1], 1.0)
-  # log2(0.5/1) = -1
-  expect_equal(result$log2_fc[2], -1.0)
-  # 0 vs positive = -Inf
-  expect_equal(result$log2_fc[3], -Inf)
-  # positive vs 0 = Inf
-  expect_equal(result$log2_fc[4], Inf)
+  # With pseudocount 1e-4, log2((2+1e-4)/(1+1e-4)) ≈ 1.0
+  expect_equal(result$log2_fc[1], log2(2.0001 / 1.0001), tolerance = 1e-6)
+  # log2((0.5+1e-4)/(1+1e-4)) ≈ -1.0
+  expect_equal(result$log2_fc[2], log2(0.5001 / 1.0001), tolerance = 1e-6)
+  # 0 vs positive: log2(1e-4 / 1.0001) ≈ -13.3 (no longer -Inf)
+  expect_true(is.finite(result$log2_fc[3]))
+  expect_true(result$log2_fc[3] < -10)
+  # positive vs 0: log2(1.0001 / 1e-4) ≈ 13.3 (no longer Inf)
+  expect_true(is.finite(result$log2_fc[4]))
+  expect_true(result$log2_fc[4] > 10)
 })
 
 
 ########################################################################
-# get_markers tests
+# MarkerResult class tests
 ########################################################################
 
-test_that("get_markers filters by p_val_cutoff", {
-  mock_result <- tibble::tibble(
-    foreground = rep("A", 4),
-    background = rep(NA_character_, 4),
-    feature = paste0("G", 1:4),
-    p_val_raw = c(0.001, 0.01, 0.1, 0.5),
-    foreground_mean = c(3, 2, 1.5, 1),
-    background_mean = c(1, 1, 1, 1),
-    p_val_adj = c(0.004, 0.02, 0.2, 0.5),
-    log2_fc = log2(c(3, 2, 1.5, 1))
+test_that("MarkerResult constructor creates valid object", {
+  mock_results <- tibble::tibble(
+    foreground = c("A", "B"),
+    background = rep(NA_character_, 2),
+    feature = c("G1", "G2"),
+    p_val_raw = c(0.01, 0.05),
+    foreground_mean = c(2.0, 1.5),
+    background_mean = c(1.0, 1.0),
+    p_val_adj = c(0.02, 0.1),
+    log2_fc = c(1.0, 0.58)
   )
 
-  result <- get_markers(mock_result, p_val_cutoff = 0.05)
-  expect_true(all(result$p_val_adj < 0.05))
-})
-
-test_that("get_markers filters by log2_fc_cutoff", {
-  mock_result <- tibble::tibble(
-    foreground = rep("A", 4),
-    background = rep(NA_character_, 4),
-    feature = paste0("G", 1:4),
-    p_val_raw = rep(0.001, 4),
-    foreground_mean = c(3, 2, 1.2, 0.5),
-    background_mean = rep(1, 4),
-    p_val_adj = rep(0.001, 4),
-    log2_fc = log2(c(3, 2, 1.2, 0.5))
+  mr <- MarkerResult(
+    results = mock_results,
+    matrix = NULL,
+    groups = c(cell1 = "A", cell2 = "B"),
+    params = list(method = "wilcoxon", bias = NULL)
   )
 
-  result <- get_markers(mock_result, log2_fc_cutoff = log2(1.5), direction = "both")
-  expect_true(all(abs(result$log2_fc) > log2(1.5)))
+  expect_s3_class(mr, "MarkerResult")
+  expect_equal(nrow(mr$results), 2)
+  expect_equal(mr$params$method, "wilcoxon")
 })
 
-test_that("get_markers respects direction='up'", {
-  mock_result <- tibble::tibble(
-    foreground = rep("A", 3),
+test_that("print.MarkerResult produces expected output", {
+  mock_results <- tibble::tibble(
+    foreground = c("A", "A", "B"),
     background = rep(NA_character_, 3),
-    feature = paste0("G", 1:3),
-    p_val_raw = rep(0.001, 3),
-    foreground_mean = c(3, 0.5, 2),
-    background_mean = rep(1, 3),
-    p_val_adj = rep(0.001, 3),
-    log2_fc = log2(c(3, 0.5, 2))
+    feature = c("G1", "G2", "G1"),
+    p_val_raw = rep(0.01, 3),
+    foreground_mean = rep(2.0, 3),
+    background_mean = rep(1.0, 3),
+    p_val_adj = rep(0.02, 3),
+    log2_fc = rep(1.0, 3)
   )
 
-  result <- get_markers(mock_result, direction = "up", log2_fc_cutoff = 0)
-  expect_true(all(result$log2_fc > 0))
-})
-
-test_that("get_markers respects direction='down'", {
-  mock_result <- tibble::tibble(
-    foreground = rep("A", 3),
-    background = rep(NA_character_, 3),
-    feature = paste0("G", 1:3),
-    p_val_raw = rep(0.001, 3),
-    foreground_mean = c(3, 0.3, 2),
-    background_mean = rep(1, 3),
-    p_val_adj = rep(0.001, 3),
-    log2_fc = log2(c(3, 0.3, 2))
+  mr <- MarkerResult(
+    results = mock_results,
+    matrix = NULL,
+    groups = c(cell1 = "A", cell2 = "B"),
+    params = list(assay_name = "GeneScoreMatrix", method = "wilcoxon")
   )
 
-  result <- get_markers(mock_result, direction = "down", log2_fc_cutoff = 0)
-  expect_true(all(result$log2_fc < 0))
+  output <- capture.output(print(mr))
+  expect_true(grepl("MarkerResult", output[1]))
+  expect_true(grepl("2 groups", output[1]))
+  expect_true(grepl("2 features", output[1]))
+  expect_true(grepl("GeneScoreMatrix", output[1]))
 })
 
-test_that("get_markers respects n_top", {
-  mock_result <- tibble::tibble(
-    foreground = c(rep("A", 5), rep("B", 5)),
-    background = rep(NA_character_, 10),
-    feature = paste0("G", 1:10),
-    p_val_raw = rep(0.001, 10),
-    foreground_mean = rep(3, 10),
-    background_mean = rep(1, 10),
-    p_val_adj = rep(0.001, 10),
-    log2_fc = rep(log2(3), 10)
+test_that("as.data.frame.MarkerResult converts results to data.frame", {
+  mock_results <- tibble::tibble(
+    foreground = "A",
+    background = NA_character_,
+    feature = "G1",
+    p_val_raw = 0.01,
+    foreground_mean = 2.0,
+    background_mean = 1.0,
+    p_val_adj = 0.02,
+    log2_fc = 1.0
   )
 
-  result <- get_markers(mock_result, n_top = 2, log2_fc_cutoff = 0)
-  # At most 2 per group
-  counts <- table(result$foreground)
-  expect_true(all(counts <= 2))
+  mr <- MarkerResult(results = mock_results, matrix = NULL,
+    groups = c(cell1 = "A"), params = list())
+
+  df <- as.data.frame(mr)
+  expect_s3_class(df, "data.frame")
+  expect_equal(nrow(df), 1)
+  expect_true("foreground" %in% colnames(df))
 })
 
-test_that("get_markers errors on invalid input", {
+
+########################################################################
+# get_marker_features() retrieval tests
+########################################################################
+
+test_that("get_marker_features retrieves stored MarkerResult", {
+  test_data <- create_marker_test_project()
+
+  proj <- add_marker_features(
+    test_data$proj,
+    group_by = "cluster",
+    assay_name = "GeneScoreMatrix",
+    bias = NULL
+  )
+
+  mr <- get_marker_features(proj, assay_name = "GeneScoreMatrix")
+  expect_s3_class(mr, "MarkerResult")
+  expect_true(nrow(mr$results) > 0)
+})
+
+test_that("get_marker_features auto-selects when only one result exists", {
+  test_data <- create_marker_test_project()
+
+  proj <- add_marker_features(
+    test_data$proj,
+    group_by = "cluster",
+    assay_name = "GeneScoreMatrix",
+    bias = NULL
+  )
+
+  mr <- get_marker_features(proj)
+  expect_s3_class(mr, "MarkerResult")
+})
+
+test_that("get_marker_features errors when no results exist", {
+  test_data <- create_marker_test_project()
+
   expect_error(
-    get_markers("not_a_dataframe"),
-    regex = "."
+    get_marker_features(test_data$proj),
+    "No marker results found"
+  )
+})
+
+test_that("get_marker_features errors on missing assay_name", {
+  test_data <- create_marker_test_project()
+
+  proj <- add_marker_features(
+    test_data$proj,
+    group_by = "cluster",
+    assay_name = "GeneScoreMatrix",
+    bias = NULL
+  )
+
+  expect_error(
+    get_marker_features(proj, assay_name = "NonExistent"),
+    "not found"
   )
 })
 
@@ -322,31 +396,25 @@ test_that("get_markers errors on invalid input", {
 # Integration: end-to-end marker workflow
 ########################################################################
 
-test_that("end-to-end marker workflow: gene scores -> markers -> get_markers", {
+test_that("end-to-end marker workflow: add_marker_features -> get_marker_features", {
   test_data <- create_marker_test_project()
 
-  # Run marker features on gene score matrix
-  markers <- get_marker_features(
+  proj <- add_marker_features(
     test_data$proj,
     group_by = "cluster",
-    assay_name = "GeneScoreMatrix"
+    assay_name = "GeneScoreMatrix",
+    bias = NULL
   )
 
-  expect_s3_class(markers, "tbl_df")
-  expect_true(nrow(markers) > 0)
+  mr <- get_marker_features(proj)
+  expect_s3_class(mr, "MarkerResult")
+  expect_true(nrow(mr$results) > 0)
+  expect_true(all(c("A", "B", "C") %in% mr$results$foreground))
 
-  # Extract significant markers (relaxed cutoffs for synthetic data)
-  sig_markers <- get_markers(
-    markers,
-    p_val_cutoff = 1.0,
-    log2_fc_cutoff = 0,
-    direction = "up"
-  )
-
-  expect_s3_class(sig_markers, "tbl_df")
-  # With relaxed cutoffs, should have at least some results
-  expect_true(nrow(sig_markers) > 0)
-  expect_true(all(sig_markers$log2_fc > 0))
+  # as.data.frame round-trip works
+  df <- as.data.frame(mr)
+  expect_s3_class(df, "data.frame")
+  expect_true(all(c("p_val_adj", "log2_fc") %in% colnames(df)))
 })
 
 
@@ -354,7 +422,7 @@ test_that("end-to-end marker workflow: gene scores -> markers -> get_markers", {
 # Multi-dataset marker tests
 ########################################################################
 
-test_that("get_marker_features works with multi-dataset project", {
+test_that("add_marker_features works with multi-dataset project", {
   frags <- BPCells::get_demo_frags()
   proj <- MarchRProject()
 
@@ -405,12 +473,173 @@ test_that("get_marker_features works with multi-dataset project", {
     )
   }
 
-  result <- get_marker_features(
+  proj <- add_marker_features(
     proj,
     group_by = "cluster",
-    assay_name = "GeneScoreMatrix"
+    assay_name = "GeneScoreMatrix",
+    bias = NULL
   )
 
-  expect_s3_class(result, "tbl_df")
-  expect_true(all(c("X", "Y") %in% result$foreground))
+  mr <- get_marker_features(proj, assay_name = "GeneScoreMatrix")
+  expect_s3_class(mr, "MarkerResult")
+  expect_true(all(c("X", "Y") %in% mr$results$foreground))
+})
+
+
+########################################################################
+# .match_bias_cell_groups tests
+########################################################################
+
+test_that(".match_bias_cell_groups returns matched cells from correct groups", {
+  set.seed(42)
+  n <- 300
+  cell_metadata <- data.frame(
+    nFrags = runif(n, 1000, 50000),
+    TSSEnrichment = runif(n, 2, 20),
+    row.names = paste0("cell_", seq_len(n))
+  )
+  groups <- sample(c("A", "B", "C"), n, replace = TRUE)
+  names(groups) <- rownames(cell_metadata)
+
+  result <- MarchR:::.match_bias_cell_groups(
+    cell_metadata = cell_metadata,
+    groups = groups,
+    bias = c("TSSEnrichment", "log10(nFrags)"),
+    k = 50L,
+    max_cells = 100L,
+    buffer_ratio = 0.8,
+    knn_method = BPCells::knn_hnsw(k = 50L),
+    seed = 1L
+  )
+
+  expect_type(result, "list")
+  expect_equal(sort(names(result)), c("A", "B", "C"))
+
+  for (grp in names(result)) {
+    fg <- result[[grp]]$fg_cells
+    bg <- result[[grp]]$bg_cells
+
+    # Foreground cells must belong to the group
+    expect_true(all(groups[fg] == grp))
+    # Background cells must NOT belong to the foreground group
+    expect_true(all(groups[bg] != grp))
+    # No duplicate background cells
+    expect_equal(length(bg), length(unique(bg)))
+  }
+})
+
+test_that(".match_bias_cell_groups respects max_cells", {
+  set.seed(42)
+  n <- 500
+  cell_metadata <- data.frame(
+    nFrags = runif(n, 1000, 50000),
+    TSSEnrichment = runif(n, 2, 20),
+    row.names = paste0("cell_", seq_len(n))
+  )
+  # Make group A very large
+  groups <- c(rep("A", 400), rep("B", 100))
+  names(groups) <- rownames(cell_metadata)
+
+  result <- MarchR:::.match_bias_cell_groups(
+    cell_metadata = cell_metadata,
+    groups = groups,
+    bias = c("TSSEnrichment", "log10(nFrags)"),
+    k = 50L,
+    max_cells = 50L,
+    buffer_ratio = 0.8,
+    knn_method = BPCells::knn_hnsw(k = 50L),
+    seed = 1L
+  )
+
+  # Group A has 400 cells but max_cells = 50
+  expect_true(length(result[["A"]]$fg_cells) <= 50)
+})
+
+
+########################################################################
+# Bias-matched add_marker_features tests
+########################################################################
+
+# Helper: create a project with bias metadata columns for testing
+create_bias_marker_test_project <- function() {
+  test_data <- create_marker_test_project()
+  proj <- test_data$proj
+
+  cells <- cell_names(proj$datasets[["demo"]])
+  n <- length(cells)
+  set.seed(123)
+
+  # Add fake bias variables to cell metadata
+  nfrags <- runif(n, 5000, 50000)
+  names(nfrags) <- cells
+  proj <- add_cell_metadata_col(proj, values = nfrags,
+    col_name = "nFrags", dataset_name = "demo")
+
+  tss <- runif(n, 3, 25)
+  names(tss) <- cells
+  proj <- add_cell_metadata_col(proj, values = tss,
+    col_name = "TSSEnrichment", dataset_name = "demo")
+
+  list(proj = proj, cluster_labels = test_data$cluster_labels)
+}
+
+test_that("add_marker_features with bias matching returns valid MarkerResult", {
+  test_data <- create_bias_marker_test_project()
+
+  proj <- add_marker_features(
+    test_data$proj,
+    group_by = "cluster",
+    assay_name = "GeneScoreMatrix",
+    bias = c("TSSEnrichment", "log10(nFrags)"),
+    k = 50L,
+    knn_method = BPCells::knn_hnsw(k = 50L),
+    verbose = FALSE
+  )
+
+  mr <- get_marker_features(proj)
+  expect_s3_class(mr, "MarkerResult")
+  expect_true(nrow(mr$results) > 0)
+  expect_true(all(c("A", "B", "C") %in% mr$results$foreground))
+  expect_true(all(c("p_val_adj", "log2_fc") %in% colnames(mr$results)))
+  # All log2_fc should be finite (pseudocount prevents Inf)
+  expect_true(all(is.finite(mr$results$log2_fc)))
+})
+
+test_that("add_marker_features with bias=NULL gives one-vs-all behavior", {
+  test_data <- create_bias_marker_test_project()
+
+  proj <- add_marker_features(
+    test_data$proj,
+    group_by = "cluster",
+    assay_name = "GeneScoreMatrix",
+    bias = NULL,
+    verbose = FALSE
+  )
+
+  mr <- get_marker_features(proj)
+  expect_true(all(c("A", "B", "C") %in% mr$results$foreground))
+  # background column should be NA for one-vs-all
+  expect_true(all(is.na(mr$results$background)))
+})
+
+test_that("add_marker_features.default with bias matching works directly", {
+  test_data <- create_bias_marker_test_project()
+  dataset <- test_data$proj$datasets[["demo"]]
+  mat <- get_matrix(dataset, assay_name = "GeneScoreMatrix")
+  groups <- MarchR:::.resolve_groups(dataset, "cluster")
+  cell_metadata <- MarchR:::.collect_bias_metadata_dataset(dataset)
+
+  result <- add_marker_features(
+    mat,
+    group_by = groups,
+    cell_metadata = cell_metadata,
+    bias = c("TSSEnrichment", "log10(nFrags)"),
+    k = 50L,
+    knn_method = BPCells::knn_hnsw(k = 50L),
+    verbose = FALSE
+  )
+
+  expect_s3_class(result, "MarkerResult")
+  expect_true(nrow(result$results) > 0)
+  expect_true(all(c("A", "B", "C") %in% result$results$foreground))
 })

@@ -2,93 +2,22 @@
 % Please edit documentation in R/markers.R
 \name{get_marker_features}
 \alias{get_marker_features}
-\alias{get_marker_features.MarchRDataset}
-\alias{get_marker_features.MarchRProject}
-\title{Identify marker features across cell groups}
+\title{Retrieve stored marker feature results}
 \usage{
-\method{get_marker_features}{MarchRDataset}(
-  proj,
-  group_by,
-  assay_name = character(0),
-  method = "wilcoxon",
-  p_adjust_method = "BH",
-  ...
-)
-
-\method{get_marker_features}{MarchRProject}(
-  proj,
-  group_by,
-  assay_name = character(0),
-  dataset_names = character(0),
-  method = "wilcoxon",
-  p_adjust_method = "BH",
-  ...
-)
+get_marker_features(proj, assay_name = character(0))
 }
 \arguments{
-\item{proj}{(MarchRProject or MarchRDataset) Object containing the matrix
-to test.}
+\item{proj}{(MarchRProject) Project with stored marker results.}
 
-\item{group_by}{(character or named vector) How to define cell groups.
-Can be:
-\itemize{
-\item A column name in cell metadata to use for grouping
-\item A named character/factor vector where names are cell names and
-values are group labels
-}}
-
-\item{assay_name}{(character) Name of the matrix assay to use for testing.
-Uses smart selection if not specified.}
-
-\item{method}{(character) Statistical test method. Currently supports
-\code{"wilcoxon"} (Wilcoxon rank-sum / Mann-Whitney U test). Default is
-\code{"wilcoxon"}.}
-
-\item{p_adjust_method}{(character) Method for p-value adjustment. Passed to
-\code{p.adjust()}. Default is \code{"BH"} (Benjamini-Hochberg).}
-
-\item{...}{Additional arguments passed to methods.}
-
-\item{dataset_names}{(character) Names of datasets to include. If not
-provided, uses all datasets. Matrices across datasets are concatenated
-column-wise before testing (requires aligned assays).}
+\item{assay_name}{(character) Name of the marker result to retrieve.
+Uses smart selection when only one result exists.}
 }
 \value{
-A tibble with columns:
-\itemize{
-\item \code{foreground}: Group ID used as the foreground
-\item \code{background}: Group ID used as background (NA for one-vs-all)
-\item \code{feature}: Feature ID
-\item \code{p_val_raw}: Unadjusted p-value
-\item \code{foreground_mean}: Mean value in the foreground group
-\item \code{background_mean}: Mean value in the background group
-\item \code{p_val_adj}: Adjusted p-value (added by MarchR)
-\item \code{log2_fc}: Log2 fold change (added by MarchR)
-}
+A \code{\link{MarkerResult}} object.
 }
 \description{
-Performs one-vs-all differential testing to identify features that are
-enriched in each cell group compared to all other cells. Works on any
-matrix assay (GeneScoreMatrix, TileMatrix, PeakMatrix, RNA, etc.).
-}
-\details{
-This function wraps \code{BPCells::marker_features()} and adds p-value adjustment
-and log2 fold change computation. For each group, it tests whether features
-are differentially accessible/expressed compared to all other cells
-(one-vs-all testing).
-
-The Wilcoxon rank-sum test is a non-parametric test that does not assume
-normality, making it suitable for sparse single-cell data. This is the
-same approach used by ArchR's \code{getMarkerFeatures()} and Seurat's
-\code{FindAllMarkers()}.
-
-\strong{ArchR correspondence}: This function corresponds to ArchR's
-\code{getMarkerFeatures()}. Note that ArchR additionally supports bias-matched
-background selection via KNN in a multi-dimensional bias space (e.g.,
-log10(nFrags), TSS enrichment). The current MarchR implementation uses
-simple one-vs-all comparison.
+Retrieve stored marker feature results
 }
 \seealso{
-\code{\link{get_markers}} for extracting significant markers from the result
-\code{BPCells::marker_features} for the underlying implementation
+\code{\link{add_marker_features}} for computing markers
 }
