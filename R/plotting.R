@@ -328,8 +328,8 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 
 #' Plot embedding with ArchR-compatible aesthetics
 #'
-#' General-purpose UMAP/tSNE scatter plot supporting discrete (clusters) and
-#' continuous (scores) coloring. Reproduces ArchR's \code{plotEmbedding()} style.
+#' General-purpose embedding plotter (UMAP/TSNE) supporting discrete (clusters) and
+#' continuous (scores) coloring.
 #'
 #' @param x (vector, factor, or matrix) Color source. Numeric vector for continuous,
 #'   character/factor for discrete, or features-by-cells matrix (with \code{features}).
@@ -460,11 +460,9 @@ plot_embedding.default <- function(
   if (is.null(plot_as)) plot_as <- if (is_discrete) "points" else "hexplot"
   assert_that(plot_as %in% c("points", "hexplot"))
 
-  # Build data frame with optional randomization (preserve caller's RNG state)
   if (randomize) {
-    withr::with_seed(seed, {
-      idx <- sample.int(nrow(embedding))
-    })
+    set.seed(seed)
+    idx <- sample.int(nrow(embedding))
   } else {
     idx <- seq_len(nrow(embedding))
   }
@@ -479,7 +477,7 @@ plot_embedding.default <- function(
 
   if (is.null(title)) title <- ""
 
-  # --- Build ggplot ---
+  # Build ggplot
   if (is_discrete) {
     pal <- colors_discrete
     lvls <- levels(df$color)
@@ -537,7 +535,6 @@ plot_embedding.default <- function(
       )
 
   } else {
-    # Continuous points
     if (is.null(color_title)) color_title <- "value"
     gg <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, color = color)) +
       .point_geom(size = size, alpha = alpha, rasterize = rasterize,
@@ -757,7 +754,6 @@ plot_gene_scores.MarchRProject <- function(
     }
   }
 
-  # Gene score defaults — user ... overrides take priority
   dot_args <- list(...)
   defaults <- list(
     colors_continuous = palette_continuous("blueYellow"),
