@@ -192,3 +192,30 @@ test_that("plot_embedding.MarchRProject works with matrix source", {
   expect_type(plots, "list")
   expect_length(plots, 2)
 })
+
+test_that("plot_gene_scores produces ggplot list with ArchR theme", {
+  # Single dataset project; add GeneScoreMatrix as a copy of RNA directly on the dataset
+  proj <- create_test_project(cells = c(20), rna_val_method = "pois")
+  ds_name <- names(proj$datasets)[[1]]
+  ds_cells <- cell_names(proj$datasets[[ds_name]])
+  vals1 <- rnorm(length(ds_cells)); names(vals1) <- ds_cells
+  vals2 <- rnorm(length(ds_cells)); names(vals2) <- ds_cells
+  proj$datasets[[ds_name]] <- add_cell_metadata_col(
+    proj$datasets[[ds_name]], values = vals1, col_name = "UMAP_1", overwrite = TRUE
+  )
+  proj$datasets[[ds_name]] <- add_cell_metadata_col(
+    proj$datasets[[ds_name]], values = vals2, col_name = "UMAP_2", overwrite = TRUE
+  )
+  # Add GeneScoreMatrix at the dataset level to keep cell names consistent
+  rna_mat <- get_matrix(proj$datasets[[ds_name]], assay_name = "RNA")
+  proj$datasets[[ds_name]] <- add_matrix(
+    proj$datasets[[ds_name]], rna_mat, mat_name = "GeneScoreMatrix", overwrite = TRUE
+  )
+
+  plots <- plot_gene_scores(proj, genes = c("gene_1", "gene_2"), impute = FALSE,
+                            plot_as = "points")
+  expect_type(plots, "list")
+  expect_length(plots, 2)
+  expect_s3_class(plots[[1]], "gg")
+  expect_equal(plots[[1]]$theme$legend.position, "bottom")
+})
