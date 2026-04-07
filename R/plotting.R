@@ -205,8 +205,8 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
 #' **ArchR correspondence**: `paletteContinuous(set = "solarExtra", n = 256)`
 #'
 #' @seealso
-#' \code{discrete_palette} for discrete palettes
-#' \code{BPCells::plot_embedding} for using palettes in embedding plots
+#' \code{\link{palette_discrete}} for discrete palettes
+#' \code{\link{plot_embedding}} for using palettes in embedding plots
 #'
 #' @export
 palette_continuous <- function(set = "solarExtra", n = 256L) {
@@ -295,7 +295,8 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 #' @param embedding (matrix) N x 2 coordinate matrix.
 #' @param features (character) Row names to plot if \code{x} is a matrix.
 #' @param colors_discrete (character) Discrete palette. Default \code{palette_discrete("stallion")}.
-#' @param colors_continuous (character) Continuous palette. Default \code{palette_continuous("solarExtra")}.
+#' @param colors_continuous (character) Continuous palette.
+#'   Default \code{palette_continuous("solarExtra")}.
 #' @param plot_as (character) \code{"points"}, \code{"hexplot"}, or NULL for auto-detection.
 #' @param hex_bins (integer) Hex bin count. Default 200.
 #' @param hex_fun (character) Hex aggregation function. Default \code{"median"}.
@@ -418,10 +419,11 @@ plot_embedding.default <- function(
   if (is.null(plot_as)) plot_as <- if (is_discrete) "points" else "hexplot"
   assert_that(plot_as %in% c("points", "hexplot"))
 
-  # Build data frame with optional randomization
+  # Build data frame with optional randomization (preserve caller's RNG state)
   if (randomize) {
-    set.seed(seed)
-    idx <- sample.int(nrow(embedding))
+    withr::with_seed(seed, {
+      idx <- sample.int(nrow(embedding))
+    })
   } else {
     idx <- seq_len(nrow(embedding))
   }
@@ -737,6 +739,7 @@ plot_gene_scores.MarchRProject <- function(
   })
   names(plots) <- available_genes
 
+  if (length(plots) == 1) return(plots[[1]])
   plots
 }
 

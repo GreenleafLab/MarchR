@@ -19,6 +19,7 @@ Imports:
     magrittr,
     purrr,
     rlang,
+    scales,
     Rcpp (>= 1.0.13)
 Remotes:
     github::bnprks/BPCells/r

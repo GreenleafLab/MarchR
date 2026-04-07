@@ -91,7 +91,8 @@ character/factor for discrete, or features-by-cells matrix (with \code{features}
 
 \item{colors_discrete}{(character) Discrete palette. Default \code{palette_discrete("stallion")}.}
 
-\item{colors_continuous}{(character) Continuous palette. Default \code{palette_continuous("solarExtra")}.}
+\item{colors_continuous}{(character) Continuous palette.
+Default \code{palette_continuous("solarExtra")}.}
 
 \item{plot_as}{(character) \code{"points"}, \code{"hexplot"}, or NULL for auto-detection.}
 
