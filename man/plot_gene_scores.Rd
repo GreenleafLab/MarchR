@@ -23,7 +23,7 @@ plot_gene_scores(proj, ...)
 \item{proj}{(MarchRProject) Project with embeddings and gene scores.}
 
 \item{...}{Passed to \code{\link{plot_embedding}} (e.g. \code{plot_as},
-\code{colors_continuous}, \code{size}, \code{rasterize}).}
+\code{colors_continuous}, \code{size}, \code{rastr}, \code{quant_cut}).}
 
 \item{genes}{(character) Gene names to plot.}
 

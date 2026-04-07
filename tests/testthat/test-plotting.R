@@ -52,15 +52,15 @@ test_that(".prepare_color_data handles discrete factor conversion", {
 test_that(".prepare_color_data handles continuous quantile clipping", {
   set.seed(42)
   vals <- c(rep(0, 50), seq(0, 10, length.out = 100), rep(100, 5))
-  result <- MarchR:::.prepare_color_data(vals, quantile_range = c(0.01, 0.99))
+  result <- MarchR:::.prepare_color_data(vals, quant_cut = c(0.01, 0.99))
   expect_false(result$is_discrete)
   expect_true(all(result$values >= 0 & result$values <= 1))
   expect_length(result$cutoffs, 2)
 })
 
-test_that(".prepare_color_data returns raw range when quantile_range is NULL", {
+test_that(".prepare_color_data returns raw range when quant_cut = NULL", {
   vals <- c(1, 2, 3, 4, 5)
-  result <- MarchR:::.prepare_color_data(vals, quantile_range = NULL)
+  result <- MarchR:::.prepare_color_data(vals, quant_cut = NULL)
   expect_false(result$is_discrete)
   expect_equal(range(result$values), c(0, 1))
 })

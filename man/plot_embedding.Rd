@@ -18,13 +18,13 @@ plot_embedding(x, ...)
   hex_bins = 200L,
   hex_fun = "median",
   hex_cut = c(0.02, 0.98),
-  quantile_range = c(0.01, 0.99),
+  quant_cut = c(0.01, 0.99),
   size = 0.1,
   alpha = 1,
   randomize = TRUE,
   seed = 1L,
-  rasterize = FALSE,
-  raster_pixels = 512L,
+  rastr = FALSE,
+  raster_px = 512L,
   label_means = TRUE,
   label_size = 3,
   label_as_factors = TRUE,
@@ -54,13 +54,13 @@ plot_embedding(x, ...)
   hex_bins = 200L,
   hex_fun = "median",
   hex_cut = c(0.02, 0.98),
-  quantile_range = c(0.01, 0.99),
+  quant_cut = c(0.01, 0.99),
   size = 0.1,
   alpha = 1,
   randomize = TRUE,
   seed = 1L,
-  rasterize = FALSE,
-  raster_pixels = 512L,
+  rastr = FALSE,
+  raster_px = 512L,
   label_means = TRUE,
   label_size = 3,
   label_as_factors = TRUE,
@@ -96,13 +96,15 @@ Default \code{palette_continuous("solarExtra")}.}
 
 \item{plot_as}{(character) \code{"points"}, \code{"hexplot"}, or NULL for auto-detection.}
 
-\item{hex_bins}{(integer) Hex bin count. Default 200.}
+\item{hex_bins}{(integer) Hex bin count (hexplot only). Default 200.}
 
-\item{hex_fun}{(character) Hex aggregation function. Default \code{"median"}.}
+\item{hex_fun}{(character) Hex aggregation function (hexplot only). Default \code{"median"}.}
 
-\item{hex_cut}{(numeric) Hex fill quantile thresholds. Default \code{c(0.02, 0.98)}.}
+\item{hex_cut}{(numeric) Hex fill quantile thresholds (hexplot only).
+Default \code{c(0.02, 0.98)}.}
 
-\item{quantile_range}{(numeric) Continuous value clipping. Default \code{c(0.01, 0.99)}.}
+\item{quant_cut}{(numeric) Quantile thresholds for continuous color clipping.
+Default \code{c(0.01, 0.99)}. Matches ArchR's \code{quantCut}.}
 
 \item{size}{(numeric) Point size. Default 0.1.}
 
@@ -112,9 +114,10 @@ Default \code{palette_continuous("solarExtra")}.}
 
 \item{seed}{(integer) Random seed for shuffling. Default 1.}
 
-\item{rasterize}{(logical) Use scattermore for points. Default FALSE.}
+\item{rastr}{(logical) Rasterize points via scattermore. Default FALSE.
+Matches ArchR's \code{rastr}.}
 
-\item{raster_pixels}{(numeric) Raster resolution. Default 512.}
+\item{raster_px}{(numeric) Raster resolution in pixels. Default 512.}
 
 \item{label_means}{(logical) Show cluster center labels (discrete only). Default TRUE.}
 
@@ -156,8 +159,8 @@ Default \code{palette_continuous("solarExtra")}.}
 A ggplot object, or named list of ggplot objects for multiple features.
 }
 \description{
-General-purpose UMAP/tSNE scatter plot supporting discrete (clusters) and
-continuous (scores) coloring. Reproduces ArchR's \code{plotEmbedding()} style.
+General-purpose embedding plotter (UMAP/TSNE) supporting discrete (clusters) and
+continuous (scores) coloring.
 }
 \details{
 \strong{ArchR correspondence}: \code{plotEmbedding(ArchRProj, embedding, colorBy, name)}

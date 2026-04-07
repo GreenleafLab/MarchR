@@ -148,7 +148,7 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
 
 # Prepare color data: detect discrete/continuous, clip, rescale
 # @noRd
-.prepare_color_data <- function(values, quantile_range = c(0.01, 0.99)) {
+.prepare_color_data <- function(values, quant_cut = c(0.01, 0.99)) {
   is_discrete <- is.character(values) || is.factor(values) || is.logical(values)
 
   if (is_discrete) {
@@ -159,12 +159,12 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
     ))
   }
 
-  if (!is.null(quantile_range)) {
-    cutoffs <- quantile(values, quantile_range, na.rm = TRUE, names = FALSE)
+  if (!is.null(quant_cut)) {
+    cutoffs <- quantile(values, quant_cut, na.rm = TRUE, names = FALSE)
     clipped <- pmax(pmin(values, cutoffs[2]), cutoffs[1])
     denom <- cutoffs[2] - cutoffs[1]
     rescaled <- if (denom > 0) (clipped - cutoffs[1]) / denom else rep(0, length(clipped))
-    scale_labels <- sprintf("p%g", 100 * quantile_range)
+    scale_labels <- sprintf("p%g", 100 * quant_cut)
   } else {
     cutoffs <- range(values, na.rm = TRUE)
     denom <- cutoffs[2] - cutoffs[1]
@@ -177,12 +177,12 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
 
 # Build point geom: geom_point or scattermore
 # @noRd
-.point_geom <- function(size = 0.1, alpha = 1, rasterize = FALSE, raster_pixels = 512) {
-  if (rasterize) {
+.point_geom <- function(size = 0.1, alpha = 1, rastr = FALSE, raster_px = 512) {
+  if (rastr) {
     if (!requireNamespace("scattermore", quietly = TRUE)) {
-      rlang::abort("Package 'scattermore' required for rasterize = TRUE.")
+      rlang::abort("Package 'scattermore' required for rastr = TRUE. Install with install.packages('scattermore').")
     }
-    pixels <- rep_len(as.integer(raster_pixels), 2L)
+    pixels <- rep_len(as.integer(raster_px), 2L)
     return(scattermore::geom_scattermore(pointsize = size, alpha = alpha, pixels = pixels))
   }
   ggplot2::geom_point(size = size, alpha = alpha)
@@ -339,16 +339,19 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 #' @param colors_continuous (character) Continuous palette.
 #'   Default \code{palette_continuous("solarExtra")}.
 #' @param plot_as (character) \code{"points"}, \code{"hexplot"}, or NULL for auto-detection.
-#' @param hex_bins (integer) Hex bin count. Default 200.
-#' @param hex_fun (character) Hex aggregation function. Default \code{"median"}.
-#' @param hex_cut (numeric) Hex fill quantile thresholds. Default \code{c(0.02, 0.98)}.
-#' @param quantile_range (numeric) Continuous value clipping. Default \code{c(0.01, 0.99)}.
+#' @param hex_bins (integer) Hex bin count (hexplot only). Default 200.
+#' @param hex_fun (character) Hex aggregation function (hexplot only). Default \code{"median"}.
+#' @param hex_cut (numeric) Hex fill quantile thresholds (hexplot only).
+#'   Default \code{c(0.02, 0.98)}.
+#' @param quant_cut (numeric) Quantile thresholds for continuous color clipping.
+#'   Default \code{c(0.01, 0.99)}. Matches ArchR's \code{quantCut}.
 #' @param size (numeric) Point size. Default 0.1.
 #' @param alpha (numeric) Point alpha. Default 1.
 #' @param randomize (logical) Shuffle point draw order. Default TRUE.
 #' @param seed (integer) Random seed for shuffling. Default 1.
-#' @param rasterize (logical) Use scattermore for points. Default FALSE.
-#' @param raster_pixels (numeric) Raster resolution. Default 512.
+#' @param rastr (logical) Rasterize points via scattermore. Default FALSE.
+#'   Matches ArchR's \code{rastr}.
+#' @param raster_px (numeric) Raster resolution in pixels. Default 512.
 #' @param label_means (logical) Show cluster center labels (discrete only). Default TRUE.
 #' @param label_size (numeric) Label text size. Default 3.
 #' @param label_as_factors (logical) Prefix labels with numbers ("1-A"). Default TRUE.
@@ -392,13 +395,13 @@ plot_embedding.default <- function(
   hex_bins = 200L,
   hex_fun = "median",
   hex_cut = c(0.02, 0.98),
-  quantile_range = c(0.01, 0.99),
+  quant_cut = c(0.01, 0.99),
   size = 0.1,
   alpha = 1,
   randomize = TRUE,
   seed = 1L,
-  rasterize = FALSE,
-  raster_pixels = 512L,
+  rastr = FALSE,
+  raster_px = 512L,
   label_means = TRUE,
   label_size = 3,
   label_as_factors = TRUE,
@@ -434,9 +437,9 @@ plot_embedding.default <- function(
         x = mat[feat, ], embedding = embedding, features = NULL,
         colors_discrete = colors_discrete, colors_continuous = colors_continuous,
         plot_as = plot_as, hex_bins = hex_bins, hex_fun = hex_fun,
-        hex_cut = hex_cut, quantile_range = quantile_range,
+        hex_cut = hex_cut, quant_cut = quant_cut,
         size = size, alpha = alpha, randomize = randomize, seed = seed,
-        rasterize = rasterize, raster_pixels = raster_pixels,
+        rastr = rastr, raster_px = raster_px,
         label_means = label_means, label_size = label_size,
         label_as_factors = label_as_factors,
         bg_color = bg_color, bg_width = bg_width,
@@ -453,7 +456,7 @@ plot_embedding.default <- function(
   }
 
   # Single vector source
-  color_data <- .prepare_color_data(x, quantile_range = quantile_range)
+  color_data <- .prepare_color_data(x, quant_cut = quant_cut)
   is_discrete <- color_data$is_discrete
 
   # Auto plot_as: points for discrete, hexplot for continuous
@@ -500,8 +503,8 @@ plot_embedding.default <- function(
     }
 
     gg <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, color = color)) +
-      .point_geom(size = size, alpha = alpha, rasterize = rasterize,
-                  raster_pixels = raster_pixels) +
+      .point_geom(size = size, alpha = alpha, rastr = rastr,
+                  raster_px = raster_px) +
       ggplot2::scale_color_manual(
         values = pal,
         guide = ggplot2::guide_legend(
@@ -537,8 +540,8 @@ plot_embedding.default <- function(
   } else {
     if (is.null(color_title)) color_title <- "value"
     gg <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, color = color)) +
-      .point_geom(size = size, alpha = alpha, rasterize = rasterize,
-                  raster_pixels = raster_pixels) +
+      .point_geom(size = size, alpha = alpha, rastr = rastr,
+                  raster_px = raster_px) +
       ggplot2::scale_color_gradientn(
         colors = colors_continuous, limits = c(0, 1),
         breaks = c(0, 1), labels = color_data$scale_labels,
@@ -588,13 +591,13 @@ plot_embedding.MarchRProject <- function(
   hex_bins = 200L,
   hex_fun = "median",
   hex_cut = c(0.02, 0.98),
-  quantile_range = c(0.01, 0.99),
+  quant_cut = c(0.01, 0.99),
   size = 0.1,
   alpha = 1,
   randomize = TRUE,
   seed = 1L,
-  rasterize = FALSE,
-  raster_pixels = 512L,
+  rastr = FALSE,
+  raster_px = 512L,
   label_means = TRUE,
   label_size = 3,
   label_as_factors = TRUE,
@@ -650,9 +653,9 @@ plot_embedding.MarchRProject <- function(
     features = if (color_by != "cell_metadata") available else NULL,
     colors_discrete = colors_discrete, colors_continuous = colors_continuous,
     plot_as = plot_as, hex_bins = hex_bins, hex_fun = hex_fun,
-    hex_cut = hex_cut, quantile_range = quantile_range,
+    hex_cut = hex_cut, quant_cut = quant_cut,
     size = size, alpha = alpha, randomize = randomize, seed = seed,
-    rasterize = rasterize, raster_pixels = raster_pixels,
+    rastr = rastr, raster_px = raster_px,
     label_means = label_means, label_size = label_size,
     label_as_factors = label_as_factors,
     bg_color = bg_color, bg_width = bg_width,
@@ -683,7 +686,7 @@ plot_embedding.MarchRProject <- function(
 #' @param limits Absolute value clipping: \code{c(min, max)} or \code{"range"}.
 #' @param verbose (logical) Print progress. Default TRUE.
 #' @param ... Passed to \code{\link{plot_embedding}} (e.g. \code{plot_as},
-#'   \code{colors_continuous}, \code{size}, \code{rasterize}).
+#'   \code{colors_continuous}, \code{size}, \code{rastr}, \code{quant_cut}).
 #' @return A named list of ggplot objects, keyed by gene name.
 #'
 #' @details
@@ -832,7 +835,7 @@ plot_doublet_scores.MarchRDataset <- function(
   # Default doublet plot style
   dot_args <- list(...)
   defaults <- list(
-    quantile_range = c(0.00, 0.95),
+    quant_cut = c(0.00, 0.95),
     colors_continuous = palette_continuous("greyMagma"),
     plot_as = "points"
   )
