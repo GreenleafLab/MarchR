@@ -282,6 +282,253 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 
 
 ########################################################################
+# plot_embedding
+########################################################################
+
+#' Plot embedding with ArchR-compatible aesthetics
+#'
+#' General-purpose UMAP/tSNE scatter plot supporting discrete (clusters) and
+#' continuous (scores) coloring. Reproduces ArchR's \code{plotEmbedding()} style.
+#'
+#' @param x (vector, factor, or matrix) Color source. Numeric vector for continuous,
+#'   character/factor for discrete, or features-by-cells matrix (with \code{features}).
+#' @param embedding (matrix) N x 2 coordinate matrix.
+#' @param features (character) Row names to plot if \code{x} is a matrix.
+#' @param colors_discrete (character) Discrete palette. Default \code{palette_discrete("stallion")}.
+#' @param colors_continuous (character) Continuous palette. Default \code{palette_continuous("solarExtra")}.
+#' @param plot_as (character) \code{"points"}, \code{"hexplot"}, or NULL for auto-detection.
+#' @param hex_bins (integer) Hex bin count. Default 200.
+#' @param hex_fun (character) Hex aggregation function. Default \code{"median"}.
+#' @param hex_cut (numeric) Hex fill quantile thresholds. Default \code{c(0.02, 0.98)}.
+#' @param quantile_range (numeric) Continuous value clipping. Default \code{c(0.01, 0.99)}.
+#' @param size (numeric) Point size. Default 0.1.
+#' @param alpha (numeric) Point alpha. Default 1.
+#' @param randomize (logical) Shuffle point draw order. Default TRUE.
+#' @param seed (integer) Random seed for shuffling. Default 1.
+#' @param rasterize (logical) Use scattermore for points. Default FALSE.
+#' @param raster_pixels (numeric) Raster resolution. Default 512.
+#' @param label_means (logical) Show cluster center labels (discrete only). Default TRUE.
+#' @param label_size (numeric) Label text size. Default 3.
+#' @param label_as_factors (logical) Prefix labels with numbers ("1-A"). Default TRUE.
+#' @param bg_color (character) Halo background color. Default \code{"white"}.
+#' @param bg_width (numeric) Halo offset. Default 1.
+#' @param keep_axis (logical) Show axis tick text/marks. Default FALSE.
+#' @param base_size (numeric) Theme base font size. Default 10.
+#' @param title (character) Plot title. NULL for auto.
+#' @param xlabel (character) X-axis label. NULL for auto from column names.
+#' @param ylabel (character) Y-axis label. NULL for auto from column names.
+#' @param extend (numeric) Axis range extension factor. Default 0.05.
+#' @param legend_position (character) Legend position. Default \code{"bottom"}.
+#' @param legend_text_size (numeric) Legend text size. Default 5.
+#' @param color_title (character) Legend title. NULL for auto.
+#' @param verbose (logical) Print progress. Default TRUE.
+#' @param ... Additional arguments (unused).
+#' @return A ggplot object, or named list of ggplot objects for multiple features.
+#'
+#' @details
+#' **ArchR correspondence**: \code{plotEmbedding(ArchRProj, embedding, colorBy, name)}
+#'
+#' This function masks \code{BPCells::plot_embedding}. Users who need the BPCells version
+#' should call it as \code{BPCells::plot_embedding()} explicitly.
+#'
+#' @seealso \code{\link{theme_archr}}, \code{\link{palette_continuous}},
+#'   \code{\link{palette_discrete}}
+#' @export
+plot_embedding <- function(x, ...) {
+  UseMethod("plot_embedding")
+}
+
+#' @rdname plot_embedding
+#' @export
+plot_embedding.default <- function(
+  x,
+  embedding,
+  features = NULL,
+  colors_discrete = palette_discrete("stallion"),
+  colors_continuous = palette_continuous("solarExtra"),
+  plot_as = NULL,
+  hex_bins = 200L,
+  hex_fun = "median",
+  hex_cut = c(0.02, 0.98),
+  quantile_range = c(0.01, 0.99),
+  size = 0.1,
+  alpha = 1,
+  randomize = TRUE,
+  seed = 1L,
+  rasterize = FALSE,
+  raster_pixels = 512L,
+  label_means = TRUE,
+  label_size = 3,
+  label_as_factors = TRUE,
+  bg_color = "white",
+  bg_width = 1,
+  keep_axis = FALSE,
+  base_size = 10,
+  title = NULL,
+  xlabel = NULL,
+  ylabel = NULL,
+  extend = 0.05,
+  legend_position = "bottom",
+  legend_text_size = 5,
+  color_title = NULL,
+  verbose = TRUE,
+  ...
+) {
+  assert_that(is.matrix(embedding), ncol(embedding) == 2)
+
+  # Auto-derive axis labels from embedding column names
+  col_nms <- colnames(embedding) %||% c("Dim_1", "Dim_2")
+  if (is.null(xlabel)) xlabel <- gsub("_", " ", col_nms[1])
+  if (is.null(ylabel)) ylabel <- gsub("_", " ", col_nms[2])
+
+  # Matrix source: produce one plot per feature
+  if (is.matrix(x) || inherits(x, "IterableMatrix")) {
+    assert_that(!is.null(features), msg = "features required when x is a matrix")
+    features <- intersect(features, rownames(x))
+    if (length(features) == 0) rlang::abort("None of the requested features found in x.")
+    mat <- as.matrix(x[features, , drop = FALSE])
+    plots <- lapply(features, function(feat) {
+      plot_embedding.default(
+        x = mat[feat, ], embedding = embedding, features = NULL,
+        colors_discrete = colors_discrete, colors_continuous = colors_continuous,
+        plot_as = plot_as, hex_bins = hex_bins, hex_fun = hex_fun,
+        hex_cut = hex_cut, quantile_range = quantile_range,
+        size = size, alpha = alpha, randomize = randomize, seed = seed,
+        rasterize = rasterize, raster_pixels = raster_pixels,
+        label_means = label_means, label_size = label_size,
+        label_as_factors = label_as_factors,
+        bg_color = bg_color, bg_width = bg_width,
+        keep_axis = keep_axis, base_size = base_size,
+        title = feat, xlabel = xlabel, ylabel = ylabel,
+        extend = extend, legend_position = legend_position,
+        legend_text_size = legend_text_size, color_title = color_title,
+        verbose = verbose, ...
+      )
+    })
+    names(plots) <- features
+    if (length(plots) == 1) return(plots[[1]])
+    return(plots)
+  }
+
+  # Single vector source
+  color_data <- .prepare_color_data(x, quantile_range = quantile_range)
+  is_discrete <- color_data$is_discrete
+
+  # Auto plot_as: points for discrete, hexplot for continuous
+  if (is.null(plot_as)) plot_as <- if (is_discrete) "points" else "hexplot"
+  assert_that(plot_as %in% c("points", "hexplot"))
+
+  # Build data frame with optional randomization
+  if (randomize) {
+    set.seed(seed)
+    idx <- sample.int(nrow(embedding))
+  } else {
+    idx <- seq_len(nrow(embedding))
+  }
+  df <- data.frame(
+    x = embedding[idx, 1], y = embedding[idx, 2], color = color_data$values[idx]
+  )
+
+  # Axis limits with extension
+  xlim <- extendrange(range(df$x, na.rm = TRUE), f = extend)
+  ylim <- extendrange(range(df$y, na.rm = TRUE), f = extend)
+  ratio_xy <- diff(xlim) / diff(ylim)
+
+  if (is.null(title)) title <- ""
+
+  # --- Build ggplot ---
+  if (is_discrete) {
+    pal <- colors_discrete
+    lvls <- levels(df$color)
+    if (length(lvls) > length(pal)) {
+      pal <- grDevices::colorRampPalette(pal)(length(lvls))
+    } else {
+      pal <- pal[seq_along(lvls)]
+    }
+    names(pal) <- lvls
+
+    if (is.null(color_title)) color_title <- ""
+
+    # ArchR-style numbered factor labels ("1-A", "2-B")
+    if (label_as_factors) {
+      label_map <- paste0(seq_along(lvls), "-", lvls)
+      names(label_map) <- lvls
+      df$color <- factor(label_map[as.character(df$color)], levels = label_map)
+      names(pal) <- label_map
+      lvls <- label_map
+    }
+
+    gg <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, color = color)) +
+      .point_geom(size = size, alpha = alpha, rasterize = rasterize,
+                  raster_pixels = raster_pixels) +
+      ggplot2::scale_color_manual(
+        values = pal,
+        guide = ggplot2::guide_legend(
+          override.aes = list(size = 3, shape = 15)
+        )
+      ) +
+      ggplot2::labs(color = color_title)
+
+    if (label_means) {
+      df_means <- do.call(rbind, lapply(lvls, function(lv) {
+        sub <- df[df$color == lv, , drop = FALSE]
+        data.frame(
+          x = median(sub$x, na.rm = TRUE), y = median(sub$y, na.rm = TRUE),
+          color = factor(lv, levels = lvls), label = lv,
+          stringsAsFactors = FALSE
+        )
+      }))
+      gg <- .halo_labels(gg, df_means, label_size = label_size,
+                         bg_color = bg_color, bg_width = bg_width)
+    }
+
+  } else if (plot_as == "hexplot") {
+    if (is.null(color_title)) color_title <- "value"
+    hex_limits <- quantile(color_data$values, hex_cut, na.rm = TRUE, names = FALSE)
+
+    gg <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, z = color)) +
+      ggplot2::stat_summary_hex(fun = hex_fun, bins = hex_bins, color = NA) +
+      ggplot2::scale_fill_gradientn(
+        colors = colors_continuous, limits = hex_limits,
+        oob = scales::squish, name = color_title
+      )
+
+  } else {
+    # Continuous points
+    if (is.null(color_title)) color_title <- "value"
+    gg <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, color = color)) +
+      .point_geom(size = size, alpha = alpha, rasterize = rasterize,
+                  raster_pixels = raster_pixels) +
+      ggplot2::scale_color_gradientn(
+        colors = colors_continuous, limits = c(0, 1),
+        breaks = c(0, 1), labels = color_data$scale_labels,
+        name = color_title
+      )
+  }
+
+  gg <- gg +
+    ggplot2::coord_equal(
+      ratio = ratio_xy, xlim = xlim, ylim = ylim, expand = FALSE
+    ) +
+    ggplot2::xlab(xlabel) + ggplot2::ylab(ylabel) +
+    ggplot2::ggtitle(title) +
+    theme_archr(base_size = base_size, legend_position = legend_position,
+                legend_text_size = legend_text_size)
+
+  if (!keep_axis) {
+    gg <- gg + ggplot2::theme(
+      axis.text.x = ggplot2::element_blank(),
+      axis.ticks.x = ggplot2::element_blank(),
+      axis.text.y = ggplot2::element_blank(),
+      axis.ticks.y = ggplot2::element_blank()
+    )
+  }
+
+  gg
+}
+
+
+########################################################################
 # plot_gene_scores
 ########################################################################
 

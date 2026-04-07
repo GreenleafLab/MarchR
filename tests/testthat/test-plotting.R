@@ -83,3 +83,72 @@ test_that(".halo_labels adds geom_text layers to a plot", {
   # 16 halo layers + 1 foreground = 17 new layers on top of original 1
   expect_equal(length(p2$layers), 1 + 17)
 })
+
+test_that("plot_embedding.default works with discrete vector", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  clusters <- sample(c("A", "B", "C"), 100, replace = TRUE)
+  p <- plot_embedding(clusters, emb)
+  expect_s3_class(p, "gg")
+  expect_equal(p$theme$legend.position, "bottom")
+})
+
+test_that("plot_embedding.default works with continuous vector", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  values <- rnorm(100)
+  p <- plot_embedding(values, emb, plot_as = "points")
+  expect_s3_class(p, "gg")
+})
+
+test_that("plot_embedding.default works with matrix source and multiple features", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  mat <- matrix(rnorm(300), nrow = 3, dimnames = list(c("G1", "G2", "G3"), NULL))
+  plots <- plot_embedding(mat, emb, features = c("G1", "G2"), plot_as = "points")
+  expect_type(plots, "list")
+  expect_length(plots, 2)
+  expect_named(plots, c("G1", "G2"))
+})
+
+test_that("plot_embedding.default auto-selects hexplot for continuous", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  values <- rnorm(100)
+  p <- plot_embedding(values, emb)
+  layer_classes <- vapply(p$layers, function(l) class(l$stat)[1], character(1))
+  expect_true(any(grepl("Hex", layer_classes)))
+})
+
+test_that("plot_embedding.default hides axis ticks when keep_axis = FALSE", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  p <- plot_embedding(factor(rep("A", 100)), emb, keep_axis = FALSE)
+  expect_equal(p$theme$axis.text.x, ggplot2::element_blank())
+})
+
+test_that("plot_embedding.default adds halo labels for discrete data", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  clusters <- sample(c("A", "B"), 100, replace = TRUE)
+  p <- plot_embedding(clusters, emb, label_means = TRUE)
+  # geom_point (1) + 16 halo + 1 foreground = 18
+  expect_equal(length(p$layers), 18)
+})
+
+test_that("plot_embedding.default label_as_factors prefixes with numbers", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  clusters <- sample(c("ClusterA", "ClusterB"), 100, replace = TRUE)
+  p <- plot_embedding(clusters, emb, label_as_factors = TRUE, label_means = TRUE)
+  last_layer_data <- p$layers[[length(p$layers)]]$data
+  expect_true(all(grepl("^\\d+-", last_layer_data$label)))
+})
+
+test_that("plot_embedding.default randomizes point order by default", {
+  set.seed(1)
+  emb <- matrix(1:200, ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  values <- factor(rep("A", 100))
+  p <- plot_embedding(values, emb, randomize = TRUE, seed = 1)
+  expect_false(all(p$data$x == 1:100))
+})
