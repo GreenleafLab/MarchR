@@ -885,6 +885,7 @@ plot_doublet_scores.MarchRDataset <- function(
     rlang::abort("Cell UMAP not found in doublet_data. Cannot plot.")
   }
   umap_cells <- as.matrix(cell_umap[, c("UMAP1", "UMAP2")])
+  colnames(umap_cells) <- c("UMAP_Dimension_1", "UMAP_Dimension_2")
   rownames(umap_cells) <- NULL
 
   # Default doublet plot style
@@ -902,14 +903,14 @@ plot_doublet_scores.MarchRDataset <- function(
   if ("enrichment" %in% plot) {
     panels$enrichment <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_enrichment, embedding = umap_cells,
-           title = "Doublet Enrichment"),
+           title = "Doublet Enrichment", color_title = "Enrichment"),
       dot_args
     ))
   }
   if ("score" %in% plot) {
     panels$score <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_score, embedding = umap_cells,
-           title = "Doublet Score [-log10(P-adj)]"),
+           title = "Doublet Score [-log10(P-adj)]", color_title = "Score"),
       dot_args
     ))
   }
@@ -928,10 +929,11 @@ plot_doublet_scores.MarchRDataset <- function(
       sim_df <- sim_df[order(sim_df$density), ]
 
       # Density panel: custom overlay (grey background + colored doublets)
+      cell_df <- as.data.frame(umap_cells)
+      colnames(cell_df) <- c("x", "y")
       panels$density <- ggplot2::ggplot() +
         ggplot2::geom_point(
-          data = as.data.frame(umap_cells),
-          ggplot2::aes(x = UMAP1, y = UMAP2),
+          data = cell_df, ggplot2::aes(x = x, y = y),
           colour = "grey85", size = 0.3, alpha = 0.6
         ) +
         ggplot2::geom_point(
@@ -942,9 +944,15 @@ plot_doublet_scores.MarchRDataset <- function(
         ggplot2::scale_colour_gradientn(
           colours = palette_continuous("greyMagma"), name = "Density"
         ) +
+        ggplot2::xlab("UMAP Dimension 1") + ggplot2::ylab("UMAP Dimension 2") +
         ggplot2::ggtitle("Simulated Doublet Density") +
         theme_archr() +
-        ggplot2::theme(axis.title = ggplot2::element_blank())
+        ggplot2::theme(
+          axis.text.x = ggplot2::element_blank(),
+          axis.ticks.x = ggplot2::element_blank(),
+          axis.text.y = ggplot2::element_blank(),
+          axis.ticks.y = ggplot2::element_blank()
+        )
     }
   }
 
