@@ -903,14 +903,14 @@ plot_doublet_scores.MarchRDataset <- function(
   if ("enrichment" %in% plot) {
     panels$enrichment <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_enrichment, embedding = umap_cells,
-           title = "Doublet Enrichment", color_title = "Enrichment"),
+           title = "Doublet Enrichment", color_title = "Enrichment (Quantile)"),
       dot_args
     ))
   }
   if ("score" %in% plot) {
     panels$score <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_score, embedding = umap_cells,
-           title = "Doublet Score [-log10(P-adj)]", color_title = "Score"),
+           title = "Doublet Score [-log10(P-adj)]", color_title = "Score (Quantile)"),
       dot_args
     ))
   }
