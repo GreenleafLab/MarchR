@@ -15,9 +15,11 @@ RoxygenNote: 7.3.3
 Imports:
     methods,
     assertthat,
+    ggplot2,
     magrittr,
     purrr,
     rlang,
+    scales,
     Rcpp (>= 1.0.13)
 Remotes:
     github::bnprks/BPCells/r
@@ -33,6 +35,8 @@ Suggests:
     Rtsne,
     ComplexHeatmap,
     circlize,
+    patchwork,
+    scattermore,
     Seurat
 Config/testthat/edition: 3
 LinkingTo: 

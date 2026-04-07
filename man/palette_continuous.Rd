@@ -33,6 +33,6 @@ palettes. This function fills that gap.
 \strong{ArchR correspondence}: \code{paletteContinuous(set = "solarExtra", n = 256)}
 }
 \seealso{
-\code{discrete_palette} for discrete palettes
-\code{BPCells::plot_embedding} for using palettes in embedding plots
+\code{\link{palette_discrete}} for discrete palettes
+\code{\link{plot_embedding}} for using palettes in embedding plots
 }
