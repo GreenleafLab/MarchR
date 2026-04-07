@@ -84,6 +84,99 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
 
 
 ########################################################################
+# Internal plotting helpers
+########################################################################
+
+# Natural sort: "C1","C2","C10" not "C1","C10","C2"
+# @noRd
+.natural_sort <- function(x) {
+  # Pad numeric chunks with leading zeros for lexicographic comparison
+  nums <- regmatches(x, gregexpr("\\d+", x))
+  max_width <- max(c(1L, nchar(unlist(nums))))
+  padded <- gsub("(\\d+)", sprintf("%%0%dd", max_width), x)
+  # Replace format placeholders with actual padded numbers
+  for (i in seq_along(x)) {
+    for (m in nums[[i]]) {
+      padded[i] <- sub(sprintf("%%0%dd", max_width),
+                       formatC(as.integer(m), width = max_width, flag = "0"),
+                       padded[i], fixed = TRUE)
+    }
+  }
+  x[order(padded)]
+}
+
+# Prepare color data: detect discrete/continuous, clip, rescale
+# @noRd
+.prepare_color_data <- function(values, quantile_range = c(0.01, 0.99)) {
+  is_discrete <- is.character(values) || is.factor(values) || is.logical(values)
+
+  if (is_discrete) {
+    lvls <- .natural_sort(unique(as.character(values)))
+    return(list(
+      values = factor(as.character(values), levels = lvls),
+      cutoffs = NULL, is_discrete = TRUE, scale_labels = NULL
+    ))
+  }
+
+  if (!is.null(quantile_range)) {
+    cutoffs <- quantile(values, quantile_range, na.rm = TRUE, names = FALSE)
+    clipped <- pmax(pmin(values, cutoffs[2]), cutoffs[1])
+    denom <- cutoffs[2] - cutoffs[1]
+    rescaled <- if (denom > 0) (clipped - cutoffs[1]) / denom else rep(0, length(clipped))
+    scale_labels <- sprintf("p%g", 100 * quantile_range)
+  } else {
+    cutoffs <- range(values, na.rm = TRUE)
+    denom <- cutoffs[2] - cutoffs[1]
+    rescaled <- if (denom > 0) (values - cutoffs[1]) / denom else rep(0, length(values))
+    scale_labels <- round(cutoffs, 2)
+  }
+
+  list(values = rescaled, cutoffs = cutoffs, is_discrete = FALSE, scale_labels = scale_labels)
+}
+
+# Build point geom: geom_point or scattermore
+# @noRd
+.point_geom <- function(size = 0.1, alpha = 1, rasterize = FALSE, raster_pixels = 512) {
+  if (rasterize) {
+    if (!requireNamespace("scattermore", quietly = TRUE)) {
+      rlang::abort("Package 'scattermore' required for rasterize = TRUE.")
+    }
+    pixels <- rep_len(as.integer(raster_pixels), 2L)
+    return(scattermore::geom_scattermore(pointsize = size, alpha = alpha, pixels = pixels))
+  }
+  ggplot2::geom_point(size = size, alpha = alpha)
+}
+
+# 16-angle halo text labels at cluster centers (ArchR style)
+# @noRd
+.halo_labels <- function(gg, df_means, label_size = 3, bg_color = "white", bg_width = 1) {
+  x_range <- diff(range(gg$data$x, na.rm = TRUE))
+  y_range <- diff(range(gg$data$y, na.rm = TRUE))
+  xo <- bg_width * x_range / 300
+  yo <- bg_width * y_range / 300
+
+  angles <- seq(pi / 8, 2 * pi, length.out = 16)
+  for (a in angles) {
+    df_offset <- df_means
+    df_offset$x <- df_means$x + cos(a) * xo
+    df_offset$y <- df_means$y + sin(a) * yo
+    gg <- gg + ggplot2::geom_text(
+      data = df_offset,
+      ggplot2::aes(x = x, y = y, label = label),
+      size = label_size, color = bg_color, show.legend = FALSE
+    )
+  }
+
+  gg <- gg + ggplot2::geom_text(
+    data = df_means,
+    ggplot2::aes(x = x, y = y, color = color, label = label),
+    size = label_size, show.legend = FALSE
+  )
+  gg
+}
+
+
+########################################################################
 # Continuous color palettes (ArchR-compatible)
 ########################################################################
 
