@@ -13,13 +13,8 @@ plot_gene_scores(proj, ...)
   embedding_name = character(0),
   assay_name = "GeneScoreMatrix",
   impute = TRUE,
-  quantile_range = c(0.01, 0.99),
-  limits = NULL,
-  colors_continuous = palette_continuous("blueYellow"),
   log_transform = TRUE,
-  size = NULL,
-  rasterize = FALSE,
-  raster_pixels = 512,
+  limits = NULL,
   verbose = TRUE,
   ...
 )
@@ -27,7 +22,8 @@ plot_gene_scores(proj, ...)
 \arguments{
 \item{proj}{(MarchRProject) Project with embeddings and gene scores.}
 
-\item{...}{Additional arguments (unused).}
+\item{...}{Passed to \code{\link{plot_embedding}} (e.g. \code{plot_as},
+\code{colors_continuous}, \code{size}, \code{rasterize}).}
 
 \item{genes}{(character) Gene names to plot.}
 
@@ -37,20 +33,9 @@ plot_gene_scores(proj, ...)
 
 \item{impute}{(logical) Apply MAGIC imputation if weights available. Default TRUE.}
 
-\item{quantile_range}{(numeric) Quantile clipping range. NULL to disable. Ignored when \code{limits} is set.}
-
-\item{limits}{Absolute value clipping: \code{c(min, max)} or \code{"range"}
-for per-gene auto range. Overrides \code{quantile_range}.}
-
-\item{colors_continuous}{(character) Color palette. Default \code{palette_continuous("blueYellow")}.}
-
 \item{log_transform}{(logical) Apply \code{log2(x + 1)}. Default TRUE.}
 
-\item{size}{(numeric) Point size.}
-
-\item{rasterize}{(logical) Use scattermore. Default FALSE.}
-
-\item{raster_pixels}{(numeric) Raster resolution. Default 512.}
+\item{limits}{Absolute value clipping: \code{c(min, max)} or \code{"range"}.}
 
 \item{verbose}{(logical) Print progress. Default TRUE.}
 }
@@ -59,14 +44,16 @@ A named list of ggplot objects, keyed by gene name.
 }
 \description{
 Extracts gene scores, optionally applies MAGIC imputation and log2
-transformation, and plots each gene as a colored UMAP embedding with
-per-gene quantile rescaling.
+transformation, then delegates rendering to \code{\link{plot_embedding}}.
 }
 \details{
+Default \code{colors_continuous} is \code{palette_continuous("blueYellow")}.
+Override via \code{...}.
+
 \strong{ArchR correspondence}: \code{plotEmbedding(colorBy = "GeneScoreMatrix",
 imputeWeights = getImputeWeights(proj))}
 }
 \seealso{
-\code{\link{add_gene_score_matrix}}, \code{\link{impute_matrix}},
-\code{\link{palette_continuous}}
+\code{\link{plot_embedding}}, \code{\link{add_gene_score_matrix}},
+\code{\link{impute_matrix}}
 }
