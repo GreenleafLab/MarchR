@@ -25,6 +25,8 @@ plot_embedding(x, ...)
   seed = 1L,
   rastr = FALSE,
   raster_px = 512L,
+  highlight_cells = NULL,
+  sample_cells = NULL,
   label_means = TRUE,
   label_size = 3,
   label_as_factors = TRUE,
@@ -61,6 +63,8 @@ plot_embedding(x, ...)
   seed = 1L,
   rastr = FALSE,
   raster_px = 512L,
+  highlight_cells = NULL,
+  sample_cells = NULL,
   label_means = TRUE,
   label_size = 3,
   label_as_factors = TRUE,
@@ -104,7 +108,7 @@ Default \code{palette_continuous("solarExtra")}.}
 Default \code{c(0.02, 0.98)}.}
 
 \item{quant_cut}{(numeric) Quantile thresholds for continuous color clipping.
-Default \code{c(0.01, 0.99)}. Matches ArchR's \code{quantCut}.}
+Default \code{c(0.01, 0.99)}.}
 
 \item{size}{(numeric) Point size. Default 0.1.}
 
@@ -114,10 +118,15 @@ Default \code{c(0.01, 0.99)}. Matches ArchR's \code{quantCut}.}
 
 \item{seed}{(integer) Random seed for shuffling. Default 1.}
 
-\item{rastr}{(logical) Rasterize points via scattermore. Default FALSE.
-Matches ArchR's \code{rastr}.}
+\item{rastr}{(logical) Rasterize points via scattermore. Default FALSE.}
 
 \item{raster_px}{(numeric) Raster resolution in pixels. Default 512.}
+
+\item{highlight_cells}{(integer or character) Cell indices or names to highlight.
+Non-highlighted cells are rendered in grey. Default NULL (no highlighting).}
+
+\item{sample_cells}{(integer) Number of cells to randomly subsample for
+plotting. NULL plots all cells. Default NULL.}
 
 \item{label_means}{(logical) Show cluster center labels (discrete only). Default TRUE.}
 

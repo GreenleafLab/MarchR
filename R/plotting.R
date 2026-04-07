@@ -344,14 +344,17 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 #' @param hex_cut (numeric) Hex fill quantile thresholds (hexplot only).
 #'   Default \code{c(0.02, 0.98)}.
 #' @param quant_cut (numeric) Quantile thresholds for continuous color clipping.
-#'   Default \code{c(0.01, 0.99)}. Matches ArchR's \code{quantCut}.
+#'   Default \code{c(0.01, 0.99)}.
 #' @param size (numeric) Point size. Default 0.1.
 #' @param alpha (numeric) Point alpha. Default 1.
 #' @param randomize (logical) Shuffle point draw order. Default TRUE.
 #' @param seed (integer) Random seed for shuffling. Default 1.
 #' @param rastr (logical) Rasterize points via scattermore. Default FALSE.
-#'   Matches ArchR's \code{rastr}.
 #' @param raster_px (numeric) Raster resolution in pixels. Default 512.
+#' @param highlight_cells (integer or character) Cell indices or names to highlight.
+#'   Non-highlighted cells are rendered in grey. Default NULL (no highlighting).
+#' @param sample_cells (integer) Number of cells to randomly subsample for
+#'   plotting. NULL plots all cells. Default NULL.
 #' @param label_means (logical) Show cluster center labels (discrete only). Default TRUE.
 #' @param label_size (numeric) Label text size. Default 3.
 #' @param label_as_factors (logical) Prefix labels with numbers ("1-A"). Default TRUE.
@@ -402,6 +405,8 @@ plot_embedding.default <- function(
   seed = 1L,
   rastr = FALSE,
   raster_px = 512L,
+  highlight_cells = NULL,
+  sample_cells = NULL,
   label_means = TRUE,
   label_size = 3,
   label_as_factors = TRUE,
@@ -426,6 +431,22 @@ plot_embedding.default <- function(
   if (is.null(xlabel)) xlabel <- gsub("_", " ", col_nms[1])
   if (is.null(ylabel)) ylabel <- gsub("_", " ", col_nms[2])
 
+  # Subsample cells for performance on large datasets
+  if (!is.null(sample_cells) && sample_cells < nrow(embedding)) {
+    keep <- sort(sample.int(nrow(embedding), sample_cells))
+    embedding <- embedding[keep, , drop = FALSE]
+    if (is.matrix(x) || inherits(x, "IterableMatrix")) {
+      x <- x[, keep, drop = FALSE]
+    } else {
+      x <- x[keep]
+    }
+    # Remap highlight_cells indices after subsampling
+    if (!is.null(highlight_cells) && is.numeric(highlight_cells)) {
+      highlight_cells <- match(highlight_cells, keep, nomatch = 0L)
+      highlight_cells <- highlight_cells[highlight_cells > 0L]
+    }
+  }
+
   # Matrix source: produce one plot per feature
   if (is.matrix(x) || inherits(x, "IterableMatrix")) {
     assert_that(!is.null(features), msg = "features required when x is a matrix")
@@ -440,6 +461,7 @@ plot_embedding.default <- function(
         hex_cut = hex_cut, quant_cut = quant_cut,
         size = size, alpha = alpha, randomize = randomize, seed = seed,
         rastr = rastr, raster_px = raster_px,
+        highlight_cells = highlight_cells, sample_cells = NULL,
         label_means = label_means, label_size = label_size,
         label_as_factors = label_as_factors,
         bg_color = bg_color, bg_width = bg_width,
@@ -459,6 +481,26 @@ plot_embedding.default <- function(
   color_data <- .prepare_color_data(x, quant_cut = quant_cut)
   is_discrete <- color_data$is_discrete
 
+  # Highlight: grey out non-highlighted cells, reorder so highlighted draw on top
+  if (!is.null(highlight_cells)) {
+    n <- nrow(embedding)
+    if (is.character(highlight_cells)) {
+      highlight_cells <- match(highlight_cells, rownames(embedding), nomatch = 0L)
+      highlight_cells <- highlight_cells[highlight_cells > 0L]
+    }
+    if (length(highlight_cells) > 0 && length(highlight_cells) < n) {
+      non_hl <- setdiff(seq_len(n), highlight_cells)
+      if (is_discrete) {
+        vals <- as.character(color_data$values)
+        vals[non_hl] <- "Non.Highlighted"
+        lvls <- c(levels(color_data$values), "Non.Highlighted")
+        color_data$values <- factor(vals, levels = lvls)
+      } else {
+        color_data$values[non_hl] <- NA
+      }
+    }
+  }
+
   # Auto plot_as: points for discrete, hexplot for continuous
   if (is.null(plot_as)) plot_as <- if (is_discrete) "points" else "hexplot"
   assert_that(plot_as %in% c("points", "hexplot"))
@@ -469,6 +511,13 @@ plot_embedding.default <- function(
   } else {
     idx <- seq_len(nrow(embedding))
   }
+
+  # Reorder so highlighted cells draw on top
+  if (!is.null(highlight_cells) && length(highlight_cells) > 0) {
+    is_hl <- idx %in% highlight_cells
+    idx <- c(idx[!is_hl], idx[is_hl])
+  }
+
   df <- data.frame(
     x = embedding[idx, 1], y = embedding[idx, 2], color = color_data$values[idx]
   )
@@ -484,12 +533,15 @@ plot_embedding.default <- function(
   if (is_discrete) {
     pal <- colors_discrete
     lvls <- levels(df$color)
-    if (length(lvls) > length(pal)) {
-      pal <- grDevices::colorRampPalette(pal)(length(lvls))
+    # Exclude Non.Highlighted from palette sizing
+    real_lvls <- setdiff(lvls, "Non.Highlighted")
+    if (length(real_lvls) > length(pal)) {
+      pal <- grDevices::colorRampPalette(pal)(length(real_lvls))
     } else {
-      pal <- pal[seq_along(lvls)]
+      pal <- pal[seq_along(real_lvls)]
     }
-    names(pal) <- lvls
+    names(pal) <- real_lvls
+    if ("Non.Highlighted" %in% lvls) pal[["Non.Highlighted"]] <- "lightgrey"
 
     if (is.null(color_title)) color_title <- ""
 
@@ -545,7 +597,7 @@ plot_embedding.default <- function(
       ggplot2::scale_color_gradientn(
         colors = colors_continuous, limits = c(0, 1),
         breaks = c(0, 1), labels = color_data$scale_labels,
-        name = color_title
+        na.value = "lightgrey", name = color_title
       )
   }
 
@@ -598,6 +650,8 @@ plot_embedding.MarchRProject <- function(
   seed = 1L,
   rastr = FALSE,
   raster_px = 512L,
+  highlight_cells = NULL,
+  sample_cells = NULL,
   label_means = TRUE,
   label_size = 3,
   label_as_factors = TRUE,
@@ -656,6 +710,7 @@ plot_embedding.MarchRProject <- function(
     hex_cut = hex_cut, quant_cut = quant_cut,
     size = size, alpha = alpha, randomize = randomize, seed = seed,
     rastr = rastr, raster_px = raster_px,
+    highlight_cells = highlight_cells, sample_cells = sample_cells,
     label_means = label_means, label_size = label_size,
     label_as_factors = label_as_factors,
     bg_color = bg_color, bg_width = bg_width,

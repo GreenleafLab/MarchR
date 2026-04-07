@@ -268,3 +268,32 @@ test_that(".resolve_embedding errors when no embeddings found", {
   meta <- data.frame(cell_name = paste0("c", 1:5), nFrags = 1:5)
   expect_error(MarchR:::.resolve_embedding(meta), "No embedding columns found")
 })
+
+test_that("plot_embedding highlight_cells greys out non-highlighted (discrete)", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  clusters <- sample(c("A", "B"), 100, replace = TRUE)
+  p <- plot_embedding(clusters, emb, highlight_cells = 1:10,
+                      label_means = FALSE, label_as_factors = FALSE)
+  expect_s3_class(p, "gg")
+  # Non.Highlighted should be in the factor levels
+  expect_true("Non.Highlighted" %in% levels(p$data$color))
+})
+
+test_that("plot_embedding highlight_cells sets NA for continuous", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  values <- rnorm(100)
+  p <- plot_embedding(values, emb, highlight_cells = 1:10, plot_as = "points")
+  expect_s3_class(p, "gg")
+  # Non-highlighted cells should be NA in the plot data
+  expect_true(any(is.na(p$data$color)))
+})
+
+test_that("plot_embedding sample_cells reduces point count", {
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  clusters <- factor(rep("A", 100))
+  p <- plot_embedding(clusters, emb, sample_cells = 20)
+  expect_equal(nrow(p$data), 20)
+})
