@@ -219,3 +219,18 @@ test_that("plot_gene_scores produces ggplot list with ArchR theme", {
   expect_s3_class(plots[[1]], "gg")
   expect_equal(plots[[1]]$theme$legend.position, "bottom")
 })
+
+test_that("plot_doublet_scores uses plot_embedding for enrichment/score panels", {
+  n <- 50
+  scores <- data.frame(
+    doublet_enrichment = rnorm(n),
+    doublet_score = runif(n, 0, 5)
+  )
+  cell_umap <- data.frame(UMAP1 = rnorm(n), UMAP2 = rnorm(n))
+  ds <- MarchRDataset()
+  ds$doublet_data <- list(scores = scores, cell_umap = cell_umap)
+
+  p <- plot_doublet_scores(ds, plot = "enrichment")
+  expect_s3_class(p, "gg")
+  expect_equal(p$theme$legend.position, "bottom")
+})

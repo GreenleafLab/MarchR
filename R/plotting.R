@@ -739,3 +739,139 @@ plot_gene_scores.MarchRProject <- function(
 
   plots
 }
+
+########################################################################
+# plot_doublet_scores
+########################################################################
+
+# 2D kernel density via MASS::kde2d with nearest-grid-cell lookup
+# @noRd
+.kde2d_point_density <- function(x, y, n = 100L, density_max = 0.95) {
+  dens <- MASS::kde2d(x, y, n = n)
+  ix   <- pmin(pmax(findInterval(x, dens$x), 1L), length(dens$x) - 1L)
+  iy   <- pmin(pmax(findInterval(y, dens$y), 1L), length(dens$y) - 1L)
+  d    <- dens$z[cbind(ix, iy)]
+  cap  <- quantile(unique(d), density_max)
+  pmin(d, cap)
+}
+
+#' Plot doublet scores on UMAP embedding
+#'
+#' Plots doublet enrichment, score, or simulated-doublet density.
+#' Must be run after \code{add_doublet_scores()} and before \code{filter_doublets()}.
+#'
+#' @param proj (MarchRDataset or MarchRProject)
+#' @param dataset_name (character) For MarchRProject only.
+#' @param plot (character) One or more of \code{"enrichment"}, \code{"score"},
+#'   \code{"density"}. Default plots all.
+#' @param verbose (logical) Print progress. Default FALSE.
+#' @param ... Passed to \code{\link{plot_embedding}} for enrichment/score panels.
+#' @return ggplot object or patchwork composition.
+#' @export
+plot_doublet_scores <- function(proj, ...) {
+  UseMethod("plot_doublet_scores")
+}
+
+#' @export
+#' @rdname plot_doublet_scores
+plot_doublet_scores.MarchRDataset <- function(
+  proj,
+  plot = c("enrichment", "score", "density"),
+  verbose = FALSE,
+  ...
+) {
+  plot <- match.arg(plot, several.ok = TRUE)
+
+  if (is.null(proj$doublet_data) || is.null(proj$doublet_data$scores)) {
+    rlang::abort("Doublet data not found. Run add_doublet_scores() first.")
+  }
+
+  scores    <- proj$doublet_data$scores
+  cell_umap <- proj$doublet_data$cell_umap
+  if (is.null(cell_umap)) {
+    rlang::abort("Cell UMAP not found in doublet_data. Cannot plot.")
+  }
+  umap_cells <- as.matrix(cell_umap[, c("UMAP1", "UMAP2")])
+  rownames(umap_cells) <- NULL
+
+  # Default doublet plot style — user ... overrides take priority
+  dot_args <- list(...)
+  defaults <- list(
+    quantile_range = c(0.00, 0.95),
+    colors_continuous = palette_continuous("greyMagma"),
+    plot_as = "points"
+  )
+  for (nm in names(defaults)) {
+    if (is.null(dot_args[[nm]])) dot_args[[nm]] <- defaults[[nm]]
+  }
+
+  panels <- list()
+  if ("enrichment" %in% plot) {
+    panels$enrichment <- do.call(plot_embedding.default, c(
+      list(x = scores$doublet_enrichment, embedding = umap_cells,
+           title = "Doublet Enrichment"),
+      dot_args
+    ))
+  }
+  if ("score" %in% plot) {
+    panels$score <- do.call(plot_embedding.default, c(
+      list(x = scores$doublet_score, embedding = umap_cells,
+           title = "Doublet Score [-log10(P-adj)]"),
+      dot_args
+    ))
+  }
+  if ("density" %in% plot) {
+    sim_umap <- proj$doublet_data$sim_umap
+    if (is.null(sim_umap)) {
+      warning("'density' panel skipped: sim_umap not found.")
+    } else if (!requireNamespace("MASS", quietly = TRUE)) {
+      warning("'density' panel skipped: package 'MASS' required.")
+    } else {
+      sim_mat <- as.matrix(sim_umap[, c("UMAP1", "UMAP2")])
+      sim_density <- .kde2d_point_density(sim_mat[, 1L], sim_mat[, 2L])
+      sim_df <- data.frame(
+        UMAP1 = sim_mat[, 1L], UMAP2 = sim_mat[, 2L], density = sim_density
+      )
+      sim_df <- sim_df[order(sim_df$density), ]
+
+      # Density panel: custom overlay (grey background + colored doublets)
+      panels$density <- ggplot2::ggplot() +
+        ggplot2::geom_point(
+          data = as.data.frame(umap_cells),
+          ggplot2::aes(x = UMAP1, y = UMAP2),
+          colour = "grey85", size = 0.3, alpha = 0.6
+        ) +
+        ggplot2::geom_point(
+          data = sim_df,
+          ggplot2::aes(x = UMAP1, y = UMAP2, colour = density),
+          size = 0.5, alpha = 0.8
+        ) +
+        ggplot2::scale_colour_gradientn(
+          colours = palette_continuous("greyMagma"), name = "Density"
+        ) +
+        ggplot2::ggtitle("Simulated Doublet Density") +
+        theme_archr() +
+        ggplot2::theme(axis.title = ggplot2::element_blank())
+    }
+  }
+
+  if (length(panels) == 1) return(panels[[1]])
+  if (!requireNamespace("patchwork", quietly = TRUE)) return(panels)
+  patchwork::wrap_plots(panels, ncol = length(panels))
+}
+
+#' @export
+#' @rdname plot_doublet_scores
+plot_doublet_scores.MarchRProject <- function(
+  proj,
+  dataset_name = character(0),
+  plot = c("enrichment", "score", "density"),
+  verbose = FALSE,
+  ...
+) {
+  dataset_name <- select_dataset_name(proj, dataset_name)
+  plot_doublet_scores(
+    proj$datasets[[dataset_name]],
+    plot = plot, verbose = verbose, ...
+  )
+}
