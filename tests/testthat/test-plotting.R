@@ -234,3 +234,37 @@ test_that("plot_doublet_scores uses plot_embedding for enrichment/score panels",
   expect_s3_class(p, "gg")
   expect_equal(p$theme$legend.position, "bottom")
 })
+
+test_that(".resolve_embedding auto-detects UMAP columns", {
+  meta <- data.frame(
+    cell_name = paste0("c", 1:5),
+    UMAP_1 = rnorm(5), UMAP_2 = rnorm(5)
+  )
+  emb <- MarchR:::.resolve_embedding(meta)
+  expect_equal(ncol(emb), 2)
+  expect_equal(colnames(emb), c("UMAP_1", "UMAP_2"))
+})
+
+test_that(".resolve_embedding selects TSNE when specified", {
+  meta <- data.frame(
+    cell_name = paste0("c", 1:5),
+    UMAP_1 = rnorm(5), UMAP_2 = rnorm(5),
+    TSNE_1 = rnorm(5), TSNE_2 = rnorm(5)
+  )
+  emb <- MarchR:::.resolve_embedding(meta, "TSNE")
+  expect_equal(colnames(emb), c("TSNE_1", "TSNE_2"))
+})
+
+test_that(".resolve_embedding errors when multiple embeddings and none specified", {
+  meta <- data.frame(
+    cell_name = paste0("c", 1:5),
+    UMAP_1 = rnorm(5), UMAP_2 = rnorm(5),
+    TSNE_1 = rnorm(5), TSNE_2 = rnorm(5)
+  )
+  expect_error(MarchR:::.resolve_embedding(meta), "Multiple embeddings")
+})
+
+test_that(".resolve_embedding errors when no embeddings found", {
+  meta <- data.frame(cell_name = paste0("c", 1:5), nFrags = 1:5)
+  expect_error(MarchR:::.resolve_embedding(meta), "No embedding columns found")
+})

@@ -87,6 +87,47 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
 # Internal plotting helpers
 ########################################################################
 
+# Resolve embedding coordinates from cell_metadata.
+# @param cell_meta (data.frame) Combined cell metadata from get_cell_metadata().
+# @param embedding_name (character) Column prefix (e.g. "UMAP", "TSNE").
+#   If character(0), auto-detects from available embedding columns.
+# @return N x 2 matrix with column names (e.g. "UMAP_1", "UMAP_2").
+# @noRd
+.resolve_embedding <- function(cell_meta, embedding_name = character(0)) {
+  known_prefixes <- c("UMAP", "TSNE")
+
+  if (length(embedding_name) == 0 || identical(embedding_name, "")) {
+    # Auto-detect: find which embedding prefixes have columns
+    found <- vapply(known_prefixes, function(pfx) {
+      length(grep(paste0("^", pfx, "_"), colnames(cell_meta))) >= 2
+    }, logical(1))
+    available <- known_prefixes[found]
+
+    if (length(available) == 0) {
+      rlang::abort("No embedding columns found in cell metadata. Run add_umap() or add_tsne() first.")
+    }
+    if (length(available) > 1) {
+      rlang::abort(sprintf(
+        "Multiple embeddings found: %s. Specify embedding_name explicitly.",
+        paste(available, collapse = ", ")
+      ))
+    }
+    embedding_name <- available
+  }
+
+  emb_cols <- grep(paste0("^", embedding_name, "_"), colnames(cell_meta), value = TRUE)
+  if (length(emb_cols) < 2) {
+    rlang::abort(sprintf(
+      "Embedding '%s' not found in cell metadata (need >= 2 columns matching '%s_*').",
+      embedding_name, embedding_name
+    ))
+  }
+
+  embedding <- as.matrix(cell_meta[, emb_cols[1:2]])
+  rownames(embedding) <- NULL
+  embedding
+}
+
 # Natural sort: "C1","C2","C10" not "C1","C10","C2"
 # @noRd
 .natural_sort <- function(x) {
@@ -577,12 +618,8 @@ plot_embedding.MarchRProject <- function(
   proj <- x
   assert_that(inherits(proj, "MarchRProject"))
 
-  # Resolve embedding coordinates from cell metadata
   cell_meta <- get_cell_metadata(proj)
-  umap_cols <- grep("^UMAP", colnames(cell_meta), value = TRUE)
-  if (length(umap_cols) < 2) rlang::abort("UMAP columns not found. Run add_umap() first.")
-  embedding <- as.matrix(cell_meta[, umap_cols[1:2]])
-  rownames(embedding) <- NULL
+  embedding <- .resolve_embedding(cell_meta, embedding_name)
 
   # Resolve color source
   if (color_by == "cell_metadata") {
@@ -590,7 +627,8 @@ plot_embedding.MarchRProject <- function(
       rlang::abort(sprintf("Column '%s' not found in cell metadata.", name[1]))
     }
     source_data <- cell_meta[[name[1]]]
-    if (is.null(title)) title <- paste0(gsub("_", " ", umap_cols[1]), " of ", name[1])
+    emb_prefix <- gsub("_\\d+$", "", colnames(embedding)[1])
+    if (is.null(title)) title <- paste0(emb_prefix, " of ", name[1])
   } else {
     # Matrix assay source: retrieve concatenated features-by-cells matrix
     mat <- proj[[color_by]]
@@ -605,7 +643,8 @@ plot_embedding.MarchRProject <- function(
     if (length(available) == 0) rlang::abort("None of the requested features found.")
     source_data <- mat[available, , drop = FALSE]
     if (is.null(title) && length(available) == 1) {
-      title <- paste0(gsub("_", " ", umap_cols[1]), " of ", available[1])
+      emb_prefix <- gsub("_\\d+$", "", colnames(embedding)[1])
+      title <- paste0(emb_prefix, " of ", available[1])
     }
   }
 
@@ -685,10 +724,7 @@ plot_gene_scores.MarchRProject <- function(
 
   # Resolve embedding
   cell_meta <- get_cell_metadata(proj)
-  umap_cols <- grep("^UMAP", colnames(cell_meta), value = TRUE)
-  if (length(umap_cols) < 2) rlang::abort("UMAP columns not found. Run add_umap() first.")
-  embedding <- as.matrix(cell_meta[, umap_cols[1:2]])
-  rownames(embedding) <- NULL
+  embedding <- .resolve_embedding(cell_meta, embedding_name)
 
   # Validate genes
   gene_score_mat <- proj[[assay_name]]
@@ -797,7 +833,7 @@ plot_doublet_scores.MarchRDataset <- function(
   umap_cells <- as.matrix(cell_umap[, c("UMAP1", "UMAP2")])
   rownames(umap_cells) <- NULL
 
-  # Default doublet plot style — user ... overrides take priority
+  # Default doublet plot style
   dot_args <- list(...)
   defaults <- list(
     quantile_range = c(0.00, 0.95),
