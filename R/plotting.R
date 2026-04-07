@@ -1,4 +1,89 @@
 ########################################################################
+# ArchR-compatible ggplot2 theme
+########################################################################
+
+#' ArchR-compatible ggplot2 theme
+#'
+#' Reproduces ArchR's \code{theme_ArchR()} for consistent plot aesthetics.
+#'
+#' @param base_size (numeric) Base font size. Default 10.
+#' @param base_line_size (numeric) Base line width. Default 0.5.
+#' @param base_rect_size (numeric) Base rect border width. Default 0.5.
+#' @param plot_margin_cm (numeric) Plot margin in cm. Default 1.
+#' @param legend_position (character) Legend position. Default \code{"bottom"}.
+#' @param legend_text_size (numeric) Legend text size. Default 5.
+#' @param axis_tick_cm (numeric) Axis tick length in cm. Default 0.1.
+#' @param color (character) Text and border color. Default \code{"black"}.
+#' @param text_family (character) Font family. Default \code{"sans"}.
+#' @return A ggplot2 \code{theme} object.
+#' @export
+theme_archr <- function(
+  base_size = 10,
+  base_line_size = 0.5,
+  base_rect_size = 0.5,
+  plot_margin_cm = 1,
+  legend_position = "bottom",
+  legend_text_size = 5,
+  axis_tick_cm = 0.1,
+  color = "black",
+  text_family = "sans"
+) {
+  # ArchR uses (4/3) * size * pt-to-mm conversion for border/tick widths
+  pt_to_mm <- as.numeric(grid::convertX(grid::unit(1, "points"), "mm"))
+  line_mm <- (4 / 3) * base_line_size * pt_to_mm
+  rect_mm <- (4 / 3) * base_rect_size * pt_to_mm
+
+  ggplot2::theme_bw(base_size = base_size, base_family = text_family) +
+    ggplot2::theme(
+      text = ggplot2::element_text(family = text_family),
+      axis.text = ggplot2::element_text(color = color, size = base_size),
+      axis.title = ggplot2::element_text(color = color, size = base_size),
+      title = ggplot2::element_text(color = color, size = base_size),
+      plot.margin = ggplot2::margin(plot_margin_cm, plot_margin_cm,
+                                    plot_margin_cm, plot_margin_cm, "cm"),
+      panel.background = ggplot2::element_rect(fill = "transparent", colour = NA),
+      panel.grid.major = ggplot2::element_blank(),
+      panel.grid.minor = ggplot2::element_blank(),
+      panel.border = ggplot2::element_rect(fill = NA, color = color, linewidth = rect_mm),
+      axis.ticks.length = ggplot2::unit(axis_tick_cm, "cm"),
+      axis.ticks = ggplot2::element_line(color = color, linewidth = line_mm),
+      legend.key = ggplot2::element_rect(fill = "transparent", colour = NA),
+      legend.text = ggplot2::element_text(color = color, size = legend_text_size),
+      legend.box.background = ggplot2::element_rect(color = NA),
+      legend.position = legend_position,
+      strip.text = ggplot2::element_text(size = base_size, color = "black")
+    )
+}
+
+
+########################################################################
+# Discrete color palettes (ArchR-compatible)
+########################################################################
+
+#' ArchR-compatible discrete color palettes
+#'
+#' Wrapper around \code{BPCells::discrete_palette()} for naming consistency
+#' with \code{palette_continuous()}.
+#'
+#' @param set (character) Palette name. Default \code{"stallion"}.
+#' @param n (integer) Number of colors. NULL returns full palette.
+#'   If \code{n} exceeds palette length, interpolates via \code{colorRampPalette}.
+#' @param reverse (logical) Reverse palette order. Default FALSE.
+#' @return A character vector of hex color codes.
+#' @export
+palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
+  pal <- discrete_palette(set)
+  if (!is.null(n) && n > length(pal)) {
+    pal <- grDevices::colorRampPalette(pal)(n)
+  } else if (!is.null(n)) {
+    pal <- pal[seq_len(n)]
+  }
+  if (reverse) pal <- rev(pal)
+  pal
+}
+
+
+########################################################################
 # Continuous color palettes (ArchR-compatible)
 ########################################################################
 
