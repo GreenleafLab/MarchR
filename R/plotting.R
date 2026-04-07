@@ -529,6 +529,105 @@ plot_embedding.default <- function(
 
 
 ########################################################################
+# plot_embedding.MarchRProject
+########################################################################
+
+#' @rdname plot_embedding
+#' @param embedding_name (character) Embedding name. Auto-selected if one exists.
+#' @param color_by (character) \code{"cell_metadata"} or matrix assay name.
+#' @param name (character) Column or feature name(s) to color by.
+#' @export
+plot_embedding.MarchRProject <- function(
+  x,
+  embedding_name = character(0),
+  color_by = "cell_metadata",
+  name = "Clusters",
+  colors_discrete = palette_discrete("stallion"),
+  colors_continuous = palette_continuous("solarExtra"),
+  plot_as = NULL,
+  hex_bins = 200L,
+  hex_fun = "median",
+  hex_cut = c(0.02, 0.98),
+  quantile_range = c(0.01, 0.99),
+  size = 0.1,
+  alpha = 1,
+  randomize = TRUE,
+  seed = 1L,
+  rasterize = FALSE,
+  raster_pixels = 512L,
+  label_means = TRUE,
+  label_size = 3,
+  label_as_factors = TRUE,
+  bg_color = "white",
+  bg_width = 1,
+  keep_axis = FALSE,
+  base_size = 10,
+  title = NULL,
+  xlabel = NULL,
+  ylabel = NULL,
+  extend = 0.05,
+  legend_position = "bottom",
+  legend_text_size = 5,
+  color_title = NULL,
+  verbose = TRUE,
+  ...
+) {
+  proj <- x
+  assert_that(inherits(proj, "MarchRProject"))
+
+  # Resolve embedding coordinates from cell metadata
+  cell_meta <- get_cell_metadata(proj)
+  umap_cols <- grep("^UMAP", colnames(cell_meta), value = TRUE)
+  if (length(umap_cols) < 2) rlang::abort("UMAP columns not found. Run add_umap() first.")
+  embedding <- as.matrix(cell_meta[, umap_cols[1:2]])
+  rownames(embedding) <- NULL
+
+  # Resolve color source
+  if (color_by == "cell_metadata") {
+    if (!name[1] %in% colnames(cell_meta)) {
+      rlang::abort(sprintf("Column '%s' not found in cell metadata.", name[1]))
+    }
+    source_data <- cell_meta[[name[1]]]
+    if (is.null(title)) title <- paste0(gsub("_", " ", umap_cols[1]), " of ", name[1])
+  } else {
+    # Matrix assay source: retrieve concatenated features-by-cells matrix
+    mat <- proj[[color_by]]
+    if (is.null(mat)) rlang::abort(sprintf("Assay '%s' not found.", color_by))
+    available <- intersect(name, rownames(mat))
+    missing_features <- setdiff(name, available)
+    if (length(missing_features) > 0) {
+      rlang::warn(sprintf(
+        "Features not found in %s: %s", color_by, paste(missing_features, collapse = ", ")
+      ))
+    }
+    if (length(available) == 0) rlang::abort("None of the requested features found.")
+    source_data <- mat[available, , drop = FALSE]
+    if (is.null(title) && length(available) == 1) {
+      title <- paste0(gsub("_", " ", umap_cols[1]), " of ", available[1])
+    }
+  }
+
+  plot_embedding.default(
+    x = source_data, embedding = embedding,
+    features = if (color_by != "cell_metadata") available else NULL,
+    colors_discrete = colors_discrete, colors_continuous = colors_continuous,
+    plot_as = plot_as, hex_bins = hex_bins, hex_fun = hex_fun,
+    hex_cut = hex_cut, quantile_range = quantile_range,
+    size = size, alpha = alpha, randomize = randomize, seed = seed,
+    rasterize = rasterize, raster_pixels = raster_pixels,
+    label_means = label_means, label_size = label_size,
+    label_as_factors = label_as_factors,
+    bg_color = bg_color, bg_width = bg_width,
+    keep_axis = keep_axis, base_size = base_size,
+    title = title, xlabel = xlabel, ylabel = ylabel,
+    extend = extend, legend_position = legend_position,
+    legend_text_size = legend_text_size, color_title = color_title,
+    verbose = verbose, ...
+  )
+}
+
+
+########################################################################
 # plot_gene_scores
 ########################################################################
 

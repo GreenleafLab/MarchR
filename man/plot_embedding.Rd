@@ -3,6 +3,7 @@
 \name{plot_embedding}
 \alias{plot_embedding}
 \alias{plot_embedding.default}
+\alias{plot_embedding.MarchRProject}
 \title{Plot embedding with ArchR-compatible aesthetics}
 \usage{
 plot_embedding(x, ...)
@@ -11,6 +12,42 @@ plot_embedding(x, ...)
   x,
   embedding,
   features = NULL,
+  colors_discrete = palette_discrete("stallion"),
+  colors_continuous = palette_continuous("solarExtra"),
+  plot_as = NULL,
+  hex_bins = 200L,
+  hex_fun = "median",
+  hex_cut = c(0.02, 0.98),
+  quantile_range = c(0.01, 0.99),
+  size = 0.1,
+  alpha = 1,
+  randomize = TRUE,
+  seed = 1L,
+  rasterize = FALSE,
+  raster_pixels = 512L,
+  label_means = TRUE,
+  label_size = 3,
+  label_as_factors = TRUE,
+  bg_color = "white",
+  bg_width = 1,
+  keep_axis = FALSE,
+  base_size = 10,
+  title = NULL,
+  xlabel = NULL,
+  ylabel = NULL,
+  extend = 0.05,
+  legend_position = "bottom",
+  legend_text_size = 5,
+  color_title = NULL,
+  verbose = TRUE,
+  ...
+)
+
+\method{plot_embedding}{MarchRProject}(
+  x,
+  embedding_name = character(0),
+  color_by = "cell_metadata",
+  name = "Clusters",
   colors_discrete = palette_discrete("stallion"),
   colors_continuous = palette_continuous("solarExtra"),
   plot_as = NULL,
@@ -107,6 +144,12 @@ character/factor for discrete, or features-by-cells matrix (with \code{features}
 \item{color_title}{(character) Legend title. NULL for auto.}
 
 \item{verbose}{(logical) Print progress. Default TRUE.}
+
+\item{embedding_name}{(character) Embedding name. Auto-selected if one exists.}
+
+\item{color_by}{(character) \code{"cell_metadata"} or matrix assay name.}
+
+\item{name}{(character) Column or feature name(s) to color by.}
 }
 \value{
 A ggplot object, or named list of ggplot objects for multiple features.

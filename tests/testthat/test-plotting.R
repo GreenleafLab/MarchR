@@ -152,3 +152,43 @@ test_that("plot_embedding.default randomizes point order by default", {
   p <- plot_embedding(values, emb, randomize = TRUE, seed = 1)
   expect_false(all(p$data$x == 1:100))
 })
+
+test_that("plot_embedding.MarchRProject works with cell_metadata discrete", {
+  proj <- create_test_project(cells = c(10, 10))
+  for (ds_name in names(proj$datasets)) {
+    ds_cells <- cell_names(proj$datasets[[ds_name]])
+    vals1 <- rnorm(length(ds_cells)); names(vals1) <- ds_cells
+    vals2 <- rnorm(length(ds_cells)); names(vals2) <- ds_cells
+    cls <- sample(c("C1", "C2"), length(ds_cells), replace = TRUE); names(cls) <- ds_cells
+    proj$datasets[[ds_name]] <- add_cell_metadata_col(
+      proj$datasets[[ds_name]], values = vals1, col_name = "UMAP_1", overwrite = TRUE
+    )
+    proj$datasets[[ds_name]] <- add_cell_metadata_col(
+      proj$datasets[[ds_name]], values = vals2, col_name = "UMAP_2", overwrite = TRUE
+    )
+    proj$datasets[[ds_name]] <- add_cell_metadata_col(
+      proj$datasets[[ds_name]], values = cls, col_name = "Clusters", overwrite = TRUE
+    )
+  }
+  p <- plot_embedding(proj, name = "Clusters")
+  expect_s3_class(p, "gg")
+})
+
+test_that("plot_embedding.MarchRProject works with matrix source", {
+  proj <- create_test_project(cells = c(10, 10))
+  for (ds_name in names(proj$datasets)) {
+    ds_cells <- cell_names(proj$datasets[[ds_name]])
+    vals1 <- rnorm(length(ds_cells)); names(vals1) <- ds_cells
+    vals2 <- rnorm(length(ds_cells)); names(vals2) <- ds_cells
+    proj$datasets[[ds_name]] <- add_cell_metadata_col(
+      proj$datasets[[ds_name]], values = vals1, col_name = "UMAP_1", overwrite = TRUE
+    )
+    proj$datasets[[ds_name]] <- add_cell_metadata_col(
+      proj$datasets[[ds_name]], values = vals2, col_name = "UMAP_2", overwrite = TRUE
+    )
+  }
+  plots <- plot_embedding(proj, color_by = "RNA", name = c("gene_1", "gene_2"),
+                          plot_as = "points")
+  expect_type(plots, "list")
+  expect_length(plots, 2)
+})
