@@ -146,6 +146,20 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
   x[order(padded)]
 }
 
+# Format embedding column name into a readable axis label.
+# Inserts "Dimension" between a text prefix and trailing number when not
+# already present (e.g., "UMAP1" -> "UMAP Dimension 1",
+# "LSI_2" -> "LSI Dimension 2"). Leaves labels that already contain
+# "Dimension" or "Dim" unchanged.
+# @noRd
+.format_axis_label <- function(x) {
+  label <- gsub("_", " ", x)
+  if (grepl("Dimension|\\bDim\\b", label, ignore.case = TRUE)) return(label)
+  # "UMAP1" / "UMAP 1" / "tSNE2" -> insert "Dimension" before the number
+  label <- sub("^([A-Za-z]+)\\s*(\\d+)$", "\\1 Dimension \\2", label)
+  label
+}
+
 # Prepare color data: detect discrete/continuous, clip, rescale
 # @noRd
 .prepare_color_data <- function(values, quant_cut = c(0.01, 0.99)) {
@@ -427,9 +441,10 @@ plot_embedding.default <- function(
   assert_that(is.matrix(embedding), ncol(embedding) == 2)
 
   # Auto-derive axis labels from embedding column names
+  # Insert "Dimension" between prefix and number (e.g., "UMAP1" -> "UMAP Dimension 1")
   col_nms <- colnames(embedding) %||% c("Dim_1", "Dim_2")
-  if (is.null(xlabel)) xlabel <- gsub("_", " ", col_nms[1])
-  if (is.null(ylabel)) ylabel <- gsub("_", " ", col_nms[2])
+  if (is.null(xlabel)) xlabel <- .format_axis_label(col_nms[1])
+  if (is.null(ylabel)) ylabel <- .format_axis_label(col_nms[2])
 
   # Subsample cells for performance on large datasets
   if (!is.null(sample_cells) && sample_cells < nrow(embedding)) {
@@ -885,7 +900,6 @@ plot_doublet_scores.MarchRDataset <- function(
     rlang::abort("Cell UMAP not found in doublet_data. Cannot plot.")
   }
   umap_cells <- as.matrix(cell_umap[, c("UMAP1", "UMAP2")])
-  colnames(umap_cells) <- c("UMAP_Dimension_1", "UMAP_Dimension_2")
   rownames(umap_cells) <- NULL
 
   # Default doublet plot style
@@ -903,7 +917,7 @@ plot_doublet_scores.MarchRDataset <- function(
   if ("enrichment" %in% plot) {
     panels$enrichment <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_enrichment, embedding = umap_cells,
-           title = "Doublet Enrichment", color_title = "Enrichment (Quantile)"),
+           title = "Simulated Doublet Enrichment over Expectation", color_title = "Enrichment (Quantile)"),
       dot_args
     ))
   }
@@ -944,8 +958,9 @@ plot_doublet_scores.MarchRDataset <- function(
         ggplot2::scale_colour_gradientn(
           colours = palette_continuous("greyMagma"), name = "Density"
         ) +
-        ggplot2::xlab("UMAP Dimension 1") + ggplot2::ylab("UMAP Dimension 2") +
-        ggplot2::ggtitle("Simulated Doublet Density") +
+        ggplot2::xlab(.format_axis_label(colnames(umap_cells)[1])) +
+        ggplot2::ylab(.format_axis_label(colnames(umap_cells)[2])) +
+        ggplot2::ggtitle("Simulated and LSI-Projected Density Overlayed") +
         theme_archr() +
         ggplot2::theme(
           axis.text.x = ggplot2::element_blank(),
@@ -974,5 +989,168 @@ plot_doublet_scores.MarchRProject <- function(
   plot_doublet_scores(
     proj$datasets[[dataset_name]],
     plot = plot, verbose = verbose, ...
+  )
+}
+
+########################################################################
+# plot_tss
+########################################################################
+
+# Hex-binned TSS scatter via BPCells with corrected labels and theme
+# @noRd
+.plot_tss_hex <- function(qc_df, min_frags, min_tss, bins, ...) {
+  p <- BPCells::plot_tss_scatter(
+    qc_df, min_frags = min_frags, min_tss = min_tss, bins = bins, ...
+  )
+  # Override BPCells defaults: clearer x-axis, ArchR theme
+  p + ggplot2::xlab("Log10(Unique Fragments)") +
+    ggplot2::ylab("TSS Enrichment") +
+    theme_archr(legend_position = "right")
+}
+
+# KDE density scatter: individual points colored by 2D density
+# Reuses .kde2d_point_density from plot_doublet_scores
+# @noRd
+.plot_tss_density <- function(qc_df, min_frags, min_tss) {
+  if (!requireNamespace("MASS", quietly = TRUE)) {
+    rlang::abort(
+      'style = "density" requires the MASS package. Install with install.packages("MASS").'
+    )
+  }
+
+  log_frags <- log10(qc_df$nFrags)
+  tss <- qc_df$TSSEnrichment
+  dens <- .kde2d_point_density(log_frags, tss)
+
+  df <- data.frame(log_frags = log_frags, tss = tss, density = dens)
+  # Sort so densest points render on top
+  df <- df[order(df$density), ]
+
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = log_frags, y = tss, color = density)) +
+    ggplot2::geom_point(size = 0.3, alpha = 0.8) +
+    ggplot2::scale_color_gradientn(
+      colors = palette_continuous("solarExtra"), name = "Density"
+    )
+
+  # Threshold lines and pass-count label (same visual language as BPCells hex)
+  if (!is.null(min_frags)) {
+    p <- p + ggplot2::geom_vline(xintercept = log10(min_frags), linetype = "dashed")
+  }
+  if (!is.null(min_tss)) {
+    p <- p + ggplot2::geom_hline(yintercept = min_tss, linetype = "dashed")
+  }
+  if (!is.null(min_frags) && !is.null(min_tss)) {
+    n_pass <- sum(qc_df$nFrags >= min_frags & qc_df$TSSEnrichment >= min_tss)
+    # Label in the passing quadrant (top-right)
+    p <- p + ggplot2::annotate(
+      "text",
+      x = max(log_frags) * 0.95, y = max(tss) * 0.95,
+      label = paste0("n = ", scales::comma(n_pass)),
+      hjust = 1, vjust = 1, size = 3.5
+    )
+  }
+
+  p + ggplot2::xlab("Log10(Unique Fragments)") +
+    ggplot2::ylab("TSS Enrichment") +
+    theme_archr(legend_position = "right")
+}
+
+#' Plot TSS enrichment vs. fragment count
+#'
+#' Density scatter plot with log10(fragment count) on the x-axis and TSS
+#' enrichment on the y-axis. Useful for selecting high-quality cell barcodes.
+#'
+#' @param values (data.frame | MarchRDataset | MarchRProject) If a data frame,
+#'   must have columns \code{nFrags} and \code{TSSEnrichment}.
+#' @param min_frags (numeric) Minimum fragment count threshold line. Default 1000.
+#' @param min_tss (numeric) Minimum TSS enrichment threshold line. Default 10.
+#' @param style (character) \code{"hex"} for hexbin plot (BPCells default) or
+#'   \code{"density"} for KDE point-density plot. Default \code{"hex"}.
+#' @param bins (integer) Number of hex bins when \code{style = "hex"}. Default 100.
+#' @param ... Additional arguments passed to \code{BPCells::plot_tss_scatter()} when
+#'   \code{style = "hex"}.
+#' @return A ggplot2 object.
+#' @name plot_tss
+#' @export
+plot_tss <- function(
+  values,
+  min_frags = 1000,
+  min_tss = 10,
+  style = c("hex", "density"),
+  bins = 100L,
+  ...
+) {
+  UseMethod("plot_tss")
+}
+
+#' @rdname plot_tss
+#' @export
+plot_tss.data.frame <- function(
+  values,
+  min_frags = 1000,
+  min_tss = 10,
+  style = c("hex", "density"),
+  bins = 100L,
+  ...
+) {
+  style <- match.arg(style)
+  assert_for(min_frags, "numeric")
+  assert_for(min_tss, "numeric")
+  assertthat::assert_that(
+    all(c("nFrags", "TSSEnrichment") %in% colnames(values)),
+    msg = "values must have columns nFrags and TSSEnrichment"
+  )
+
+  if (style == "hex") {
+    .plot_tss_hex(values, min_frags = min_frags, min_tss = min_tss,
+                  bins = bins, ...)
+  } else {
+    .plot_tss_density(values, min_frags = min_frags, min_tss = min_tss)
+  }
+}
+
+#' @rdname plot_tss
+#' @param frags_name (character) Name of fragments to plot. Auto-selected if only one.
+#' @export
+plot_tss.MarchRDataset <- function(
+  values,
+  frags_name = character(0),
+  min_frags = 1000,
+  min_tss = 10,
+  style = c("hex", "density"),
+  bins = 100L,
+  ...
+) {
+  assert_for(values, "MarchRDataset")
+  frags_name <- select_fragment_name(values, frags_name)
+  qc_frags <- get_fragment_qc(values, frags_name)
+  plot_tss.data.frame(
+    qc_frags, min_frags = min_frags, min_tss = min_tss,
+    style = style, bins = bins, ...
+  )
+}
+
+#' @rdname plot_tss
+#' @param dataset_name (character) Name of dataset. Auto-selected if only one.
+#' @export
+plot_tss.MarchRProject <- function(
+  values,
+  dataset_name = character(0),
+  frags_name = character(0),
+  min_frags = 1000,
+  min_tss = 10,
+  style = c("hex", "density"),
+  bins = 100L,
+  ...
+) {
+  assert_for(values, "MarchRProject")
+  dataset_name <- select_dataset_name(values, dataset_name)
+  frags_name <- select_fragment_name(
+    values$datasets[[dataset_name]], frags_name
+  )
+  qc_frags <- get_fragment_qc(values, dataset_name, frags_name)
+  plot_tss.data.frame(
+    qc_frags, min_frags = min_frags, min_tss = min_tss,
+    style = style, bins = bins, ...
   )
 }
