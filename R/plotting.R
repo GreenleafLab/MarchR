@@ -18,12 +18,12 @@
 #' @return A ggplot2 \code{theme} object.
 #' @export
 theme_archr <- function(
-  base_size = 10,
+  base_size = 14,
   base_line_size = 0.5,
   base_rect_size = 0.5,
   plot_margin_cm = 1,
   legend_position = "bottom",
-  legend_text_size = 5,
+  legend_text_size = 10,
   axis_tick_cm = 0.1,
   color = "black",
   text_family = "sans"
@@ -144,6 +144,20 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
     }
   }
   x[order(padded)]
+}
+
+# Format embedding column name into a readable axis label.
+# Inserts "Dimension" between a text prefix and trailing number when not
+# already present (e.g., "UMAP1" -> "UMAP Dimension 1",
+# "LSI_2" -> "LSI Dimension 2"). Leaves labels that already contain
+# "Dimension" or "Dim" unchanged.
+# @noRd
+.format_axis_label <- function(x) {
+  label <- gsub("_", " ", x)
+  if (grepl("Dimension|\\bDim\\b", label, ignore.case = TRUE)) return(label)
+  # "UMAP1" / "UMAP 1" / "tSNE2" -> insert "Dimension" before the number
+  label <- sub("^([A-Za-z]+)\\s*(\\d+)$", "\\1 Dimension \\2", label)
+  label
 }
 
 # Prepare color data: detect discrete/continuous, clip, rescale
@@ -427,9 +441,10 @@ plot_embedding.default <- function(
   assert_that(is.matrix(embedding), ncol(embedding) == 2)
 
   # Auto-derive axis labels from embedding column names
+  # Insert "Dimension" between prefix and number (e.g., "UMAP1" -> "UMAP Dimension 1")
   col_nms <- colnames(embedding) %||% c("Dim_1", "Dim_2")
-  if (is.null(xlabel)) xlabel <- gsub("_", " ", col_nms[1])
-  if (is.null(ylabel)) ylabel <- gsub("_", " ", col_nms[2])
+  if (is.null(xlabel)) xlabel <- .format_axis_label(col_nms[1])
+  if (is.null(ylabel)) ylabel <- .format_axis_label(col_nms[2])
 
   # Subsample cells for performance on large datasets
   if (!is.null(sample_cells) && sample_cells < nrow(embedding)) {
@@ -902,14 +917,14 @@ plot_doublet_scores.MarchRDataset <- function(
   if ("enrichment" %in% plot) {
     panels$enrichment <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_enrichment, embedding = umap_cells,
-           title = "Doublet Enrichment"),
+           title = "Simulated Doublet Enrichment over Expectation", color_title = "Enrichment (Quantile)"),
       dot_args
     ))
   }
   if ("score" %in% plot) {
     panels$score <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_score, embedding = umap_cells,
-           title = "Doublet Score [-log10(P-adj)]"),
+           title = "Doublet Score [-log10(P-adj)]", color_title = "Score (Quantile)"),
       dot_args
     ))
   }
@@ -928,10 +943,11 @@ plot_doublet_scores.MarchRDataset <- function(
       sim_df <- sim_df[order(sim_df$density), ]
 
       # Density panel: custom overlay (grey background + colored doublets)
+      cell_df <- as.data.frame(umap_cells)
+      colnames(cell_df) <- c("x", "y")
       panels$density <- ggplot2::ggplot() +
         ggplot2::geom_point(
-          data = as.data.frame(umap_cells),
-          ggplot2::aes(x = UMAP1, y = UMAP2),
+          data = cell_df, ggplot2::aes(x = x, y = y),
           colour = "grey85", size = 0.3, alpha = 0.6
         ) +
         ggplot2::geom_point(
@@ -942,9 +958,16 @@ plot_doublet_scores.MarchRDataset <- function(
         ggplot2::scale_colour_gradientn(
           colours = palette_continuous("greyMagma"), name = "Density"
         ) +
-        ggplot2::ggtitle("Simulated Doublet Density") +
+        ggplot2::xlab(.format_axis_label(colnames(umap_cells)[1])) +
+        ggplot2::ylab(.format_axis_label(colnames(umap_cells)[2])) +
+        ggplot2::ggtitle("Simulated and LSI-Projected Density Overlayed") +
         theme_archr() +
-        ggplot2::theme(axis.title = ggplot2::element_blank())
+        ggplot2::theme(
+          axis.text.x = ggplot2::element_blank(),
+          axis.ticks.x = ggplot2::element_blank(),
+          axis.text.y = ggplot2::element_blank(),
+          axis.ticks.y = ggplot2::element_blank()
+        )
     }
   }
 
@@ -966,5 +989,286 @@ plot_doublet_scores.MarchRProject <- function(
   plot_doublet_scores(
     proj$datasets[[dataset_name]],
     plot = plot, verbose = verbose, ...
+  )
+}
+
+########################################################################
+# plot_fragment_length
+########################################################################
+
+#' Plot fragment size distribution
+#'
+#' Line plot of fragment lengths. Wraps \code{BPCells::plot_fragment_length()}.
+#'
+#' @param fragments (IterableFragments | MarchRDataset | MarchRProject) Fragment source.
+#' @param max_length (integer) Maximum fragment length to display. Default 500.
+#' @param style (character) \code{"ArchR"} for ArchR-style aesthetics or
+#'   \code{"BPCells"} for BPCells defaults. Default \code{"ArchR"}.
+#' @param title (character) Plot title. NULL auto-derives from dataset name.
+#'   Only used when \code{style = "ArchR"}.
+#' @param line_color (character) Line color when \code{style = "ArchR"}.
+#'   Default \code{"#1D3557"} (dark blue).
+#' @param dataset_name (character) Dataset name (MarchRProject only). Auto-selected if one.
+#' @param frags_name (character) Fragment name. Auto-selected if one.
+#' @param ... Additional arguments passed to \code{BPCells::plot_fragment_length()}.
+#' @return A ggplot2 object.
+#' @name plot_fragment_length
+#' @export
+plot_fragment_length <- function(
+  fragments,
+  max_length = 700L,
+  style = c("ArchR", "BPCells"),
+  title = NULL,
+  line_color = "#1D3557",
+  ...
+) {
+  UseMethod("plot_fragment_length")
+}
+
+#' @rdname plot_fragment_length
+#' @export
+plot_fragment_length.IterableFragments <- function(
+  fragments,
+  max_length = 700L,
+  style = c("ArchR", "BPCells"),
+  title = NULL,
+  line_color = "#1D3557",
+  ...
+) {
+  style <- match.arg(style)
+  if (style == "BPCells") {
+    return(BPCells::plot_fragment_length(fragments, max_length = max_length, ...))
+  }
+  if (is.null(title)) title <- ""
+
+  frag_data <- BPCells::plot_fragment_length(
+    fragments, max_length = max_length, return_data = TRUE, ...
+  )
+  total_frags <- sum(frag_data$count)
+  n_frags_m <- round(total_frags / 1e6, 1)
+  subtitle <- paste0(
+    "nFrags = ", n_frags_m, "M\n",
+    "Fragment Size Distribution"
+  )
+
+  frag_data %>%
+    dplyr::filter(length <= max_length) %>%
+    ggplot2::ggplot(ggplot2::aes(length, proportion)) +
+    ggplot2::geom_line(color = line_color, linewidth = 1) +
+    ggplot2::scale_x_continuous(expand = c(0, 0), limits = c(0, max_length)) +
+    ggplot2::scale_y_continuous(labels = scales::label_percent(suffix = ""),
+                                expand = ggplot2::expansion(mult = c(0, 0.1))) +
+    ggplot2::labs(
+      x = "Size of Fragments (bp)", y = "Fragments (%)",
+      title = title, subtitle = subtitle
+    ) +
+    ggplot2::theme(aspect.ratio = 1) +
+    theme_archr(legend_position = "bottom")
+}
+
+#' @rdname plot_fragment_length
+#' @export
+plot_fragment_length.MarchRDataset <- function(
+  fragments,
+  frags_name = character(0),
+  max_length = 700L,
+  style = c("ArchR", "BPCells"),
+  title = NULL,
+  line_color = "#1D3557",
+  ...
+) {
+  assert_for(fragments, "MarchRDataset")
+  frags_name <- select_fragment_name(fragments, frags_name)
+  if (is.null(title)) title <- frags_name
+  frags <- get_fragments(fragments, frags_name)
+  plot_fragment_length.IterableFragments(
+    frags, max_length = max_length, style = style,
+    title = title, line_color = line_color, ...
+  )
+}
+
+#' @rdname plot_fragment_length
+#' @export
+plot_fragment_length.MarchRProject <- function(
+  fragments,
+  dataset_name = character(0),
+  frags_name = character(0),
+  max_length = 700L,
+  style = c("ArchR", "BPCells"),
+  title = NULL,
+  line_color = "#1D3557",
+  ...
+) {
+  assert_for(fragments, "MarchRProject")
+  dataset_name <- select_dataset_name(fragments, dataset_name)
+  if (is.null(title)) title <- dataset_name
+  plot_fragment_length.MarchRDataset(
+    fragments$datasets[[dataset_name]], frags_name = frags_name,
+    max_length = max_length, style = style,
+    title = title, line_color = line_color, ...
+  )
+}
+
+########################################################################
+# plot_tss_scatter
+########################################################################
+
+# Build subtitle with QC stats matching ArchR's plotTSSEnrichment display
+# @noRd
+.tss_subtitle <- function(qc_df, min_frags, min_tss) {
+  n_pass <- sum(qc_df$nFrags >= min_frags & qc_df$TSSEnrichment >= min_tss)
+  med_frags <- stats::median(qc_df$nFrags)
+  med_tss <- round(stats::median(qc_df$TSSEnrichment), 2)
+  paste0(
+    "nCells Pass Filter = ", scales::comma(n_pass), "\n",
+    "Median Frags = ", scales::comma(med_frags), "\n",
+    "Median TSS Enrichment = ", med_tss
+  )
+}
+
+#' Plot TSS enrichment vs. fragment count
+#'
+#' Density scatter plot with log10(fragment count) on the x-axis and TSS
+#' enrichment on the y-axis. Useful for selecting high-quality cell barcodes.
+#'
+#' @param values (data.frame | MarchRDataset | MarchRProject) If a data frame,
+#'   must have columns \code{nFrags} and \code{TSSEnrichment}.
+#' @param min_frags (numeric) Minimum fragment count threshold line. Default 1000.
+#' @param min_tss (numeric) Minimum TSS enrichment threshold line. Default 10.
+#' @param style (character) \code{"ArchR"} for KDE density scatter with ArchR aesthetics
+#'   or \code{"BPCells"} for hex-binned scatter (BPCells default). Default \code{"ArchR"}.
+#' @param bins (integer) Number of hex bins when \code{style = "BPCells"}. Default 100.
+#' @param ... Additional arguments passed to \code{BPCells::plot_tss_scatter()} when
+#'   \code{style = "BPCells"}.
+#' @return A ggplot2 object.
+#' @name plot_tss_scatter
+#' @export
+plot_tss_scatter <- function(
+  values,
+  min_frags = 1000,
+  min_tss = 10,
+  style = c("ArchR", "BPCells"),
+  bins = 100L,
+  title = NULL,
+  ...
+) {
+  UseMethod("plot_tss_scatter")
+}
+
+#' @rdname plot_tss_scatter
+#' @export
+plot_tss_scatter.default <- function(
+  values,
+  min_frags = 1000,
+  min_tss = 10,
+  style = c("ArchR", "BPCells"),
+  bins = 100L,
+  title = NULL,
+  ...
+) {
+  style <- match.arg(style)
+  assert_for(min_frags, "numeric")
+  assert_for(min_tss, "numeric")
+  assertthat::assert_that(
+    all(c("nFrags", "TSSEnrichment") %in% colnames(values)),
+    msg = "values must have columns nFrags and TSSEnrichment"
+  )
+  if (is.null(title)) title <- ""
+
+  subtitle <- .tss_subtitle(values, min_frags, min_tss)
+
+  if (style == "BPCells") {
+    p <- BPCells::plot_tss_scatter(
+      values, min_frags = min_frags, min_tss = min_tss, bins = bins, ...
+    )
+    return(p + ggplot2::labs(title = title, subtitle = subtitle))
+  }
+
+  # ArchR-style KDE density scatter
+  if (!requireNamespace("MASS", quietly = TRUE)) {
+    rlang::abort(
+      'style = "ArchR" requires the MASS package. Install with install.packages("MASS").'
+    )
+  }
+
+  log_frags <- log10(values$nFrags)
+  tss <- values$TSSEnrichment
+  dens <- .kde2d_point_density(log_frags, tss)
+
+  df <- data.frame(log_frags = log_frags, tss = tss, density = dens)
+  df <- df[order(df$density), ]
+
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = log_frags, y = tss, color = density)) +
+    ggplot2::geom_point(size = 1, alpha = 0.8) +
+    ggplot2::scale_color_gradientn(
+      colors = palette_continuous("sambaNight"), name = "Density"
+    )
+
+  if (!is.null(min_frags)) {
+    p <- p + ggplot2::geom_vline(xintercept = log10(min_frags), linetype = "dashed")
+  }
+  if (!is.null(min_tss)) {
+    p <- p + ggplot2::geom_hline(yintercept = min_tss, linetype = "dashed")
+  }
+
+  p + ggplot2::scale_x_continuous(
+    limits = c(2.5, 5.0), breaks = seq(2.5, 5.0, by = 0.5),
+    labels = function(x) sprintf("%.1f", x), expand = c(0, 0)
+  ) +
+    ggplot2::scale_y_continuous(
+      limits = c(0, max(tss, na.rm = TRUE) * 1.05), expand = c(0, 0)
+    ) +
+    ggplot2::labs(
+      x = "Log 10 (Unique Fragments)", y = "TSS Enrichment",
+      title = title, subtitle = subtitle
+    ) +
+    ggplot2::theme(aspect.ratio = 1) +
+    theme_archr(legend_position = "bottom")
+}
+
+#' @rdname plot_tss_scatter
+#' @param frags_name (character) Name of fragments to plot. Auto-selected if only one.
+#' @export
+plot_tss_scatter.MarchRDataset <- function(
+  values,
+  frags_name = character(0),
+  min_frags = 1000,
+  min_tss = 10,
+  style = c("ArchR", "BPCells"),
+  bins = 100L,
+  title = NULL,
+  ...
+) {
+  assert_for(values, "MarchRDataset")
+  frags_name <- select_fragment_name(values, frags_name)
+  if (is.null(title)) title <- frags_name
+  qc_frags <- get_fragment_qc(values, frags_name)
+  plot_tss_scatter.default(
+    qc_frags, min_frags = min_frags, min_tss = min_tss,
+    style = style, bins = bins, title = title, ...
+  )
+}
+
+#' @rdname plot_tss_scatter
+#' @param dataset_name (character) Name of dataset. Auto-selected if only one.
+#' @export
+plot_tss_scatter.MarchRProject <- function(
+  values,
+  dataset_name = character(0),
+  frags_name = character(0),
+  min_frags = 1000,
+  min_tss = 10,
+  style = c("ArchR", "BPCells"),
+  bins = 100L,
+  title = NULL,
+  ...
+) {
+  assert_for(values, "MarchRProject")
+  dataset_name <- select_dataset_name(values, dataset_name)
+  if (is.null(title)) title <- dataset_name
+  plot_tss_scatter.MarchRDataset(
+    values$datasets[[dataset_name]], frags_name = frags_name,
+    min_frags = min_frags, min_tss = min_tss,
+    style = style, bins = bins, title = title, ...
   )
 }

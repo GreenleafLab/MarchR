@@ -297,3 +297,29 @@ test_that("plot_embedding sample_cells reduces point count", {
   p <- plot_embedding(clusters, emb, sample_cells = 20)
   expect_equal(nrow(p$data), 20)
 })
+
+test_that("plot_tss_scatter returns ggplot for BPCells style", {
+  qc_df <- data.frame(
+    nFrags = c(500, 1500, 3000, 5000, 10000),
+    TSSEnrichment = c(2, 8, 12, 15, 20)
+  )
+  p <- plot_tss_scatter(qc_df, min_frags = 1000, min_tss = 10, style = "BPCells")
+  expect_s3_class(p, "gg")
+})
+
+test_that("plot_tss_scatter returns ggplot for ArchR style", {
+  skip_if_not_installed("MASS")
+  qc_df <- data.frame(
+    nFrags = sample(500:20000, 200),
+    TSSEnrichment = runif(200, 1, 30)
+  )
+  p <- plot_tss_scatter(qc_df, min_frags = 1000, min_tss = 10, style = "ArchR")
+  expect_s3_class(p, "gg")
+  expect_equal(p$labels$x, "Log 10 (Unique Fragments)")
+  expect_equal(p$labels$y, "TSS Enrichment")
+})
+
+test_that("plot_tss_scatter validates input columns", {
+  bad_df <- data.frame(a = 1, b = 2)
+  expect_error(plot_tss_scatter(bad_df), "nFrags")
+})
