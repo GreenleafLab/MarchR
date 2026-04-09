@@ -1045,7 +1045,7 @@ plot_fragment_length.IterableFragments <- function(
     fragments, max_length = max_length, return_data = TRUE, ...
   )
   total_frags <- sum(frag_data$count)
-  n_frags_m <- round(total_frags / 1e6, 1)
+  n_frags_m <- round(total_frags / 1e6, 2)
   subtitle <- paste0(
     "nFrags = ", n_frags_m, "M\n",
     "Fragment Size Distribution"
