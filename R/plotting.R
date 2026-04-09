@@ -23,8 +23,9 @@ theme_archr <- function(
   base_rect_size = 0.5,
   plot_margin_cm = 1,
   legend_position = "bottom",
-  legend_text_size = 10,
+  legend_text_size = 8,
   axis_tick_cm = 0.1,
+  aspect_ratio = NULL,
   color = "black",
   text_family = "sans"
 ) {
@@ -51,6 +52,7 @@ theme_archr <- function(
       legend.text = ggplot2::element_text(color = color, size = legend_text_size),
       legend.box.background = ggplot2::element_rect(color = NA),
       legend.position = legend_position,
+      aspect.ratio = aspect_ratio,
       strip.text = ggplot2::element_text(size = base_size, color = "black")
     )
 }
@@ -93,7 +95,7 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
 #   If character(0), auto-detects from available embedding columns.
 # @return N x 2 matrix with column names (e.g. "UMAP_1", "UMAP_2").
 # @noRd
-.resolve_embedding <- function(cell_meta, embedding_name = character(0)) {
+.fetch_embedding <- function(cell_meta, embedding_name = character(0)) {
   known_prefixes <- c("UMAP", "TSNE")
 
   if (length(embedding_name) == 0 || identical(embedding_name, "")) {
@@ -108,7 +110,7 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
     }
     if (length(available) > 1) {
       rlang::abort(sprintf(
-        "Multiple embeddings found: %s. Specify embedding_name explicitly.",
+        "Multiple embeddings found: %s. Specify embedding explicitly.",
         paste(available, collapse = ", ")
       ))
     }
@@ -204,7 +206,8 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
 
 # 16-angle halo text labels at cluster centers (ArchR style)
 # @noRd
-.halo_labels <- function(gg, df_means, label_size = 3, bg_color = "white", bg_width = 1) {
+.halo_labels <- function(gg, df_means, label_size, fg_color = "black",
+                         bg_color = "white", bg_width = 1) {
   x_range <- diff(range(gg$data$x, na.rm = TRUE))
   y_range <- diff(range(gg$data$y, na.rm = TRUE))
   xo <- bg_width * x_range / 300
@@ -224,8 +227,8 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
 
   gg <- gg + ggplot2::geom_text(
     data = df_means,
-    ggplot2::aes(x = x, y = y, color = color, label = label),
-    size = label_size, show.legend = FALSE
+    ggplot2::aes(x = x, y = y, label = label),
+    size = label_size, color = fg_color, fontface = "bold", show.legend = FALSE
   )
   gg
 }
@@ -382,7 +385,7 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 #' @param extend (numeric) Axis range extension factor. Default 0.05.
 #' @param legend_position (character) Legend position. Default \code{"bottom"}.
 #' @param legend_text_size (numeric) Legend text size. Default 5.
-#' @param color_title (character) Legend title. NULL for auto.
+#' @param legend_title (character) Legend title. NULL for auto.
 #' @param verbose (logical) Print progress. Default TRUE.
 #' @param ... Additional arguments (unused).
 #' @return A ggplot object, or named list of ggplot objects for multiple features.
@@ -422,7 +425,7 @@ plot_embedding.default <- function(
   highlight_cells = NULL,
   sample_cells = NULL,
   label_means = TRUE,
-  label_size = 3,
+  label_size = 4,
   label_as_factors = TRUE,
   bg_color = "white",
   bg_width = 1,
@@ -434,7 +437,7 @@ plot_embedding.default <- function(
   extend = 0.05,
   legend_position = "bottom",
   legend_text_size = 5,
-  color_title = NULL,
+  legend_title = NULL,
   verbose = TRUE,
   ...
 ) {
@@ -483,7 +486,7 @@ plot_embedding.default <- function(
         keep_axis = keep_axis, base_size = base_size,
         title = feat, xlabel = xlabel, ylabel = ylabel,
         extend = extend, legend_position = legend_position,
-        legend_text_size = legend_text_size, color_title = color_title,
+        legend_text_size = legend_text_size, legend_title = legend_title,
         verbose = verbose, ...
       )
     })
@@ -558,7 +561,7 @@ plot_embedding.default <- function(
     names(pal) <- real_lvls
     if ("Non.Highlighted" %in% lvls) pal[["Non.Highlighted"]] <- "lightgrey"
 
-    if (is.null(color_title)) color_title <- ""
+    if (is.null(legend_title)) legend_title <- ""
 
     # ArchR-style numbered factor labels ("1-A", "2-B")
     if (label_as_factors) {
@@ -578,15 +581,14 @@ plot_embedding.default <- function(
           override.aes = list(size = 3, shape = 15)
         )
       ) +
-      ggplot2::labs(color = color_title)
+      ggplot2::labs(color = legend_title)
 
     if (label_means) {
-      df_means <- do.call(rbind, lapply(lvls, function(lv) {
-        sub <- df[df$color == lv, , drop = FALSE]
+      df_means <- do.call(rbind, lapply(seq_along(lvls), function(i) {
+        sub <- df[df$color == lvls[i], , drop = FALSE]
         data.frame(
           x = median(sub$x, na.rm = TRUE), y = median(sub$y, na.rm = TRUE),
-          color = factor(lv, levels = lvls), label = lv,
-          stringsAsFactors = FALSE
+          label = as.character(i), stringsAsFactors = FALSE
         )
       }))
       gg <- .halo_labels(gg, df_means, label_size = label_size,
@@ -594,25 +596,25 @@ plot_embedding.default <- function(
     }
 
   } else if (plot_as == "hexplot") {
-    if (is.null(color_title)) color_title <- "value"
+    if (is.null(legend_title)) legend_title <- "value"
     hex_limits <- quantile(color_data$values, hex_cut, na.rm = TRUE, names = FALSE)
 
     gg <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, z = color)) +
       ggplot2::stat_summary_hex(fun = hex_fun, bins = hex_bins, color = NA) +
       ggplot2::scale_fill_gradientn(
         colors = colors_continuous, limits = hex_limits,
-        oob = scales::squish, name = color_title
+        oob = scales::squish, name = legend_title
       )
 
   } else {
-    if (is.null(color_title)) color_title <- "value"
+    if (is.null(legend_title)) legend_title <- "value"
     gg <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, color = color)) +
       .point_geom(size = size, alpha = alpha, rastr = rastr,
                   raster_px = raster_px) +
       ggplot2::scale_color_gradientn(
         colors = colors_continuous, limits = c(0, 1),
         breaks = c(0, 1), labels = color_data$scale_labels,
-        na.value = "lightgrey", name = color_title
+        na.value = "lightgrey", name = legend_title
       )
   }
 
@@ -643,15 +645,16 @@ plot_embedding.default <- function(
 ########################################################################
 
 #' @rdname plot_embedding
-#' @param embedding_name (character) Embedding name. Auto-selected if one exists.
+#' @param embedding (character) Embedding prefix (e.g. \code{"UMAP"}, \code{"tSNE"}).
+#'   Default \code{"UMAP"}.
 #' @param color_by (character) \code{"cell_metadata"} or matrix assay name.
-#' @param name (character) Column or feature name(s) to color by.
+#' @param col_name (character) Column or feature name(s) to color by. Default \code{"clusters"}.
 #' @export
 plot_embedding.MarchRProject <- function(
   x,
-  embedding_name = character(0),
+  embedding = "UMAP",
   color_by = "cell_metadata",
-  name = "Clusters",
+  col_name = "clusters",
   colors_discrete = palette_discrete("stallion"),
   colors_continuous = palette_continuous("solarExtra"),
   plot_as = NULL,
@@ -668,7 +671,7 @@ plot_embedding.MarchRProject <- function(
   highlight_cells = NULL,
   sample_cells = NULL,
   label_means = TRUE,
-  label_size = 3,
+  label_size = 4,
   label_as_factors = TRUE,
   bg_color = "white",
   bg_width = 1,
@@ -680,7 +683,7 @@ plot_embedding.MarchRProject <- function(
   extend = 0.05,
   legend_position = "bottom",
   legend_text_size = 5,
-  color_title = NULL,
+  legend_title = NULL,
   verbose = TRUE,
   ...
 ) {
@@ -688,22 +691,22 @@ plot_embedding.MarchRProject <- function(
   assert_that(inherits(proj, "MarchRProject"))
 
   cell_meta <- get_cell_metadata(proj)
-  embedding <- .resolve_embedding(cell_meta, embedding_name)
+  emb_mat <- .fetch_embedding(cell_meta, embedding)
 
   # Resolve color source
   if (color_by == "cell_metadata") {
-    if (!name[1] %in% colnames(cell_meta)) {
-      rlang::abort(sprintf("Column '%s' not found in cell metadata.", name[1]))
+    if (!col_name[1] %in% colnames(cell_meta)) {
+      rlang::abort(sprintf("Column '%s' not found in cell metadata.", col_name[1]))
     }
-    source_data <- cell_meta[[name[1]]]
-    emb_prefix <- gsub("_\\d+$", "", colnames(embedding)[1])
-    if (is.null(title)) title <- paste0(emb_prefix, " of ", name[1])
+    source_data <- cell_meta[[col_name[1]]]
+    emb_prefix <- gsub("_\\d+$", "", colnames(emb_mat)[1])
+    if (is.null(title)) title <- paste0(emb_prefix, " of ", col_name[1])
   } else {
     # Matrix assay source: retrieve concatenated features-by-cells matrix
     mat <- proj[[color_by]]
     if (is.null(mat)) rlang::abort(sprintf("Assay '%s' not found.", color_by))
-    available <- intersect(name, rownames(mat))
-    missing_features <- setdiff(name, available)
+    available <- intersect(col_name, rownames(mat))
+    missing_features <- setdiff(col_name, available)
     if (length(missing_features) > 0) {
       rlang::warn(sprintf(
         "Features not found in %s: %s", color_by, paste(missing_features, collapse = ", ")
@@ -712,13 +715,13 @@ plot_embedding.MarchRProject <- function(
     if (length(available) == 0) rlang::abort("None of the requested features found.")
     source_data <- mat[available, , drop = FALSE]
     if (is.null(title) && length(available) == 1) {
-      emb_prefix <- gsub("_\\d+$", "", colnames(embedding)[1])
+      emb_prefix <- gsub("_\\d+$", "", colnames(emb_mat)[1])
       title <- paste0(emb_prefix, " of ", available[1])
     }
   }
 
   plot_embedding.default(
-    x = source_data, embedding = embedding,
+    x = source_data, embedding = emb_mat,
     features = if (color_by != "cell_metadata") available else NULL,
     colors_discrete = colors_discrete, colors_continuous = colors_continuous,
     plot_as = plot_as, hex_bins = hex_bins, hex_fun = hex_fun,
@@ -732,7 +735,7 @@ plot_embedding.MarchRProject <- function(
     keep_axis = keep_axis, base_size = base_size,
     title = title, xlabel = xlabel, ylabel = ylabel,
     extend = extend, legend_position = legend_position,
-    legend_text_size = legend_text_size, color_title = color_title,
+    legend_text_size = legend_text_size, legend_title = legend_title,
     verbose = verbose, ...
   )
 }
@@ -749,7 +752,7 @@ plot_embedding.MarchRProject <- function(
 #'
 #' @param proj (MarchRProject) Project with embeddings and gene scores.
 #' @param genes (character) Gene names to plot.
-#' @param embedding_name (character) Embedding name. Auto-selected if one exists.
+#' @param embedding (character) Embedding prefix. Default \code{"UMAP"}.
 #' @param assay_name (character) Gene score assay. Default \code{"GeneScoreMatrix"}.
 #' @param impute (logical) Apply MAGIC imputation if weights available. Default TRUE.
 #' @param log_transform (logical) Apply \code{log2(x + 1)}. Default TRUE.
@@ -778,7 +781,7 @@ plot_gene_scores <- function(proj, ...) {
 plot_gene_scores.MarchRProject <- function(
   proj,
   genes,
-  embedding_name = character(0),
+  embedding = "UMAP",
   assay_name = "GeneScoreMatrix",
   impute = TRUE,
   log_transform = TRUE,
@@ -794,7 +797,7 @@ plot_gene_scores.MarchRProject <- function(
 
   # Resolve embedding
   cell_meta <- get_cell_metadata(proj)
-  embedding <- .resolve_embedding(cell_meta, embedding_name)
+  emb_mat <- .fetch_embedding(cell_meta, embedding)
 
   # Validate genes
   gene_score_mat <- proj[[assay_name]]
@@ -830,7 +833,7 @@ plot_gene_scores.MarchRProject <- function(
   dot_args <- list(...)
   defaults <- list(
     colors_continuous = palette_continuous("blueYellow"),
-    color_title = if (log_transform) "log2(score + 1)" else "Score"
+    legend_title = if (log_transform) "log2(score + 1)" else "Score"
   )
   for (nm in names(defaults)) {
     if (is.null(dot_args[[nm]])) dot_args[[nm]] <- defaults[[nm]]
@@ -838,7 +841,7 @@ plot_gene_scores.MarchRProject <- function(
 
   plots <- lapply(available_genes, function(gene) {
     do.call(plot_embedding.default, c(
-      list(x = mat[gene, ], embedding = embedding, title = gene),
+      list(x = mat[gene, ], embedding = emb_mat, title = gene),
       dot_args
     ))
   })
@@ -917,14 +920,14 @@ plot_doublet_scores.MarchRDataset <- function(
   if ("enrichment" %in% plot) {
     panels$enrichment <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_enrichment, embedding = umap_cells,
-           title = "Simulated Doublet Enrichment over Expectation", color_title = "Enrichment (Quantile)"),
+           title = "Simulated Doublet Enrichment", legend_title = "Enrichment (Quantile)"),
       dot_args
     ))
   }
   if ("score" %in% plot) {
     panels$score <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_score, embedding = umap_cells,
-           title = "Doublet Score [-log10(P-adj)]", color_title = "Score (Quantile)"),
+           title = "Doublet Score [-log10(P-adj)]", legend_title = "Score (Quantile)"),
       dot_args
     ))
   }
@@ -960,8 +963,9 @@ plot_doublet_scores.MarchRDataset <- function(
         ) +
         ggplot2::xlab(.format_axis_label(colnames(umap_cells)[1])) +
         ggplot2::ylab(.format_axis_label(colnames(umap_cells)[2])) +
-        ggplot2::ggtitle("Simulated and LSI-Projected Density Overlayed") +
-        theme_archr() +
+        ggplot2::ggtitle("Doublet Density Overlayed") +
+        theme_archr(base_size = dot_args$base_size %||% 10,
+                    legend_text_size = dot_args$legend_text_size %||% 5) +
         ggplot2::theme(
           axis.text.x = ggplot2::element_blank(),
           axis.ticks.x = ggplot2::element_blank(),
@@ -1062,8 +1066,7 @@ plot_fragment_length.IterableFragments <- function(
       x = "Size of Fragments (bp)", y = "Fragments (%)",
       title = title, subtitle = subtitle
     ) +
-    ggplot2::theme(aspect.ratio = 1) +
-    theme_archr(legend_position = "bottom")
+    theme_archr(legend_position = "bottom", aspect_ratio = 1)
 }
 
 #' @rdname plot_fragment_length
@@ -1115,17 +1118,6 @@ plot_fragment_length.MarchRProject <- function(
 
 # Build subtitle with QC stats matching ArchR's plotTSSEnrichment display
 # @noRd
-.tss_subtitle <- function(qc_df, min_frags, min_tss) {
-  n_pass <- sum(qc_df$nFrags >= min_frags & qc_df$TSSEnrichment >= min_tss)
-  med_frags <- stats::median(qc_df$nFrags)
-  med_tss <- round(stats::median(qc_df$TSSEnrichment), 2)
-  paste0(
-    "nCells Pass Filter = ", scales::comma(n_pass), "\n",
-    "Median Frags = ", scales::comma(med_frags), "\n",
-    "Median TSS Enrichment = ", med_tss
-  )
-}
-
 #' Plot TSS enrichment vs. fragment count
 #'
 #' Density scatter plot with log10(fragment count) on the x-axis and TSS
@@ -1163,6 +1155,8 @@ plot_tss_scatter.default <- function(
   min_tss = 10,
   style = c("ArchR", "BPCells"),
   bins = 100L,
+  xlim = c(2.5, 5.0),
+  ylim = NULL,
   title = NULL,
   ...
 ) {
@@ -1175,7 +1169,12 @@ plot_tss_scatter.default <- function(
   )
   if (is.null(title)) title <- ""
 
-  subtitle <- .tss_subtitle(values, min_frags, min_tss)
+  n_pass <- sum(values$nFrags >= min_frags & values$TSSEnrichment >= min_tss)
+  subtitle <- paste0(
+    "nCells Pass Filter = ", scales::comma(n_pass), "\n",
+    "Median Frags = ", scales::comma(stats::median(values$nFrags)), "\n",
+    "Median TSS Enrichment = ", round(stats::median(values$TSSEnrichment), 2)
+  )
 
   if (style == "BPCells") {
     p <- BPCells::plot_tss_scatter(
@@ -1201,7 +1200,8 @@ plot_tss_scatter.default <- function(
   p <- ggplot2::ggplot(df, ggplot2::aes(x = log_frags, y = tss, color = density)) +
     ggplot2::geom_point(size = 1, alpha = 0.8) +
     ggplot2::scale_color_gradientn(
-      colors = palette_continuous("sambaNight"), name = "Density"
+      colors = palette_continuous("sambaNight"), name = "Density",
+      labels = function(x) sprintf("%.2f", x)
     )
 
   if (!is.null(min_frags)) {
@@ -1211,19 +1211,19 @@ plot_tss_scatter.default <- function(
     p <- p + ggplot2::geom_hline(yintercept = min_tss, linetype = "dashed")
   }
 
+  if (is.null(ylim)) ylim <- c(0, max(tss, na.rm = TRUE) * 1.05)
+
   p + ggplot2::scale_x_continuous(
-    limits = c(2.5, 5.0), breaks = seq(2.5, 5.0, by = 0.5),
+    breaks = seq(xlim[1], xlim[2], by = 0.5),
     labels = function(x) sprintf("%.1f", x), expand = c(0, 0)
   ) +
-    ggplot2::scale_y_continuous(
-      limits = c(0, max(tss, na.rm = TRUE) * 1.05), expand = c(0, 0)
-    ) +
+    ggplot2::scale_y_continuous(expand = c(0, 0)) +
+    ggplot2::coord_cartesian(xlim = xlim, ylim = ylim) +
     ggplot2::labs(
       x = "Log 10 (Unique Fragments)", y = "TSS Enrichment",
       title = title, subtitle = subtitle
     ) +
-    ggplot2::theme(aspect.ratio = 1) +
-    theme_archr(legend_position = "bottom")
+    theme_archr(legend_position = "bottom", aspect_ratio = 1)
 }
 
 #' @rdname plot_tss_scatter
@@ -1236,6 +1236,8 @@ plot_tss_scatter.MarchRDataset <- function(
   min_tss = 10,
   style = c("ArchR", "BPCells"),
   bins = 100L,
+  xlim = c(2.5, 5.0),
+  ylim = NULL,
   title = NULL,
   ...
 ) {
@@ -1245,7 +1247,8 @@ plot_tss_scatter.MarchRDataset <- function(
   qc_frags <- get_fragment_qc(values, frags_name)
   plot_tss_scatter.default(
     qc_frags, min_frags = min_frags, min_tss = min_tss,
-    style = style, bins = bins, title = title, ...
+    style = style, bins = bins, xlim = xlim, ylim = ylim,
+    title = title, ...
   )
 }
 
@@ -1260,6 +1263,8 @@ plot_tss_scatter.MarchRProject <- function(
   min_tss = 10,
   style = c("ArchR", "BPCells"),
   bins = 100L,
+  xlim = c(2.5, 5.0),
+  ylim = NULL,
   title = NULL,
   ...
 ) {
@@ -1269,6 +1274,7 @@ plot_tss_scatter.MarchRProject <- function(
   plot_tss_scatter.MarchRDataset(
     values$datasets[[dataset_name]], frags_name = frags_name,
     min_frags = min_frags, min_tss = min_tss,
-    style = style, bins = bins, title = title, ...
+    style = style, bins = bins, xlim = xlim, ylim = ylim,
+    title = title, ...
   )
 }
