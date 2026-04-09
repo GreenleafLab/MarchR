@@ -388,7 +388,7 @@ select_features_binned_dispersion.default <- function(
 #' @param filter_quantile (numeric) Quantile threshold for removing universal-open
 #'   outlier features. Features above this quantile by mean accessibility are excluded
 #'   before selecting the top \code{num_feats}. Default \code{0.995} removes the top
-#'   0.5\%, matching ArchR's \code{filterQuantile}.
+#'   0.5%%, matching ArchR's \code{filterQuantile}.
 #' @export
 select_features_top <- function(
   mat,

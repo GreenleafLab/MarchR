@@ -414,9 +414,8 @@ add_marker_features.MarchRProject <- function(
     k_use <- min(k, length(bg_names_pool))
     if (k_use < 1) return(list(fg_cells = fg_names, bg_cells = character(0)))
 
-    # Strip rownames to avoid BPCells knn bug when data/query differ in size
-    bg_bias <- unname(bias_mat_q[bg_names_pool, , drop = FALSE])
-    fg_bias <- unname(bias_mat_q[fg_names, , drop = FALSE])
+    bg_bias <- bias_mat_q[bg_names_pool, , drop = FALSE]
+    fg_bias <- bias_mat_q[fg_names, , drop = FALSE]
     knn_idx <- knn_method(data = bg_bias, query = fg_bias)$idx
 
     # Walk foreground cells in random order, picking one bias-matched

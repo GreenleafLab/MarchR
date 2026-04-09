@@ -62,7 +62,7 @@ For example, pass \code{normalize_log()} or \code{normalize_tfidf()}.}
 \item{filter_quantile}{(numeric) Quantile threshold for removing universal-open
 outlier features. Features above this quantile by mean accessibility are excluded
 before selecting the top \code{num_feats}. Default \code{0.995} removes the top
-0.5\\%, matching ArchR's \code{filterQuantile}.}
+0.5\%\%, matching ArchR's \code{filterQuantile}.}
 }
 \value{
 Return a dataframe with the following columns:
