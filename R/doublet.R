@@ -649,9 +649,6 @@ score_doublets.default <- function(
 
   .run_knn <- function(cells_embed, doublets_embed, knn_method) {
 
-    rownames(cells_embed) <- NULL
-    rownames(doublets_embed) <- NULL
-
     n_cells <- nrow(cells_embed)
 
     # Match ArchR: data = real cells, query = simulated doublets.
