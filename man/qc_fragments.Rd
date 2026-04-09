@@ -81,7 +81,7 @@ from the project genome if they have been previously set using \code{\link{set_g
 and \code{\link{set_blacklist}}.
 
 The QC metrics include per-cell statistics such as fragment counts and TSS enrichment,
-which can be visualized using \code{\link{plot_tss}} to assess the filtering thresholds.
+which can be visualized using \code{\link{plot_tss_scatter}} to assess the filtering thresholds.
 }
 \examples{
 \dontrun{
@@ -118,14 +118,14 @@ qc_metrics <- get_fragment_qc(project_qc, dataset_name = "dataset_1", frags_name
 head(qc_metrics)
 
 # Plot TSS enrichment vs fragment count
-plot_tss(qc_metrics)
+plot_tss_scatter(qc_metrics)
 }
 
 }
 \seealso{
 \code{\link{run_fragment_qc}} for the underlying QC function
 \code{\link{get_fragment_qc}} for retrieving stored QC metrics
-\code{\link{plot_tss}} for visualizing fragment QC distributions
+\code{\link{plot_tss_scatter}} for visualizing fragment QC distributions
 \code{\link{set_gene_annotations}} for setting project gene annotations
 \code{\link{set_blacklist}} for setting project blacklist
 }
