@@ -10,7 +10,7 @@ plot_gene_scores(proj, ...)
 \method{plot_gene_scores}{MarchRProject}(
   proj,
   genes,
-  embedding_name = character(0),
+  embedding = "UMAP",
   assay_name = "GeneScoreMatrix",
   impute = TRUE,
   log_transform = TRUE,
@@ -27,7 +27,7 @@ plot_gene_scores(proj, ...)
 
 \item{genes}{(character) Gene names to plot.}
 
-\item{embedding_name}{(character) Embedding name. Auto-selected if one exists.}
+\item{embedding}{(character) Embedding prefix. Default \code{"UMAP"}.}
 
 \item{assay_name}{(character) Gene score assay. Default \code{"GeneScoreMatrix"}.}
 

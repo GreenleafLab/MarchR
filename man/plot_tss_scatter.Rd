@@ -23,6 +23,8 @@ plot_tss_scatter(
   min_tss = 10,
   style = c("ArchR", "BPCells"),
   bins = 100L,
+  xlim = c(2.5, 5),
+  ylim = NULL,
   title = NULL,
   ...
 )
@@ -34,6 +36,8 @@ plot_tss_scatter(
   min_tss = 10,
   style = c("ArchR", "BPCells"),
   bins = 100L,
+  xlim = c(2.5, 5),
+  ylim = NULL,
   title = NULL,
   ...
 )
@@ -46,6 +50,8 @@ plot_tss_scatter(
   min_tss = 10,
   style = c("ArchR", "BPCells"),
   bins = 100L,
+  xlim = c(2.5, 5),
+  ylim = NULL,
   title = NULL,
   ...
 )

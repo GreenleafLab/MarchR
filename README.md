@@ -6,82 +6,74 @@
 
 ## Multi-Assay Multi-Dataset Disk-Backed Analysis
 
-MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of [BPCells](https://github.com/bnprks/BPCells). It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.
+MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of [BPCells](https://github.com/bnprks/BPCells).  It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.
 
 ### Key Features
 
-- **Disk-backed storage**: Handle datasets larger than memory using BPCells
-- **Multi-assay support**: Integrate gene expression, ATAC-seq, and other omics data
-- **Project-level organization**: Manage multiple related datasets together
-- **Cell alignment**: Ensure consistent cell identities across matrices and fragments
-- **Quality control**: Built-in QC metrics for matrices and fragments
-- **Dimensionality reduction**: LSI, Iterative LSI, and Harmony integration
-- **Feature selection**: Multiple strategies for identifying informative features
+- **Disk-backed storage**: Handle datasets larger than memory using BPCells' on-disk matrix and fragment backends
+- **Multi-assay support**: Integrate gene expression, ATAC-seq, and other omics data within a unified project
+- **Quality control**: Built-in QC for matrices (read depth, feature prevalence) and fragments (TSS enrichment, fragment size)
+- **Dimensionality reduction**: LSI, Iterative LSI, and PCA with projection support for new data
+- **Clustering**: Graph-based clustering with outlier reassignment and cluster merging
+- **Marker detection**: Differential marker testing with bias-matched background selection
+- **Peak calling**: Pseudobulk reproducible peak sets with MACS2 integration
+- **Doublet detection**: Simulation-based doublet scoring with filtering
+- **Imputation**: MAGIC diffusion-based imputation for smoothing sparse signals
+- **Batch correction**: Harmony integration for multi-sample experiments
+- **Visualization**: Embedding plots, marker heatmaps, genome browser tracks, TSS profiles, and ArchR-style themes
 
 ### Installation
 
 Install the development version from GitHub:
 
-```
-# Install MarchR
+```r
 remotes::install_github("GreenleafLab/MarchR")
 ```
 
 ### Quick Start
 
 ```r
-library(dplyr)
 library(MarchR)
 
-
-# Create a new MarchR project
-project <- MarchRProject()
-
-# Add a genome to the project
-project <- project %>% 
-  set_gene_annotations() %>% 
-  set_blacklist() %>% 
+# Create a project with genome annotations
+proj <- MarchRProject() %>%
+  set_gene_annotations() %>%
+  set_blacklist() %>%
   set_chrom_sizes()
 
-# Add matrices and fragments to datasets
+# Add matrices and fragments
 rna_mat <- get_demo_mat(filter_qc = FALSE, subset = FALSE)
 frags <- get_demo_frags(filter_qc = FALSE, subset = FALSE)
-project <- project %>%
+proj <- proj %>%
   add_matrix(rna_mat, dataset_name = "pbmc", mat_name = "RNA") %>%
   add_fragments(frags, dataset_name = "pbmc", frags_name = "ATAC")
 
-# Run quality control
-project <- project %>%
-  qc_matrix() %>%
-  qc_fragments() %>% 
+# Fragment QC plots
+proj <- qc_fragments(proj) %>%
   align_cells()
+plot_tss_scatter(proj) + plot_fragment_length(proj)
 
-# Perform dimensionality reduction
-project <- project %>%
-  LSI(dataset_name = "pbmc", assay_name = "RNA", output_assay_name = "LSI")
-# Get clusters
-clusts <- BPCells::cluster_cells_graph(as.matrix(t(project[["LSI",]])))
+# Dimensionality reduction and clustering
+proj <- LSI(proj, dataset_name = "pbmc", assay_name = "RNA") %>%
+  add_umap() %>%
+  add_clusters()
 
-# Add cell metadata to project
-project <- project %>% add_cell_metadata_col(clusts, "RNA_Clusts", dataset_name = "pbmc")
-
-head(get_cell_metadata(project, dataset_names = "pbmc", add_dataset_column = FALSE))
-
-# Visualize project structure
-project
+# Visualize clusters and project structure
+plot_embedding(proj, col_name = "clusters", size=1)
+print(proj)
 ```
 
 ### Core Architecture
 
 MarchR is built around three main classes:
 
-- **`MarchRProject`**: Top-level container for multiple datasets
-- **`MarchRDataset`**: Single dataset containing aligned matrices, fragments, and metadata  
-- **`Genome`**: Reference genome information and annotations
+- **`MarchRProject`**: Top-level container managing multiple datasets, genome annotations, dimensionality reductions, and analysis results
+- **`MarchRDataset`**: Single dataset containing aligned matrices, fragments, cell metadata, QC results, and doublet scores
+- **`Genome`**: Reference genome information - chromosome sizes, gene/transcript annotations, blacklist regions
 
 ### Documentation
 
-- [Getting Started Tutorial](articles/marchr_pbmc3k.html)
+- [Getting Started Tutorial](articles/marchr_pbmc3k.html) - Full PBMC 3k workflow
 - [Function Reference](reference/index.html)
 - [GitHub Repository](https://github.com/GreenleafLab/MarchR)
 
@@ -90,6 +82,6 @@ MarchR is built around three main classes:
 If you use MarchR in your research, please cite:
 
 ```
-Abdi, I. (2025). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis. 
+Abdi, I. (2025). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.
 R package version 0.0.1. https://github.com/GreenleafLab/MarchR
 ```

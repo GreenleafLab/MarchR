@@ -28,7 +28,7 @@ plot_embedding(x, ...)
   highlight_cells = NULL,
   sample_cells = NULL,
   label_means = TRUE,
-  label_size = 3,
+  label_size = 4,
   label_as_factors = TRUE,
   bg_color = "white",
   bg_width = 1,
@@ -40,16 +40,16 @@ plot_embedding(x, ...)
   extend = 0.05,
   legend_position = "bottom",
   legend_text_size = 5,
-  color_title = NULL,
+  legend_title = NULL,
   verbose = TRUE,
   ...
 )
 
 \method{plot_embedding}{MarchRProject}(
   x,
-  embedding_name = character(0),
+  embedding = "UMAP",
   color_by = "cell_metadata",
-  name = "Clusters",
+  col_name = "clusters",
   colors_discrete = palette_discrete("stallion"),
   colors_continuous = palette_continuous("solarExtra"),
   plot_as = NULL,
@@ -66,7 +66,7 @@ plot_embedding(x, ...)
   highlight_cells = NULL,
   sample_cells = NULL,
   label_means = TRUE,
-  label_size = 3,
+  label_size = 4,
   label_as_factors = TRUE,
   bg_color = "white",
   bg_width = 1,
@@ -78,7 +78,7 @@ plot_embedding(x, ...)
   extend = 0.05,
   legend_position = "bottom",
   legend_text_size = 5,
-  color_title = NULL,
+  legend_title = NULL,
   verbose = TRUE,
   ...
 )
@@ -89,7 +89,8 @@ character/factor for discrete, or features-by-cells matrix (with \code{features}
 
 \item{...}{Additional arguments (unused).}
 
-\item{embedding}{(matrix) N x 2 coordinate matrix.}
+\item{embedding}{(character) Embedding prefix (e.g. \code{"UMAP"}, \code{"tSNE"}).
+Default \code{"UMAP"}.}
 
 \item{features}{(character) Row names to plot if \code{x} is a matrix.}
 
@@ -154,15 +155,13 @@ plotting. NULL plots all cells. Default NULL.}
 
 \item{legend_text_size}{(numeric) Legend text size. Default 5.}
 
-\item{color_title}{(character) Legend title. NULL for auto.}
+\item{legend_title}{(character) Legend title. NULL for auto.}
 
 \item{verbose}{(logical) Print progress. Default TRUE.}
 
-\item{embedding_name}{(character) Embedding name. Auto-selected if one exists.}
-
 \item{color_by}{(character) \code{"cell_metadata"} or matrix assay name.}
 
-\item{name}{(character) Column or feature name(s) to color by.}
+\item{col_name}{(character) Column or feature name(s) to color by. Default \code{"clusters"}.}
 }
 \value{
 A ggplot object, or named list of ggplot objects for multiple features.
