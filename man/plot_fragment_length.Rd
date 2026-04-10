@@ -9,7 +9,7 @@
 \usage{
 plot_fragment_length(
   fragments,
-  max_length = 500L,
+  max_length = 700L,
   style = c("ArchR", "BPCells"),
   title = NULL,
   line_color = "#1D3557",
@@ -18,7 +18,7 @@ plot_fragment_length(
 
 \method{plot_fragment_length}{IterableFragments}(
   fragments,
-  max_length = 500L,
+  max_length = 700L,
   style = c("ArchR", "BPCells"),
   title = NULL,
   line_color = "#1D3557",
@@ -28,7 +28,7 @@ plot_fragment_length(
 \method{plot_fragment_length}{MarchRDataset}(
   fragments,
   frags_name = character(0),
-  max_length = 500L,
+  max_length = 700L,
   style = c("ArchR", "BPCells"),
   title = NULL,
   line_color = "#1D3557",
@@ -39,7 +39,7 @@ plot_fragment_length(
   fragments,
   dataset_name = character(0),
   frags_name = character(0),
-  max_length = 500L,
+  max_length = 700L,
   style = c("ArchR", "BPCells"),
   title = NULL,
   line_color = "#1D3557",

@@ -5,13 +5,14 @@
 \title{ArchR-compatible ggplot2 theme}
 \usage{
 theme_archr(
-  base_size = 10,
+  base_size = 14,
   base_line_size = 0.5,
   base_rect_size = 0.5,
   plot_margin_cm = 1,
   legend_position = "bottom",
-  legend_text_size = 5,
+  legend_text_size = 8,
   axis_tick_cm = 0.1,
+  aspect_ratio = NULL,
   color = "black",
   text_family = "sans"
 )
