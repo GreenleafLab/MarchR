@@ -1304,6 +1304,242 @@ plot_fragment_length.MarchRProject <- function(
 }
 
 ########################################################################
+# plot_tss_profile
+########################################################################
+
+#' Plot TSS insertion profile
+#'
+#' Line plot of normalized Tn5 insertion enrichment around transcription start
+#' sites, grouped by dataset or cell group. Wraps
+#' \code{BPCells::footprint()} for computation and applies ArchR-style
+#' aesthetics by default.
+#'
+#' @details
+#' ArchR equivalent: \code{plotTSSEnrichment()}. Computes per-position insertion
+#' counts in a flanking window around all TSS sites, normalizes by the mean
+#' signal at the window edges, and optionally smooths with a centered rolling
+#' mean. Groups are typically datasets but can be any cell grouping (clusters,
+#' conditions, etc.).
+#'
+#' @param fragments (IterableFragments | MarchRDataset | MarchRProject) Fragment source.
+#' @param genes Gene annotations with strand (data.frame or GRanges). Default
+#'   extracted from project genome when NULL.
+#' @param group_by (character) Column name in cell metadata for grouping cells.
+#'   Default \code{"dataset_name"}. Ignored for IterableFragments method.
+#' @param cell_groups (character | factor) Direct cell-group assignment vector,
+#'   overrides \code{group_by}. Length must match number of cells in fragments.
+#' @param flank (integer) Basepairs flanking TSS center. Default 2000.
+#' @param norm_width (integer) Basepairs at each flank edge used for
+#'   normalization. Default 100 (matching ArchR).
+#' @param smooth (integer) Rolling mean window size in bp. Default 11.
+#'   Set to 0 for no smoothing.
+#' @param style (character) \code{"ArchR"} or \code{"BPCells"}. Default \code{"ArchR"}.
+#' @param colors (character) Color vector for groups. Default uses
+#'   \code{palette_discrete()}.
+#' @param title (character) Plot title. NULL omits title.
+#' @param return_data (logical) If TRUE, return the data tibble instead of a plot.
+#'   Default FALSE.
+#' @param dataset_names (character) Dataset names to include (MarchRProject only).
+#'   Default uses all datasets.
+#' @param frags_name (character) Fragment name. Auto-selected if one per dataset.
+#' @param ... Additional arguments passed to \code{BPCells::footprint()}.
+#' @return A ggplot2 object, or a tibble if \code{return_data = TRUE}.
+#' @name plot_tss_profile
+#' @export
+plot_tss_profile <- function(
+  fragments,
+  genes = NULL,
+  group_by = "dataset_name",
+  cell_groups = NULL,
+  flank = 2000L,
+  norm_width = 100L,
+  smooth = 11L,
+  style = c("ArchR", "BPCells"),
+  colors = NULL,
+  title = NULL,
+  return_data = FALSE,
+  ...
+) {
+  UseMethod("plot_tss_profile")
+}
+
+#' @rdname plot_tss_profile
+#' @export
+plot_tss_profile.IterableFragments <- function(
+  fragments,
+  genes,
+  cell_groups = rlang::rep_along(cellNames(fragments), "all"),
+  flank = 2000L,
+  norm_width = 100L,
+  smooth = 11L,
+  style = c("ArchR", "BPCells"),
+  colors = NULL,
+  title = NULL,
+  return_data = FALSE,
+  ...
+) {
+  style <- match.arg(style)
+  assert_for(genes, "data.frame")
+
+  if (style == "BPCells") {
+    return(BPCells::plot_tss_profile(
+      fragments, genes, cell_groups = cell_groups,
+      flank = flank, smooth = smooth, return_data = return_data, ...
+    ))
+  }
+
+  # Compute footprint with ArchR-matching normalization width
+  data <- BPCells::footprint(
+    fragments, genes, cell_groups = cell_groups,
+    flank = flank + smooth, normalization_width = norm_width
+  )
+
+  # Centered rolling mean smoothing
+  rollmean_centered <- function(x, k) {
+    if (k <= 1) return(x)
+    idx <- seq_along(x)
+    roll_sum <- cumsum(x)[k - 1 + idx] - (cumsum(x) - x)[idx]
+    roll_mean <- roll_sum / k
+    na_left <- (k - 1) %/% 2
+    c(rep(NA, na_left), roll_mean[seq_len(length(x) - na_left)])
+  }
+
+  data <- data %>%
+    dplyr::group_by(group) %>%
+    dplyr::arrange(position) %>%
+    dplyr::mutate(
+      smoothed_enrichment = rollmean_centered(enrichment, smooth)
+    ) %>%
+    dplyr::filter(abs(position) <= flank) %>%
+    dplyr::ungroup()
+
+  if (return_data) return(data)
+
+  # Subsample to every smooth-th point for efficient rendering
+  plot_data <- data %>%
+    dplyr::group_by(group) %>%
+    dplyr::filter(
+      dplyr::row_number() == 1 |
+        dplyr::row_number() == dplyr::n() |
+        dplyr::row_number() %% max(smooth, 1L) == 0
+    ) %>%
+    dplyr::ungroup()
+
+  groups <- unique(plot_data$group)
+  if (is.null(colors)) colors <- palette_discrete(groups)
+
+  p <- ggplot2::ggplot(plot_data, ggplot2::aes(position, smoothed_enrichment, color = group)) +
+    ggplot2::geom_line(linewidth = 1) +
+    ggplot2::scale_color_manual(values = colors) +
+    ggplot2::scale_x_continuous(limits = c(-flank, flank), expand = c(0, 0)) +
+    ggplot2::scale_y_continuous(
+      limits = c(0, max(plot_data$smoothed_enrichment, na.rm = TRUE) * 1.05),
+      expand = c(0, 0)
+    ) +
+    ggplot2::labs(
+      x = "Distance From Center (bp)",
+      y = "Normalized Insertion Profile",
+      title = title
+    ) +
+    theme_archr(legend_position = "bottom", aspect_ratio = 1)
+
+  if (length(groups) == 1) {
+    p <- p + ggplot2::guides(color = "none")
+  }
+  p
+}
+
+#' @rdname plot_tss_profile
+#' @export
+plot_tss_profile.MarchRDataset <- function(
+  fragments,
+  genes = NULL,
+  cell_groups = NULL,
+  frags_name = character(0),
+  flank = 2000L,
+  norm_width = 100L,
+  smooth = 11L,
+  style = c("ArchR", "BPCells"),
+  colors = NULL,
+  title = NULL,
+  return_data = FALSE,
+  ...
+) {
+  assert_for(fragments, "MarchRDataset")
+  frags_name <- select_fragment_name(fragments, frags_name)
+  frags <- get_fragments(fragments, frags_name)
+
+  if (is.null(cell_groups)) {
+    cell_groups <- rlang::rep_along(cellNames(frags), frags_name)
+  }
+
+  plot_tss_profile.IterableFragments(
+    frags, genes = genes, cell_groups = cell_groups,
+    flank = flank, norm_width = norm_width, smooth = smooth,
+    style = style, colors = colors, title = title,
+    return_data = return_data, ...
+  )
+}
+
+#' @rdname plot_tss_profile
+#' @export
+plot_tss_profile.MarchRProject <- function(
+  fragments,
+  genes = NULL,
+  group_by = "dataset_name",
+  cell_groups = NULL,
+  dataset_names = character(0),
+  frags_name = character(0),
+  flank = 2000L,
+  norm_width = 100L,
+  smooth = 11L,
+  style = c("ArchR", "BPCells"),
+  colors = NULL,
+  title = NULL,
+  return_data = FALSE,
+  ...
+) {
+  assert_for(fragments, "MarchRProject")
+
+  # Resolve dataset names
+  if (length(dataset_names) == 0) {
+    dataset_names <- names(fragments$datasets)
+  }
+
+  # Auto-extract gene annotations from project genome
+  if (is.null(genes)) {
+    genes <- get_gene_annotations(fragments)
+  }
+
+  # Merge fragments across selected datasets
+  frag_list <- purrr::map(dataset_names, function(dname) {
+    fname <- select_fragment_name(fragments$datasets[[dname]], frags_name)
+    get_fragments(fragments$datasets[[dname]], fname)
+  })
+  merged_frags <- do.call(BPCells::merge_fragments, frag_list)
+
+  # Build cell_groups from metadata if not provided directly
+  if (is.null(cell_groups)) {
+    meta <- get_cell_metadata(fragments, dataset_names = dataset_names)
+    assert_that(
+      group_by %in% colnames(meta),
+      msg = sprintf("Column '%s' not found in cell metadata.", group_by)
+    )
+    # Align metadata to fragment cell order
+    cell_order <- cellNames(merged_frags)
+    meta <- meta[match(cell_order, rownames(meta)), , drop = FALSE]
+    cell_groups <- meta[[group_by]]
+  }
+
+  plot_tss_profile.IterableFragments(
+    merged_frags, genes = genes, cell_groups = cell_groups,
+    flank = flank, norm_width = norm_width, smooth = smooth,
+    style = style, colors = colors, title = title,
+    return_data = return_data, ...
+  )
+}
+
+########################################################################
 # plot_tss_scatter
 ########################################################################
 
