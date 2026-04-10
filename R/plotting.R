@@ -687,10 +687,9 @@ plot_embedding.MarchRProject <- function(
   verbose = TRUE,
   ...
 ) {
-  proj <- x
-  assert_that(inherits(proj, "MarchRProject"))
+  assert_that(inherits(x, "MarchRProject"))
 
-  cell_meta <- get_cell_metadata(proj)
+  cell_meta <- get_cell_metadata(x)
   emb_mat <- .fetch_embedding(cell_meta, embedding)
 
   # Resolve color source
@@ -703,7 +702,7 @@ plot_embedding.MarchRProject <- function(
     if (is.null(title)) title <- paste0(emb_prefix, " of ", col_name[1])
   } else {
     # Matrix assay source: retrieve concatenated features-by-cells matrix
-    mat <- proj[[color_by]]
+    mat <- x[[color_by]]
     if (is.null(mat)) rlang::abort(sprintf("Assay '%s' not found.", color_by))
     available <- intersect(col_name, rownames(mat))
     missing_features <- setdiff(col_name, available)
@@ -750,7 +749,7 @@ plot_embedding.MarchRProject <- function(
 #' Extracts gene scores, optionally applies MAGIC imputation and log2
 #' transformation, then delegates rendering to \code{\link{plot_embedding}}.
 #'
-#' @param proj (MarchRProject) Project with embeddings and gene scores.
+#' @param x (MarchRProject) Project with embeddings and gene scores.
 #' @param genes (character) Gene names to plot.
 #' @param embedding (character) Embedding prefix. Default \code{"UMAP"}.
 #' @param assay_name (character) Gene score assay. Default \code{"GeneScoreMatrix"}.
@@ -772,14 +771,14 @@ plot_embedding.MarchRProject <- function(
 #' @seealso \code{\link{plot_embedding}}, \code{\link{add_gene_score_matrix}},
 #'   \code{\link{impute_matrix}}
 #' @export
-plot_gene_scores <- function(proj, ...) {
+plot_gene_scores <- function(x, ...) {
   UseMethod("plot_gene_scores")
 }
 
 #' @rdname plot_gene_scores
 #' @export
 plot_gene_scores.MarchRProject <- function(
-  proj,
+  x,
   genes,
   embedding = "UMAP",
   assay_name = "GeneScoreMatrix",
@@ -789,18 +788,18 @@ plot_gene_scores.MarchRProject <- function(
   verbose = TRUE,
   ...
 ) {
-  assert_that(inherits(proj, "MarchRProject"))
+  assert_that(inherits(x, "MarchRProject"))
   assert_that(is.character(genes), length(genes) >= 1)
   if (!is.null(limits) && !identical(limits, "range")) {
     assert_that(is.numeric(limits), length(limits) == 2, limits[1] < limits[2])
   }
 
   # Resolve embedding
-  cell_meta <- get_cell_metadata(proj)
+  cell_meta <- get_cell_metadata(x)
   emb_mat <- .fetch_embedding(cell_meta, embedding)
 
   # Validate genes
-  gene_score_mat <- proj[[assay_name]]
+  gene_score_mat <- x[[assay_name]]
   available_genes <- intersect(genes, rownames(gene_score_mat))
   missing_genes <- setdiff(genes, available_genes)
   if (length(missing_genes) > 0) {
@@ -810,11 +809,11 @@ plot_gene_scores.MarchRProject <- function(
   if (length(available_genes) == 0) rlang::abort("None of the requested genes were found.")
 
   # Impute or materialize
-  if (impute && !is.null(proj$impute_weights)) {
+  if (impute && !is.null(x$impute_weights)) {
     if (verbose) message("Imputing gene scores with MAGIC weights")
-    mat <- impute_matrix(gene_score_mat[available_genes, , drop = FALSE], proj$impute_weights)
+    mat <- impute_matrix(gene_score_mat[available_genes, , drop = FALSE], x$impute_weights)
   } else {
-    if (impute && is.null(proj$impute_weights)) {
+    if (impute && is.null(x$impute_weights)) {
       rlang::warn("Impute weights not found, plotting raw scores. Run add_impute_weights() first.")
     }
     mat <- as.matrix(gene_score_mat[available_genes, , drop = FALSE])
@@ -1062,7 +1061,7 @@ plot_marker_heatmap.MarchRProject <- function(
 #' Plots doublet enrichment, score, or simulated-doublet density.
 #' Must be run after \code{add_doublet_scores()} and before \code{filter_doublets()}.
 #'
-#' @param proj (MarchRDataset or MarchRProject)
+#' @param x (MarchRDataset or MarchRProject)
 #' @param dataset_name (character) For MarchRProject only.
 #' @param plot (character) One or more of \code{"enrichment"}, \code{"score"},
 #'   \code{"density"}. Default plots all.
@@ -1070,26 +1069,26 @@ plot_marker_heatmap.MarchRProject <- function(
 #' @param ... Passed to \code{\link{plot_embedding}} for enrichment/score panels.
 #' @return ggplot object or patchwork composition.
 #' @export
-plot_doublet_scores <- function(proj, ...) {
+plot_doublet_scores <- function(x, ...) {
   UseMethod("plot_doublet_scores")
 }
 
 #' @export
 #' @rdname plot_doublet_scores
 plot_doublet_scores.MarchRDataset <- function(
-  proj,
+  x,
   plot = c("enrichment", "score", "density"),
   verbose = FALSE,
   ...
 ) {
   plot <- match.arg(plot, several.ok = TRUE)
 
-  if (is.null(proj$doublet_data) || is.null(proj$doublet_data$scores)) {
+  if (is.null(x$doublet_data) || is.null(x$doublet_data$scores)) {
     rlang::abort("Doublet data not found. Run add_doublet_scores() first.")
   }
 
-  scores    <- proj$doublet_data$scores
-  cell_umap <- proj$doublet_data$cell_umap
+  scores    <- x$doublet_data$scores
+  cell_umap <- x$doublet_data$cell_umap
   if (is.null(cell_umap)) {
     rlang::abort("Cell UMAP not found in doublet_data. Cannot plot.")
   }
@@ -1123,7 +1122,7 @@ plot_doublet_scores.MarchRDataset <- function(
     ))
   }
   if ("density" %in% plot) {
-    sim_umap <- proj$doublet_data$sim_umap
+    sim_umap <- x$doublet_data$sim_umap
     if (is.null(sim_umap)) {
       warning("'density' panel skipped: sim_umap not found.")
     } else if (!requireNamespace("MASS", quietly = TRUE)) {
@@ -1174,15 +1173,15 @@ plot_doublet_scores.MarchRDataset <- function(
 #' @export
 #' @rdname plot_doublet_scores
 plot_doublet_scores.MarchRProject <- function(
-  proj,
+  x,
   dataset_name = character(0),
   plot = c("enrichment", "score", "density"),
   verbose = FALSE,
   ...
 ) {
-  dataset_name <- select_dataset_name(proj, dataset_name)
+  dataset_name <- select_dataset_name(x, dataset_name)
   plot_doublet_scores(
-    proj$datasets[[dataset_name]],
+    x$datasets[[dataset_name]],
     plot = plot, verbose = verbose, ...
   )
 }
@@ -1195,7 +1194,7 @@ plot_doublet_scores.MarchRProject <- function(
 #'
 #' Line plot of fragment lengths. Wraps \code{BPCells::plot_fragment_length()}.
 #'
-#' @param fragments (IterableFragments | MarchRDataset | MarchRProject) Fragment source.
+#' @param x (IterableFragments | MarchRDataset | MarchRProject) Fragment source.
 #' @param max_length (integer) Maximum fragment length to display. Default 500.
 #' @param style (character) \code{"ArchR"} for ArchR-style aesthetics or
 #'   \code{"BPCells"} for BPCells defaults. Default \code{"ArchR"}.
@@ -1210,7 +1209,7 @@ plot_doublet_scores.MarchRProject <- function(
 #' @name plot_fragment_length
 #' @export
 plot_fragment_length <- function(
-  fragments,
+  x,
   max_length = 700L,
   style = c("ArchR", "BPCells"),
   title = NULL,
@@ -1223,7 +1222,7 @@ plot_fragment_length <- function(
 #' @rdname plot_fragment_length
 #' @export
 plot_fragment_length.IterableFragments <- function(
-  fragments,
+  x,
   max_length = 700L,
   style = c("ArchR", "BPCells"),
   title = NULL,
@@ -1232,12 +1231,12 @@ plot_fragment_length.IterableFragments <- function(
 ) {
   style <- match.arg(style)
   if (style == "BPCells") {
-    return(BPCells::plot_fragment_length(fragments, max_length = max_length, ...))
+    return(BPCells::plot_fragment_length(x, max_length = max_length, ...))
   }
   if (is.null(title)) title <- ""
 
   frag_data <- BPCells::plot_fragment_length(
-    fragments, max_length = max_length, return_data = TRUE, ...
+    x, max_length = max_length, return_data = TRUE, ...
   )
   total_frags <- sum(frag_data$count)
   n_frags_m <- round(total_frags / 1e6, 2)
@@ -1263,7 +1262,7 @@ plot_fragment_length.IterableFragments <- function(
 #' @rdname plot_fragment_length
 #' @export
 plot_fragment_length.MarchRDataset <- function(
-  fragments,
+  x,
   frags_name = character(0),
   max_length = 700L,
   style = c("ArchR", "BPCells"),
@@ -1271,10 +1270,10 @@ plot_fragment_length.MarchRDataset <- function(
   line_color = "#1D3557",
   ...
 ) {
-  assert_for(fragments, "MarchRDataset")
-  frags_name <- select_fragment_name(fragments, frags_name)
+  assert_for(x, "MarchRDataset")
+  frags_name <- select_fragment_name(x, frags_name)
   if (is.null(title)) title <- frags_name
-  frags <- get_fragments(fragments, frags_name)
+  frags <- get_fragments(x, frags_name)
   plot_fragment_length.IterableFragments(
     frags, max_length = max_length, style = style,
     title = title, line_color = line_color, ...
@@ -1284,7 +1283,7 @@ plot_fragment_length.MarchRDataset <- function(
 #' @rdname plot_fragment_length
 #' @export
 plot_fragment_length.MarchRProject <- function(
-  fragments,
+  x,
   dataset_name = character(0),
   frags_name = character(0),
   max_length = 700L,
@@ -1293,11 +1292,11 @@ plot_fragment_length.MarchRProject <- function(
   line_color = "#1D3557",
   ...
 ) {
-  assert_for(fragments, "MarchRProject")
-  dataset_name <- select_dataset_name(fragments, dataset_name)
+  assert_for(x, "MarchRProject")
+  dataset_name <- select_dataset_name(x, dataset_name)
   if (is.null(title)) title <- dataset_name
   plot_fragment_length.MarchRDataset(
-    fragments$datasets[[dataset_name]], frags_name = frags_name,
+    x$datasets[[dataset_name]], frags_name = frags_name,
     max_length = max_length, style = style,
     title = title, line_color = line_color, ...
   )
@@ -1321,13 +1320,19 @@ plot_fragment_length.MarchRProject <- function(
 #' mean. Groups are typically datasets but can be any cell grouping (clusters,
 #' conditions, etc.).
 #'
-#' @param fragments (IterableFragments | MarchRDataset | MarchRProject) Fragment source.
+#' Absolute enrichment values will differ from ArchR due to differences in
+#' how \code{BPCells::footprint()} counts insertions internally. The relative
+#' signal shape and between-sample comparisons are equivalent for QC purposes.
+#'
+#' @param x (IterableFragments | MarchRDataset | MarchRProject) Fragment source.
 #' @param genes Gene annotations with strand (data.frame or GRanges). Default
 #'   extracted from project genome when NULL.
 #' @param group_by (character) Column name in cell metadata for grouping cells.
-#'   Default \code{"dataset_name"}. Ignored for IterableFragments method.
+#'   Default \code{"dataset_name"}. When set to \code{"dataset_name"}, groups
+#'   are derived from the project structure without requiring cell metadata.
+#'   Ignored for IterableFragments method. (MarchRProject only.)
 #' @param cell_groups (character | factor) Direct cell-group assignment vector,
-#'   overrides \code{group_by}. Length must match number of cells in fragments.
+#'   overrides \code{group_by}. Length must match number of cells in x.
 #' @param flank (integer) Basepairs flanking TSS center. Default 2000.
 #' @param norm_width (integer) Basepairs at each flank edge used for
 #'   normalization. Default 100 (matching ArchR).
@@ -1347,7 +1352,7 @@ plot_fragment_length.MarchRProject <- function(
 #' @name plot_tss_profile
 #' @export
 plot_tss_profile <- function(
-  fragments,
+  x,
   genes = NULL,
   group_by = "dataset_name",
   cell_groups = NULL,
@@ -1366,9 +1371,9 @@ plot_tss_profile <- function(
 #' @rdname plot_tss_profile
 #' @export
 plot_tss_profile.IterableFragments <- function(
-  fragments,
+  x,
   genes,
-  cell_groups = rlang::rep_along(cellNames(fragments), "all"),
+  cell_groups = rlang::rep_along(cellNames(x), "all"),
   flank = 2000L,
   norm_width = 100L,
   smooth = 11L,
@@ -1383,34 +1388,40 @@ plot_tss_profile.IterableFragments <- function(
 
   if (style == "BPCells") {
     return(BPCells::plot_tss_profile(
-      fragments, genes, cell_groups = cell_groups,
+      x, genes, cell_groups = cell_groups,
       flank = flank, smooth = smooth, return_data = return_data, ...
     ))
   }
 
-  # Compute footprint with ArchR-matching normalization width
+  # Compute footprint at exact flank (matching ArchR's window = 2*flank+1)
   data <- BPCells::footprint(
-    fragments, genes, cell_groups = cell_groups,
-    flank = flank + smooth, normalization_width = norm_width
+    x, genes, cell_groups = cell_groups,
+    flank = flank, normalization_width = norm_width
   )
 
-  # Centered rolling mean smoothing
-  rollmean_centered <- function(x, k) {
-    if (k <= 1) return(x)
-    idx <- seq_along(x)
-    roll_sum <- cumsum(x)[k - 1 + idx] - (cumsum(x) - x)[idx]
-    roll_mean <- roll_sum / k
-    na_left <- (k - 1) %/% 2
-    c(rep(NA, na_left), roll_mean[seq_len(length(x) - na_left)])
+  # ArchR-style centered rolling mean: right-aligned then shifted, edge-padded
+  .center_roll_mean <- function(v, k) {
+    if (k <= 1) return(v)
+    n <- length(v)
+    # Right-aligned rolling mean via cumsum
+    cs <- cumsum(v)
+    rm <- c(rep(NA, k - 1), (cs[k:n] - c(0, cs[1:(n - k)])) / k)
+    # Re-center: shift left by floor(k/2), pad edges with nearest valid value
+    half <- floor(k / 2)
+    if (k %% 2 == 1) {
+      out <- c(rep(rm[k], half), rm[-(1:(k - 1))], rep(rm[n], half))
+    } else {
+      out <- c(rep(rm[k], half - 1), rm[-(1:(k - 1))], rep(rm[n], half))
+    }
+    out[seq_len(n)]
   }
 
   data <- data %>%
     dplyr::group_by(group) %>%
     dplyr::arrange(position) %>%
     dplyr::mutate(
-      smoothed_enrichment = rollmean_centered(enrichment, smooth)
+      smoothed_enrichment = .center_roll_mean(enrichment, smooth)
     ) %>%
-    dplyr::filter(abs(position) <= flank) %>%
     dplyr::ungroup()
 
   if (return_data) return(data)
@@ -1426,7 +1437,9 @@ plot_tss_profile.IterableFragments <- function(
     dplyr::ungroup()
 
   groups <- unique(plot_data$group)
-  if (is.null(colors)) colors <- palette_discrete(groups)
+  if (is.null(colors)) {
+    colors <- stats::setNames(palette_discrete(n = length(groups)), groups)
+  }
 
   p <- ggplot2::ggplot(plot_data, ggplot2::aes(position, smoothed_enrichment, color = group)) +
     ggplot2::geom_line(linewidth = 1) +
@@ -1452,7 +1465,7 @@ plot_tss_profile.IterableFragments <- function(
 #' @rdname plot_tss_profile
 #' @export
 plot_tss_profile.MarchRDataset <- function(
-  fragments,
+  x,
   genes = NULL,
   cell_groups = NULL,
   frags_name = character(0),
@@ -1465,9 +1478,9 @@ plot_tss_profile.MarchRDataset <- function(
   return_data = FALSE,
   ...
 ) {
-  assert_for(fragments, "MarchRDataset")
-  frags_name <- select_fragment_name(fragments, frags_name)
-  frags <- get_fragments(fragments, frags_name)
+  assert_for(x, "MarchRDataset")
+  frags_name <- select_fragment_name(x, frags_name)
+  frags <- get_fragments(x, frags_name)
 
   if (is.null(cell_groups)) {
     cell_groups <- rlang::rep_along(cellNames(frags), frags_name)
@@ -1484,7 +1497,7 @@ plot_tss_profile.MarchRDataset <- function(
 #' @rdname plot_tss_profile
 #' @export
 plot_tss_profile.MarchRProject <- function(
-  fragments,
+  x,
   genes = NULL,
   group_by = "dataset_name",
   cell_groups = NULL,
@@ -1499,36 +1512,43 @@ plot_tss_profile.MarchRProject <- function(
   return_data = FALSE,
   ...
 ) {
-  assert_for(fragments, "MarchRProject")
+  assert_for(x, "MarchRProject")
 
   # Resolve dataset names
   if (length(dataset_names) == 0) {
-    dataset_names <- names(fragments$datasets)
+    dataset_names <- names(x$datasets)
   }
 
   # Auto-extract gene annotations from project genome
   if (is.null(genes)) {
-    genes <- get_gene_annotations(fragments)
+    genes <- get_gene_annotations(x)
   }
 
-  # Merge fragments across selected datasets
+  # Concatenate fragments across selected datasets (lazy merge via c())
   frag_list <- purrr::map(dataset_names, function(dname) {
-    fname <- select_fragment_name(fragments$datasets[[dname]], frags_name)
-    get_fragments(fragments$datasets[[dname]], fname)
+    fname <- select_fragment_name(x$datasets[[dname]], frags_name)
+    get_fragments(x$datasets[[dname]], fname)
   })
-  merged_frags <- do.call(BPCells::merge_fragments, frag_list)
+  merged_frags <- do.call(c, frag_list)
 
-  # Build cell_groups from metadata if not provided directly
+  # Build cell_groups: from dataset structure for default, or cell metadata
   if (is.null(cell_groups)) {
-    meta <- get_cell_metadata(fragments, dataset_names = dataset_names)
-    assert_that(
-      group_by %in% colnames(meta),
-      msg = sprintf("Column '%s' not found in cell metadata.", group_by)
-    )
-    # Align metadata to fragment cell order
-    cell_order <- cellNames(merged_frags)
-    meta <- meta[match(cell_order, rownames(meta)), , drop = FALSE]
-    cell_groups <- meta[[group_by]]
+    if (group_by == "dataset_name") {
+      cell_groups <- unlist(purrr::map(dataset_names, function(dname) {
+        fname <- select_fragment_name(x$datasets[[dname]], frags_name)
+        frags <- get_fragments(x$datasets[[dname]], fname)
+        stats::setNames(rep(dname, length(cellNames(frags))), cellNames(frags))
+      }))
+    } else {
+      meta <- get_cell_metadata(x, dataset_names = dataset_names)
+      assert_that(
+        group_by %in% colnames(meta),
+        msg = sprintf("Column '%s' not found in cell metadata.", group_by)
+      )
+      cell_order <- cellNames(merged_frags)
+      meta <- meta[match(cell_order, rownames(meta)), , drop = FALSE]
+      cell_groups <- meta[[group_by]]
+    }
   }
 
   plot_tss_profile.IterableFragments(
@@ -1550,7 +1570,7 @@ plot_tss_profile.MarchRProject <- function(
 #' Density scatter plot with log10(fragment count) on the x-axis and TSS
 #' enrichment on the y-axis. Useful for selecting high-quality cell barcodes.
 #'
-#' @param values (data.frame | MarchRDataset | MarchRProject) If a data frame,
+#' @param x (data.frame | MarchRDataset | MarchRProject) If a data frame,
 #'   must have columns \code{nFrags} and \code{TSSEnrichment}.
 #' @param min_frags (numeric) Minimum fragment count threshold line. Default 1000.
 #' @param min_tss (numeric) Minimum TSS enrichment threshold line. Default 10.
@@ -1563,7 +1583,7 @@ plot_tss_profile.MarchRProject <- function(
 #' @name plot_tss_scatter
 #' @export
 plot_tss_scatter <- function(
-  values,
+  x,
   min_frags = 1000,
   min_tss = 10,
   style = c("ArchR", "BPCells"),
@@ -1577,7 +1597,7 @@ plot_tss_scatter <- function(
 #' @rdname plot_tss_scatter
 #' @export
 plot_tss_scatter.default <- function(
-  values,
+  x,
   min_frags = 1000,
   min_tss = 10,
   style = c("ArchR", "BPCells"),
@@ -1591,21 +1611,21 @@ plot_tss_scatter.default <- function(
   assert_for(min_frags, "numeric")
   assert_for(min_tss, "numeric")
   assertthat::assert_that(
-    all(c("nFrags", "TSSEnrichment") %in% colnames(values)),
-    msg = "values must have columns nFrags and TSSEnrichment"
+    all(c("nFrags", "TSSEnrichment") %in% colnames(x)),
+    msg = "x must have columns nFrags and TSSEnrichment"
   )
   if (is.null(title)) title <- ""
 
-  n_pass <- sum(values$nFrags >= min_frags & values$TSSEnrichment >= min_tss)
+  n_pass <- sum(x$nFrags >= min_frags & x$TSSEnrichment >= min_tss)
   subtitle <- paste0(
     "nCells Pass Filter = ", scales::comma(n_pass), "\n",
-    "Median Frags = ", scales::comma(stats::median(values$nFrags)), "\n",
-    "Median TSS Enrichment = ", round(stats::median(values$TSSEnrichment), 2)
+    "Median Frags = ", scales::comma(stats::median(x$nFrags)), "\n",
+    "Median TSS Enrichment = ", round(stats::median(x$TSSEnrichment), 2)
   )
 
   if (style == "BPCells") {
     p <- BPCells::plot_tss_scatter(
-      values, min_frags = min_frags, min_tss = min_tss, bins = bins, ...
+      x, min_frags = min_frags, min_tss = min_tss, bins = bins, ...
     )
     return(p + ggplot2::labs(title = title, subtitle = subtitle))
   }
@@ -1617,8 +1637,8 @@ plot_tss_scatter.default <- function(
     )
   }
 
-  log_frags <- log10(values$nFrags)
-  tss <- values$TSSEnrichment
+  log_frags <- log10(x$nFrags)
+  tss <- x$TSSEnrichment
   dens <- .kde2d_point_density(log_frags, tss)
 
   df <- data.frame(log_frags = log_frags, tss = tss, density = dens)
@@ -1657,7 +1677,7 @@ plot_tss_scatter.default <- function(
 #' @param frags_name (character) Name of fragments to plot. Auto-selected if only one.
 #' @export
 plot_tss_scatter.MarchRDataset <- function(
-  values,
+  x,
   frags_name = character(0),
   min_frags = 1000,
   min_tss = 10,
@@ -1668,10 +1688,10 @@ plot_tss_scatter.MarchRDataset <- function(
   title = NULL,
   ...
 ) {
-  assert_for(values, "MarchRDataset")
-  frags_name <- select_fragment_name(values, frags_name)
+  assert_for(x, "MarchRDataset")
+  frags_name <- select_fragment_name(x, frags_name)
   if (is.null(title)) title <- frags_name
-  qc_frags <- get_fragment_qc(values, frags_name)
+  qc_frags <- get_fragment_qc(x, frags_name)
   plot_tss_scatter.default(
     qc_frags, min_frags = min_frags, min_tss = min_tss,
     style = style, bins = bins, xlim = xlim, ylim = ylim,
@@ -1683,7 +1703,7 @@ plot_tss_scatter.MarchRDataset <- function(
 #' @param dataset_name (character) Name of dataset. Auto-selected if only one.
 #' @export
 plot_tss_scatter.MarchRProject <- function(
-  values,
+  x,
   dataset_name = character(0),
   frags_name = character(0),
   min_frags = 1000,
@@ -1695,11 +1715,11 @@ plot_tss_scatter.MarchRProject <- function(
   title = NULL,
   ...
 ) {
-  assert_for(values, "MarchRProject")
-  dataset_name <- select_dataset_name(values, dataset_name)
+  assert_for(x, "MarchRProject")
+  dataset_name <- select_dataset_name(x, dataset_name)
   if (is.null(title)) title <- dataset_name
   plot_tss_scatter.MarchRDataset(
-    values$datasets[[dataset_name]], frags_name = frags_name,
+    x$datasets[[dataset_name]], frags_name = frags_name,
     min_frags = min_frags, min_tss = min_tss,
     style = style, bins = bins, xlim = xlim, ylim = ylim,
     title = title, ...
