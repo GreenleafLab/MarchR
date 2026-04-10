@@ -852,6 +852,197 @@ plot_gene_scores.MarchRProject <- function(
 }
 
 ########################################################################
+# plot_marker_heatmap
+########################################################################
+
+#' Marker gene heatmap
+#'
+#' Builds a ComplexHeatmap of per-cluster mean expression for marker features.
+#' Default orientation: features as rows, groups as columns (matching ArchR).
+#' Set \code{transpose = TRUE} for groups as rows, features as columns.
+#'
+#' @param x (matrix | MarchRProject) Normalized features-by-groups matrix, or a
+#'   MarchRProject with stored marker results.
+#' @param results (data.frame|NULL) Marker results table for auto-selecting
+#'   \code{label_markers}. Required when \code{x} is a matrix and
+#'   \code{label_markers} is NULL.
+#' @param transpose (logical) Swap rows/columns. Default FALSE (features = rows).
+#' @param pal (character) Continuous palette name. Default "solarExtra".
+#' @param scale_rows (logical) Whether rows were z-scored (affects legend title).
+#'   Default TRUE.
+#' @param cluster_cols (logical) Cluster the column axis. Default TRUE.
+#' @param label_markers (character|NULL) Feature names to annotate. NULL = auto
+#'   top 15 per group. \code{character(0)} = no labels.
+#' @param p_val_cutoff (numeric) Adjusted p-value threshold for auto labels. Default 0.01.
+#' @param log2_fc_cutoff (numeric) Log2 fold-change threshold for auto labels. Default 0.5.
+#' @param show_dend (logical) Show dendrogram. Default TRUE.
+#' @param ... Additional arguments passed to methods.
+#' @return A \code{ComplexHeatmap::Heatmap} object. Call
+#'   \code{ComplexHeatmap::draw()} to render.
+#'
+#' @details
+#' \strong{ArchR correspondence}: Corresponds to ArchR's
+#' \code{plotMarkerHeatmap()}. Requires \code{add_marker_features()} first.
+#'
+#' @seealso \code{\link{add_marker_features}}, \code{\link{get_marker_features}},
+#'   \code{\link{palette_continuous}}
+#' @export
+plot_marker_heatmap <- function(x, ...) {
+  UseMethod("plot_marker_heatmap")
+}
+
+#' @rdname plot_marker_heatmap
+#' @export
+plot_marker_heatmap.default <- function(
+  x,
+  results = NULL,
+  transpose = FALSE,
+  pal = "solarExtra",
+  scale_rows = TRUE,
+  cluster_cols = TRUE,
+  label_markers = NULL,
+  p_val_cutoff = 0.01,
+  log2_fc_cutoff = 0.5,
+  show_dend = TRUE,
+  ...
+) {
+  if (!requireNamespace("ComplexHeatmap", quietly = TRUE)) {
+    rlang::abort(
+      'Package "ComplexHeatmap" required. Install: BiocManager::install("ComplexHeatmap")'
+    )
+  }
+  if (!requireNamespace("circlize", quietly = TRUE)) {
+    rlang::abort('Package "circlize" required. Install: install.packages("circlize")')
+  }
+
+  assert_that(is.matrix(x), nrow(x) > 0, ncol(x) > 0)
+
+  # Default: features = rows, groups = cols (ArchR default)
+  plot_mat <- if (transpose) t(x) else x
+
+  # Build color function (rescale 0-1, map to palette)
+  colors <- palette_continuous(pal, n = 100)
+  mat_range <- range(plot_mat)
+  if (diff(mat_range) == 0) mat_range[2] <- mat_range[1] + 1
+  scaled_mat <- (plot_mat - mat_range[1]) / diff(mat_range)
+  breaks <- seq(0, 1, length.out = length(colors))
+  col_fun <- circlize::colorRamp2(breaks, colors)
+
+  # Auto-select top 15 per group for annotation (ArchR nLabel default)
+  if (is.null(label_markers) && !is.null(results)) {
+    sig <- results %>%
+      dplyr::filter(p_val_adj < p_val_cutoff, log2_fc > log2_fc_cutoff) %>%
+      dplyr::group_by(foreground) %>%
+      dplyr::arrange(p_val_adj) %>%
+      dplyr::slice_head(n = 15L) %>%
+      dplyr::ungroup()
+    label_markers <- unique(sig$feature)
+  }
+
+  # Features are rows when !transpose, columns when transpose
+  feature_names <- if (transpose) colnames(scaled_mat) else rownames(scaled_mat)
+  label_markers <- label_markers[label_markers %in% feature_names]
+  label_idx <- which(feature_names %in% label_markers)
+
+  row_anno <- NULL
+  col_anno <- NULL
+  if (length(label_idx) > 0) {
+    if (transpose) {
+      anno <- ComplexHeatmap::anno_mark(
+        at = label_idx, labels = feature_names[label_idx],
+        labels_gp = grid::gpar(fontsize = 8), which = "column"
+      )
+      col_anno <- ComplexHeatmap::HeatmapAnnotation(link = anno, which = "column")
+    } else {
+      anno <- ComplexHeatmap::anno_mark(
+        at = label_idx, labels = feature_names[label_idx],
+        labels_gp = grid::gpar(fontsize = 8), which = "row"
+      )
+      row_anno <- ComplexHeatmap::rowAnnotation(link = anno)
+    }
+  }
+
+  n_features <- length(feature_names)
+  heatmap_name <- if (scale_rows) {
+    sprintf("Column Z-Scores\n%d features", n_features)
+  } else {
+    sprintf("Expression\n%d features", n_features)
+  }
+
+  ComplexHeatmap::Heatmap(
+    matrix = as.matrix(scaled_mat),
+    name = heatmap_name,
+    col = col_fun,
+    heatmap_legend_param = list(
+      at = c(0, 1),
+      labels = c(round(mat_range[1], 2), round(mat_range[2], 2)),
+      color_bar = "continuous",
+      legend_direction = "horizontal",
+      legend_width = grid::unit(3, "cm")
+    ),
+    rect_gp = grid::gpar(col = NA),
+    top_annotation = col_anno,
+    right_annotation = row_anno,
+    show_column_names = !transpose,
+    show_column_dend = if (transpose) FALSE else show_dend,
+    cluster_columns = cluster_cols,
+    clustering_method_columns = "ward.D2",
+    show_row_names = transpose,
+    row_names_side = "right",
+    row_names_gp = grid::gpar(fontsize = 10),
+    cluster_rows = if (transpose) cluster_cols else TRUE,
+    show_row_dend = if (transpose) show_dend else FALSE,
+    clustering_method_rows = "ward.D2",
+    use_raster = FALSE
+  )
+}
+
+#' @rdname plot_marker_heatmap
+#' @param assay_name (character) Assay name. Auto-selected if one exists.
+#' @param features (character|NULL) Specific features. NULL = all passing cutoffs.
+#' @param log2_norm (logical) Column-normalize and log2-transform. Default TRUE.
+#' @param scale_to (numeric) Normalization scale factor. Default 1e4.
+#' @param limits (numeric) Value clipping range. Default c(-2, 2).
+#' @param return_matrix (logical) Return matrix instead of Heatmap. Default FALSE.
+#' @export
+plot_marker_heatmap.MarchRProject <- function(
+  x,
+  assay_name = character(0),
+  features = NULL,
+  p_val_cutoff = 0.01,
+  log2_fc_cutoff = 0.5,
+  log2_norm = TRUE,
+  scale_to = 1e4,
+  scale_rows = TRUE,
+  limits = c(-2, 2),
+  transpose = FALSE,
+  pal = "solarExtra",
+  cluster_cols = TRUE,
+  label_markers = NULL,
+  return_matrix = FALSE,
+  show_dend = TRUE,
+  ...
+) {
+  prep <- .prepare_marker_matrix(
+    x, assay_name = assay_name, features = features,
+    p_val_cutoff = p_val_cutoff, log2_fc_cutoff = log2_fc_cutoff,
+    log2_norm = log2_norm, scale_to = scale_to,
+    scale_rows = scale_rows, limits = limits
+  )
+
+  if (return_matrix) return(prep$matrix)
+
+  plot_marker_heatmap.default(
+    x = prep$matrix, results = prep$results,
+    transpose = transpose, pal = pal, scale_rows = scale_rows,
+    cluster_cols = cluster_cols, label_markers = label_markers,
+    p_val_cutoff = p_val_cutoff, log2_fc_cutoff = log2_fc_cutoff,
+    show_dend = show_dend, ...
+  )
+}
+
+
+########################################################################
 # plot_doublet_scores
 ########################################################################
 
