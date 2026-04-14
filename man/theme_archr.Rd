@@ -18,7 +18,7 @@ theme_archr(
 )
 }
 \arguments{
-\item{base_size}{(numeric) Base font size. Default 10.}
+\item{base_size}{(numeric) Base font size. Default 14.}
 
 \item{base_line_size}{(numeric) Base line width. Default 0.5.}
 
@@ -28,9 +28,11 @@ theme_archr(
 
 \item{legend_position}{(character) Legend position. Default \code{"bottom"}.}
 
-\item{legend_text_size}{(numeric) Legend text size. Default 5.}
+\item{legend_text_size}{(numeric) Legend text size. Default 8.}
 
 \item{axis_tick_cm}{(numeric) Axis tick length in cm. Default 0.1.}
+
+\item{aspect_ratio}{(numeric) Aspect ratio. Default NULL (unconstrained).}
 
 \item{color}{(character) Text and border color. Default \code{"black"}.}
 
