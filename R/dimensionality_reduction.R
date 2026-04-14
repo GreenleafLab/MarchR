@@ -640,9 +640,9 @@ extract_metadata_column <- function(x, column) {
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final PCA matrix.
 #' @param scale_factor (numeric) Scaling factor to multiply matrix by during tf-idf normalization.
-#' @param lsi_method (integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
+#' @param lsi_method (integer or character) TF-IDF normalization method:
 #'   - `1` or `"tf-logidf"`: Term frequency multiplied by log(inverse document frequency) - (Adapted from Cusanovich et al. 2018)
-#'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - `ArchR Default` (Adapted Stuart et al. 2019)
+#'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - Default (Stuart et al. 2019)
 #'   - `3` or `"logtf-logidf"`: Log(term frequency) multiplied by log(inverse document frequency)
 #'   - `4` or `"logtf-idf"`: Log(term frequency) multiplied by inverse document frequency
 #' @param binarize (logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.
@@ -928,9 +928,9 @@ project_test <- function(mat, ...) {
 #' @param n_iterations (int) The number of LSI iterations to perform.
 #' @param first_selection (character) Feature selection strategy for the first iteration:
 #'   `"top"` (default) selects the top `num_feats` features by total accessibility, removing
-#'   the top 0.5\% universal-open outliers. This matches ArchR's `firstSelection = "top"` and
-#'   is recommended for ATAC data (TileMatrix/PeakMatrix). `"var"` uses `feature_selection_method`
-#'   for iteration 1 as well, which may be preferable for RNA data.
+#'   the top 0.5\% universal-open outliers. Recommended for ATAC data (TileMatrix/PeakMatrix).
+#'   `"var"` uses `feature_selection_method` for iteration 1 as well, which may be preferable
+#'   for RNA data.
 #' @param feature_selection_method (function) Method to use for selecting features in iterations 2+.
 #'   In iteration 1, this is only used when `first_selection = "var"`.
 #'   Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
@@ -947,6 +947,8 @@ project_test <- function(mat, ...) {
 #'   ArchR's \code{clusterParams}). Users can override with partial application,
 #'   e.g. \code{cluster_cells_graph(cluster_graph_method =
 #'   cluster_graph_louvain(resolution = 0.5))}.
+#' @param n_dimensions (integer) Number of SVD dimensions to compute per
+#'   iteration. Default 30.
 #' @param max_clusters (integer) Maximum clusters per iteration. If exceeded,
 #'   clusters are merged via hierarchical clustering on centroids. Default is
 #'   \code{6L}, matching ArchR's \code{clusterParams$maxClusters}. Set to
@@ -970,31 +972,43 @@ project_test <- function(mat, ...) {
 #' @details
 #' The Iterative LSI method is as follows:
 #' - First iteration:
-#'    - Select features using `first_selection` strategy: `"top"` uses \code{\link{select_features_top}} (accessibility-based,
-#'      matching ArchR), `"var"` uses `feature_selection_method`
+#'    - Select features using `first_selection` strategy: `"top"` uses
+#'      \code{\link{select_features_top}} (accessibility-based), `"var"` uses
+#'      `feature_selection_method`
 #'    - Perform LSI on the selected features
 #'    - If `n_iterations` is 1, return the projected data from the first PCA projection
 #'    - Else, cluster the LSI results using `cluster_method`
 #' - For each subsequent iteration:
-#'    - Pseudobulk the clusters from the previous iteration, log-normalize the pseudo-bulk matrix
-#'      (matching ArchR's `log2(t(t(mat)/colSums(mat)) * scaleTo + 1)` pre-processing), then select
-#'      features using `feature_selection_method`
+#'    - Pseudobulk the clusters from the previous iteration, log-normalize the
+#'      pseudo-bulk matrix, then select features using `feature_selection_method`
 #'    - Perform LSI on the selected features
 #'    - If this is the final iteration, return the projected data from this PCA projection
 #'    - Else, cluster the LSI results using `cluster_method`
 #'
 #' Remaining differences compared to the ArchR implementation:
-#' - ArchR calculates LSI during non-terminal iterations using a default subset of 10000 cells.
-#'   ArchR does this to prevent a memory bottleneck, which BPCells does not encounter even with a
-#'   non-subsetted matrix. Therefore, IterativeLSI runs LSI on the entire matrix for each iteration.
-#' - ArchR defaults on using Seurat clustering for default, which utilizes the Louvain algorithm (See `Seurat::FindClusters()`).  In constrast, `IterativeLSI()` utilizes
-#' leiden, which should provide the same clustering results while being faster.
-#' - ArchR also plots and calculates a umap of every iteration's dimensionality reduction.  While this is not implemented in `IterativeLSI()`,
-#' one can use the `project()` method with the `iteration` argument set to the desired iteration to get projected data.  This can then be fed into `uwot::umap()`
-#' - ArchR filters out PCs with a correlation to sequencing depth greater than 0.75.
-#' `corr_cutoff` defaults to 0.75 in `IterativeLSI()`, matching ArchR.
-#' - ArchR filters out outliers dependent on number of accesible regions of cells, by the bottom and top quantiles.  This is not implemented in `IterativeLSI()`,
-#' but can be done as a preprocessing step.
+#' - ArchR calculates LSI during non-terminal iterations using a default
+#'   subset of 10000 cells. ArchR does this to prevent a memory bottleneck,
+#'   which BPCells does not encounter even with a non-subsetted matrix.
+#'   Therefore, IterativeLSI runs LSI on the entire matrix for each iteration.
+#' - ArchR defaults to using Seurat clustering, which utilizes the Louvain
+#'   algorithm (See \code{Seurat::FindClusters()}). In contrast,
+#'   \code{IterativeLSI()} utilizes Leiden, which should provide similar
+#'   clustering results while being faster.
+#' - ArchR also plots and calculates a UMAP of every iteration's
+#'   dimensionality reduction. While this is not implemented in
+#'   \code{IterativeLSI()}, one can use the \code{project()} method with the
+#'   \code{iteration} argument set to the desired iteration to get projected
+#'   data. This can then be fed into \code{uwot::umap()}.
+#' - ArchR filters out PCs with a correlation to sequencing depth greater
+#'   than 0.75. \code{corr_cutoff} defaults to 0.75 in
+#'   \code{IterativeLSI()}.
+#' - ArchR filters out outliers dependent on number of accessible regions of
+#'   cells, by the bottom and top quantiles. This is not implemented in
+#'   \code{IterativeLSI()}, but can be done as a preprocessing step.
+#' - ArchR computes depth correlation using \code{log10(nFrags + 1)} from
+#'   cell metadata, whereas MarchR currently uses the raw column sums of the
+#'   input matrix. For binarized tile matrices these are highly correlated
+#'   but not identical.
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
 #' `BPCells::cluster_cells_graph()` `select_features_top()` `select_features_variance()`
@@ -1043,7 +1057,7 @@ IterativeLSI <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
-  n_dimensions = 50L,
+  n_dimensions = 30L,
   corr_cutoff = 0.75,
   scale_dims = TRUE,
   cluster_method = cluster_cells_graph(
@@ -1069,7 +1083,7 @@ IterativeLSI.default <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
-  n_dimensions = 50L,
+  n_dimensions = 30L,
   corr_cutoff = 0.75,
   scale_dims = TRUE,
   cluster_method = cluster_cells_graph(
@@ -1144,7 +1158,7 @@ IterativeLSI.default <- function(
     } else if (i == 1) {
       var_feature_table <- feature_selection_method(x)
     } else {
-      # Subsequent iterations: log-normalize pseudo-bulk before feature selection (match ArchR)
+      # Subsequent iterations: log-normalize pseudo-bulk before feature selection
       var_feature_table <- feature_selection_method(
         pseudobulk_res,
         normalize_method = normalize_log(
@@ -1205,7 +1219,6 @@ IterativeLSI.default <- function(
       log_progress("Clustering LSI results")
     }
     # Scale dimensions before clustering to equalize PC contributions
-    # (matching ArchR's scaleDims behavior in addIterativeLSI)
     cluster_input <- if (scale_dims) .scale_dims(lsi_embeddings) else lsi_embeddings
     clustering_res <- cluster_input %>%
       partial_apply(
@@ -1349,7 +1362,7 @@ IterativeLSI.MarchRProject <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
-  n_dimensions = 50L,
+  n_dimensions = 30L,
   corr_cutoff = 0.75,
   scale_dims = TRUE,
   cluster_method = cluster_cells_graph(
