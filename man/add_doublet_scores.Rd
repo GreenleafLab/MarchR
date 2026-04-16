@@ -17,7 +17,7 @@ add_doublet_scores(
   scale_dims = FALSE,
   umap_params = list(),
   scoring_method = c("UMAP", "LSI"),
-  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
   threads = 1L,
@@ -60,7 +60,7 @@ This affects results in output columns: \code{doublet_enrichment} and \code{doub
 Possible values are "UMAP" or "LSI". Default is "UMAP".}
 
 \item{knn_method}{(function) KNN method. Default
-\code{knn_hnsw(k = 10L, metric = "euclidean")}. Put KNN-specific
+\code{knn_hnsw(k = 10L, metric = "euclidean", ef = 200L)}. Put KNN-specific
 arguments such as \code{k} or \code{metric} inside the partial function.}
 
 \item{force}{(logical) Force through UMAP projection to scoring even if R^2 < 0.9 for re-projection of training data.

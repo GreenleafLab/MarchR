@@ -22,6 +22,8 @@
     knn_to_graph_method = knn_to_snn_graph, cluster_graph_method =
     cluster_graph_leiden(resolution = 2)),
   max_clusters = 6L,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE
 )
@@ -47,6 +49,8 @@
     knn_to_graph_method = knn_to_snn_graph, cluster_graph_method =
     cluster_graph_leiden(resolution = 2)),
   max_clusters = 6L,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -108,6 +112,12 @@ e.g. \code{cluster_cells_graph(cluster_graph_method =
 clusters are merged via hierarchical clustering on centroids. Default is
 \code{6L}, matching ArchR's \code{clusterParams$maxClusters}. Set to
 \code{NULL} to disable.}
+
+\item{depth}{(numeric vector or NULL) Per-cell fragment counts for depth correlation filtering.
+MarchRProject methods extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.}
+
+\item{outlier_quantiles}{(numeric vector or NULL) Quantile bounds for filtering extreme cells
+before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
 
 \item{threads}{(integer) Number of threads to use.  Also gets passed down into \code{feature_selection_method} and \code{cluster_method}}
 

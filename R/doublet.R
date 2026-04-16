@@ -37,7 +37,7 @@
 #'   This affects results in output columns: `doublet_enrichment` and `doublet_scores`
 #'   Possible values are "UMAP" or "LSI". Default is "UMAP".
 #' @param knn_method (function) KNN method. Default
-#'   \code{knn_hnsw(k = 10L, metric = "euclidean")}. Put KNN-specific
+#'   \code{knn_hnsw(k = 10L, metric = "euclidean", ef = 200L)}. Put KNN-specific
 #'   arguments such as \code{k} or \code{metric} inside the partial function.
 #' 
 #' @param combine (logical) MarchRProject only. If TRUE, will combine matrices from `dataset_names` as replicates of the same experiment.
@@ -83,7 +83,7 @@ add_doublet_scores <- function(
   scale_dims = FALSE,
   umap_params = list(),
   scoring_method = c("UMAP", "LSI"),
-  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
   threads = 1L,
@@ -108,7 +108,7 @@ add_doublet_scores.MarchRDataset <- function(
   scale_dims = FALSE,
   umap_params = list(),
   scoring_method = c("UMAP", "LSI"),
-  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
   threads = 1L,
@@ -186,7 +186,7 @@ add_doublet_scores.MarchRProject <- function(
   scale_dims = FALSE,
   umap_params = list(),
   scoring_method = c("UMAP", "LSI"),
-  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   combine = FALSE,
   force = FALSE,
   seed = 1,
@@ -555,6 +555,7 @@ project_doublets.default <- function(
     scale_dims = scale_dims,
     lsi_method = lsi_method,
     binarize = binarize,
+    outlier_quantiles = NULL,
     threads = threads,
     verbose = verbose
   )
@@ -619,7 +620,7 @@ project_doublets.default <- function(
 #' @param scoring_method (character) The name of the dimensionality reduction method to use for k-nearest neighbors calculation and scoring.
 #'   Possible values are "UMAP" or "LSI". Default and recommended is "UMAP".
 #' @param knn_method (function) KNN method. Default
-#'   \code{knn_hnsw(k = 10L, metric = "euclidean")}. Put KNN-specific
+#'   \code{knn_hnsw(k = 10L, metric = "euclidean", ef = 200L)}. Put KNN-specific
 #'   arguments such as \code{k} or \code{metric} inside the partial function.
 #' @param verbose (logical) Default FALSE.
 #'
@@ -632,7 +633,7 @@ project_doublets.default <- function(
 score_doublets <- function(
   project_res,
   scoring_method = c("UMAP", "LSI"),
-  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   verbose = FALSE,
   ...
 ) {
@@ -643,7 +644,7 @@ score_doublets <- function(
 score_doublets.default <- function(
   project_res,
   scoring_method = c("UMAP", "LSI"),
-  knn_method = knn_hnsw(k = 10L, metric = "euclidean"),
+  knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   verbose = FALSE
 ) {
 

@@ -646,6 +646,10 @@ extract_metadata_column <- function(x, column) {
 #'   - `3` or `"logtf-logidf"`: Log(term frequency) multiplied by log(inverse document frequency)
 #'   - `4` or `"logtf-idf"`: Log(term frequency) multiplied by inverse document frequency
 #' @param binarize (logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.
+#' @param depth (numeric vector or NULL) Per-cell fragment counts for depth correlation filtering.
+#'   MarchRProject methods extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.
+#' @param outlier_quantiles (numeric vector or NULL) Quantile bounds for filtering extreme cells
+#'   before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.
 #' @param threads (integer) Number of threads to use.
 #' @returns
 #' A list with the following items:
@@ -692,6 +696,8 @@ LSI <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = FALSE,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE,
   ...
@@ -711,6 +717,8 @@ LSI.default <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = FALSE,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE
 ) {
@@ -730,10 +738,8 @@ LSI.default <- function(
   if (verbose) {
     log_progress("Starting LSI")
   }
-  # Normalization
-  if (verbose) {
-    log_progress("Normalizing matrix")
-  }
+  original_x <- if (!is.null(outlier_quantiles)) x else NULL
+
   mat_stats <- matrix_stats(
     x,
     row_stats = c("mean"),
@@ -741,6 +747,37 @@ LSI.default <- function(
     threads = threads
   )
   read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+
+  # Filter outlier cells before SVD
+  outlier_cells <- character(0)
+  if (!is.null(outlier_quantiles)) {
+    q_bounds <- quantile(read_depth, probs = outlier_quantiles)
+    outlier_idx <- which(read_depth <= q_bounds[1] | read_depth >= q_bounds[2])
+    if (length(outlier_idx) > 0) {
+      if (verbose) {
+        log_progress(sprintf(
+          "Filtering %d outlier cells (colSum quantiles %.2f-%.2f) before SVD",
+          length(outlier_idx), outlier_quantiles[1], outlier_quantiles[2]
+        ))
+      }
+      outlier_cells <- colnames(x)[outlier_idx]
+      x <- x[, -outlier_idx]
+      # Recompute stats on the filtered matrix for downstream TF-IDF
+      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean",
+                                threads = threads)
+      read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+      zero_feats <- mat_stats$row_stats["mean", ] == 0
+      if (any(zero_feats)) {
+        x <- x[!zero_feats, ]
+        mat_stats$row_stats <- mat_stats$row_stats[, !zero_feats, drop = FALSE]
+      }
+    }
+  }
+
+  # Normalization
+  if (verbose) {
+    log_progress("Normalizing matrix")
+  }
   mat <- normalize_tfidf(
     x = x,
     feature_means = mat_stats$row_stats["mean", ],
@@ -766,7 +803,12 @@ LSI.default <- function(
   rownames(pca_res) <- colnames(mat)
 
   # Filter out PCs that are highly correlated with sequencing depth
-  pca_corrs <- abs(cor(read_depth, pca_res))
+  if (!is.null(depth)) {
+    depth_signal <- log10(depth[colnames(mat)] + 1)
+  } else {
+    depth_signal <- read_depth
+  }
+  pca_corrs <- abs(cor(depth_signal, pca_res))
   pca_feats_to_keep <- which(pca_corrs < corr_cutoff)
   if (length(pca_feats_to_keep) != n_dimensions) {
     if (verbose) {
@@ -791,6 +833,23 @@ LSI.default <- function(
     feature_names = rownames(x)
   )
   class(dim_reduction) <- c("LSI", class(dim_reduction))
+
+  # Re-project outlier cells that were excluded from SVD
+  if (length(outlier_cells) > 0) {
+    if (verbose) log_progress("Re-projecting outlier cells into LSI space")
+    outlier_proj <- project.LSI(dim_reduction, original_x[, outlier_cells],
+                                threads = threads)
+    pca_res <- rbind(pca_res, outlier_proj)
+    # Restore original cell order
+    all_cells <- colnames(original_x)
+    cell_order <- match(all_cells, rownames(pca_res))
+    assertthat::assert_that(
+      !anyNA(cell_order),
+      msg = "Outlier re-projection lost cells - all original cells must be present"
+    )
+    pca_res <- pca_res[cell_order, , drop = FALSE]
+  }
+
   return(list(
     cell_embeddings = pca_res,
     dim_reduction = dim_reduction
@@ -813,6 +872,8 @@ LSI.MarchRProject <- function(
   corr_cutoff = 1,
   scale_factor = 1e4,
   lsi_method = 2,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -820,6 +881,22 @@ LSI.MarchRProject <- function(
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
+
+  # Extract nFrags from fragment QC for depth correlation filtering
+  if (is.null(depth)) {
+    qc_list <- lapply(dataset_names, function(dname) {
+      qc <- tryCatch(
+        get_fragment_qc(x, dataset_name = dname),
+        error = function(e) NULL
+      )
+      if (!is.null(qc) && "nFrags" %in% colnames(qc)) qc else NULL
+    })
+    qc_list <- Filter(Negate(is.null), qc_list)
+    if (length(qc_list) > 0) {
+      qc_all <- do.call(rbind, qc_list)
+      depth <- stats::setNames(qc_all$nFrags, qc_all$cellName)
+    }
+  }
 
   # Get matrices from all specified datasets
   input_mat <- x[[assay_name, dataset_names]]
@@ -829,6 +906,8 @@ LSI.MarchRProject <- function(
     corr_cutoff = corr_cutoff,
     scale_factor = scale_factor,
     lsi_method = lsi_method,
+    depth = depth,
+    outlier_quantiles = outlier_quantiles,
     threads = threads,
     verbose = verbose
   )
@@ -868,12 +947,11 @@ project.LSI <- function(x, mat, threads = 1L, ...) {
   assert_is_mat(mat)
 
   fitted_params <- x$fitted_params
-  # Do a check to make sure that the number of rows in the matrix is the same as the number of rows in SVD$u
-  assert_true(nrow(mat) == nrow(fitted_params$feature_loadings))
   if (!is.null(rownames(mat)) && !is.null(x$feature_names)) {
     assert_true(all(x$feature_names %in% rownames(mat)))
     mat <- mat[x$feature_names, ]
   }
+  assert_true(nrow(mat) == nrow(fitted_params$feature_loadings))
   # Filter zero-count cells before tf-idf normalization (matches ArchR keep0lsi=FALSE default).
   # Simulated doublets can have zero column sums after feature subsetting, causing division by
   # zero (0 * Inf = NaN) in tf-idf, which propagates as NA through the projection.
@@ -1066,6 +1144,8 @@ IterativeLSI <- function(
     cluster_graph_method = cluster_graph_leiden(resolution = 2)
   ),
   max_clusters = 6L,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE,
   ...
@@ -1092,6 +1172,8 @@ IterativeLSI.default <- function(
     cluster_graph_method = cluster_graph_leiden(resolution = 2)
   ),
   max_clusters = 6L,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE
 ) {
@@ -1115,6 +1197,8 @@ IterativeLSI.default <- function(
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
       lsi_method = lsi_method,
+      depth = depth,
+      outlier_quantiles = outlier_quantiles,
       threads = threads
     ),
     cluster_method = cluster_method,
@@ -1197,6 +1281,8 @@ IterativeLSI.default <- function(
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
       lsi_method = lsi_method,
+      depth = depth,
+      outlier_quantiles = outlier_quantiles,
       threads = threads,
       verbose = verbose
     )
@@ -1371,6 +1457,8 @@ IterativeLSI.MarchRProject <- function(
     cluster_graph_method = cluster_graph_leiden(resolution = 2)
   ),
   max_clusters = 6L,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -1378,6 +1466,22 @@ IterativeLSI.MarchRProject <- function(
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
+
+  # Extract nFrags from fragment QC for depth correlation filtering
+  if (is.null(depth)) {
+    qc_list <- lapply(dataset_names, function(dname) {
+      qc <- tryCatch(
+        get_fragment_qc(x, dataset_name = dname),
+        error = function(e) NULL
+      )
+      if (!is.null(qc) && "nFrags" %in% colnames(qc)) qc else NULL
+    })
+    qc_list <- Filter(Negate(is.null), qc_list)
+    if (length(qc_list) > 0) {
+      qc_all <- do.call(rbind, qc_list)
+      depth <- stats::setNames(qc_all$nFrags, qc_all$cellName)
+    }
+  }
 
   # Get matrices from all specified datasets
   input_mat <- x[[assay_name, dataset_names]]
@@ -1395,6 +1499,8 @@ IterativeLSI.MarchRProject <- function(
     scale_dims = scale_dims,
     cluster_method = cluster_method,
     max_clusters = max_clusters,
+    depth = depth,
+    outlier_quantiles = outlier_quantiles,
     threads = threads,
     verbose = verbose
   )

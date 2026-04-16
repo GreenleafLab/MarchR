@@ -14,6 +14,8 @@
   scale_factor = 10000,
   lsi_method = 2,
   binarize = FALSE,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE
 )
@@ -28,6 +30,8 @@
   corr_cutoff = 1,
   scale_factor = 10000,
   lsi_method = 2,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -58,6 +62,12 @@ the corr_cutoff, it will be excluded from the final PCA matrix.}
 }}
 
 \item{binarize}{(logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.}
+
+\item{depth}{(numeric vector or NULL) Per-cell fragment counts for depth correlation filtering.
+MarchRProject methods extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.}
+
+\item{outlier_quantiles}{(numeric vector or NULL) Quantile bounds for filtering extreme cells
+before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
 
 \item{threads}{(integer) Number of threads to use.}
 

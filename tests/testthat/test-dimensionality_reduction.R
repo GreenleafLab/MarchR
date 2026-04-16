@@ -96,6 +96,7 @@ test_that("Iterative LSI works", {
     n_dimensions = 10L,
     first_selection = "var",
     binarize = FALSE,
+    outlier_quantiles = NULL,
     cluster_method = cluster_cells_graph(knn_method = knn_annoy)
   ))
   lsi_dimred <- lsi_res_obj$dim_reduction
