@@ -8,7 +8,7 @@
 \title{Plot fragment size distribution}
 \usage{
 plot_fragment_length(
-  fragments,
+  x,
   max_length = 700L,
   style = c("ArchR", "BPCells"),
   title = NULL,
@@ -17,7 +17,7 @@ plot_fragment_length(
 )
 
 \method{plot_fragment_length}{IterableFragments}(
-  fragments,
+  x,
   max_length = 700L,
   style = c("ArchR", "BPCells"),
   title = NULL,
@@ -26,7 +26,7 @@ plot_fragment_length(
 )
 
 \method{plot_fragment_length}{MarchRDataset}(
-  fragments,
+  x,
   frags_name = character(0),
   max_length = 700L,
   style = c("ArchR", "BPCells"),
@@ -36,7 +36,7 @@ plot_fragment_length(
 )
 
 \method{plot_fragment_length}{MarchRProject}(
-  fragments,
+  x,
   dataset_name = character(0),
   frags_name = character(0),
   max_length = 700L,
@@ -47,7 +47,7 @@ plot_fragment_length(
 )
 }
 \arguments{
-\item{fragments}{(IterableFragments | MarchRDataset | MarchRProject) Fragment source.}
+\item{x}{(IterableFragments | MarchRDataset | MarchRProject) Fragment source.}
 
 \item{max_length}{(integer) Maximum fragment length to display. Default 500.}
 

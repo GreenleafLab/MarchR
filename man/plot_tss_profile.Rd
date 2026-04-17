@@ -8,7 +8,7 @@
 \title{Plot TSS insertion profile}
 \usage{
 plot_tss_profile(
-  fragments,
+  x,
   genes = NULL,
   group_by = "dataset_name",
   cell_groups = NULL,
@@ -23,9 +23,9 @@ plot_tss_profile(
 )
 
 \method{plot_tss_profile}{IterableFragments}(
-  fragments,
+  x,
   genes,
-  cell_groups = rlang::rep_along(cellNames(fragments), "all"),
+  cell_groups = rlang::rep_along(cellNames(x), "all"),
   flank = 2000L,
   norm_width = 100L,
   smooth = 11L,
@@ -37,7 +37,7 @@ plot_tss_profile(
 )
 
 \method{plot_tss_profile}{MarchRDataset}(
-  fragments,
+  x,
   genes = NULL,
   cell_groups = NULL,
   frags_name = character(0),
@@ -52,7 +52,7 @@ plot_tss_profile(
 )
 
 \method{plot_tss_profile}{MarchRProject}(
-  fragments,
+  x,
   genes = NULL,
   group_by = "dataset_name",
   cell_groups = NULL,
@@ -69,16 +69,18 @@ plot_tss_profile(
 )
 }
 \arguments{
-\item{fragments}{(IterableFragments | MarchRDataset | MarchRProject) Fragment source.}
+\item{x}{(IterableFragments | MarchRDataset | MarchRProject) Fragment source.}
 
 \item{genes}{Gene annotations with strand (data.frame or GRanges). Default
 extracted from project genome when NULL.}
 
 \item{group_by}{(character) Column name in cell metadata for grouping cells.
-Default \code{"dataset_name"}. Ignored for IterableFragments method.}
+Default \code{"dataset_name"}. When set to \code{"dataset_name"}, groups
+are derived from the project structure without requiring cell metadata.
+Ignored for IterableFragments method. (MarchRProject only.)}
 
 \item{cell_groups}{(character | factor) Direct cell-group assignment vector,
-overrides \code{group_by}. Length must match number of cells in fragments.}
+overrides \code{group_by}. Length must match number of cells in x.}
 
 \item{flank}{(integer) Basepairs flanking TSS center. Default 2000.}
 
@@ -120,4 +122,8 @@ counts in a flanking window around all TSS sites, normalizes by the mean
 signal at the window edges, and optionally smooths with a centered rolling
 mean. Groups are typically datasets but can be any cell grouping (clusters,
 conditions, etc.).
+
+Absolute enrichment values will differ from ArchR due to differences in
+how \code{BPCells::footprint()} counts insertions internally. The relative
+signal shape and between-sample comparisons are equivalent for QC purposes.
 }

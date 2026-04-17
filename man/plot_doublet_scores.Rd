@@ -6,17 +6,17 @@
 \alias{plot_doublet_scores.MarchRProject}
 \title{Plot doublet scores on UMAP embedding}
 \usage{
-plot_doublet_scores(proj, ...)
+plot_doublet_scores(x, ...)
 
 \method{plot_doublet_scores}{MarchRDataset}(
-  proj,
+  x,
   plot = c("enrichment", "score", "density"),
   verbose = FALSE,
   ...
 )
 
 \method{plot_doublet_scores}{MarchRProject}(
-  proj,
+  x,
   dataset_name = character(0),
   plot = c("enrichment", "score", "density"),
   verbose = FALSE,
@@ -24,7 +24,7 @@ plot_doublet_scores(proj, ...)
 )
 }
 \arguments{
-\item{proj}{(MarchRDataset or MarchRProject)}
+\item{x}{(MarchRDataset or MarchRProject)}
 
 \item{...}{Passed to \code{\link{plot_embedding}} for enrichment/score panels.}
 

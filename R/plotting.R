@@ -6,13 +6,14 @@
 #'
 #' Reproduces ArchR's \code{theme_ArchR()} for consistent plot aesthetics.
 #'
-#' @param base_size (numeric) Base font size. Default 10.
+#' @param base_size (numeric) Base font size. Default 14.
 #' @param base_line_size (numeric) Base line width. Default 0.5.
 #' @param base_rect_size (numeric) Base rect border width. Default 0.5.
 #' @param plot_margin_cm (numeric) Plot margin in cm. Default 1.
 #' @param legend_position (character) Legend position. Default \code{"bottom"}.
-#' @param legend_text_size (numeric) Legend text size. Default 5.
+#' @param legend_text_size (numeric) Legend text size. Default 8.
 #' @param axis_tick_cm (numeric) Axis tick length in cm. Default 0.1.
+#' @param aspect_ratio (numeric) Aspect ratio. Default NULL (unconstrained).
 #' @param color (character) Text and border color. Default \code{"black"}.
 #' @param text_family (character) Font family. Default \code{"sans"}.
 #' @return A ggplot2 \code{theme} object.
@@ -196,7 +197,10 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
 .point_geom <- function(size = 0.1, alpha = 1, rastr = FALSE, raster_px = 512) {
   if (rastr) {
     if (!requireNamespace("scattermore", quietly = TRUE)) {
-      rlang::abort("Package 'scattermore' required for rastr = TRUE. Install with install.packages('scattermore').")
+      rlang::abort(paste(
+        "Package 'scattermore' required for rastr = TRUE.",
+        "Install with install.packages('scattermore')."
+      ))
     }
     pixels <- rep_len(as.integer(raster_px), 2L)
     return(scattermore::geom_scattermore(pointsize = size, alpha = alpha, pixels = pixels))
@@ -213,23 +217,26 @@ palette_discrete <- function(set = "stallion", n = NULL, reverse = FALSE) {
   xo <- bg_width * x_range / 300
   yo <- bg_width * y_range / 300
 
+  # Build all 16 halo offsets in a single data frame for one geom_text layer
   angles <- seq(pi / 8, 2 * pi, length.out = 16)
-  for (a in angles) {
+  halo_df <- do.call(rbind, lapply(angles, function(a) {
     df_offset <- df_means
     df_offset$x <- df_means$x + cos(a) * xo
     df_offset$y <- df_means$y + sin(a) * yo
-    gg <- gg + ggplot2::geom_text(
-      data = df_offset,
+    df_offset
+  }))
+
+  gg <- gg +
+    ggplot2::geom_text(
+      data = halo_df,
       ggplot2::aes(x = x, y = y, label = label),
       size = label_size, color = bg_color, show.legend = FALSE
+    ) +
+    ggplot2::geom_text(
+      data = df_means,
+      ggplot2::aes(x = x, y = y, label = label),
+      size = label_size, color = fg_color, fontface = "bold", show.legend = FALSE
     )
-  }
-
-  gg <- gg + ggplot2::geom_text(
-    data = df_means,
-    ggplot2::aes(x = x, y = y, label = label),
-    size = label_size, color = fg_color, fontface = "bold", show.legend = FALSE
-  )
   gg
 }
 
@@ -273,7 +280,7 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 
   pal <- .archr_continuous_palettes[[set]]
   if (is.null(pal)) {
-    stop(sprintf(
+    rlang::abort(sprintf(
       "Unknown palette '%s'. Available: %s",
       set, paste(names(.archr_continuous_palettes), collapse = ", ")
     ))
@@ -1124,9 +1131,9 @@ plot_doublet_scores.MarchRDataset <- function(
   if ("density" %in% plot) {
     sim_umap <- x$doublet_data$sim_umap
     if (is.null(sim_umap)) {
-      warning("'density' panel skipped: sim_umap not found.")
+      rlang::warn("'density' panel skipped: sim_umap not found.")
     } else if (!requireNamespace("MASS", quietly = TRUE)) {
-      warning("'density' panel skipped: package 'MASS' required.")
+      rlang::warn("'density' panel skipped: package 'MASS' required.")
     } else {
       sim_mat <- as.matrix(sim_umap[, c("UMAP1", "UMAP2")])
       sim_density <- .kde2d_point_density(sim_mat[, 1L], sim_mat[, 2L])
@@ -1534,9 +1541,9 @@ plot_tss_profile.MarchRProject <- function(
   # Build cell_groups: from dataset structure for default, or cell metadata
   if (is.null(cell_groups)) {
     if (group_by == "dataset_name") {
-      cell_groups <- unlist(purrr::map(dataset_names, function(dname) {
-        fname <- select_fragment_name(x$datasets[[dname]], frags_name)
-        frags <- get_fragments(x$datasets[[dname]], fname)
+      # Reuse frag_list from above to avoid re-resolving fragments
+      cell_groups <- unlist(purrr::imap(frag_list, function(frags, i) {
+        dname <- dataset_names[i]
         stats::setNames(rep(dname, length(cellNames(frags))), cellNames(frags))
       }))
     } else {
@@ -1563,8 +1570,6 @@ plot_tss_profile.MarchRProject <- function(
 # plot_tss_scatter
 ########################################################################
 
-# Build subtitle with QC stats matching ArchR's plotTSSEnrichment display
-# @noRd
 #' Plot TSS enrichment vs. fragment count
 #'
 #' Density scatter plot with log10(fragment count) on the x-axis and TSS
@@ -1610,7 +1615,7 @@ plot_tss_scatter.default <- function(
   style <- match.arg(style)
   assert_for(min_frags, "numeric")
   assert_for(min_tss, "numeric")
-  assertthat::assert_that(
+  assert_that(
     all(c("nFrags", "TSSEnrichment") %in% colnames(x)),
     msg = "x must have columns nFrags and TSSEnrichment"
   )

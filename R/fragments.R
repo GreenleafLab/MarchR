@@ -323,15 +323,20 @@ qc_fragments.MarchRProject <- function(
   if (is.null(gene_annotations)) {
     assertthat::assert_that(
       "transcripts" %in% names(proj$genome$annotations),
-      msg = "Project genome does not have gene annotations.  Please run `set_gene_annotations()` first, or 
-      provide a `gene_annotations` data.frame."
+      msg = paste(
+        "Project genome requires transcript annotations for TSS enrichment QC.",
+        'Please run `set_gene_annotations(proj, annotation_type = "transcripts")` first.'
+      )
     )
     gene_annotations <- proj$genome$annotations$transcripts
   }
   if (is.null(blacklist)) {
     assertthat::assert_that(
       "blacklist" %in% names(proj$genome$annotations),
-      msg = "Project genome does not have a blacklist.  Please run `set_blacklist()` first, or provide a `blacklist` data.frame."
+      msg = paste(
+        "Project genome requires a blacklist for fragment QC.",
+        "Please run `set_blacklist(proj)` first."
+      )
     )
     blacklist <- proj$genome$annotations$blacklist
   }

@@ -5,10 +5,10 @@
 \alias{plot_gene_scores.MarchRProject}
 \title{Plot gene scores on a UMAP embedding}
 \usage{
-plot_gene_scores(proj, ...)
+plot_gene_scores(x, ...)
 
 \method{plot_gene_scores}{MarchRProject}(
-  proj,
+  x,
   genes,
   embedding = "UMAP",
   assay_name = "GeneScoreMatrix",
@@ -20,7 +20,7 @@ plot_gene_scores(proj, ...)
 )
 }
 \arguments{
-\item{proj}{(MarchRProject) Project with embeddings and gene scores.}
+\item{x}{(MarchRProject) Project with embeddings and gene scores.}
 
 \item{...}{Passed to \code{\link{plot_embedding}} (e.g. \code{plot_as},
 \code{colors_continuous}, \code{size}, \code{rastr}, \code{quant_cut}).}

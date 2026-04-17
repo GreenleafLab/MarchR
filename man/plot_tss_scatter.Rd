@@ -8,7 +8,7 @@
 \title{Plot TSS enrichment vs. fragment count}
 \usage{
 plot_tss_scatter(
-  values,
+  x,
   min_frags = 1000,
   min_tss = 10,
   style = c("ArchR", "BPCells"),
@@ -18,7 +18,7 @@ plot_tss_scatter(
 )
 
 \method{plot_tss_scatter}{default}(
-  values,
+  x,
   min_frags = 1000,
   min_tss = 10,
   style = c("ArchR", "BPCells"),
@@ -30,7 +30,7 @@ plot_tss_scatter(
 )
 
 \method{plot_tss_scatter}{MarchRDataset}(
-  values,
+  x,
   frags_name = character(0),
   min_frags = 1000,
   min_tss = 10,
@@ -43,7 +43,7 @@ plot_tss_scatter(
 )
 
 \method{plot_tss_scatter}{MarchRProject}(
-  values,
+  x,
   dataset_name = character(0),
   frags_name = character(0),
   min_frags = 1000,
@@ -57,7 +57,7 @@ plot_tss_scatter(
 )
 }
 \arguments{
-\item{values}{(data.frame | MarchRDataset | MarchRProject) If a data frame,
+\item{x}{(data.frame | MarchRDataset | MarchRProject) If a data frame,
 must have columns \code{nFrags} and \code{TSSEnrichment}.}
 
 \item{min_frags}{(numeric) Minimum fragment count threshold line. Default 1000.}

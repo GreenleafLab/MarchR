@@ -14,6 +14,8 @@
   scale_factor = 10000,
   lsi_method = 2,
   binarize = FALSE,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE
 )
@@ -28,6 +30,8 @@
   corr_cutoff = 1,
   scale_factor = 10000,
   lsi_method = 2,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -49,15 +53,21 @@ the corr_cutoff, it will be excluded from the final PCA matrix.}
 
 \item{scale_factor}{(numeric) Scaling factor to multiply matrix by during tf-idf normalization.}
 
-\item{lsi_method}{(integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
+\item{lsi_method}{(integer or character) TF-IDF normalization method:
 \itemize{
 \item \code{1} or \code{"tf-logidf"}: Term frequency multiplied by log(inverse document frequency) - (Adapted from Cusanovich et al. 2018)
-\item \code{2} or \code{"log(tf-idf)"}: Log of (term frequency x inverse document frequency) - \verb{ArchR Default} (Adapted Stuart et al. 2019)
+\item \code{2} or \code{"log(tf-idf)"}: Log of (term frequency x inverse document frequency) - Default (Stuart et al. 2019)
 \item \code{3} or \code{"logtf-logidf"}: Log(term frequency) multiplied by log(inverse document frequency)
 \item \code{4} or \code{"logtf-idf"}: Log(term frequency) multiplied by inverse document frequency
 }}
 
 \item{binarize}{(logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.}
+
+\item{depth}{(numeric vector or NULL) Per-cell fragment counts for depth correlation filtering.
+MarchRProject methods extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.}
+
+\item{outlier_quantiles}{(numeric vector or NULL) Quantile bounds for filtering extreme cells
+before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
 
 \item{threads}{(integer) Number of threads to use.}
 

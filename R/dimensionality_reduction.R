@@ -640,12 +640,16 @@ extract_metadata_column <- function(x, column) {
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final PCA matrix.
 #' @param scale_factor (numeric) Scaling factor to multiply matrix by during tf-idf normalization.
-#' @param lsi_method (integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
+#' @param lsi_method (integer or character) TF-IDF normalization method:
 #'   - `1` or `"tf-logidf"`: Term frequency multiplied by log(inverse document frequency) - (Adapted from Cusanovich et al. 2018)
-#'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - `ArchR Default` (Adapted Stuart et al. 2019)
+#'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - Default (Stuart et al. 2019)
 #'   - `3` or `"logtf-logidf"`: Log(term frequency) multiplied by log(inverse document frequency)
 #'   - `4` or `"logtf-idf"`: Log(term frequency) multiplied by inverse document frequency
 #' @param binarize (logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.
+#' @param depth (numeric vector or NULL) Per-cell fragment counts for depth correlation filtering.
+#'   MarchRProject methods extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.
+#' @param outlier_quantiles (numeric vector or NULL) Quantile bounds for filtering extreme cells
+#'   before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.
 #' @param threads (integer) Number of threads to use.
 #' @returns
 #' A list with the following items:
@@ -692,6 +696,8 @@ LSI <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = FALSE,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE,
   ...
@@ -711,6 +717,8 @@ LSI.default <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = FALSE,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE
 ) {
@@ -730,10 +738,8 @@ LSI.default <- function(
   if (verbose) {
     log_progress("Starting LSI")
   }
-  # Normalization
-  if (verbose) {
-    log_progress("Normalizing matrix")
-  }
+  original_x <- if (!is.null(outlier_quantiles)) x else NULL
+
   mat_stats <- matrix_stats(
     x,
     row_stats = c("mean"),
@@ -741,6 +747,37 @@ LSI.default <- function(
     threads = threads
   )
   read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+
+  # Filter outlier cells before SVD
+  outlier_cells <- character(0)
+  if (!is.null(outlier_quantiles)) {
+    q_bounds <- quantile(read_depth, probs = outlier_quantiles)
+    outlier_idx <- which(read_depth <= q_bounds[1] | read_depth >= q_bounds[2])
+    if (length(outlier_idx) > 0) {
+      if (verbose) {
+        log_progress(sprintf(
+          "Filtering %d outlier cells (colSum quantiles %.2f-%.2f) before SVD",
+          length(outlier_idx), outlier_quantiles[1], outlier_quantiles[2]
+        ))
+      }
+      outlier_cells <- colnames(x)[outlier_idx]
+      x <- x[, -outlier_idx]
+      # Recompute stats on the filtered matrix for downstream TF-IDF
+      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean",
+                                threads = threads)
+      read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+      zero_feats <- mat_stats$row_stats["mean", ] == 0
+      if (any(zero_feats)) {
+        x <- x[!zero_feats, ]
+        mat_stats$row_stats <- mat_stats$row_stats[, !zero_feats, drop = FALSE]
+      }
+    }
+  }
+
+  # Normalization
+  if (verbose) {
+    log_progress("Normalizing matrix")
+  }
   mat <- normalize_tfidf(
     x = x,
     feature_means = mat_stats$row_stats["mean", ],
@@ -766,7 +803,12 @@ LSI.default <- function(
   rownames(pca_res) <- colnames(mat)
 
   # Filter out PCs that are highly correlated with sequencing depth
-  pca_corrs <- abs(cor(read_depth, pca_res))
+  if (!is.null(depth)) {
+    depth_signal <- log10(depth[colnames(mat)] + 1)
+  } else {
+    depth_signal <- read_depth
+  }
+  pca_corrs <- abs(cor(depth_signal, pca_res))
   pca_feats_to_keep <- which(pca_corrs < corr_cutoff)
   if (length(pca_feats_to_keep) != n_dimensions) {
     if (verbose) {
@@ -791,6 +833,23 @@ LSI.default <- function(
     feature_names = rownames(x)
   )
   class(dim_reduction) <- c("LSI", class(dim_reduction))
+
+  # Re-project outlier cells that were excluded from SVD
+  if (length(outlier_cells) > 0) {
+    if (verbose) log_progress("Re-projecting outlier cells into LSI space")
+    outlier_proj <- project.LSI(dim_reduction, original_x[, outlier_cells],
+                                threads = threads)
+    pca_res <- rbind(pca_res, outlier_proj)
+    # Restore original cell order
+    all_cells <- colnames(original_x)
+    cell_order <- match(all_cells, rownames(pca_res))
+    assertthat::assert_that(
+      !anyNA(cell_order),
+      msg = "Outlier re-projection lost cells - all original cells must be present"
+    )
+    pca_res <- pca_res[cell_order, , drop = FALSE]
+  }
+
   return(list(
     cell_embeddings = pca_res,
     dim_reduction = dim_reduction
@@ -813,6 +872,8 @@ LSI.MarchRProject <- function(
   corr_cutoff = 1,
   scale_factor = 1e4,
   lsi_method = 2,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -820,6 +881,22 @@ LSI.MarchRProject <- function(
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
+
+  # Extract nFrags from fragment QC for depth correlation filtering
+  if (is.null(depth)) {
+    qc_list <- lapply(dataset_names, function(dname) {
+      qc <- tryCatch(
+        get_fragment_qc(x, dataset_name = dname),
+        error = function(e) NULL
+      )
+      if (!is.null(qc) && "nFrags" %in% colnames(qc)) qc else NULL
+    })
+    qc_list <- Filter(Negate(is.null), qc_list)
+    if (length(qc_list) > 0) {
+      qc_all <- do.call(rbind, qc_list)
+      depth <- stats::setNames(qc_all$nFrags, qc_all$cellName)
+    }
+  }
 
   # Get matrices from all specified datasets
   input_mat <- x[[assay_name, dataset_names]]
@@ -829,6 +906,8 @@ LSI.MarchRProject <- function(
     corr_cutoff = corr_cutoff,
     scale_factor = scale_factor,
     lsi_method = lsi_method,
+    depth = depth,
+    outlier_quantiles = outlier_quantiles,
     threads = threads,
     verbose = verbose
   )
@@ -868,12 +947,11 @@ project.LSI <- function(x, mat, threads = 1L, ...) {
   assert_is_mat(mat)
 
   fitted_params <- x$fitted_params
-  # Do a check to make sure that the number of rows in the matrix is the same as the number of rows in SVD$u
-  assert_true(nrow(mat) == nrow(fitted_params$feature_loadings))
   if (!is.null(rownames(mat)) && !is.null(x$feature_names)) {
     assert_true(all(x$feature_names %in% rownames(mat)))
     mat <- mat[x$feature_names, ]
   }
+  assert_true(nrow(mat) == nrow(fitted_params$feature_loadings))
   # Filter zero-count cells before tf-idf normalization (matches ArchR keep0lsi=FALSE default).
   # Simulated doublets can have zero column sums after feature subsetting, causing division by
   # zero (0 * Inf = NaN) in tf-idf, which propagates as NA through the projection.
@@ -928,9 +1006,9 @@ project_test <- function(mat, ...) {
 #' @param n_iterations (int) The number of LSI iterations to perform.
 #' @param first_selection (character) Feature selection strategy for the first iteration:
 #'   `"top"` (default) selects the top `num_feats` features by total accessibility, removing
-#'   the top 0.5\% universal-open outliers. This matches ArchR's `firstSelection = "top"` and
-#'   is recommended for ATAC data (TileMatrix/PeakMatrix). `"var"` uses `feature_selection_method`
-#'   for iteration 1 as well, which may be preferable for RNA data.
+#'   the top 0.5\% universal-open outliers. Recommended for ATAC data (TileMatrix/PeakMatrix).
+#'   `"var"` uses `feature_selection_method` for iteration 1 as well, which may be preferable
+#'   for RNA data.
 #' @param feature_selection_method (function) Method to use for selecting features in iterations 2+.
 #'   In iteration 1, this is only used when `first_selection = "var"`.
 #'   Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
@@ -947,6 +1025,8 @@ project_test <- function(mat, ...) {
 #'   ArchR's \code{clusterParams}). Users can override with partial application,
 #'   e.g. \code{cluster_cells_graph(cluster_graph_method =
 #'   cluster_graph_louvain(resolution = 0.5))}.
+#' @param n_dimensions (integer) Number of SVD dimensions to compute per
+#'   iteration. Default 30.
 #' @param max_clusters (integer) Maximum clusters per iteration. If exceeded,
 #'   clusters are merged via hierarchical clustering on centroids. Default is
 #'   \code{6L}, matching ArchR's \code{clusterParams$maxClusters}. Set to
@@ -970,31 +1050,43 @@ project_test <- function(mat, ...) {
 #' @details
 #' The Iterative LSI method is as follows:
 #' - First iteration:
-#'    - Select features using `first_selection` strategy: `"top"` uses \code{\link{select_features_top}} (accessibility-based,
-#'      matching ArchR), `"var"` uses `feature_selection_method`
+#'    - Select features using `first_selection` strategy: `"top"` uses
+#'      \code{\link{select_features_top}} (accessibility-based), `"var"` uses
+#'      `feature_selection_method`
 #'    - Perform LSI on the selected features
 #'    - If `n_iterations` is 1, return the projected data from the first PCA projection
 #'    - Else, cluster the LSI results using `cluster_method`
 #' - For each subsequent iteration:
-#'    - Pseudobulk the clusters from the previous iteration, log-normalize the pseudo-bulk matrix
-#'      (matching ArchR's `log2(t(t(mat)/colSums(mat)) * scaleTo + 1)` pre-processing), then select
-#'      features using `feature_selection_method`
+#'    - Pseudobulk the clusters from the previous iteration, log-normalize the
+#'      pseudo-bulk matrix, then select features using `feature_selection_method`
 #'    - Perform LSI on the selected features
 #'    - If this is the final iteration, return the projected data from this PCA projection
 #'    - Else, cluster the LSI results using `cluster_method`
 #'
 #' Remaining differences compared to the ArchR implementation:
-#' - ArchR calculates LSI during non-terminal iterations using a default subset of 10000 cells.
-#'   ArchR does this to prevent a memory bottleneck, which BPCells does not encounter even with a
-#'   non-subsetted matrix. Therefore, IterativeLSI runs LSI on the entire matrix for each iteration.
-#' - ArchR defaults on using Seurat clustering for default, which utilizes the Louvain algorithm (See `Seurat::FindClusters()`).  In constrast, `IterativeLSI()` utilizes
-#' leiden, which should provide the same clustering results while being faster.
-#' - ArchR also plots and calculates a umap of every iteration's dimensionality reduction.  While this is not implemented in `IterativeLSI()`,
-#' one can use the `project()` method with the `iteration` argument set to the desired iteration to get projected data.  This can then be fed into `uwot::umap()`
-#' - ArchR filters out PCs with a correlation to sequencing depth greater than 0.75.
-#' `corr_cutoff` defaults to 0.75 in `IterativeLSI()`, matching ArchR.
-#' - ArchR filters out outliers dependent on number of accesible regions of cells, by the bottom and top quantiles.  This is not implemented in `IterativeLSI()`,
-#' but can be done as a preprocessing step.
+#' - ArchR calculates LSI during non-terminal iterations using a default
+#'   subset of 10000 cells. ArchR does this to prevent a memory bottleneck,
+#'   which BPCells does not encounter even with a non-subsetted matrix.
+#'   Therefore, IterativeLSI runs LSI on the entire matrix for each iteration.
+#' - ArchR defaults to using Seurat clustering, which utilizes the Louvain
+#'   algorithm (See \code{Seurat::FindClusters()}). In contrast,
+#'   \code{IterativeLSI()} utilizes Leiden, which should provide similar
+#'   clustering results while being faster.
+#' - ArchR also plots and calculates a UMAP of every iteration's
+#'   dimensionality reduction. While this is not implemented in
+#'   \code{IterativeLSI()}, one can use the \code{project()} method with the
+#'   \code{iteration} argument set to the desired iteration to get projected
+#'   data. This can then be fed into \code{uwot::umap()}.
+#' - ArchR filters out PCs with a correlation to sequencing depth greater
+#'   than 0.75. \code{corr_cutoff} defaults to 0.75 in
+#'   \code{IterativeLSI()}.
+#' - ArchR filters out outliers dependent on number of accessible regions of
+#'   cells, by the bottom and top quantiles. This is not implemented in
+#'   \code{IterativeLSI()}, but can be done as a preprocessing step.
+#' - ArchR computes depth correlation using \code{log10(nFrags + 1)} from
+#'   cell metadata, whereas MarchR currently uses the raw column sums of the
+#'   input matrix. For binarized tile matrices these are highly correlated
+#'   but not identical.
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
 #' `BPCells::cluster_cells_graph()` `select_features_top()` `select_features_variance()`
@@ -1043,7 +1135,7 @@ IterativeLSI <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
-  n_dimensions = 50L,
+  n_dimensions = 30L,
   corr_cutoff = 0.75,
   scale_dims = TRUE,
   cluster_method = cluster_cells_graph(
@@ -1052,6 +1144,8 @@ IterativeLSI <- function(
     cluster_graph_method = cluster_graph_leiden(resolution = 2)
   ),
   max_clusters = 6L,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE,
   ...
@@ -1069,7 +1163,7 @@ IterativeLSI.default <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
-  n_dimensions = 50L,
+  n_dimensions = 30L,
   corr_cutoff = 0.75,
   scale_dims = TRUE,
   cluster_method = cluster_cells_graph(
@@ -1078,6 +1172,8 @@ IterativeLSI.default <- function(
     cluster_graph_method = cluster_graph_leiden(resolution = 2)
   ),
   max_clusters = 6L,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   threads = 1L,
   verbose = FALSE
 ) {
@@ -1101,6 +1197,8 @@ IterativeLSI.default <- function(
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
       lsi_method = lsi_method,
+      depth = depth,
+      outlier_quantiles = outlier_quantiles,
       threads = threads
     ),
     cluster_method = cluster_method,
@@ -1144,7 +1242,7 @@ IterativeLSI.default <- function(
     } else if (i == 1) {
       var_feature_table <- feature_selection_method(x)
     } else {
-      # Subsequent iterations: log-normalize pseudo-bulk before feature selection (match ArchR)
+      # Subsequent iterations: log-normalize pseudo-bulk before feature selection
       var_feature_table <- feature_selection_method(
         pseudobulk_res,
         normalize_method = normalize_log(
@@ -1183,6 +1281,8 @@ IterativeLSI.default <- function(
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
       lsi_method = lsi_method,
+      depth = depth,
+      outlier_quantiles = outlier_quantiles,
       threads = threads,
       verbose = verbose
     )
@@ -1205,7 +1305,6 @@ IterativeLSI.default <- function(
       log_progress("Clustering LSI results")
     }
     # Scale dimensions before clustering to equalize PC contributions
-    # (matching ArchR's scaleDims behavior in addIterativeLSI)
     cluster_input <- if (scale_dims) .scale_dims(lsi_embeddings) else lsi_embeddings
     clustering_res <- cluster_input %>%
       partial_apply(
@@ -1349,7 +1448,7 @@ IterativeLSI.MarchRProject <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
-  n_dimensions = 50L,
+  n_dimensions = 30L,
   corr_cutoff = 0.75,
   scale_dims = TRUE,
   cluster_method = cluster_cells_graph(
@@ -1358,6 +1457,8 @@ IterativeLSI.MarchRProject <- function(
     cluster_graph_method = cluster_graph_leiden(resolution = 2)
   ),
   max_clusters = 6L,
+  depth = NULL,
+  outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
   threads = 1L,
   verbose = FALSE
@@ -1365,6 +1466,22 @@ IterativeLSI.MarchRProject <- function(
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
+
+  # Extract nFrags from fragment QC for depth correlation filtering
+  if (is.null(depth)) {
+    qc_list <- lapply(dataset_names, function(dname) {
+      qc <- tryCatch(
+        get_fragment_qc(x, dataset_name = dname),
+        error = function(e) NULL
+      )
+      if (!is.null(qc) && "nFrags" %in% colnames(qc)) qc else NULL
+    })
+    qc_list <- Filter(Negate(is.null), qc_list)
+    if (length(qc_list) > 0) {
+      qc_all <- do.call(rbind, qc_list)
+      depth <- stats::setNames(qc_all$nFrags, qc_all$cellName)
+    }
+  }
 
   # Get matrices from all specified datasets
   input_mat <- x[[assay_name, dataset_names]]
@@ -1382,6 +1499,8 @@ IterativeLSI.MarchRProject <- function(
     scale_dims = scale_dims,
     cluster_method = cluster_method,
     max_clusters = max_clusters,
+    depth = depth,
+    outlier_quantiles = outlier_quantiles,
     threads = threads,
     verbose = verbose
   )
