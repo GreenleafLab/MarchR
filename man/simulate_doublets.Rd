@@ -9,25 +9,39 @@ simulate_doublets(
   n_doublets = 1000,
   n_trials = NULL,
   sample_ratio = 0.5,
+  seed = 1L,
   verbose = FALSE,
   ...
 )
 }
 \arguments{
-\item{mat}{(IterableMatrix) Input matrix to generate simulated doublets from}
+\item{mat}{(IterableMatrix) Input matrix to generate simulated doublets from.}
 
-\item{n_doublets}{(numeric) Number of doublets to simulate}
+\item{n_doublets}{(numeric) Number of doublets per trial.}
 
-\item{n_trials}{(numeric or NULL) Number of simulation trials. If \code{NULL} (default), calculated so total simulated doublets approximately 3x the number of cells.}
+\item{n_trials}{(numeric or NULL) Number of simulation trials. If
+\code{NULL} (default), chosen so total simulated doublets approximately
+3x the number of cells.}
 
-\item{sample_ratio}{(numeric) Fraction of non-zero entries to keep from each cell before doublet simulation (downsample)}
+\item{sample_ratio}{(numeric, (0, 1]) Per-entry keep probability applied
+independently to each side of the pair before summing. Default 0.5.}
+
+\item{seed}{(integer) Reproducibility seed for both the cell-pair draws
+and the Bernoulli downsampling. Default 1L.}
 
 \item{verbose}{(logical) Print progress messages. Default is FALSE.}
 }
 \value{
-an IterableMatrix of simulated doublets with dimensions \verb{(features x (n_doublets x n_cells))}
+A lazy IterableMatrix chain (bernoulli + bernoulli + add) with
+dimensions \verb{(features x (n_doublets x n_trials))}. Downstream callers
+materialize it via \code{write_matrix_dir()} (e.g. inside
+\code{project.IterativeLSI()}), so no tempdir is created here.
 }
 \description{
-Generate a matrix of simulated doublets from a non-normalized \verb{(features x cells)} matrix.
-Down-sampled cell pairs from input matrix are summed to produce synthetic doublets.
+Generate a matrix of simulated doublets from a non-normalized
+\verb{(features x cells)} matrix. Random cell pairs are drawn with replacement,
+each side is independently downsampled at the entry level via
+\code{BPCells::bernoulli_sample()}, and the two sides are added with the
+lazy \code{IterableMatrix} \code{+} operator. The whole pipeline is one
+streaming C++ pass over \code{mat}; no full-matrix materialization occurs.
 }
