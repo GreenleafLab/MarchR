@@ -121,17 +121,20 @@ add_doublet_scores.MarchRDataset <- function(
   scoring_method <- match.arg(scoring_method)
   assert_that(is.function(knn_method))
 
-  # Generate synthetic doublets by sampling and summing cell pairs from the input
+  # Re-orient input matrix if transposed
+  if (input_mat@transpose) {
+    src_dir <- tempfile("doublet_src_")
+    on.exit(unlink(src_dir, recursive = TRUE, expand = FALSE), add = TRUE)
+    input_mat <- transpose_storage_order(input_mat, src_dir)
+  }
+
   sim_doublets <- simulate_doublets(
     input_mat,
     n_doublets = n_doublets,
     n_trials = n_trials,
     sample_ratio = sample_ratio,
+    seed = seed,
     verbose = verbose
-  )
-  on.exit(
-    unlink(attr(sim_doublets, "tmp_dirs"), recursive = TRUE, expand = FALSE),
-    add = TRUE
   )
 
   # Embed real cells and synthetic doublets into shared LSI/UMAP space for proximity scoring
@@ -288,22 +291,35 @@ add_doublet_scores.MarchRProject <- function(
 ########################################################################
 
 #' Generate matrix of simulated doublets
-#' 
-#' Generate a matrix of simulated doublets from a non-normalized `(features x cells)` matrix.
-#' Down-sampled cell pairs from input matrix are summed to produce synthetic doublets.
-#' 
-#' @param mat (IterableMatrix) Input matrix to generate simulated doublets from
-#' @param n_doublets (numeric) Number of doublets to simulate
-#' @param n_trials (numeric or NULL) Number of simulation trials. If \code{NULL} (default), calculated so total simulated doublets approximately 3x the number of cells.
-#' @param sample_ratio (numeric) Fraction of non-zero entries to keep from each cell before doublet simulation (downsample)
+#'
+#' Generate a matrix of simulated doublets from a non-normalized
+#' `(features x cells)` matrix. Random cell pairs are drawn with replacement,
+#' each side is independently downsampled at the entry level via
+#' \code{BPCells::bernoulli_sample()}, and the two sides are added with the
+#' lazy \code{IterableMatrix} \code{+} operator. The whole pipeline is one
+#' streaming C++ pass over \code{mat}; no full-matrix materialization occurs.
+#'
+#' @param mat (IterableMatrix) Input matrix to generate simulated doublets from.
+#' @param n_doublets (numeric) Number of doublets per trial.
+#' @param n_trials (numeric or NULL) Number of simulation trials. If
+#'   \code{NULL} (default), chosen so total simulated doublets approximately
+#'   3x the number of cells.
+#' @param sample_ratio (numeric, (0, 1]) Per-entry keep probability applied
+#'   independently to each side of the pair before summing. Default 0.5.
+#' @param seed (integer) Reproducibility seed for both the cell-pair draws
+#'   and the Bernoulli downsampling. Default 1L.
 #' @param verbose (logical) Print progress messages. Default is FALSE.
-#' @returns an IterableMatrix of simulated doublets with dimensions `(features x (n_doublets x n_cells))`
+#' @returns A lazy IterableMatrix chain (bernoulli + bernoulli + add) with
+#'   dimensions `(features x (n_doublets x n_trials))`. Downstream callers
+#'   materialize it via \code{write_matrix_dir()} (e.g. inside
+#'   \code{project.IterativeLSI()}), so no tempdir is created here.
 #' @export
 simulate_doublets <- function(
   mat,
   n_doublets = 1000,
   n_trials = NULL,
   sample_ratio = 0.5,
+  seed = 1L,
   verbose = FALSE,
   ...
   ) {
@@ -319,10 +335,14 @@ simulate_doublets.default <- function(
   n_doublets = 1000,
   n_trials = NULL,
   sample_ratio = 0.5,
+  seed = 1L,
   verbose = FALSE
 ) {
   assert_greater_than_zero(n_doublets)
-  assert_greater_than_zero(sample_ratio)
+  assert_true(
+    is.numeric(sample_ratio) && length(sample_ratio) == 1 &&
+      !is.na(sample_ratio) && sample_ratio > 0 && sample_ratio <= 1
+  )
   assert_is_mat(mat)
   n_cells <- ncol(mat)
 
@@ -332,60 +352,45 @@ simulate_doublets.default <- function(
     assert_greater_than_zero(n_trials)
   }
 
+  n_total <- n_doublets * n_trials
   if (verbose) {
     log_progress(sprintf(
       "Simulating %d synthetic doublets (%d doublets x %d trials)",
-      n_doublets * n_trials, n_doublets, n_trials
+      n_total, n_doublets, n_trials
     ))
   }
 
-  # Downsample matrix by zeroing out `1 - sample-ratio` of non-zero entries
-  .sampledMatrix <- function(mat_dgc, sample_ratio) {
-    total <- length(mat_dgc@x)
-    sample_to <- floor(total * (1 - sample_ratio))
-    mat_dgc@x[sample(seq_len(total), sample_to)] <- 0
-    Matrix::drop0(mat_dgc)
+  set.seed(seed)
+  idx1_all <- sample.int(n_cells, n_total, replace = TRUE)
+  idx2_all <- sample.int(n_cells, n_total, replace = TRUE)
+
+  mat_u32 <- convert_matrix_type(mat, type = "uint32_t")
+
+  left  <- bernoulli_sample(.repeating_col_select(mat_u32, idx1_all), sample_ratio, seed = seed)
+  right <- bernoulli_sample(.repeating_col_select(mat_u32, idx2_all), sample_ratio, seed = seed + 1L)
+  left + right
+}
+
+#' Lazy column selection that permits duplicates
+#'
+#' Used by \code{simulate_doublets()} to build cell-pair index sequences
+#' (sampled with replacement) without materializing the matrix.
+#'
+#' @param mat (IterableMatrix) Non-transposed, standard orientation.
+#' @param j (integer) Column indices (1-based). Duplicates allowed.
+#' @return IterableMatrix of `nrow(mat)` rows and `length(j)` columns.
+#' @noRd
+.repeating_col_select <- function(mat, j) {
+  assert_is_mat(mat)
+  assert_true(!mat@transpose)
+  j <- as.integer(j)
+  if (length(j) > 0 && (min(j) < 1L || max(j) > ncol(mat))) {
+    rlang::abort("column indices out of bounds")
   }
-
-  # Materialize the full matrix once for fast in-memory column subsetting.
-  # Still very inefficient (TODO: Addition in BPCells needed)
-  mat_dgc <- as(convert_matrix_type(mat, type = "uint32_t"), "dgCMatrix")
-
-  # Batch trials to periodically flush to disk, preventing memory buildup from many sparse matrices
-  flush_every <- min(10L, n_trials)
-  trial_batches <- split(seq_len(n_trials), ceiling(seq_len(n_trials) / flush_every))
-  tmp_dirs <- character(0)
-  flushed <- lapply(trial_batches, function(batch_trials) {
-    if (verbose) {
-      log_progress(sprintf(
-        " Doublet Simulation trials %d-%d of %d",
-        min(batch_trials), max(batch_trials), n_trials
-      ))
-    }
-
-    # Each trial samples random cell pairs, downsamples their counts, and sums to create synthetic doublets
-    batch_results <- lapply(batch_trials, function(trial) {
-      idx1 <- sample(n_cells, n_doublets, replace = TRUE)
-      idx2 <- sample(n_cells, n_doublets, replace = TRUE)
-      .sampledMatrix(mat_dgc[, idx1], sample_ratio) +
-      .sampledMatrix(mat_dgc[, idx2], sample_ratio)
-    })
-
-    combined_batch <- do.call(cbind, batch_results)
-    combined_batch@x <- as.integer(combined_batch@x)
-    tmp_dir <- tempfile("doublet_sim_")
-    result <- write_matrix_dir(combined_batch, tmp_dir)
-    tmp_dirs <<- c(tmp_dirs, tmp_dir)
-    result
-  })
-
-  sim_doublets <- do.call(cbind, flushed)
-
-  rm(mat_dgc, flushed)
-  attr(sim_doublets, "tmp_dirs") <- tmp_dirs
-
-  # Concatenated disk-backed matrix of all synthetic doublets across trials
-  return(sim_doublets)
+  ret <- BPCells:::wrapMatrix("MatrixSubset", mat)
+  ret@col_selection <- j
+  ret@zero_dims[2] <- length(j) == 0L
+  BPCells:::selection_fix_dims(ret, rlang::missing_arg(), j)
 }
 
 #' Fit UMAP on cell LSI embedding and validate projection
