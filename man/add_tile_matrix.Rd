@@ -18,6 +18,7 @@
   tile_size = 500,
   mode = c("insertions", "fragments"),
   overwrite = TRUE,
+  binarize = FALSE,
   return_matrix = FALSE,
   ...
 )
@@ -34,6 +35,7 @@
   tile_size = 500,
   mode = c("insertions", "fragments"),
   overwrite = TRUE,
+  binarize = FALSE,
   return_matrix = FALSE,
   ...
 )
@@ -70,6 +72,9 @@ uses genome/project chromosome sizes.}
 
 \item{overwrite}{(logical) If \code{TRUE}, overwrite an existing assay with
 the same name. Default: \code{TRUE}.}
+
+\item{binarize}{(logical) If \code{TRUE}, binarize the tile matrix to 0/1.
+Default: \code{FALSE}.}
 
 \item{return_matrix}{(logical) If \code{TRUE}, returns the \code{IterableMatrix}
 instead of adding it to the object.}

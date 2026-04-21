@@ -104,6 +104,7 @@ add_tile_matrix <- function(
   exclude_chr = c("chrM", "chrY"),
   tile_size = 500,
   mode = c("insertions", "fragments"),
+  binarize = FALSE,
   return_matrix = FALSE,
   ...
 ) {
@@ -120,6 +121,8 @@ add_tile_matrix <- function(
 #'   \code{"TileMatrix"}.
 #' @param overwrite (logical) If \code{TRUE}, overwrite an existing assay with
 #'   the same name. Default: \code{TRUE}.
+#' @param binarize (logical) If \code{TRUE}, binarize the tile matrix to 0/1.
+#'   Default: \code{FALSE}.
 #' @export
 add_tile_matrix.MarchRDataset <- function(
   proj,
@@ -133,6 +136,7 @@ add_tile_matrix.MarchRDataset <- function(
   tile_size = 500,
   mode = c("insertions", "fragments"),
   overwrite = TRUE,
+  binarize = FALSE,
   return_matrix = FALSE,
   ...
 ) {
@@ -169,6 +173,9 @@ add_tile_matrix.MarchRDataset <- function(
     mode = mode,
     explicit_tile_names = TRUE
   )
+  if (binarize) {
+    tile_matrix <- BPCells::binarize(tile_matrix)
+  }
   if (return_matrix) {
     return(tile_matrix)
   }
@@ -198,6 +205,7 @@ add_tile_matrix.MarchRProject <- function(
   tile_size = 500,
   mode = c("insertions", "fragments"),
   overwrite = TRUE,
+  binarize = FALSE,
   return_matrix = FALSE,
   ...
 ) {
@@ -232,6 +240,9 @@ add_tile_matrix.MarchRProject <- function(
       mode = mode,
       explicit_tile_names = TRUE
     )
+    if (binarize) {
+      tile_matrix <- BPCells::binarize(tile_matrix)
+    }
     if (return_matrix) {
       return_mats[[dataset_name]] <- tile_matrix
       next
