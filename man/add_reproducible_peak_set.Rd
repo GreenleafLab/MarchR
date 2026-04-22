@@ -8,8 +8,8 @@
 \method{add_reproducible_peak_set}{MarchRProject}(
   proj,
   group_by = character(0),
-  peak_method = c("macs", "tiles"),
-  reproducibility = 2L,
+  peak_method = c("macs3", "macs2", "tiles"),
+  reproducibility = "2",
   peaks_per_cell = 500L,
   max_peaks = 150000L,
   extend_summits = 250L,
@@ -37,12 +37,19 @@
 \item{group_by}{(character) Name of the grouping used in
 \code{add_group_coverages()}. Auto-selected if only one exists.}
 
-\item{peak_method}{(character) Peak calling method: \code{"macs"} (default)
-uses MACS2/3 via \code{BPCells::call_peaks_macs()}, \code{"tiles"} uses
-a fast Poisson tile-based caller via \code{BPCells::call_peaks_tile()}.}
+\item{peak_method}{(character) Peak calling method. One of \code{"macs3"}
+(default), \code{"macs2"}, or \code{"tiles"}. The MACS methods call
+\code{BPCells::call_peaks_macs()} with the corresponding executable name;
+\code{"tiles"} uses a fast Poisson tile-based caller via
+\code{BPCells::call_peaks_tile()} and requires no external dependency.}
 
-\item{reproducibility}{(integer) Minimum number of replicates in which a
-peak must appear to be retained. Default is 2 (matching ArchR).}
+\item{reproducibility}{(character or numeric) Minimum number of
+pseudobulk replicates in which a peak must appear. Evaluated per group
+as an R expression via \code{eval(parse(text = reproducibility))} in an
+environment where \code{n} is bound to the number of replicates in that
+group, so \code{"(n+1)/2"} requires a majority and \code{"2"} requires
+at least two. Numeric values are coerced to character. Default is
+\code{"2"} (matching ArchR).}
 
 \item{peaks_per_cell}{(integer) Maximum peaks per group is capped at
 \code{min(max_peaks, n_cells * peaks_per_cell)}. Default is 500.}
@@ -86,8 +93,12 @@ one exists.}
 
 \item{dataset_names}{(character) Datasets to include. Default all.}
 
-\item{macs_executable}{(character) Path to MACS executable. If \code{NULL},
-BPCells auto-detects (prefers macs3, falls back to macs2).}
+\item{macs_executable}{(character) Path or command name for the MACS
+executable. If \code{NULL} (default), resolves from \code{peak_method}:
+\code{"macs3"} -> \code{"macs3"}, \code{"macs2"} -> \code{"macs2"}. When
+MACS is installed under a non-standard name or path (e.g., a conda env
+or Python venv), pass the full path explicitly:
+\code{macs_executable = "/path/to/bin/macs3"}.}
 
 \item{threads}{(integer) Threads for parallel MACS execution. Default 1.}
 

@@ -11,11 +11,18 @@
 #' @param proj (MarchRProject) Project with group coverages already computed.
 #' @param group_by (character) Name of the grouping used in
 #'   \code{add_group_coverages()}. Auto-selected if only one exists.
-#' @param peak_method (character) Peak calling method: \code{"macs"} (default)
-#'   uses MACS2/3 via \code{BPCells::call_peaks_macs()}, \code{"tiles"} uses
-#'   a fast Poisson tile-based caller via \code{BPCells::call_peaks_tile()}.
-#' @param reproducibility (integer) Minimum number of replicates in which a
-#'   peak must appear to be retained. Default is 2 (matching ArchR).
+#' @param peak_method (character) Peak calling method. One of \code{"macs3"}
+#'   (default), \code{"macs2"}, or \code{"tiles"}. The MACS methods call
+#'   \code{BPCells::call_peaks_macs()} with the corresponding executable name;
+#'   \code{"tiles"} uses a fast Poisson tile-based caller via
+#'   \code{BPCells::call_peaks_tile()} and requires no external dependency.
+#' @param reproducibility (character or numeric) Minimum number of
+#'   pseudobulk replicates in which a peak must appear. Evaluated per group
+#'   as an R expression via \code{eval(parse(text = reproducibility))} in an
+#'   environment where \code{n} is bound to the number of replicates in that
+#'   group, so \code{"(n+1)/2"} requires a majority and \code{"2"} requires
+#'   at least two. Numeric values are coerced to character. Default is
+#'   \code{"2"} (matching ArchR).
 #' @param peaks_per_cell (integer) Maximum peaks per group is capped at
 #'   \code{min(max_peaks, n_cells * peaks_per_cell)}. Default is 500.
 #' @param max_peaks (integer) Hard cap on peaks per group. Default is 150000.
@@ -44,8 +51,12 @@
 #' @param frags_name (character) Fragment name to use. Auto-selected if only
 #'   one exists.
 #' @param dataset_names (character) Datasets to include. Default all.
-#' @param macs_executable (character) Path to MACS executable. If \code{NULL},
-#'   BPCells auto-detects (prefers macs3, falls back to macs2).
+#' @param macs_executable (character) Path or command name for the MACS
+#'   executable. If \code{NULL} (default), resolves from \code{peak_method}:
+#'   \code{"macs3"} -> \code{"macs3"}, \code{"macs2"} -> \code{"macs2"}. When
+#'   MACS is installed under a non-standard name or path (e.g., a conda env
+#'   or Python venv), pass the full path explicitly:
+#'   \code{macs_executable = "/path/to/bin/macs3"}.
 #' @param threads (integer) Threads for parallel MACS execution. Default 1.
 #' @param verbose (logical) Print progress. Default \code{TRUE}.
 #' @param ... Additional arguments.
@@ -111,8 +122,8 @@ add_reproducible_peak_set <- function(proj, ...) {
 add_reproducible_peak_set.MarchRProject <- function(
   proj,
   group_by = character(0),
-  peak_method = c("macs", "tiles"),
-  reproducibility = 2L,
+  peak_method = c("macs3", "macs2", "tiles"),
+  reproducibility = "2",
   peaks_per_cell = 500L,
   max_peaks = 150000L,
   extend_summits = 250L,
@@ -135,6 +146,19 @@ add_reproducible_peak_set.MarchRProject <- function(
   peak_method <- match.arg(peak_method)
   assert_for(proj, "MarchRProject")
   dataset_names <- select_dataset_names(proj, dataset_names)
+
+  # Normalize reproducibility to a character expression so ArchR syntax like
+  # "(n+1)/2" works identically. Numeric inputs are coerced to "2" etc.
+  reproducibility <- as.character(reproducibility)
+  # Validate early: parse must succeed; evaluation with n = 2 should return a
+  # finite numeric. Per-group evaluation happens later with the actual n.
+  .validate_reproducibility(reproducibility)
+
+  # Resolve MACS executable default from peak_method when user didn't override
+  is_macs <- peak_method %in% c("macs3", "macs2")
+  if (is_macs && is.null(macs_executable)) {
+    macs_executable <- peak_method
+  }
 
   # Retrieve group coverages
   group_cov <- get_group_coverages(proj, group_by)
@@ -178,7 +202,7 @@ add_reproducible_peak_set.MarchRProject <- function(
   }
 
   # Resolve effective genome size for MACS
-  if (is.null(effective_genome_size) && peak_method == "macs") {
+  if (is.null(effective_genome_size) && is_macs) {
     chrom_sizes <- get_chrom_sizes(proj)
     effective_genome_size <- sum(chrom_sizes)
   }
@@ -228,7 +252,7 @@ add_reproducible_peak_set.MarchRProject <- function(
   }
 
   # For MACS: extend summits to fixed-width peaks
-  if (peak_method == "macs") {
+  if (is_macs) {
     all_peaks$summit_pos <- all_peaks$start + all_peaks$summit_offset
     all_peaks$start <- pmax(all_peaks$summit_pos - extend_summits, 0L)
     all_peaks$end <- all_peaks$summit_pos + extend_summits + 1L
@@ -500,7 +524,7 @@ add_peak_matrix.MarchRProject <- function(
       rep_frags <- select_cells(merged_frags, cells)
 
       peaks <- tryCatch({
-        if (peak_method == "macs") {
+        if (peak_method %in% c("macs3", "macs2")) {
           rep_path <- file.path(peak_dir, rep_label)
           call_peaks_macs(
             rep_frags,
@@ -572,7 +596,7 @@ add_peak_matrix.MarchRProject <- function(
   verbose
 ) {
   # Normalize score column across methods
-  score_col <- if (peak_method == "macs") "log10_pvalue" else "enrichment"
+  score_col <- if (peak_method %in% c("macs3", "macs2")) "log10_pvalue" else "enrichment"
   all_peaks$peak_score <- all_peaks[[score_col]]
 
   group_peaks_list <- list()
@@ -628,9 +652,12 @@ add_peak_matrix.MarchRProject <- function(
       candidates, all_rep_peaks, "replicate"
     )
 
-    # Step 5: Filter by reproducibility threshold
+    # Step 5: Filter by reproducibility threshold. Matches ArchR: the
+    # reproducibility string is parsed per-group with n = number of
+    # replicates, so expressions like "(n+1)/2" adapt to each group.
     if (n_replicates > 1) {
-      candidates <- candidates[candidates$reproducibility >= reproducibility, ]
+      min_rep <- eval(parse(text = reproducibility), envir = list(n = n_replicates))
+      candidates <- candidates[candidates$reproducibility >= min_rep, ]
     }
     if (nrow(candidates) == 0) next
 
@@ -842,4 +869,40 @@ add_peak_matrix.MarchRProject <- function(
 
   peak_set$peakType <- peak_type
   peak_set
+}
+
+
+########################################################################
+# Internal: reproducibility expression validation
+########################################################################
+
+#' Validate the reproducibility expression at function entry
+#'
+#' Ensures \code{reproducibility} parses and returns a finite numeric when
+#' evaluated with \code{n = 2} (a generic replicate count). This catches
+#' typos early before peak calling starts.
+#'
+#' @param reproducibility (character) The user-supplied expression.
+#' @keywords internal
+#' @noRd
+.validate_reproducibility <- function(reproducibility) {
+  expr <- tryCatch(parse(text = reproducibility), error = function(e) {
+    rlang::abort(sprintf(
+      "reproducibility = '%s' is not a valid R expression: %s",
+      reproducibility, conditionMessage(e)
+    ))
+  })
+  val <- tryCatch(eval(expr, envir = list(n = 2L)), error = function(e) {
+    rlang::abort(sprintf(
+      "reproducibility = '%s' failed to evaluate: %s",
+      reproducibility, conditionMessage(e)
+    ))
+  })
+  if (!is.numeric(val) || length(val) != 1L || !is.finite(val)) {
+    rlang::abort(sprintf(
+      "reproducibility = '%s' must evaluate to a single finite number (got: %s)",
+      reproducibility, paste(val, collapse = ", ")
+    ))
+  }
+  invisible(TRUE)
 }

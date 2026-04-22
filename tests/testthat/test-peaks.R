@@ -670,27 +670,25 @@ test_that("add_reproducible_peak_set auto-selects single group coverage", {
 ########################################################################
 
 test_that("add_reproducible_peak_set works with MACS method", {
-  # Check if MACS is available
-  macs_available <- tryCatch({
-    system2("macs3", "--version", stdout = TRUE, stderr = TRUE)
-    TRUE
-  }, error = function(e) FALSE, warning = function(w) FALSE)
-
-  if (!macs_available) {
-    macs_available <- tryCatch({
-      system2("macs2", "--version", stdout = TRUE, stderr = TRUE)
-      TRUE
-    }, error = function(e) FALSE, warning = function(w) FALSE)
+  macs_method <- NA_character_
+  if (tryCatch({
+    system2("macs3", "--version", stdout = TRUE, stderr = TRUE); TRUE
+  }, error = function(e) FALSE, warning = function(w) FALSE)) {
+    macs_method <- "macs3"
+  } else if (tryCatch({
+    system2("macs2", "--version", stdout = TRUE, stderr = TRUE); TRUE
+  }, error = function(e) FALSE, warning = function(w) FALSE)) {
+    macs_method <- "macs2"
   }
 
-  skip_if(!macs_available, "MACS2/3 not installed")
+  skip_if(is.na(macs_method), "MACS2/3 not installed")
 
   proj <- create_peaks_test_project()
 
   result <- add_reproducible_peak_set(
     proj,
     group_by = "clusters",
-    peak_method = "macs",
+    peak_method = macs_method,
     reproducibility = 1L,
     min_cells = 1L,
     exclude_chr = character(0),
