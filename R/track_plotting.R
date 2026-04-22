@@ -8,18 +8,33 @@
 #' string suitable for BPCells trackplot functions.
 #'
 #' @param transcripts (data.frame) Transcript annotations with columns
-#'   \code{gene_name}, \code{feature}, \code{chr}, \code{start}, \code{end}.
-#'   Output of \code{BPCells::read_gencode_transcripts()}.
+#'   \code{gene_name}, \code{feature}, \code{chr}, \code{start}, \code{end},
+#'   and (when \code{strand_aware = TRUE}) \code{strand}.
 #' @param gene_symbol (character) Gene symbol to look up (e.g. \code{"CD34"}).
-#' @param extend_bp (numeric) Number of base pairs to extend on each side
-#'   of the gene body. Default is \code{1e5}.
-#' @return A region string in \code{"chr:start-end"} format.
+#' @param upstream (numeric) Base pairs to extend upstream of the TSS. Default 1e5.
+#'   Used only when \code{strand_aware = TRUE}.
+#' @param downstream (numeric) Base pairs to extend downstream of the TSS. Default 1e5.
+#'   Used only when \code{strand_aware = TRUE}.
+#' @param extend_bp (numeric) Base pairs to extend on each side of the gene body.
+#'   Default 1e5. Used only when \code{strand_aware = FALSE}.
+#' @param strand_aware (logical) If TRUE (default), anchor on the TSS
+#'   (min(start) for + strand, max(end) for - strand) and extend by
+#'   \code{upstream}/\code{downstream}. Matches ArchR's
+#'   \code{resize(genes[sym], 1, "start")} + \code{extendGR()} behavior.
+#'   If FALSE, extend \code{extend_bp} on each side of the full gene body
+#'   (legacy behavior).
+#' @return A region string in \code{"chr:start-end"} format (0-based, BED-style).
 #' @export
-gene_region <- function(transcripts, gene_symbol, extend_bp = 1e5) {
+gene_region <- function(transcripts, gene_symbol,
+                        upstream = 1e5, downstream = 1e5,
+                        extend_bp = 1e5, strand_aware = TRUE) {
   assertthat::assert_that(
     is.character(gene_symbol), length(gene_symbol) == 1
   )
+  assertthat::assert_that(is.numeric(upstream), upstream >= 0)
+  assertthat::assert_that(is.numeric(downstream), downstream >= 0)
   assertthat::assert_that(is.numeric(extend_bp), extend_bp >= 0)
+  assertthat::assert_that(is.logical(strand_aware), length(strand_aware) == 1)
 
   hits <- transcripts[
     transcripts$gene_name == gene_symbol & transcripts$feature == "transcript",
@@ -35,8 +50,23 @@ gene_region <- function(transcripts, gene_symbol, extend_bp = 1e5) {
   }
 
   chr <- hits$chr[1]
-  region_start <- max(0, min(hits$start) - extend_bp)
-  region_end <- max(hits$end) + extend_bp
+
+  if (strand_aware) {
+    # Resolve strand; default to "+" if column missing or ambiguous
+    strand_val <- if ("strand" %in% colnames(hits)) hits$strand[1] else "+"
+    if (strand_val == "-") {
+      tss <- max(hits$end)
+      region_start <- max(0, tss - downstream)
+      region_end   <- tss + upstream
+    } else {
+      tss <- min(hits$start)
+      region_start <- max(0, tss - upstream)
+      region_end   <- tss + downstream
+    }
+  } else {
+    region_start <- max(0, min(hits$start) - extend_bp)
+    region_end   <- max(hits$end) + extend_bp
+  }
 
   sprintf("%s:%d-%d", chr, as.integer(region_start), as.integer(region_end))
 }
