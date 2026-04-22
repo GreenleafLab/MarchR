@@ -31,10 +31,8 @@ Default 1e5. Used only when \code{strand_aware = FALSE}.}
 
 \item{strand_aware}{(logical) If TRUE (default), anchor on the TSS
 (min(start) for + strand, max(end) for - strand) and extend by
-\code{upstream}/\code{downstream}. Matches ArchR's
-\code{resize(genes[sym], 1, "start")} + \code{extendGR()} behavior.
-If FALSE, extend \code{extend_bp} on each side of the full gene body
-(legacy behavior).}
+\code{upstream}/\code{downstream}. If FALSE, extend \code{extend_bp}
+on each side of the full gene body (legacy behavior).}
 }
 \value{
 A region string in \code{"chr:start-end"} format (0-based, BED-style).

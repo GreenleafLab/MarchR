@@ -19,10 +19,8 @@
 #'   Default 1e5. Used only when \code{strand_aware = FALSE}.
 #' @param strand_aware (logical) If TRUE (default), anchor on the TSS
 #'   (min(start) for + strand, max(end) for - strand) and extend by
-#'   \code{upstream}/\code{downstream}. Matches ArchR's
-#'   \code{resize(genes[sym], 1, "start")} + \code{extendGR()} behavior.
-#'   If FALSE, extend \code{extend_bp} on each side of the full gene body
-#'   (legacy behavior).
+#'   \code{upstream}/\code{downstream}. If FALSE, extend \code{extend_bp}
+#'   on each side of the full gene body (legacy behavior).
 #' @return A region string in \code{"chr:start-end"} format (0-based, BED-style).
 #' @export
 gene_region <- function(transcripts, gene_symbol,
@@ -108,11 +106,23 @@ gene_region <- function(transcripts, gene_symbol,
 #'   scaling — pass a vector of ones).
 #' @param annotation_name (character) Name of gene annotation in genome.
 #'   Auto-selects \code{"transcripts"} if available.
+#' @param gene_annotation_type (character) Which stored annotation to use for the
+#'   gene track: \code{"genes"} (default, one row per gene) or
+#'   \code{"transcripts"} (one row per transcript).
 #' @param loops (data.frame, GRanges, or NULL) Loop/interaction data with
 #'   \code{chr}, \code{start}, \code{end} columns. Only used when
 #'   \code{"loop"} is in \code{tracks}.
+#' @param upstream (numeric) Base pairs to extend upstream of the TSS when resolving
+#'   a region from \code{gene_symbol}. Default 5e4.
+#' @param downstream (numeric) Base pairs to extend downstream of the TSS when
+#'   resolving a region from \code{gene_symbol}. Default 5e4.
 #' @param extend_bp (numeric) Base pairs to extend on each side when
 #'   computing region from \code{gene_symbol}. Default is \code{1e5}.
+#' @param base_size (numeric) Base font size (pt) for axis and strip text. Default 10.
+#' @param strip_position (character) Side where per-group facet labels appear.
+#'   One of \code{"right"} (default), \code{"left"}, \code{"top"}, \code{"bottom"}.
+#' @param ylab_style (character) Y-axis label style. One of \code{"archr"}
+#'   (default) or \code{"bpcells"}. See Details.
 #' @param colors (character or NULL) Color vector for groups. \code{NULL}
 #'   uses BPCells' default palette.
 #' @param title (character or NULL) Plot title.
@@ -121,10 +131,29 @@ gene_region <- function(transcripts, gene_symbol,
 #' @return A \code{patchwork} ggplot object with stacked tracks.
 #'
 #' @details
-#' This function is analogous to ArchR's \code{plotBrowserTrack()}.
-#' Coverage is computed lazily from fragments using BPCells'
-#' \code{trackplot_coverage()} — no pre-computed BigWig or coverage
-#' files are needed.
+#' Analogous to ArchR's \code{plotBrowserTrack()}. Coverage is computed
+#' lazily from fragments using BPCells' \code{trackplot_coverage()}; no
+#' pre-computed BigWig or coverage files are needed.
+#'
+#' Aesthetic alignment with ArchR (as of ArchR \code{plotBrowserTrack} in
+#' \code{R/ArchRBrowser.R}):
+#' \itemize{
+#'   \item Title is prefixed with \code{"chr:start-end"} from the resolved
+#'     region. ArchR uses \code{start(region) - 1} on its 1-based
+#'     \code{GRanges}; MarchR builds the region as a 0-based string directly
+#'     from BPCells annotations, so the displayed start is equivalent.
+#'   \item Facet strips render on the \code{strip_position} side (default
+#'     \code{"right"}) with a grey fill and black border.
+#'   \item The gene track defaults to gene-level annotations
+#'     (\code{gene_annotation_type = "genes"}), matching ArchR's
+#'     \code{geneAnnotation$genes}; the \code{"transcripts"} option shows
+#'     one row per isoform (BPCells default).
+#'   \item When \code{ylab_style = "archr"}, the Y-axis reads
+#'     \code{"Coverage\\n(Norm. ATAC Signal by <norm_method>)"}; when
+#'     \code{"bpcells"}, BPCells' own label is preserved.
+#'   \item \code{upstream}/\code{downstream} match ArchR's semantics and
+#'     are applied strand-aware around the TSS via \code{gene_region()}.
+#' }
 #'
 #' Normalization uses IPKM (insertions per kilobase per million mapped
 #' reads) via BPCells. The \code{norm_method} parameter controls which
@@ -149,8 +178,14 @@ plot_browser_track <- function(
   bins = 500L,
   norm_method = c("nFrags", "ReadsInTSS", "nCells"),
   annotation_name = character(0),
+  gene_annotation_type = c("genes", "transcripts"),
   loops = NULL,
+  upstream = 5e4,
+  downstream = 5e4,
   extend_bp = 1e5,
+  base_size = 10,
+  strip_position = c("right", "left", "top", "bottom"),
+  ylab_style = c("archr", "bpcells"),
   colors = NULL,
   title = NULL,
   verbose = FALSE
@@ -162,6 +197,9 @@ plot_browser_track <- function(
   assert_is_character(frags_name)
   assert_is_character(tracks)
   norm_method <- match.arg(norm_method)
+  gene_annotation_type <- match.arg(gene_annotation_type)
+  strip_position <- match.arg(strip_position)
+  ylab_style <- match.arg(ylab_style)
 
   # --- Resolve region ---
   if (is.null(region) && is.null(gene_symbol)) {
@@ -172,10 +210,12 @@ plot_browser_track <- function(
   }
 
   if (is.null(region)) {
-    transcripts <- get_gene_annotations(proj, name = annotation_name)
-    region <- gene_region(transcripts, gene_symbol, extend_bp = extend_bp)
+    # Use transcript annotations for TSS anchoring (strand info is per-transcript)
+    transcripts <- get_gene_annotations(proj, name = "transcripts")
+    region <- gene_region(transcripts, gene_symbol,
+                          upstream = upstream, downstream = downstream,
+                          extend_bp = extend_bp, strand_aware = TRUE)
     if (verbose) log_progress(sprintf("Region for %s: %s", gene_symbol, region))
-    if (is.null(title)) title <- gene_symbol
   }
 
   # --- Select datasets ---
@@ -232,7 +272,14 @@ plot_browser_track <- function(
     if (!is.null(colors)) {
       coverage_args$colors <- colors
     }
-    track_list$coverage <- do.call(trackplot_coverage, coverage_args)
+    coverage_plot <- do.call(trackplot_coverage, coverage_args)
+    track_list$coverage <- .apply_archr_coverage_theme(
+      coverage_plot,
+      strip_position = strip_position,
+      base_size = base_size,
+      ylab_style = ylab_style,
+      norm_method = norm_method
+    )
   }
 
   if ("loop" %in% tracks && !is.null(loops)) {
@@ -240,8 +287,20 @@ plot_browser_track <- function(
   }
 
   if ("gene" %in% tracks) {
-    transcripts <- get_gene_annotations(proj, name = annotation_name)
-    track_list$gene <- trackplot_gene(transcripts, region)
+    gene_name <- if (length(annotation_name) > 0) annotation_name else gene_annotation_type
+    gene_anno <- tryCatch(
+      get_gene_annotations(proj, name = gene_name),
+      error = function(e) {
+        rlang::abort(c(
+          sprintf("Gene annotation '%s' not found in project genome.", gene_name),
+          i = sprintf(
+            "Run: set_gene_annotations(proj, annotation_type = '%s', name = '%s')",
+            gene_annotation_type, gene_name
+          )
+        ))
+      }
+    )
+    track_list$gene <- trackplot_gene(gene_anno, region)
   }
 
   if ("scalebar" %in% tracks) {
@@ -253,7 +312,11 @@ plot_browser_track <- function(
   }
 
   # --- Combine ---
-  trackplot_combine(track_list, title = title)
+  # Prepend the resolved coordinate string to the title.
+  suffix <- if (!is.null(title)) title else (gene_symbol %||% "")
+  full_title <- trimws(sprintf("%s %s", region, suffix))
+
+  trackplot_combine(track_list, title = full_title)
 }
 
 
@@ -305,4 +368,47 @@ plot_browser_track <- function(
   }
 
   counts
+}
+
+
+########################################################################
+# Internal: apply coverage-plot theme overrides
+########################################################################
+
+#' Apply coverage-plot theme overrides
+#'
+#' Moves facet strips to the requested side, restores the default grey fill
+#' with a black border (BPCells blanks out the strip background), enlarges
+#' axis and strip text, and optionally swaps the Y-axis label.
+#'
+#' @keywords internal
+#' @noRd
+.apply_archr_coverage_theme <- function(gg, strip_position, base_size,
+                                        ylab_style, norm_method) {
+  # Re-facet on the 'group' variable so strip_position is honored regardless
+  # of how BPCells originally faceted.
+  gg <- gg + ggplot2::facet_wrap(
+    ~ group, ncol = 1, strip.position = strip_position, scales = "free_y"
+  )
+
+  gg <- gg + ggplot2::theme(
+    strip.text = ggplot2::element_text(
+      size = base_size, color = "black",
+      margin = ggplot2::margin(2, 4, 2, 4, "pt")
+    ),
+    strip.text.y = ggplot2::element_text(angle = 0),
+    strip.background = ggplot2::element_rect(fill = "grey85", color = "black"),
+    strip.placement = "inside",
+    axis.text  = ggplot2::element_text(size = base_size),
+    axis.title = ggplot2::element_text(size = base_size),
+    axis.ticks.length = grid::unit(2, "pt")
+  )
+
+  if (ylab_style == "archr") {
+    gg <- gg + ggplot2::ylab(sprintf(
+      "Coverage\n(Norm. ATAC Signal by %s)", norm_method
+    ))
+  }
+
+  gg
 }

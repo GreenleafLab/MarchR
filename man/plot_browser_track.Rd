@@ -16,8 +16,14 @@ plot_browser_track(
   bins = 500L,
   norm_method = c("nFrags", "ReadsInTSS", "nCells"),
   annotation_name = character(0),
+  gene_annotation_type = c("genes", "transcripts"),
   loops = NULL,
+  upstream = 50000,
+  downstream = 50000,
   extend_bp = 1e+05,
+  base_size = 10,
+  strip_position = c("right", "left", "top", "bottom"),
+  ylab_style = c("archr", "bpcells"),
   colors = NULL,
   title = NULL,
   verbose = FALSE
@@ -60,12 +66,30 @@ scaling — pass a vector of ones).}
 \item{annotation_name}{(character) Name of gene annotation in genome.
 Auto-selects \code{"transcripts"} if available.}
 
+\item{gene_annotation_type}{(character) Which stored annotation to use for the
+gene track: \code{"genes"} (default, one row per gene) or
+\code{"transcripts"} (one row per transcript).}
+
 \item{loops}{(data.frame, GRanges, or NULL) Loop/interaction data with
 \code{chr}, \code{start}, \code{end} columns. Only used when
 \code{"loop"} is in \code{tracks}.}
 
+\item{upstream}{(numeric) Base pairs to extend upstream of the TSS when resolving
+a region from \code{gene_symbol}. Default 5e4.}
+
+\item{downstream}{(numeric) Base pairs to extend downstream of the TSS when
+resolving a region from \code{gene_symbol}. Default 5e4.}
+
 \item{extend_bp}{(numeric) Base pairs to extend on each side when
 computing region from \code{gene_symbol}. Default is \code{1e5}.}
+
+\item{base_size}{(numeric) Base font size (pt) for axis and strip text. Default 10.}
+
+\item{strip_position}{(character) Side where per-group facet labels appear.
+One of \code{"right"} (default), \code{"left"}, \code{"top"}, \code{"bottom"}.}
+
+\item{ylab_style}{(character) Y-axis label style. One of \code{"archr"}
+(default) or \code{"bpcells"}. See Details.}
 
 \item{colors}{(character or NULL) Color vector for groups. \code{NULL}
 uses BPCells' default palette.}
@@ -84,10 +108,29 @@ a stacked genome browser view with coverage, gene models, and
 optional loop/peak tracks.
 }
 \details{
-This function is analogous to ArchR's \code{plotBrowserTrack()}.
-Coverage is computed lazily from fragments using BPCells'
-\code{trackplot_coverage()} — no pre-computed BigWig or coverage
-files are needed.
+Analogous to ArchR's \code{plotBrowserTrack()}. Coverage is computed
+lazily from fragments using BPCells' \code{trackplot_coverage()}; no
+pre-computed BigWig or coverage files are needed.
+
+Aesthetic alignment with ArchR (as of ArchR \code{plotBrowserTrack} in
+\code{R/ArchRBrowser.R}):
+\itemize{
+\item Title is prefixed with \code{"chr:start-end"} from the resolved
+region. ArchR uses \code{start(region) - 1} on its 1-based
+\code{GRanges}; MarchR builds the region as a 0-based string directly
+from BPCells annotations, so the displayed start is equivalent.
+\item Facet strips render on the \code{strip_position} side (default
+\code{"right"}) with a grey fill and black border.
+\item The gene track defaults to gene-level annotations
+(\code{gene_annotation_type = "genes"}), matching ArchR's
+\code{geneAnnotation$genes}; the \code{"transcripts"} option shows
+one row per isoform (BPCells default).
+\item When \code{ylab_style = "archr"}, the Y-axis reads
+\code{"Coverage\\n(Norm. ATAC Signal by <norm_method>)"}; when
+\code{"bpcells"}, BPCells' own label is preserved.
+\item \code{upstream}/\code{downstream} match ArchR's semantics and
+are applied strand-aware around the TSS via \code{gene_region()}.
+}
 
 Normalization uses IPKM (insertions per kilobase per million mapped
 reads) via BPCells. The \code{norm_method} parameter controls which
