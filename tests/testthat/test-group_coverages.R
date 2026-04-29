@@ -134,7 +134,7 @@ test_that("add_group_coverages.default respects min/max replicates", {
     min_replicates = 3L,
     max_replicates = 3L,
     min_cells = 40L,
-    use_labels = FALSE,
+,
     verbose = FALSE
   )
 
@@ -150,7 +150,7 @@ test_that("add_group_coverages.default caps replicates at max_cells", {
   result <- add_group_coverages(
     groups,
     max_cells = 100L,
-    use_labels = FALSE,
+,
     verbose = FALSE
   )
 
@@ -165,8 +165,8 @@ test_that("add_group_coverages.default is reproducible with same seed", {
     paste0("cell_", 1:100)
   )
 
-  r1 <- add_group_coverages(groups, seed = 42L, use_labels = FALSE, verbose = FALSE)
-  r2 <- add_group_coverages(groups, seed = 42L, use_labels = FALSE, verbose = FALSE)
+  r1 <- add_group_coverages(groups, seed = 42L, verbose = FALSE)
+  r2 <- add_group_coverages(groups, seed = 42L, verbose = FALSE)
 
   expect_equal(r1, r2)
 })
@@ -179,7 +179,7 @@ test_that("add_group_coverages.default without labels", {
 
   result <- add_group_coverages(
     groups,
-    use_labels = FALSE,
+,
     verbose = FALSE
   )
 
@@ -199,7 +199,7 @@ test_that("add_group_coverages.default handles few-cell groups", {
     groups,
     min_cells = 40L,
     min_replicates = 2L,
-    use_labels = FALSE,
+,
     verbose = FALSE
   )
 
@@ -218,7 +218,7 @@ test_that("add_group_coverages.default handles multiple groups", {
 
   result <- add_group_coverages(
     groups,
-    use_labels = FALSE,
+,
     verbose = FALSE
   )
 
@@ -261,7 +261,7 @@ test_that("add_group_coverages.MarchRProject stores on project and returns proje
   proj2 <- add_group_coverages(
     proj,
     group_by = "clusters",
-    use_labels = FALSE,
+,
     verbose = FALSE
   )
 
@@ -275,7 +275,7 @@ test_that("add_group_coverages.MarchRProject default group_by is 'clusters'", {
 
   proj2 <- add_group_coverages(
     proj,
-    use_labels = FALSE,
+,
     verbose = FALSE
   )
 
@@ -286,7 +286,7 @@ test_that("add_group_coverages.MarchRProject errors when column missing", {
   proj <- create_gc_test_project()
 
   expect_error(
-    add_group_coverages(proj, group_by = "nonexistent", use_labels = FALSE, verbose = FALSE),
+    add_group_coverages(proj, group_by = "nonexistent", verbose = FALSE),
     "not found"
   )
 })
@@ -307,7 +307,7 @@ test_that("add_group_coverages.MarchRProject accepts named vector input", {
   proj2 <- add_group_coverages(
     proj,
     group_by = custom_groups,
-    use_labels = FALSE,
+,
     verbose = FALSE
   )
 
@@ -323,7 +323,7 @@ test_that("add_group_coverages.MarchRProject errors when named vector misses cel
   partial_groups <- setNames(rep("A", length(partial_cells)), partial_cells)
 
   expect_error(
-    add_group_coverages(proj, group_by = partial_groups, use_labels = FALSE, verbose = FALSE),
+    add_group_coverages(proj, group_by = partial_groups, verbose = FALSE),
     "missing"
   )
 })
@@ -345,7 +345,7 @@ test_that("add_group_coverages.MarchRProject warns and ignores extra cells in na
     proj2 <- add_group_coverages(
       proj,
       group_by = extra_groups,
-      use_labels = FALSE,
+,
       verbose = TRUE
     ),
     "Ignoring"
@@ -370,7 +370,7 @@ test_that("add_group_coverages.MarchRProject handles NAs in groups", {
     proj2 <- add_group_coverages(
       proj,
       group_by = groups_with_na,
-      use_labels = FALSE,
+,
       verbose = TRUE
     ),
     "Removing.*NA"
@@ -385,7 +385,7 @@ test_that("add_group_coverages.MarchRProject works with single dataset", {
   proj2 <- add_group_coverages(
     proj,
     group_by = "clusters",
-    use_labels = FALSE,
+,
     verbose = FALSE
   )
 
@@ -400,7 +400,7 @@ test_that("add_group_coverages.MarchRProject works with single dataset", {
 
 test_that("get_group_coverages auto-selects single grouping", {
   proj <- create_gc_test_project()
-  proj <- add_group_coverages(proj, group_by = "clusters", use_labels = FALSE, verbose = FALSE)
+  proj <- add_group_coverages(proj, group_by = "clusters", verbose = FALSE)
 
   cov <- get_group_coverages(proj)
   expect_type(cov, "list")
@@ -408,7 +408,7 @@ test_that("get_group_coverages auto-selects single grouping", {
 
 test_that("get_group_coverages errors with multiple groupings and no group_by", {
   proj <- create_gc_test_project()
-  proj <- add_group_coverages(proj, group_by = "clusters", use_labels = FALSE, verbose = FALSE)
+  proj <- add_group_coverages(proj, group_by = "clusters", verbose = FALSE)
 
   # Add a second grouping via named vector
   all_cells <- unlist(
@@ -416,14 +416,14 @@ test_that("get_group_coverages errors with multiple groupings and no group_by", 
     use.names = FALSE
   )
   custom <- setNames(rep("X", length(all_cells)), all_cells)
-  proj <- add_group_coverages(proj, group_by = custom, use_labels = FALSE, verbose = FALSE)
+  proj <- add_group_coverages(proj, group_by = custom, verbose = FALSE)
 
   expect_error(get_group_coverages(proj), "Multiple")
 })
 
 test_that("get_group_coverages retrieves by name", {
   proj <- create_gc_test_project()
-  proj <- add_group_coverages(proj, group_by = "clusters", use_labels = FALSE, verbose = FALSE)
+  proj <- add_group_coverages(proj, group_by = "clusters", verbose = FALSE)
 
   cov <- get_group_coverages(proj, group_by = "clusters")
   expect_type(cov, "list")
@@ -432,7 +432,7 @@ test_that("get_group_coverages retrieves by name", {
 
 test_that("get_group_coverages errors on nonexistent group", {
   proj <- create_gc_test_project()
-  proj <- add_group_coverages(proj, group_by = "clusters", use_labels = FALSE, verbose = FALSE)
+  proj <- add_group_coverages(proj, group_by = "clusters", verbose = FALSE)
 
   expect_error(get_group_coverages(proj, group_by = "nonexistent"), "not found")
 })

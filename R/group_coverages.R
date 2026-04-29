@@ -32,14 +32,10 @@
 #' @param sample_ratio (numeric) Fraction of cells to sample when the group
 #'   has fewer than \code{min_cells * min_replicates} cells. Default is 0.8
 #'   (matching ArchR).
-#' @param sample_labels (character or named vector) For MarchRDataset/Project
-#'   methods: metadata column name for sample-of-origin labels. For the default
-#'   method: a named character vector of sample labels (names = cell names).
-#'   Used to create replicates that respect sample boundaries when possible.
-#'   Default is \code{"Sample"}.
-#' @param use_labels (logical) Whether to use \code{sample_labels} for
-#'   replicate assignment. If \code{FALSE}, cells are randomly partitioned
-#'   without regard to sample origin. Default is \code{TRUE}.
+#' @param sample_labels (character or named vector) NULL or metadata column
+#'   name or named character vector (names = cell names) of sample-of-origin
+#'   labels. NULL on the project method uses dataset membership; NULL on the
+#'   default method disables label-aware assignment. Default NULL.
 #' @param seed (integer) Random seed for reproducibility. Default is 1.
 #' @param verbose (logical) Print progress. Default is \code{TRUE}.
 #'
@@ -60,8 +56,8 @@
 #'
 #' \enumerate{
 #'   \item **Abundant cells** (\code{n >= min_cells * min_replicates} and
-#'     \code{use_labels = TRUE}): Cells are split by sample label. Samples
-#'     with >= \code{min_cells} cells become individual replicates. Remaining
+#'     labels available): Cells are split by sample label. Samples with
+#'     >= \code{min_cells} cells become individual replicates. Remaining
 #'     cells are merged or redistributed to reach \code{min_replicates}.
 #'   \item **Moderate cells** (\code{n >= min_cells / sample_ratio}):
 #'     Overlap-minimizing random sampling creates \code{min_replicates}
@@ -100,13 +96,12 @@ add_group_coverages <- function(proj, ...) {
 #' @export
 add_group_coverages.default <- function(
   proj,
+  sample_labels = NULL,
   min_cells = 40L,
   max_cells = 500L,
   min_replicates = 2L,
   max_replicates = 5L,
   sample_ratio = 0.8,
-  sample_labels = NULL,
-  use_labels = !is.null(sample_labels),
   seed = 1L,
   verbose = TRUE,
   ...
@@ -119,9 +114,8 @@ add_group_coverages.default <- function(
   groups <- proj
   all_cells <- names(groups)
 
-  # Resolve sample labels if provided as a named vector
   labels <- NULL
-  if (use_labels && !is.null(sample_labels)) {
+  if (!is.null(sample_labels)) {
     assertthat::assert_that(
       !is.null(names(sample_labels)),
       msg = "sample_labels must be a named vector (names = cell names)."
@@ -133,7 +127,6 @@ add_group_coverages.default <- function(
     groups = groups,
     all_cells = all_cells,
     labels = labels,
-    use_labels = use_labels,
     min_cells = min_cells,
     max_cells = max_cells,
     min_replicates = min_replicates,
@@ -152,14 +145,13 @@ add_group_coverages.default <- function(
 add_group_coverages.MarchRProject <- function(
   proj,
   group_by = "clusters",
+  sample_labels = NULL,
   dataset_names = character(0),
   min_cells = 40L,
   max_cells = 500L,
   min_replicates = 2L,
   max_replicates = 5L,
   sample_ratio = 0.8,
-  sample_labels = "Sample",
-  use_labels = TRUE,
   seed = 1L,
   verbose = TRUE,
   ...
@@ -241,21 +233,8 @@ add_group_coverages.MarchRProject <- function(
     groups <- groups[!na_idx]
   }
 
-  # Pull sample-of-origin labels for replicate-aware assignment
-  labels <- NULL
-  if (use_labels) {
-    tryCatch({
-      labels <- extract_metadata_column(proj, sample_labels)
-    }, error = function(e) {
-      if (verbose) {
-        message(sprintf(
-          "Sample label column '%s' not found. Ignoring use_labels.",
-          sample_labels
-        ))
-      }
-      use_labels <<- FALSE
-    })
-  }
+  # Resolve sample-of-origin labels for replicate-aware assignment
+  labels <- .resolve_sample_labels(proj, sample_labels, dataset_names)
 
   all_cells <- names(groups)
 
@@ -263,7 +242,6 @@ add_group_coverages.MarchRProject <- function(
     groups = groups,
     all_cells = all_cells,
     labels = labels,
-    use_labels = use_labels,
     min_cells = min_cells,
     max_cells = max_cells,
     min_replicates = min_replicates,
@@ -332,6 +310,32 @@ get_group_coverages <- function(proj, group_by = character(0)) {
 # Internal helpers
 ########################################################################
 
+#' Resolve sample-of-origin labels for the project method
+#'
+#' NULL  -> dataset membership (cell -> dataset_name).
+#' length-1 character -> metadata column name lookup.
+#' named character vector -> used directly.
+#'
+#' @keywords internal
+#' @noRd
+.resolve_sample_labels <- function(proj, sample_labels, dataset_names) {
+  if (is.null(sample_labels)) {
+    cells_list <- cell_names(proj)[dataset_names]
+    return(do.call(c, lapply(names(cells_list), function(ds) {
+      setNames(rep(ds, length(cells_list[[ds]])), cells_list[[ds]])
+    })))
+  }
+  if (is.character(sample_labels) && length(sample_labels) == 1 && is.null(names(sample_labels))) {
+    return(extract_metadata_column(proj, sample_labels))
+  }
+  assertthat::assert_that(
+    !is.null(names(sample_labels)),
+    msg = "sample_labels must be NULL, a metadata column name, or a named vector (names = cell names)."
+  )
+  sample_labels
+}
+
+
 #' Build group coverages from resolved inputs
 #'
 #' Shared logic used by all S3 methods. Takes already-resolved group
@@ -343,7 +347,6 @@ get_group_coverages <- function(proj, group_by = character(0)) {
   groups,
   all_cells,
   labels,
-  use_labels,
   min_cells,
   max_cells,
   min_replicates,
@@ -368,7 +371,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
 
     if (n_cells == 0) return(NULL)
 
-    grp_labels <- if (use_labels && !is.null(labels)) labels[grp_cells] else NULL
+    grp_labels <- if (!is.null(labels)) labels[grp_cells] else NULL
 
     reps <- .assign_pseudobulk_replicates(
       cell_names = grp_cells,
@@ -377,8 +380,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
       max_cells = max_cells,
       min_replicates = min_replicates,
       max_replicates = max_replicates,
-      sample_ratio = sample_ratio,
-      use_labels = use_labels && !is.null(grp_labels)
+      sample_ratio = sample_ratio
     )
 
     if (verbose) {
@@ -410,7 +412,6 @@ get_group_coverages <- function(proj, group_by = character(0)) {
 #' @param min_replicates (integer) Min replicates to create.
 #' @param max_replicates (integer) Max replicates to create.
 #' @param sample_ratio (numeric) Sampling fraction for low-cell groups.
-#' @param use_labels (logical) Whether to use sample labels.
 #' @return A list of character vectors (cell names per replicate).
 #' @keywords internal
 #' @noRd
@@ -421,13 +422,12 @@ get_group_coverages <- function(proj, group_by = character(0)) {
   max_cells = 500L,
   min_replicates = 2L,
   max_replicates = 5L,
-  sample_ratio = 0.8,
-  use_labels = TRUE
+  sample_ratio = 0.8
 ) {
   n_cells <- length(cell_names)
 
   # Strategy 1: Enough cells to split by sample — each large sample becomes its own replicate
-  if (n_cells >= min_cells * min_replicates && use_labels && !is.null(sample_labels)) {
+  if (n_cells >= min_cells * min_replicates && !is.null(sample_labels)) {
     reps <- .assign_by_labels(
       cell_names = cell_names,
       sample_labels = sample_labels,
