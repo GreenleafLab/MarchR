@@ -95,23 +95,32 @@ gene_region <- function(transcripts, gene_symbol,
 #'   is all datasets.
 #' @param frags_name (character) Name of fragments to use. Auto-selected
 #'   if only one exists.
-#' @param tracks (character) Which track types to include. Options:
-#'   \code{"coverage"}, \code{"gene"}, \code{"loop"}, \code{"scalebar"}.
-#'   Default is \code{c("coverage", "gene", "scalebar")}.
+#' @param tracks (character) Track types to include. Options:
+#'   \code{"coverage"}, \code{"peaks"}, \code{"gene"}, \code{"loop"},
+#'   \code{"scalebar"}. Default is \code{c("coverage", "peaks", "gene")}.
 #' @param bins (integer) Number of bins for coverage tiling. Default is 500.
 #' @param norm_method (character) Normalization method for coverage tracks.
 #'   \code{"nFrags"} (default) normalizes by total fragments per cell.
 #'   \code{"ReadsInTSS"} normalizes by TSS-overlapping reads.
 #'   \code{"nCells"} normalizes by number of cells per group (no per-cell
 #'   scaling — pass a vector of ones).
-#' @param annotation_name (character) Name of gene annotation in genome.
-#'   Auto-selects \code{"transcripts"} if available.
-#' @param gene_annotation_type (character) Which stored annotation to use for the
-#'   gene track: \code{"genes"} (default, one row per gene) or
-#'   \code{"transcripts"} (one row per transcript).
+#' @param annotation_name (character) Name of gene annotation stored in the
+#'   project genome to use for the gene track. Defaults to \code{"transcripts"}
+#'   (required shape for BPCells' \code{trackplot_gene()}). Only used when
+#'   \code{gene_track_mode = "transcript"}.
+#' @param gene_track_mode (character) Gene-track renderer. \code{"gene"}
+#'   (default) draws one row per gene from the project's \code{"genes"}
+#'   annotation, with merged exons from a stored \code{"exons"} annotation
+#'   (or, as a fallback, exon rows filtered out of \code{"transcripts"}).
+#'   \code{"transcript"} delegates to \code{BPCells::trackplot_gene()} and
+#'   draws one row per transcript using the annotation named by
+#'   \code{annotation_name} (default \code{"transcripts"}).
 #' @param loops (data.frame, GRanges, or NULL) Loop/interaction data with
 #'   \code{chr}, \code{start}, \code{end} columns. Only used when
 #'   \code{"loop"} is in \code{tracks}.
+#' @param features (GRanges, data.frame, or NULL) Peak intervals for the
+#'   \code{"peaks"} track. \code{NULL} (default) uses the project's stored
+#'   peak set via \code{get_peak_set()}.
 #' @param upstream (numeric) Base pairs to extend upstream of the TSS when resolving
 #'   a region from \code{gene_symbol}. Default 5e4.
 #' @param downstream (numeric) Base pairs to extend downstream of the TSS when
@@ -123,6 +132,12 @@ gene_region <- function(transcripts, gene_symbol,
 #'   One of \code{"right"} (default), \code{"left"}, \code{"top"}, \code{"bottom"}.
 #' @param ylab_style (character) Y-axis label style. One of \code{"archr"}
 #'   (default) or \code{"bpcells"}. See Details.
+#' @param combine (character) How to assemble the stacked track plots.
+#'   \code{"patchwork"} (default) uses \code{patchwork::wrap_plots()} so the
+#'   X-axis renders under the coverage track. \code{"bpcells"} delegates to
+#'   \code{BPCells::trackplot_combine()}, which strips the X-axis from
+#'   non-bottom plots. \code{"none"} returns a named list
+#'   (\code{tracks}, \code{title}, \code{region}) for the caller to compose.
 #' @param colors (character or NULL) Color vector for groups. \code{NULL}
 #'   uses BPCells' default palette.
 #' @param title (character or NULL) Plot title.
@@ -144,15 +159,16 @@ gene_region <- function(transcripts, gene_symbol,
 #'     from BPCells annotations, so the displayed start is equivalent.
 #'   \item Facet strips render on the \code{strip_position} side (default
 #'     \code{"right"}) with a grey fill and black border.
-#'   \item The gene track defaults to gene-level annotations
-#'     (\code{gene_annotation_type = "genes"}), matching ArchR's
-#'     \code{geneAnnotation$genes}; the \code{"transcripts"} option shows
-#'     one row per isoform (BPCells default).
 #'   \item When \code{ylab_style = "archr"}, the Y-axis reads
 #'     \code{"Coverage\\n(Norm. ATAC Signal by <norm_method>)"}; when
 #'     \code{"bpcells"}, BPCells' own label is preserved.
 #'   \item \code{upstream}/\code{downstream} match ArchR's semantics and
 #'     are applied strand-aware around the TSS via \code{gene_region()}.
+#'   \item The gene track defaults to \code{gene_track_mode = "gene"}, which
+#'     draws one row per gene from the \code{"genes"} annotation with union
+#'     from \code{"exons"} annotation.
+#'   \item The \code{"peaks"} track renders reproducible peaks as blocks,
+#'     mirroring ArchR's \code{featureTrack}.
 #' }
 #'
 #' Normalization uses IPKM (insertions per kilobase per million mapped
@@ -174,18 +190,20 @@ plot_browser_track <- function(
   use_groups = NULL,
   dataset_names = character(0),
   frags_name = character(0),
-  tracks = c("coverage", "gene", "scalebar"),
+  tracks = c("coverage", "peaks", "gene"),
   bins = 500L,
   norm_method = c("nFrags", "ReadsInTSS", "nCells"),
   annotation_name = character(0),
-  gene_annotation_type = c("genes", "transcripts"),
+  gene_track_mode = c("gene", "transcript"),
   loops = NULL,
+  features = NULL,
   upstream = 5e4,
   downstream = 5e4,
   extend_bp = 1e5,
   base_size = 10,
   strip_position = c("right", "left", "top", "bottom"),
   ylab_style = c("archr", "bpcells"),
+  combine = c("patchwork", "bpcells", "none"),
   colors = NULL,
   title = NULL,
   verbose = FALSE
@@ -197,9 +215,10 @@ plot_browser_track <- function(
   assert_is_character(frags_name)
   assert_is_character(tracks)
   norm_method <- match.arg(norm_method)
-  gene_annotation_type <- match.arg(gene_annotation_type)
   strip_position <- match.arg(strip_position)
   ylab_style <- match.arg(ylab_style)
+  combine <- match.arg(combine)
+  gene_track_mode <- match.arg(gene_track_mode)
 
   # --- Resolve region ---
   if (is.null(region) && is.null(gene_symbol)) {
@@ -250,6 +269,11 @@ plot_browser_track <- function(
   # Align groups to fragment cell order
   groups <- groups[frag_cells[frag_cells %in% names(groups)]]
 
+  # Natural-sort cluster labels so facets render ordered
+  lvl <- unique(as.character(groups))
+  num <- suppressWarnings(as.numeric(sub("^[^0-9]*(\\d+).*", "\\1", lvl)))
+  groups <- factor(groups, levels = lvl[order(is.na(num), num, lvl)])
+
   # Subset fragments to cells that have group assignments
   merged_frags <- merged_frags %>% select_cells(names(groups))
 
@@ -282,25 +306,78 @@ plot_browser_track <- function(
     )
   }
 
+  if ("peaks" %in% tracks) {
+    peak_input <- if (!is.null(features)) {
+      features
+    } else {
+      tryCatch(
+        get_peak_set(proj),
+        error = function(e) NULL
+      )
+    }
+    if (!is.null(peak_input)) {
+      track_list$peaks <- .trackplot_peaks(peak_input, region, base_size = base_size)
+    } else if (verbose) {
+      log_progress("No peaks available for 'peaks' track; skipping.")
+    }
+  }
+
   if ("loop" %in% tracks && !is.null(loops)) {
     track_list$loop <- trackplot_loop(loops, region)
   }
 
   if ("gene" %in% tracks) {
-    gene_name <- if (length(annotation_name) > 0) annotation_name else gene_annotation_type
-    gene_anno <- tryCatch(
-      get_gene_annotations(proj, name = gene_name),
-      error = function(e) {
-        rlang::abort(c(
-          sprintf("Gene annotation '%s' not found in project genome.", gene_name),
-          i = sprintf(
-            "Run: set_gene_annotations(proj, annotation_type = '%s', name = '%s')",
-            gene_annotation_type, gene_name
-          )
-        ))
+    if (gene_track_mode == "gene") {
+      genes <- tryCatch(
+        get_gene_annotations(proj, name = "genes"),
+        error = function(e) {
+          rlang::abort(c(
+            "Gene-level annotation 'genes' not found in project genome.",
+            i = "Run: set_gene_annotations(proj, annotation_type = 'genes', name = 'genes')"
+          ))
+        }
+      )
+      # Prefer separate "exons" annotation, fallback to transcripts
+      exon_anno <- tryCatch(
+        get_gene_annotations(proj, name = "exons"),
+        error = function(e) NULL
+      )
+      if (is.null(exon_anno)) {
+        tx <- tryCatch(
+          get_gene_annotations(proj, name = "transcripts"),
+          error = function(e) NULL
+        )
+        exon_anno <- if (!is.null(tx) && "feature" %in% colnames(tx)) {
+          tx[tx$feature == "exon", , drop = FALSE]
+        } else {
+          NULL
+        }
       }
-    )
-    track_list$gene <- trackplot_gene(gene_anno, region)
+      exons <- if (!is.null(exon_anno) && nrow(exon_anno) > 0) {
+        .merged_exons_per_gene(exon_anno)
+      } else {
+        genes[0, c("gene_name", "chr", "start", "end", "strand")]
+      }
+      track_list$gene <- .trackplot_gene_level(
+        genes = genes, exons = exons, region = region,
+        base_size = base_size
+      )
+    } else {
+      tx_name <- if (length(annotation_name) > 0) annotation_name else "transcripts"
+      tx_anno <- tryCatch(
+        get_gene_annotations(proj, name = tx_name),
+        error = function(e) {
+          rlang::abort(c(
+            sprintf("Gene annotation '%s' not found in project genome.", tx_name),
+            i = sprintf(
+              "Run: set_gene_annotations(proj, annotation_type = 'transcripts', name = '%s')",
+              tx_name
+            )
+          ))
+        }
+      )
+      track_list$gene <- trackplot_gene(tx_anno, region)
+    }
   }
 
   if ("scalebar" %in% tracks) {
@@ -316,7 +393,41 @@ plot_browser_track <- function(
   suffix <- if (!is.null(title)) title else (gene_symbol %||% "")
   full_title <- trimws(sprintf("%s %s", region, suffix))
 
-  trackplot_combine(track_list, title = full_title)
+  if (combine == "none") {
+    return(list(tracks = track_list, title = full_title, region = region))
+  }
+
+  if (combine == "bpcells") {
+    return(trackplot_combine(track_list, title = full_title))
+  }
+
+  # Default: patchwork composition keeps the x-axis on the coverage track only.
+  if (!requireNamespace("patchwork", quietly = TRUE)) {
+    rlang::abort(c(
+      "Package 'patchwork' is required for the default combine method.",
+      i = 'Install: install.packages("patchwork")',
+      i = 'Or use combine = "bpcells" / combine = "none".'
+    ))
+  }
+
+  for (nm in names(track_list)) {
+    if (nm == "coverage") next
+    track_list[[nm]] <- track_list[[nm]] +
+      ggplot2::theme(
+        axis.text.x  = ggplot2::element_blank(),
+        axis.ticks.x = ggplot2::element_blank(),
+        axis.title.x = ggplot2::element_blank()
+      ) +
+      ggplot2::labs(x = NULL)
+  }
+
+  heights <- vapply(names(track_list), function(nm) {
+    switch(nm, coverage = 12, peaks = 1.2, loop = 3, gene = 2, scalebar = 0.5, 1)
+  }, numeric(1))
+
+  patchwork::wrap_plots(track_list, ncol = 1) +
+    patchwork::plot_layout(heights = heights) +
+    patchwork::plot_annotation(title = full_title)
 }
 
 
@@ -372,6 +483,276 @@ plot_browser_track <- function(
 
 
 ########################################################################
+# Internal: merge exon intervals per gene
+########################################################################
+
+#' Merge exon intervals per gene
+#'
+#' @keywords internal
+#' @noRd
+.merged_exons_per_gene <- function(transcripts) {
+  exons <- if ("feature" %in% colnames(transcripts)) {
+    transcripts[transcripts$feature == "exon", , drop = FALSE]
+  } else {
+    transcripts
+  }
+  if (nrow(exons) == 0) {
+    return(data.frame(
+      gene_name = character(0), chr = character(0),
+      start = integer(0), end = integer(0),
+      strand = character(0), stringsAsFactors = FALSE
+    ))
+  }
+  by_gene <- split(seq_len(nrow(exons)), exons$gene_name)
+  merged_list <- lapply(names(by_gene), function(gn) {
+    idx <- by_gene[[gn]]
+    ir <- IRanges::reduce(IRanges::IRanges(
+      start = exons$start[idx], end = exons$end[idx]
+    ))
+    data.frame(
+      gene_name = gn,
+      chr       = exons$chr[idx][1],
+      start     = BiocGenerics::start(ir),
+      end       = BiocGenerics::end(ir),
+      strand    = exons$strand[idx][1],
+      stringsAsFactors = FALSE
+    )
+  })
+  do.call(rbind, merged_list)
+}
+
+
+########################################################################
+# Internal: parse region strings
+########################################################################
+
+#' Parse a "chr:start-end" region string
+#'
+#' @keywords internal
+#' @noRd
+.parse_region_string <- function(region) {
+  m <- regmatches(region, regexec("^([^:]+):([0-9]+)-([0-9]+)$", region))[[1]]
+  if (length(m) != 4) {
+    rlang::abort(sprintf("Invalid region string '%s'. Expected 'chr:start-end'.", region))
+  }
+  list(chr = m[2], start = as.numeric(m[3]), end = as.numeric(m[4]))
+}
+
+
+########################################################################
+# Internal: gene-level gene track
+########################################################################
+
+#' Greedy interval packing: assigns each gene body to the lowest y-level
+#' on which it does not overlap any previously placed gene.
+#' @keywords internal
+#' @noRd
+.pack_intervals <- function(starts, ends) {
+  n <- length(starts)
+  if (n == 0) return(integer(0))
+  ord <- order(starts)
+  level <- integer(n)
+  rightmost <- numeric(0)
+  for (i in ord) {
+    slot <- which(rightmost < starts[i])[1]
+    if (is.na(slot)) {
+      rightmost <- c(rightmost, ends[i])
+      level[i] <- length(rightmost)
+    } else {
+      rightmost[slot] <- ends[i]
+      level[i] <- slot
+    }
+  }
+  level
+}
+
+#' Native gene-level gene track
+#'
+#' @keywords internal
+#' @noRd
+.trackplot_gene_level <- function(
+  genes,
+  exons,
+  region,
+  base_size = 10,
+  label_genes = TRUE,
+  gene_width = 0.5,
+  exon_width = 2.0,
+  strand_colors = c("+" = "#D7263D",
+                    "-" = "#1B4965")
+  ) {
+  r <- .parse_region_string(region)
+  region_width <- r$end - r$start
+
+  genes_sub <- genes[
+    genes$chr == r$chr & genes$end >= r$start & genes$start <= r$end,
+    , drop = FALSE
+  ]
+  exons_sub <- if (nrow(exons) > 0) {
+    exons[
+      exons$chr == r$chr & exons$end >= r$start & exons$start <= r$end,
+      , drop = FALSE
+    ]
+  } else {
+    exons
+  }
+
+  # Pack overlapping gene bodies onto distinct y-levels. Pad intervals by 10%
+  # of the region width so labels don't collide across rows even when bodies
+  # don't quite overlap.
+  slop <- region_width * 0.10
+  genes_sub$y <- if (nrow(genes_sub) > 0) {
+    .pack_intervals(genes_sub$start - slop, genes_sub$end + slop)
+  } else {
+    integer(0)
+  }
+  exons_sub$y <- if (nrow(exons_sub) > 0) {
+    genes_sub$y[match(exons_sub$gene_name, genes_sub$gene_name)]
+  } else {
+    integer(0)
+  }
+
+  n_levels <- max(1L, if (nrow(genes_sub) > 0) max(genes_sub$y) else 1L)
+
+  p <- ggplot2::ggplot() +
+    ggplot2::geom_segment(
+      data = genes_sub,
+      mapping = ggplot2::aes(x = start, xend = end, y = y, yend = y,
+                             color = strand),
+      linewidth = gene_width
+    ) +
+    ggplot2::geom_segment(
+      data = exons_sub,
+      mapping = ggplot2::aes(x = start, xend = end, y = y, yend = y,
+                             color = strand),
+      linewidth = exon_width
+    ) +
+    ggplot2::scale_color_manual(values = strand_colors, drop = FALSE) +
+    ggplot2::coord_cartesian(xlim = c(r$start, r$end)) +
+    ggplot2::scale_y_continuous(
+      breaks = NULL,
+      limits = c(0.5, n_levels + 1),
+      expand = c(0, 0)
+    ) +
+    ggplot2::labs(x = NULL, y = "Genes") +
+    ggplot2::theme_bw(base_size = base_size) +
+    ggplot2::theme(
+      panel.grid = ggplot2::element_blank(),
+      panel.border = ggplot2::element_rect(color = "black", fill = NA),
+      axis.text.x = ggplot2::element_blank(),
+      axis.ticks.x = ggplot2::element_blank(),
+      axis.text.y = ggplot2::element_blank(),
+      axis.ticks.y = ggplot2::element_blank(),
+      legend.position = "none"
+    )
+
+  if (label_genes && nrow(genes_sub) > 0) {
+    if (requireNamespace("ggrepel", quietly = TRUE)) {
+      p <- p + ggrepel::geom_label_repel(
+        data = genes_sub,
+        mapping = ggplot2::aes(
+          x = (start + end) / 2, y = y,
+          label = gene_name, color = strand
+        ),
+        size = base_size * 0.35,
+        label.size = 0.3,
+        label.padding = grid::unit(0.12, "lines"),
+        label.r = grid::unit(0.1, "lines"),
+        fill = "white",
+        nudge_y = 0.6,
+        direction = "x",
+        box.padding = grid::unit(0.3, "lines"),
+        point.padding = grid::unit(0.2, "lines"),
+        min.segment.length = grid::unit(0.2, "lines"),
+        segment.color = "grey60",
+        segment.size = 0.3,
+        seed = 1L
+      )
+    } else {
+      p <- p + ggplot2::geom_label(
+        data = genes_sub,
+        mapping = ggplot2::aes(
+          x = (start + end) / 2, y = y + 0.6,
+          label = gene_name, color = strand
+        ),
+        size = base_size * 0.35, fill = "white",
+        label.padding = grid::unit(0.12, "lines")
+      )
+    }
+  }
+
+  p
+}
+
+
+########################################################################
+# Internal: coerce peak input to chr/start/end data.frame
+########################################################################
+
+#' Coerce peak input to a chr/start/end data.frame
+#' @keywords internal
+#' @noRd
+.coerce_peak_df <- function(peaks) {
+  if (inherits(peaks, "GRanges")) {
+    return(data.frame(
+      chr   = as.character(GenomicRanges::seqnames(peaks)),
+      start = BiocGenerics::start(peaks),
+      end   = BiocGenerics::end(peaks),
+      stringsAsFactors = FALSE
+    ))
+  }
+  if (is.data.frame(peaks)) {
+    needed <- c("chr", "start", "end")
+    if (!all(needed %in% colnames(peaks))) {
+      rlang::abort(sprintf(
+        "peak data.frame must contain columns: %s. Got: %s",
+        paste(needed, collapse = ", "),
+        paste(colnames(peaks), collapse = ", ")
+      ))
+    }
+    return(peaks[, needed, drop = FALSE])
+  }
+  rlang::abort("peaks must be a GRanges or a data.frame with chr/start/end.")
+}
+
+
+########################################################################
+# Internal: peak-feature track
+########################################################################
+
+#' Peak-feature track
+#'
+#' @keywords internal
+#' @noRd
+.trackplot_peaks <- function(peaks, region, base_size = 10,
+                              fill = "firebrick3") {
+  r <- .parse_region_string(region)
+  df <- .coerce_peak_df(peaks)
+  df_sub <- df[
+    df$chr == r$chr & df$end >= r$start & df$start <= r$end,
+    , drop = FALSE
+  ]
+
+  ggplot2::ggplot() +
+    ggplot2::geom_rect(
+      data = df_sub,
+      mapping = ggplot2::aes(xmin = start, xmax = end, ymin = 0, ymax = 1),
+      fill = fill, color = NA
+    ) +
+    ggplot2::coord_cartesian(xlim = c(r$start, r$end)) +
+    ggplot2::scale_y_continuous(breaks = NULL, expand = c(0, 0)) +
+    ggplot2::labs(x = NULL, y = "Peaks") +
+    ggplot2::theme_minimal(base_size = base_size) +
+    ggplot2::theme(
+      panel.grid = ggplot2::element_blank(),
+      axis.text.y = ggplot2::element_blank(),
+      axis.ticks.y = ggplot2::element_blank(),
+      legend.position = "none"
+    )
+}
+
+
+########################################################################
 # Internal: apply coverage-plot theme overrides
 ########################################################################
 
@@ -385,8 +766,11 @@ plot_browser_track <- function(
 #' @noRd
 .apply_archr_coverage_theme <- function(gg, strip_position, base_size,
                                         ylab_style, norm_method) {
-  # Re-facet on the 'group' variable so strip_position is honored regardless
-  # of how BPCells originally faceted.
+  is_text_layer <- vapply(gg$layers, function(l) {
+    inherits(l$geom, "GeomText") || inherits(l$geom, "GeomLabel")
+  }, logical(1))
+  gg$layers <- gg$layers[!is_text_layer]
+
   gg <- gg + ggplot2::facet_wrap(
     ~ group, ncol = 1, strip.position = strip_position, scales = "free_y"
   )
@@ -399,15 +783,32 @@ plot_browser_track <- function(
     strip.text.y = ggplot2::element_text(angle = 0),
     strip.background = ggplot2::element_rect(fill = "grey85", color = "black"),
     strip.placement = "inside",
-    axis.text  = ggplot2::element_text(size = base_size),
+    panel.border = ggplot2::element_rect(color = "black", fill = NA),
+    axis.text.x = ggplot2::element_text(size = base_size),
+    axis.text.y = ggplot2::element_text(size = base_size),
     axis.title = ggplot2::element_text(size = base_size),
     axis.ticks.length = grid::unit(2, "pt")
   )
 
   if (ylab_style == "archr") {
-    gg <- gg + ggplot2::ylab(sprintf(
-      "Coverage\n(Norm. ATAC Signal by %s)", norm_method
-    ))
+    # Use ggplot's computed per-panel y-scale max (the value the plot will
+    # actually be drawn against), not raw layer data. This is decoupled from
+    # layer ordering and ignores any auxiliary layers we might add or drop.
+    y_max <- tryCatch({
+      built <- suppressWarnings(ggplot2::ggplot_build(gg))
+      panel_max <- vapply(built$layout$panel_scales_y, function(s) {
+        rng <- s$get_limits()
+        if (length(rng) >= 2) rng[2] else NA_real_
+      }, numeric(1))
+      max(panel_max[is.finite(panel_max)], 0, na.rm = TRUE)
+    }, error = function(e) NA_real_)
+
+    range_str <- if (is.finite(y_max) && y_max > 0) {
+      sprintf("Range (0-%s) by %s", signif(y_max, 3), norm_method)
+    } else {
+      sprintf("by %s", norm_method)
+    }
+    gg <- gg + ggplot2::ylab(sprintf("Coverage\n(Norm. ATAC Signal %s)", range_str))
   }
 
   gg

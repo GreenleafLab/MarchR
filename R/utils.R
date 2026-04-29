@@ -648,12 +648,12 @@ create_example_project <- function(dir = tempdir()) {
   proj <- add_feature_metadata(proj, rna_feature_metadata, assay_name = "RNA")
   proj <- add_feature_metadata(proj, atac_feature_metadata, assay_name = "ATAC")
 
-  # Add genome information
-  proj$genome$chromosome_size <- c(
-    chr1 = 248956422,
-    chr2 = 242193529,
-    chr3 = 198295559,
-    chrX = 156040895
+  # Add genome information. Match the BPCells `read_ucsc_chrom_sizes()` shape
+  # (chr/start/end tibble) so test fixtures and production data share a type.
+  proj$genome$chromosome_size <- tibble::tibble(
+    chr   = c("chr1", "chr2", "chr3", "chrX"),
+    start = 0L,
+    end   = c(248956422L, 242193529L, 198295559L, 156040895L)
   )
 
   return(proj)
