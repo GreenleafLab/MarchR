@@ -7,8 +7,20 @@
 # except according to those terms.
 
 ########################################################################
-# Test helper
+# Test helpers
 ########################################################################
+
+#' Return the first available MACS executable name, or skip the test.
+#' Preference order matches BPCells: macs3 before macs2.
+resolve_macs_or_skip <- function() {
+  check <- function(bin) tryCatch(
+    system2(bin, "--version", stdout = FALSE, stderr = FALSE) == 0,
+    error = function(e) FALSE, warning = function(w) FALSE
+  )
+  if (check("macs3")) return("macs3")
+  if (check("macs2")) return("macs2")
+  testthat::skip("MACS2/3 not installed")
+}
 
 #' Build a MarchRProject with fragments, cluster metadata, and group coverages
 #' for peak calling tests.
@@ -378,7 +390,7 @@ test_that(".build_reproducible_peak_set filters by reproducibility", {
     chr = c("chr1", "chr1", "chr1"),
     start = c(100L, 5000L, 100L),
     end = c(600L, 5500L, 600L),
-    enrichment = c(10, 5, 8),
+    log10_pvalue = c(10, 5, 8),
     group_name = "C1",
     replicate = c("C1_Rep1", "C1_Rep1", "C1_Rep2")
   )
@@ -397,7 +409,6 @@ test_that(".build_reproducible_peak_set filters by reproducibility", {
     max_peaks = 150000L,
     peaks_per_cell = 500L,
     min_cells = 1L,
-    peak_method = "tiles",
     verbose = FALSE
   )
 
@@ -414,7 +425,7 @@ test_that(".build_reproducible_peak_set respects max_peaks", {
     chr = "chr1",
     start = as.integer(seq(0, by = 1000, length.out = n_peaks)),
     end = start + 500L,
-    enrichment = runif(n_peaks, 1, 20),
+    log10_pvalue = runif(n_peaks, 1, 20),
     group_name = "C1",
     replicate = rep(c("C1_Rep1", "C1_Rep2"), length.out = n_peaks)
   )
@@ -433,7 +444,6 @@ test_that(".build_reproducible_peak_set respects max_peaks", {
     max_peaks = 10L,
     peaks_per_cell = 500L,
     min_cells = 1L,
-    peak_method = "tiles",
     verbose = FALSE
   )
 
@@ -445,7 +455,7 @@ test_that(".build_reproducible_peak_set skips groups below min_cells", {
     chr = "chr1",
     start = 100L,
     end = 600L,
-    enrichment = 10,
+    log10_pvalue = 10,
     group_name = "C1",
     replicate = "C1_Rep1"
   )
@@ -462,7 +472,6 @@ test_that(".build_reproducible_peak_set skips groups below min_cells", {
     max_peaks = 150000L,
     peaks_per_cell = 500L,
     min_cells = 25L,
-    peak_method = "tiles",
     verbose = FALSE
   )
 
@@ -474,7 +483,7 @@ test_that(".build_reproducible_peak_set returns expected columns", {
     chr = "chr1",
     start = c(100L, 100L),
     end = c(600L, 600L),
-    enrichment = c(10, 8),
+    log10_pvalue = c(10, 8),
     group_name = "C1",
     replicate = c("C1_Rep1", "C1_Rep2")
   )
@@ -493,7 +502,6 @@ test_that(".build_reproducible_peak_set returns expected columns", {
     max_peaks = 150000L,
     peaks_per_cell = 500L,
     min_cells = 1L,
-    peak_method = "tiles",
     verbose = FALSE
   )
 
@@ -536,36 +544,17 @@ test_that("get_peak_set errors on empty peak set", {
 
 
 ########################################################################
-# add_reproducible_peak_set() — tiles method
+# add_reproducible_peak_set() — integration tests (require MACS)
 ########################################################################
 
-test_that("add_reproducible_peak_set works with tiles method", {
+test_that("add_reproducible_peak_set respects exclude_chr", {
+  macs_method <- resolve_macs_or_skip()
   proj <- create_peaks_test_project()
 
   result <- add_reproducible_peak_set(
     proj,
     group_by = "clusters",
-    peak_method = "tiles",
-    reproducibility = 1L,
-    min_cells = 1L,
-    exclude_chr = character(0),
-    blacklist = FALSE,
-    verbose = FALSE
-  )
-
-  expect_s3_class(result, "MarchRProject")
-  expect_false(is.null(result$peak_set))
-  expect_true(nrow(result$peak_set) > 0)
-  expect_true(all(c("chr", "start", "end") %in% names(result$peak_set)))
-})
-
-test_that("add_reproducible_peak_set tiles method respects exclude_chr", {
-  proj <- create_peaks_test_project()
-
-  result <- add_reproducible_peak_set(
-    proj,
-    group_by = "clusters",
-    peak_method = "tiles",
+    peak_method = macs_method,
     reproducibility = 1L,
     min_cells = 1L,
     exclude_chr = "chr2",
@@ -577,13 +566,14 @@ test_that("add_reproducible_peak_set tiles method respects exclude_chr", {
   expect_false("chr2" %in% peak_set$chr)
 })
 
-test_that("add_reproducible_peak_set tiles method caps via max_peaks", {
+test_that("add_reproducible_peak_set caps via max_peaks", {
+  macs_method <- resolve_macs_or_skip()
   proj <- create_peaks_test_project()
 
   result <- add_reproducible_peak_set(
     proj,
     group_by = "clusters",
-    peak_method = "tiles",
+    peak_method = macs_method,
     reproducibility = 1L,
     max_peaks = 5L,
     min_cells = 1L,
@@ -598,13 +588,14 @@ test_that("add_reproducible_peak_set tiles method caps via max_peaks", {
 })
 
 test_that("add_reproducible_peak_set prints messages when verbose", {
+  macs_method <- resolve_macs_or_skip()
   proj <- create_peaks_test_project()
 
   expect_message(
     add_reproducible_peak_set(
       proj,
       group_by = "clusters",
-      peak_method = "tiles",
+      peak_method = macs_method,
       reproducibility = 1L,
       min_cells = 1L,
       exclude_chr = character(0),
@@ -616,12 +607,13 @@ test_that("add_reproducible_peak_set prints messages when verbose", {
 })
 
 test_that("add_reproducible_peak_set annotates peaks when genes available", {
+  macs_method <- resolve_macs_or_skip()
   proj <- create_peaks_test_project()
 
   result <- add_reproducible_peak_set(
     proj,
     group_by = "clusters",
-    peak_method = "tiles",
+    peak_method = macs_method,
     reproducibility = 1L,
     min_cells = 1L,
     exclude_chr = character(0),
@@ -640,20 +632,22 @@ test_that("add_reproducible_peak_set annotates peaks when genes available", {
 
 test_that("add_reproducible_peak_set errors without group coverages", {
   proj <- MarchRProject()
-  # No group coverages, but we need fragments to get past initial checks
+  # No group coverages, but we need fragments to get past initial checks.
+  # peak_method arg doesn't matter here -- error fires before peak calling.
   expect_error(
-    add_reproducible_peak_set(proj, peak_method = "tiles", verbose = FALSE),
+    add_reproducible_peak_set(proj, verbose = FALSE),
     "group coverage|No group coverage|No datasets"
   )
 })
 
 test_that("add_reproducible_peak_set auto-selects single group coverage", {
+  macs_method <- resolve_macs_or_skip()
   proj <- create_peaks_test_project()
 
   # Should auto-select "clusters" since it's the only grouping
   result <- add_reproducible_peak_set(
     proj,
-    peak_method = "tiles",
+    peak_method = macs_method,
     reproducibility = 1L,
     min_cells = 1L,
     exclude_chr = character(0),
@@ -670,27 +664,25 @@ test_that("add_reproducible_peak_set auto-selects single group coverage", {
 ########################################################################
 
 test_that("add_reproducible_peak_set works with MACS method", {
-  # Check if MACS is available
-  macs_available <- tryCatch({
-    system2("macs3", "--version", stdout = TRUE, stderr = TRUE)
-    TRUE
-  }, error = function(e) FALSE, warning = function(w) FALSE)
-
-  if (!macs_available) {
-    macs_available <- tryCatch({
-      system2("macs2", "--version", stdout = TRUE, stderr = TRUE)
-      TRUE
-    }, error = function(e) FALSE, warning = function(w) FALSE)
+  macs_method <- NA_character_
+  if (tryCatch({
+    system2("macs3", "--version", stdout = TRUE, stderr = TRUE); TRUE
+  }, error = function(e) FALSE, warning = function(w) FALSE)) {
+    macs_method <- "macs3"
+  } else if (tryCatch({
+    system2("macs2", "--version", stdout = TRUE, stderr = TRUE); TRUE
+  }, error = function(e) FALSE, warning = function(w) FALSE)) {
+    macs_method <- "macs2"
   }
 
-  skip_if(!macs_available, "MACS2/3 not installed")
+  skip_if(is.na(macs_method), "MACS2/3 not installed")
 
   proj <- create_peaks_test_project()
 
   result <- add_reproducible_peak_set(
     proj,
     group_by = "clusters",
-    peak_method = "macs",
+    peak_method = macs_method,
     reproducibility = 1L,
     min_cells = 1L,
     exclude_chr = character(0),
@@ -708,13 +700,13 @@ test_that("add_reproducible_peak_set works with MACS method", {
 ########################################################################
 
 test_that("add_peak_matrix creates matrix from stored peak set", {
+  macs_method <- resolve_macs_or_skip()
   proj <- create_peaks_test_project()
 
-  # Add peak set via tiles
   proj <- add_reproducible_peak_set(
     proj,
     group_by = "clusters",
-    peak_method = "tiles",
+    peak_method = macs_method,
     reproducibility = 1L,
     min_cells = 1L,
     exclude_chr = character(0),
@@ -741,12 +733,13 @@ test_that("add_peak_matrix creates matrix from stored peak set", {
 })
 
 test_that("add_peak_matrix stores feature_metadata", {
+  macs_method <- resolve_macs_or_skip()
   proj <- create_peaks_test_project()
 
   proj <- add_reproducible_peak_set(
     proj,
     group_by = "clusters",
-    peak_method = "tiles",
+    peak_method = macs_method,
     reproducibility = 1L,
     min_cells = 1L,
     exclude_chr = character(0),
@@ -768,12 +761,13 @@ test_that("add_peak_matrix stores feature_metadata", {
 })
 
 test_that("add_peak_matrix respects custom output_assay_name", {
+  macs_method <- resolve_macs_or_skip()
   proj <- create_peaks_test_project()
 
   proj <- add_reproducible_peak_set(
     proj,
     group_by = "clusters",
-    peak_method = "tiles",
+    peak_method = macs_method,
     reproducibility = 1L,
     min_cells = 1L,
     exclude_chr = character(0),

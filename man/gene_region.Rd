@@ -4,20 +4,38 @@
 \alias{gene_region}
 \title{Get genomic region for a gene symbol}
 \usage{
-gene_region(transcripts, gene_symbol, extend_bp = 1e+05)
+gene_region(
+  transcripts,
+  gene_symbol,
+  upstream = 1e+05,
+  downstream = 1e+05,
+  extend_bp = 1e+05,
+  strand_aware = TRUE
+)
 }
 \arguments{
 \item{transcripts}{(data.frame) Transcript annotations with columns
-\code{gene_name}, \code{feature}, \code{chr}, \code{start}, \code{end}.
-Output of \code{BPCells::read_gencode_transcripts()}.}
+\code{gene_name}, \code{feature}, \code{chr}, \code{start}, \code{end},
+and (when \code{strand_aware = TRUE}) \code{strand}.}
 
 \item{gene_symbol}{(character) Gene symbol to look up (e.g. \code{"CD34"}).}
 
-\item{extend_bp}{(numeric) Number of base pairs to extend on each side
-of the gene body. Default is \code{1e5}.}
+\item{upstream}{(numeric) Base pairs to extend upstream of the TSS. Default 1e5.
+Used only when \code{strand_aware = TRUE}.}
+
+\item{downstream}{(numeric) Base pairs to extend downstream of the TSS. Default 1e5.
+Used only when \code{strand_aware = TRUE}.}
+
+\item{extend_bp}{(numeric) Base pairs to extend on each side of the gene body.
+Default 1e5. Used only when \code{strand_aware = FALSE}.}
+
+\item{strand_aware}{(logical) If TRUE (default), anchor on the TSS
+(min(start) for + strand, max(end) for - strand) and extend by
+\code{upstream}/\code{downstream}. If FALSE, extend \code{extend_bp}
+on each side of the full gene body (legacy behavior).}
 }
 \value{
-A region string in \code{"chr:start-end"} format.
+A region string in \code{"chr:start-end"} format (0-based, BED-style).
 }
 \description{
 Looks up a gene symbol in transcript annotations and returns a region

@@ -8,8 +8,9 @@
 #' The annotations can be either genes or transcripts.
 #'
 #' @param x (Genome or MarchRProject) Object that the gene annotations will be inserted into
-#' @param annotation_type (character) One of "transcripts" or "genes". If genes, read gene annotations from
-#' GENCODE. If "transcripts", read transcript models from gencode
+#' @param annotation_type (character) One of "transcripts", "genes", or "exons". \code{"transcripts"}
+#' loads transcript-level rows (used for TSS QC). \code{"genes"} loads gene-level rows.
+#' \code{"exons"} loads exon-level rows (consumed by the gene track for exon ticks).
 #' @param name (character) The given name of the gene annotation within `x`. If not given, will default
 #' to `annotation_type` value
 #' @param dir_name (character) Location to store gene annotations
@@ -31,7 +32,7 @@ set_gene_annotations <- function(x, ...) {
 #' @export
 set_gene_annotations.Genome <- function(
   x,
-  annotation_type = c("transcripts", "genes"),
+  annotation_type = c("transcripts", "genes", "exons"),
   name = character(0),
   dir_name = NULL,
   ...
@@ -51,6 +52,20 @@ set_gene_annotations.Genome <- function(
   dots <- list(...)
   user_set <- dots[["annotation_set"]]
 
+  basic_handler <- function(e) {
+    if (is.null(user_set) && grepl("basic", conditionMessage(e), fixed = TRUE)) {
+      rlang::abort(c(
+        sprintf(
+          "GENCODE release '%s' does not have a 'basic' annotation set.",
+          dots[["release"]] %||% "latest"
+        ),
+        i = "Releases before 23 do not provide 'basic' annotations.",
+        i = "Use: annotation_set = \"comprehensive\""
+      ))
+    }
+    stop(e)
+  }
+
   if (annotation_type == "transcripts") {
     gene_annotation <- tryCatch(
       BPCells::read_gencode_transcripts(
@@ -58,36 +73,21 @@ set_gene_annotations.Genome <- function(
         features = 'transcript',
         ...
       ),
-      error = function(e) {
-        if (is.null(user_set) && grepl("basic", conditionMessage(e), fixed = TRUE)) {
-          rlang::abort(c(
-            sprintf(
-              "GENCODE release '%s' does not have a 'basic' annotation set.",
-              dots[["release"]] %||% "latest"
-            ),
-            i = "Releases before 23 do not provide 'basic' annotations.",
-            i = "Use: annotation_set = \"comprehensive\""
-          ))
-        }
-        stop(e)
-      }
+      error = basic_handler
+    )
+  } else if (annotation_type == "exons") {
+    gene_annotation <- tryCatch(
+      BPCells::read_gencode_transcripts(
+        dir = dir_name,
+        features = 'exon',
+        ...
+      ),
+      error = basic_handler
     )
   } else {
     gene_annotation <- tryCatch(
       BPCells::read_gencode_genes(dir = dir_name, ...),
-      error = function(e) {
-        if (is.null(user_set) && grepl("basic", conditionMessage(e), fixed = TRUE)) {
-          rlang::abort(c(
-            sprintf(
-              "GENCODE release '%s' does not have a 'basic' annotation set.",
-              dots[["release"]] %||% "latest"
-            ),
-            i = "Releases before 23 do not provide 'basic' annotations.",
-            i = "Use: annotation_set = \"comprehensive\""
-          ))
-        }
-        stop(e)
-      }
+      error = basic_handler
     )
   }
 
@@ -124,7 +124,7 @@ set_gene_annotations.Genome <- function(
 #' @export
 set_gene_annotations.MarchRProject <- function(
   x,
-  annotation_type = c("transcripts", "genes"),
+  annotation_type = c("transcripts", "genes", "exons"),
   name = character(0),
   dir_name = character(0),
   ...

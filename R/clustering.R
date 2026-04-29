@@ -315,7 +315,7 @@ select_embedding_name <- function(proj, embedding_name) {
 #' @noRd
 .merge_clusters <- function(mat, clusters, max_clusters, verbose = FALSE) {
   if (is.null(max_clusters) || length(unique(clusters)) <= max_clusters) {
-    return(clusters)
+    return(droplevels(as.factor(clusters)))
   }
   if (verbose) {
     log_progress(sprintf(
@@ -328,5 +328,5 @@ select_embedding_name <- function(proj, embedding_name) {
   ct <- stats::cutree(hc, k = max_clusters)
   merged <- ct[as.character(clusters)]
   names(merged) <- names(clusters)
-  merged
+  droplevels(as.factor(merged))
 }

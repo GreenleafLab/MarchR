@@ -8,7 +8,7 @@
 \usage{
 \method{set_gene_annotations}{Genome}(
   x,
-  annotation_type = c("transcripts", "genes"),
+  annotation_type = c("transcripts", "genes", "exons"),
   name = character(0),
   dir_name = NULL,
   ...
@@ -16,7 +16,7 @@
 
 \method{set_gene_annotations}{MarchRProject}(
   x,
-  annotation_type = c("transcripts", "genes"),
+  annotation_type = c("transcripts", "genes", "exons"),
   name = character(0),
   dir_name = character(0),
   ...
@@ -25,8 +25,9 @@
 \arguments{
 \item{x}{(Genome or MarchRProject) Object that the gene annotations will be inserted into}
 
-\item{annotation_type}{(character) One of "transcripts" or "genes". If genes, read gene annotations from
-GENCODE. If "transcripts", read transcript models from gencode}
+\item{annotation_type}{(character) One of "transcripts", "genes", or "exons". \code{"transcripts"}
+loads transcript-level rows (used for TSS QC). \code{"genes"} loads gene-level rows.
+\code{"exons"} loads exon-level rows (consumed by the gene track for exon ticks).}
 
 \item{name}{(character) The given name of the gene annotation within \code{x}. If not given, will default
 to \code{annotation_type} value}

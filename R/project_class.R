@@ -16,11 +16,16 @@ new_Genome <- function(
 
 validate_Genome <- function(x) {
   # Check chromosome_size
-  chromosome_size <- x$chromosome_size
-  assert_for(x$chromosome_size, "numeric")
-  if (length(x$chromosome_size) > 0) {
-    assertthat::assert_that(!is.null(names(x$chromosome_size)))
-    assertthat::assert_that(all(x$chromosome_size > 0))
+  cs <- x$chromosome_size
+  if (length(cs) > 0) {
+    assertthat::assert_that(
+      is.data.frame(cs),
+      all(c("chr", "start", "end") %in% colnames(cs)),
+      is.character(cs$chr),
+      is.numeric(cs$start),
+      is.numeric(cs$end),
+      all(cs$end > cs$start)
+    )
   }
   return(x)
 }
@@ -48,7 +53,7 @@ print.Genome <- function(x, ...) {
   if (length(x$chromosome_size) > 0) {
     cat("  Chromosomes: \n")
     cat(pretty_print_vector(
-      names(x$chromosome_size),
+      x$chromosome_size$chr,
       prefix = "    "
     ))
     cat("\n")

@@ -8,13 +8,12 @@
 \usage{
 \method{add_group_coverages}{default}(
   proj,
+  sample_labels = NULL,
   min_cells = 40L,
   max_cells = 500L,
   min_replicates = 2L,
   max_replicates = 5L,
   sample_ratio = 0.8,
-  sample_labels = NULL,
-  use_labels = !is.null(sample_labels),
   seed = 1L,
   verbose = TRUE,
   ...
@@ -23,14 +22,13 @@
 \method{add_group_coverages}{MarchRProject}(
   proj,
   group_by = "clusters",
+  sample_labels = NULL,
   dataset_names = character(0),
   min_cells = 40L,
   max_cells = 500L,
   min_replicates = 2L,
   max_replicates = 5L,
   sample_ratio = 0.8,
-  sample_labels = "Sample",
-  use_labels = TRUE,
   seed = 1L,
   verbose = TRUE,
   ...
@@ -39,6 +37,11 @@
 \arguments{
 \item{proj}{(named character vector) Group assignments where names are cell
 names and values are group labels.}
+
+\item{sample_labels}{(character or named vector) NULL or metadata column
+name or named character vector (names = cell names) of sample-of-origin
+labels. NULL on the project method uses dataset membership; NULL on the
+default method disables label-aware assignment. Default NULL.}
 
 \item{min_cells}{(integer) Minimum number of cells per replicate. Groups
 with fewer than \code{min_cells * min_replicates} cells use overlap-
@@ -56,16 +59,6 @@ Default is 5 (matching ArchR).}
 \item{sample_ratio}{(numeric) Fraction of cells to sample when the group
 has fewer than \code{min_cells * min_replicates} cells. Default is 0.8
 (matching ArchR).}
-
-\item{sample_labels}{(character or named vector) For MarchRDataset/Project
-methods: metadata column name for sample-of-origin labels. For the default
-method: a named character vector of sample labels (names = cell names).
-Used to create replicates that respect sample boundaries when possible.
-Default is \code{"Sample"}.}
-
-\item{use_labels}{(logical) Whether to use \code{sample_labels} for
-replicate assignment. If \code{FALSE}, cells are randomly partitioned
-without regard to sample origin. Default is \code{TRUE}.}
 
 \item{seed}{(integer) Random seed for reproducibility. Default is 1.}
 
@@ -106,8 +99,8 @@ strategies based on available cell count:
 
 \enumerate{
 \item \strong{Abundant cells} (\code{n >= min_cells * min_replicates} and
-\code{use_labels = TRUE}): Cells are split by sample label. Samples
-with >= \code{min_cells} cells become individual replicates. Remaining
+labels available): Cells are split by sample label. Samples with
+>= \code{min_cells} cells become individual replicates. Remaining
 cells are merged or redistributed to reach \code{min_replicates}.
 \item \strong{Moderate cells} (\code{n >= min_cells / sample_ratio}):
 Overlap-minimizing random sampling creates \code{min_replicates}
