@@ -195,7 +195,10 @@ add_reproducible_peak_set.MarchRProject <- function(
   # Resolve effective genome size for MACS
   if (is.null(effective_genome_size)) {
     chrom_sizes <- get_chrom_sizes(proj)
-    effective_genome_size <- sum(chrom_sizes)
+    if (length(exclude_chr) > 0) {
+      chrom_sizes <- chrom_sizes[!chrom_sizes$chr %in% exclude_chr, ]
+    }
+    effective_genome_size <- sum(chrom_sizes$end - chrom_sizes$start)
   }
 
   # Temporary directory for peak calling output
