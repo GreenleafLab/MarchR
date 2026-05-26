@@ -847,3 +847,4 @@ test_that("add_peak_matrix prints messages when verbose", {
     "Creating peak matrix"
   )
 })
+

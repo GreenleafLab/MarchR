@@ -194,6 +194,8 @@ new_MarchRProject <- function(
   marker_results = list(),
   group_coverages = list(),
   peak_set = NULL,
+  peak_annotations = list(),
+  background_peaks = NULL,
   threads = numeric(0)
 ) {
   project_object <- list(
@@ -205,6 +207,8 @@ new_MarchRProject <- function(
     marker_results = marker_results,
     group_coverages = group_coverages,
     peak_set = peak_set,
+    peak_annotations = peak_annotations,
+    background_peaks = background_peaks,
     project_attr = list(
       threads = threads,
       cells_matching = list(),
@@ -240,6 +244,22 @@ validate_MarchRProject <- function(x) {
     )
   }
 
+  # Check peak_annotations
+  if ("peak_annotations" %in% names(x)) {
+    assertthat::assert_that(
+      inherits(x$peak_annotations, "list"),
+      msg = "peak_annotations must be a list"
+    )
+  }
+
+  # Check background_peaks
+  if ("background_peaks" %in% names(x) && !is.null(x$background_peaks)) {
+    assertthat::assert_that(
+      is.matrix(x$background_peaks),
+      msg = "background_peaks must be a matrix or NULL"
+    )
+  }
+
   return(x)
 }
 
@@ -252,6 +272,8 @@ MarchRProject <- function(
   marker_results = list(),
   group_coverages = list(),
   peak_set = NULL,
+  peak_annotations = list(),
+  background_peaks = NULL,
   threads = numeric(0)
 ) {
   project_object <- new_MarchRProject(
@@ -263,6 +285,8 @@ MarchRProject <- function(
     marker_results = marker_results,
     group_coverages = group_coverages,
     peak_set = peak_set,
+    peak_annotations = peak_annotations,
+    background_peaks = background_peaks,
     threads = threads
   )
   return(validate_MarchRProject(project_object))
@@ -475,6 +499,35 @@ print_group_coverages_section <- function(x) {
   }
 }
 
+# Helper function to print peak annotations information.
+# Lists each annotation name with its type ("motif" or "regions") so populated
+# entries are visible in `print(proj)` output.
+print_peak_annotations_section <- function(x) {
+  if (length(x$peak_annotations) > 0) {
+    entries <- vapply(
+      x$peak_annotations,
+      function(a) sprintf("%s (%s)", a$name, a$type),
+      character(1)
+    )
+    cat("Peak Annotations:\n")
+    cat(sprintf("  %s\n", pretty_print_vector(entries, max_len = 5)))
+  }
+}
+
+# Helper function to print background peaks information.
+# Surfaces the sampling method, number of iterations, and peak count attached
+# by add_background_peaks() so it's visible in `print(proj)` output.
+print_background_peaks_section <- function(x) {
+  if (!is.null(x$background_peaks)) {
+    method <- attr(x$background_peaks, "method") %||% "?"
+    n_iter <- attr(x$background_peaks, "n_iter") %||% ncol(x$background_peaks)
+    cat(sprintf(
+      "Background Peaks: %d peaks x %d iter (method = %s)\n",
+      nrow(x$background_peaks), n_iter, method
+    ))
+  }
+}
+
 #' @export
 print.MarchRProject <- function(x, ...) {
   cat("MarchRProject Object\n")
@@ -487,4 +540,6 @@ print.MarchRProject <- function(x, ...) {
   print_marker_results_section(x)
   print_group_coverages_section(x)
   print_peak_set_section(x)
+  print_peak_annotations_section(x)
+  print_background_peaks_section(x)
 }

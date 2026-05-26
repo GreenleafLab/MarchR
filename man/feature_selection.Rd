@@ -15,7 +15,7 @@
 \usage{
 \method{select_features_variance}{default}(
   mat,
-  num_feats = 0.05,
+  num_feats = 25000L,
   normalize_method = NULL,
   threads = 1L
 )
@@ -52,7 +52,10 @@ select_features_top(
 \arguments{
 \item{mat}{(IterableMatrix) Counts matrix with dimensions \verb{(features x cells)}.}
 
-\item{num_feats}{(float) Number of features to mark as highly_variable. If 0 < \code{num_feats} < 1, then interpret as a fraction of features.}
+\item{num_feats}{(numeric) Number of features to mark as highly_variable. Integer values are
+used directly as the feature count. Values in \verb{(0, 1)} are interpreted as a fraction of
+features (e.g. \code{0.05} selects the top 5\%). Default \code{25000L} (matches \code{select_features_top()}
+and ArchR's \code{varFeatures} for iterative-LSI workflows on tile/peak matrices).}
 
 \item{normalize_method}{(function) Used to normalize the matrix prior to feature selection by calling \code{normalize_method(mat)} if it is not \code{NULL}.
 For example, pass \code{normalize_log()} or \code{normalize_tfidf()}.}

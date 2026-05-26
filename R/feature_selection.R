@@ -10,7 +10,10 @@
 #' an output dataframe is returned, indicating which features are highly variable, and the scoring of each feature.
 #' @rdname feature_selection
 #' @param mat (IterableMatrix) Counts matrix with dimensions `(features x cells)`.
-#' @param num_feats (float) Number of features to mark as highly_variable. If 0 < `num_feats` < 1, then interpret as a fraction of features.
+#' @param num_feats (numeric) Number of features to mark as highly_variable. Integer values are
+#'   used directly as the feature count. Values in `(0, 1)` are interpreted as a fraction of
+#'   features (e.g. `0.05` selects the top 5%). Default `25000L` (matches `select_features_top()`
+#'   and ArchR's `varFeatures` for iterative-LSI workflows on tile/peak matrices).
 #' @param normalize_method (function) Used to normalize the matrix prior to feature selection by calling `normalize_method(mat)` if it is not `NULL`.
 #' For example, pass `normalize_log()` or `normalize_tfidf()`.
 #' @param threads (integer) Number of threads to use. Also overrides the threads argument in `normalize_method`
@@ -62,7 +65,7 @@ NULL
 #' @noRd
 select_features_variance <- function(
   mat,
-  num_feats = 0.05,
+  num_feats = 25000L,
   normalize_method = NULL,
   threads = 1L,
   ...
@@ -76,7 +79,7 @@ select_features_variance <- function(
 #' @export
 select_features_variance.default <- function(
   mat,
-  num_feats = 0.05,
+  num_feats = 25000L,
   normalize_method = NULL,
   threads = 1L
 ) {

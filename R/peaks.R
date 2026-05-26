@@ -386,9 +386,9 @@ add_peak_matrix.MarchRProject <- function(
     frags_name <- select_fragment_name(proj, frags_name = frags_name)
   }
 
-  # Prepare ranges, sorted by chr then start for BPCells peak_matrix
+  # Sort happens per-dataset below: chrNames(frags) can change after the
+  # exclude_chr step, so a single outside-the-loop sort would be wrong.
   ranges <- peak_set[, c("chr", "start", "end"), drop = FALSE]
-  ranges <- ranges[order(ranges$chr, ranges$start), ]
 
   # Resolve blacklist once
   bl <- resolve_blacklist(proj, blacklist)
@@ -411,10 +411,14 @@ add_peak_matrix.MarchRProject <- function(
       frags <- select_chromosomes(frags, keep_chr)
     }
 
+    # Match BPCells's expected order: position-in-chrNames(frags), then end,
+    # then start. Pre-sorting here avoids the in-peak_matrix() warning + resort.
+    ranges_sorted <- ranges[order_ranges(ranges, chrNames(frags)), , drop = FALSE]
+
     # Create peak matrix (lazy)
     mat <- peak_matrix(
       frags,
-      ranges = ranges,
+      ranges = ranges_sorted,
       mode = mode,
       explicit_peak_names = TRUE
     )
@@ -858,4 +862,708 @@ add_peak_matrix.MarchRProject <- function(
     ))
   }
   invisible(TRUE)
+}
+
+########################################################################
+# Peak annotation helpers
+########################################################################
+
+# Build a GRanges from the peak_set tibble.
+.peak_set_to_granges <- function(peak_set) {
+  GenomicRanges::GRanges(
+    seqnames = peak_set$chr,
+    ranges = IRanges::IRanges(start = peak_set$start, end = peak_set$end)
+  )
+}
+
+# Per-peak coordinate keys for matrix rownames.
+.peak_set_keys <- function(peak_set) {
+  paste(peak_set$chr, peak_set$start, peak_set$end, sep = "_")
+}
+
+# Coerce GRanges / GRangesList / list / named BED-path vector to a named GRangesList.
+.coerce_to_grangeslist <- function(regions) {
+  if (inherits(regions, "GRangesList")) {
+    if (is.null(names(regions))) {
+      names(regions) <- sprintf("Region_%d", seq_along(regions))
+    } else if (anyNA(names(regions)) || any(!nzchar(names(regions)))) {
+      rlang::abort("All annotation entries must have non-empty, non-NA names.")
+    }
+    return(regions)
+  }
+  if (inherits(regions, "GRanges")) {
+    grl <- GenomicRanges::GRangesList(regions)
+    names(grl) <- "Region_1"
+    return(grl)
+  }
+  if (is.list(regions) && all(vapply(regions, inherits, logical(1), "GRanges"))) {
+    grl <- GenomicRanges::GRangesList(regions)
+    if (is.null(names(grl))) {
+      names(grl) <- sprintf("Region_%d", seq_along(grl))
+    } else if (anyNA(names(grl)) || any(!nzchar(names(grl)))) {
+      rlang::abort("All annotation entries must have non-empty, non-NA names.")
+    }
+    return(grl)
+  }
+  if (is.character(regions) && !is.null(names(regions))) {
+    if (anyNA(names(regions)) || any(!nzchar(names(regions)))) {
+      rlang::abort("All annotation entries must have non-empty, non-NA names.")
+    }
+    grl_list <- lapply(regions, function(path) {
+      df <- utils::read.table(path, header = FALSE, sep = "\t",
+                              stringsAsFactors = FALSE)
+      GenomicRanges::GRanges(
+        seqnames = df[[1]],
+        ranges   = IRanges::IRanges(start = df[[2]] + 1L, end = df[[3]])
+      )
+    })
+    return(GenomicRanges::GRangesList(grl_list))
+  }
+  rlang::abort(
+    "regions must be a GRanges, GRangesList, list of GRanges, or named character vector of BED file paths."
+  )
+}
+
+# Resolve BSgenome from arg or from proj$genome$sequence.
+.resolve_bsgenome <- function(proj, bsgenome) {
+  if (!is.null(bsgenome)) {
+    return(bsgenome)
+  }
+  pkg <- proj$genome$sequence
+  if (length(pkg) == 0 || !nzchar(pkg)) {
+    rlang::abort(c(
+      "No BSgenome configured.",
+      i = "Set one with `set_genome_sequence(proj, genome = 'hg38')` or pass `bsgenome = ...` to this call."
+    ))
+  }
+  if (!requireNamespace(pkg, quietly = TRUE)) {
+    rlang::abort(sprintf(
+      "BSgenome package '%s' is not installed. Install: BiocManager::install('%s')",
+      pkg, pkg
+    ))
+  }
+  get(pkg, envir = asNamespace(pkg))
+}
+
+# Port of ArchR's .summarizeChromVARMotifs. De-duplicates PWMatrixList names by
+# extracting the post-LINE token from chromVARmotifs IDs when present and appending
+# a 1-based index suffix to guarantee uniqueness.
+.summarize_chromvar_motifs <- function(pwms) {
+  if (length(pwms) == 0) return(pwms)
+  ids <- vapply(pwms, function(p) p@ID, character(1))
+  raw_names <- vapply(pwms, function(p) p@name, character(1))
+  new_names <- vapply(seq_along(pwms), function(x) {
+    namex <- make.names(raw_names[[x]])
+    if (grepl("LINE", namex)) {
+      parts <- strsplit(ids[[x]], "_", fixed = TRUE)[[1]]
+      line_idx <- grep("LINE", parts)
+      if (length(line_idx) > 0 && line_idx[1] + 1 <= length(parts)) {
+        namex <- parts[[line_idx[1] + 1]]
+      }
+    }
+    namex <- sub("\\.$", "", namex)
+    paste0(namex, "_", x)
+  }, character(1))
+  names(pwms) <- new_names
+  pwms
+}
+
+
+########################################################################
+# add_peak_gc() method definition
+########################################################################
+
+#' Add GC content to the peak set
+#'
+#' Computes per-peak GC fraction using a BSgenome reference and stores it as
+#' a `gc` column on `proj$peak_set`. Also populates `proj$peak_set$idx` as a
+#' 1-based row identity column.
+#'
+#' @param proj (MarchRProject) Project with a populated peak set.
+#' @param bsgenome (BSgenome or NULL) Reference genome from which to extract
+#'   sequences. When `NULL` (default), resolved from `proj$genome$sequence`
+#'   (set via `set_genome_sequence()`).
+#' @param overwrite (logical) Whether to recompute when `gc` already exists.
+#'   Default `FALSE`.
+#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param ... Currently unused.
+#'
+#' @return The modified MarchRProject with `peak_set$gc` and `peak_set$idx`
+#'   populated.
+#'
+#' @details
+#' Uses `BSgenome::getSeq()` to retrieve sequences for each peak, then
+#' `Biostrings::letterFrequency(_, "GC", as.prob = TRUE)` to compute GC
+#' fraction. Required by `add_motif_annotations()` and
+#' `add_background_peaks()` downstream.
+#'
+#' Equivalent to the inline GC computation inside ArchR's
+#' `addReproduciblePeakSet()`.
+#'
+#' @name add_peak_gc
+NULL
+
+#' @export
+#' @noRd
+add_peak_gc <- function(proj, ...) {
+  UseMethod("add_peak_gc")
+}
+
+#' @rdname add_peak_gc
+#' @export
+add_peak_gc.MarchRProject <- function(
+  proj,
+  bsgenome = NULL,
+  overwrite = FALSE,
+  verbose = TRUE,
+  ...
+) {
+  assert_for(proj, "MarchRProject")
+  if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
+    rlang::abort("Project has no peak set. Run add_reproducible_peak_set() first.")
+  }
+
+  if (!is.null(proj$peak_set$gc) && !overwrite) {
+    if (verbose) message("peak_set$gc already populated. Use overwrite = TRUE to replace.")
+    if (is.null(proj$peak_set$idx)) {
+      proj$peak_set$idx <- seq_len(nrow(proj$peak_set))
+    }
+    return(proj)
+  }
+
+  needed <- c("BSgenome", "Biostrings")
+  missing <- needed[!vapply(needed, requireNamespace, logical(1), quietly = TRUE)]
+  if (length(missing) > 0) {
+    rlang::abort(sprintf(
+      "Package(s) required for add_peak_gc(): %s. Install: BiocManager::install(c(%s))",
+      paste(missing, collapse = ", "),
+      paste(sprintf('"%s"', missing), collapse = ", ")
+    ))
+  }
+  bsgenome <- .resolve_bsgenome(proj, bsgenome)
+  if (!methods::is(bsgenome, "BSgenome")) {
+    rlang::abort("`bsgenome` must be a BSgenome object (e.g. BSgenome.Hsapiens.UCSC.hg38).")
+  }
+
+  peak_chrs    <- unique(proj$peak_set$chr)
+  genome_seqs  <- as.character(BSgenome::seqnames(bsgenome))
+  missing_seqs <- setdiff(peak_chrs, genome_seqs)
+  if (length(missing_seqs) > 0) {
+    rlang::abort(sprintf(
+      "Peak chromosomes not found in BSgenome: %s",
+      paste(head(missing_seqs, 5), collapse = ", ")
+    ))
+  }
+
+  if (verbose) message("Computing peak GC content...")
+  chr_groups <- split(seq_len(nrow(proj$peak_set)), proj$peak_set$chr)
+  gc <- numeric(nrow(proj$peak_set))
+  for (chr in names(chr_groups)) {
+    chr_idx  <- chr_groups[[chr]]
+    chr_seq  <- bsgenome[[chr]]
+    views    <- Biostrings::Views(
+      chr_seq,
+      start = proj$peak_set$start[chr_idx],
+      end   = proj$peak_set$end[chr_idx]
+    )
+    af <- Biostrings::alphabetFrequency(views, as.prob = TRUE, baseOnly = TRUE)
+    gc[chr_idx] <- af[, "G"] + af[, "C"]
+  }
+
+  proj$peak_set$gc  <- gc
+  proj$peak_set$idx <- seq_len(nrow(proj$peak_set))
+  if (verbose) {
+    message(sprintf("  GC mean: %.3f, range: [%.3f, %.3f]",
+                    mean(gc), min(gc), max(gc)))
+  }
+  proj
+}
+
+########################################################################
+# add_peak_annotations() method definition
+########################################################################
+
+#' Add a generic peak annotation to a MarchRProject
+#'
+#' Builds a peak x annotation binary match matrix from input genomic regions
+#' (GRanges, GRangesList, list of GRanges, or named character vector of BED
+#' file paths) and stores it on the project alongside per-annotation
+#' positions.
+#'
+#' @param proj (MarchRProject) Project with a populated peak set.
+#' @param regions (GRanges, GRangesList, list, or named character vector)
+#'   Input regions. See details for accepted forms.
+#' @param name (character) Name of the annotation. Default `"Region"`.
+#' @param force (logical) Overwrite existing annotation with the same name.
+#'   Default `FALSE`.
+#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param ... Currently unused.
+#'
+#' @return The modified MarchRProject with the annotation stored at
+#'   `proj$peak_annotations[[name]]`. Match matrix rows carry coordinate-key
+#'   rownames (`<chr>_<start>_<end>`).
+#'
+#' @details
+#' Computes peak overlaps via `GenomicRanges::findOverlaps()` and constructs
+#' a sparse `Matrix::dgCMatrix` of size (n_peaks x n_annotations) with 1
+#' indicating peak overlap. Annotations with zero overlaps are dropped from
+#' the result.
+#'
+#' Equivalent to ArchR's `addPeakAnnotations()` (AnnotationPeaks.R:157).
+#'
+#' @seealso `add_motif_annotations()` for PWM-based motif annotations.
+#'
+#' @name add_peak_annotations
+NULL
+
+#' @export
+#' @noRd
+add_peak_annotations <- function(proj, regions, ...) {
+  UseMethod("add_peak_annotations")
+}
+
+#' @rdname add_peak_annotations
+#' @export
+add_peak_annotations.MarchRProject <- function(
+  proj,
+  regions,
+  name = "Region",
+  force = FALSE,
+  verbose = TRUE,
+  ...
+) {
+  assert_for(proj, "MarchRProject")
+  assert_for(name, "character")
+  assertthat::assert_that(length(name) == 1, msg = "`name` must be a single character string.")
+  if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
+    rlang::abort("Project has no peak set. Run add_reproducible_peak_set() first.")
+  }
+  if (name %in% names(proj$peak_annotations) && !force) {
+    rlang::abort(sprintf(
+      "Annotation '%s' already exists. Use force = TRUE to overwrite.",
+      name
+    ))
+  }
+
+  region_grl <- .coerce_to_grangeslist(regions)
+  peak_gr    <- .peak_set_to_granges(proj$peak_set)
+
+  if (verbose) {
+    message(sprintf(
+      "Computing overlaps: %d peaks x %d annotation regions",
+      length(peak_gr), length(region_grl)
+    ))
+  }
+
+  unlisted   <- unlist(region_grl)
+  hits       <- GenomicRanges::findOverlaps(peak_gr, unlisted, ignore.strand = TRUE)
+  parent_idx <- rep(seq_along(region_grl), lengths(region_grl))
+
+  m <- Matrix::sparseMatrix(
+    i = S4Vectors::queryHits(hits),
+    j = parent_idx[S4Vectors::subjectHits(hits)],
+    x = 1.0,
+    dims = c(length(peak_gr), length(region_grl))
+  )
+  rownames(m) <- .peak_set_keys(proj$peak_set)
+  colnames(m) <- names(region_grl)
+
+  keep <- Matrix::colSums(m) > 0
+  if (verbose && sum(keep) < length(region_grl)) {
+    message(sprintf(
+      "  Dropping %d annotation%s with zero peak overlaps",
+      length(region_grl) - sum(keep),
+      ifelse(length(region_grl) - sum(keep) == 1, "", "s")
+    ))
+  }
+  m          <- m[, keep, drop = FALSE]
+  region_grl <- region_grl[keep]
+
+  proj$peak_annotations[[name]] <- list(
+    name      = name,
+    type      = "regions",
+    matches   = m,
+    positions = region_grl
+  )
+
+  if (verbose) {
+    message(sprintf(
+      "  Stored '%s' (%d annotations, %d non-zero entries)",
+      name, ncol(m), Matrix::nnzero(m)
+    ))
+  }
+  proj
+}
+
+########################################################################
+# add_motif_annotations() method definition
+########################################################################
+
+#' Annotate peaks with TF motif matches
+#'
+#' Scans peaks against a `PWMatrixList` (from chromVARmotifs, JASPAR2020, or
+#' user-supplied) and stores a peak x motif binary match matrix plus
+#' per-motif position GRangesList on the project.
+#'
+#' @param proj (MarchRProject) Project with a populated peak set.
+#' @param motif_set (character) PWM source. One of `"cisbp"`, `"encode"`,
+#'   `"homer"`, `"JASPAR2020"`. Ignored when `motif_pwms` is supplied.
+#'   Default `"cisbp"`.
+#' @param motif_pwms (PWMatrixList or NULL) User-supplied PWMatrixList.
+#'   When non-NULL, bypasses `motif_set`.
+#' @param anno_name (character) Name to store under
+#'   `proj$peak_annotations[[anno_name]]`. Default `"Motif"`.
+#' @param species (character or NULL) Species for chromVARmotifs/JASPAR2020
+#'   resolution. Auto-derived from the resolved BSgenome via
+#'   `BSgenome::organism()` when NULL.
+#' @param collection (character) JASPAR collection. Only used when
+#'   `motif_set = "JASPAR2020"`. Default `"CORE"`.
+#' @param cutoff (numeric) MOODS p-value cutoff for `motifmatchr::matchMotifs`.
+#'   Default `5e-05` (matches ArchR).
+#' @param width (integer) `w` argument to `motifmatchr::matchMotifs`. Default
+#'   `7L` (matches ArchR).
+#' @param pwm_version (integer) chromVARmotifs PWM version. Used only for
+#'   `motif_set = "cisbp"`. Default `2L`.
+#' @param bsgenome (BSgenome or NULL) Reference genome for sequence
+#'   extraction. When `NULL` (default), resolved from `proj$genome$sequence`
+#'   (set via `set_genome_sequence()`).
+#' @param force (logical) Overwrite existing annotation with the same name.
+#'   Default `FALSE`.
+#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param ... Currently unused.
+#'
+#' @return The modified `MarchRProject` with the motif annotation stored at
+#'   `proj$peak_annotations[[anno_name]]`. Match matrix rows carry
+#'   coordinate-key rownames (`<chr>_<start>_<end>`).
+#'
+#' @details
+#' Wraps `motifmatchr::matchMotifs(..., out = "positions")` to produce
+#' per-motif `GRangesList` of hits, then builds a sparse `Matrix::dgCMatrix`
+#' of size n_peaks x n_motifs. Motifs with zero peak overlaps are dropped
+#' (matches ArchR's behavior).
+#'
+#' Equivalent to ArchR's `addMotifAnnotations()` (AnnotationPeaks.R:355).
+#'
+#' @seealso `add_peak_annotations()` for region-based annotations,
+#'   `get_matches()` and `get_positions()` for accessors.
+#'
+#' @name add_motif_annotations
+NULL
+
+#' @export
+#' @noRd
+add_motif_annotations <- function(proj, ...) {
+  UseMethod("add_motif_annotations")
+}
+
+#' @rdname add_motif_annotations
+#' @export
+add_motif_annotations.MarchRProject <- function(
+  proj,
+  motif_set    = c("cisbp", "encode", "homer", "JASPAR2020"),
+  motif_pwms   = NULL,
+  anno_name    = "Motif",
+  species      = NULL,
+  collection   = "CORE",
+  cutoff       = 5e-05,
+  width        = 7L,
+  pwm_version  = 2L,
+  bsgenome     = NULL,
+  force        = FALSE,
+  verbose      = TRUE,
+  ...
+) {
+  motif_set <- match.arg(motif_set)
+  assert_for(proj, "MarchRProject")
+  assert_for(anno_name, "character")
+  assertthat::assert_that(length(anno_name) == 1,
+                          msg = "`anno_name` must be a single character string.")
+
+  if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
+    rlang::abort("Project has no peak set. Run add_reproducible_peak_set() first.")
+  }
+  if (anno_name %in% names(proj$peak_annotations) && !force) {
+    rlang::abort(sprintf(
+      "Annotation '%s' already exists. Use force = TRUE to overwrite.",
+      anno_name
+    ))
+  }
+  if (!requireNamespace("motifmatchr", quietly = TRUE)) {
+    rlang::abort(
+      "motifmatchr is required for add_motif_annotations(). Install: BiocManager::install('motifmatchr')"
+    )
+  }
+
+  # Resolve BSgenome from arg or proj$genome$sequence; derive species from BSgenome if not given.
+  bsgenome <- .resolve_bsgenome(proj, bsgenome)
+  if (!methods::is(bsgenome, "BSgenome")) {
+    rlang::abort("`bsgenome` must be a BSgenome object.")
+  }
+  if (is.null(species)) {
+    species <- BSgenome::organism(bsgenome)
+  }
+
+  # Resolve PWMatrixList. Three paths:
+  #   - motif_pwms non-NULL: pass user-supplied PWMatrixList through.
+  #   - motif_set == "JASPAR2020": load via TFBSTools::getMatrixSet.
+  #   - motif_set in {"cisbp","encode","homer"}: load chromVARmotifs data file.
+  if (verbose) message("Resolving PWMs...")
+  if (!is.null(motif_pwms)) {
+    raw_pwms <- motif_pwms
+  } else if (identical(motif_set, "JASPAR2020")) {
+    if (!requireNamespace("TFBSTools", quietly = TRUE) ||
+        !requireNamespace("JASPAR2020", quietly = TRUE)) {
+      rlang::abort(
+        "TFBSTools and JASPAR2020 are required for motif_set = 'JASPAR2020'. Install: BiocManager::install(c('TFBSTools', 'JASPAR2020'))"
+      )
+    }
+    taxid <- switch(
+      species,
+      "Homo sapiens" = 9606L,
+      "Mus musculus" = 10090L,
+      rlang::abort(sprintf(
+        "Species '%s' not supported for JASPAR2020. Supported: 'Homo sapiens', 'Mus musculus'.",
+        species
+      ))
+    )
+    raw_pwms <- TFBSTools::getMatrixSet(
+      JASPAR2020::JASPAR2020,
+      opts = list(species = taxid, collection = collection)
+    )
+  } else {
+    if (!motif_set %in% c("cisbp", "encode", "homer")) {
+      rlang::abort(sprintf(
+        "Unknown motif_set: '%s'. Supported: 'cisbp', 'encode', 'homer', 'JASPAR2020'.",
+        motif_set
+      ))
+    }
+    if (!requireNamespace("chromVARmotifs", quietly = TRUE)) {
+      rlang::abort(
+        "chromVARmotifs is required for motif_set in {'cisbp','encode','homer'}. Install: remotes::install_github('GreenleafLab/chromVARmotifs')"
+      )
+    }
+    data_name <- switch(
+      motif_set,
+      cisbp = sprintf(
+        "%s_pwms_v%d",
+        switch(
+          species,
+          "Homo sapiens" = "human",
+          "Mus musculus" = "mouse",
+          rlang::abort(sprintf(
+            "Species '%s' not supported by chromVARmotifs. Supported: 'Homo sapiens', 'Mus musculus'.",
+            species
+          ))
+        ),
+        pwm_version
+      ),
+      encode = "encode_pwms",
+      homer  = "homer_pwms"
+    )
+    e <- new.env()
+    utils::data(list = data_name, package = "chromVARmotifs", envir = e)
+    if (is.null(e[[data_name]])) {
+      rlang::abort(sprintf(
+        "PWM dataset '%s' not found in chromVARmotifs. Check `pwm_version` (1 or 2) and `species`.",
+        data_name
+      ))
+    }
+    raw_pwms <- e[[data_name]]
+  }
+  pwms <- .summarize_chromvar_motifs(raw_pwms)
+  if (verbose) message(sprintf("  %d motifs to scan", length(pwms)))
+
+  # Run motifmatchr to get positions.
+  peak_gr <- .peak_set_to_granges(proj$peak_set)
+  if (verbose) message("Scanning motifs against peaks...")
+  motif_positions <- motifmatchr::matchMotifs(
+    pwms     = pwms,
+    subject  = peak_gr,
+    genome   = bsgenome,
+    out      = "positions",
+    p.cutoff = cutoff,
+    w        = width
+  )
+
+  # Drop motifs with zero hits.
+  hit_counts      <- lengths(motif_positions)
+  motif_positions <- motif_positions[hit_counts > 0]
+  if (length(motif_positions) == 0) {
+    rlang::abort("No motif hits found in any peak. Lower `cutoff` or check inputs.")
+  }
+  if (verbose && sum(hit_counts == 0) > 0) {
+    message(sprintf(
+      "  Dropping %d motifs with zero peak hits", sum(hit_counts == 0)
+    ))
+  }
+
+  # Build peak x motif binary match matrix.
+  unlisted   <- unlist(motif_positions)
+  hits       <- GenomicRanges::findOverlaps(peak_gr, unlisted, ignore.strand = TRUE)
+  parent_idx <- rep(seq_along(motif_positions), lengths(motif_positions))
+
+  m <- Matrix::sparseMatrix(
+    i    = S4Vectors::queryHits(hits),
+    j    = parent_idx[S4Vectors::subjectHits(hits)],
+    x    = 1.0,
+    dims = c(length(peak_gr), length(motif_positions))
+  )
+  rownames(m) <- .peak_set_keys(proj$peak_set)
+  colnames(m) <- names(motif_positions)
+
+  # Drop motifs that have positions but no peak overlaps after the join
+  keep <- Matrix::colSums(m) > 0
+  m    <- m[, keep, drop = FALSE]
+  motif_positions <- motif_positions[keep]
+  # Name-indexed (not %in%-filtered) so motif_summary rows align with motif_positions order.
+  pwms_kept <- pwms[names(motif_positions)]
+
+  # Build motif_summary tibble.
+  motif_summary <- tibble::tibble(
+    name      = names(motif_positions),
+    source_id = vapply(pwms_kept, function(p) p@ID, character(1)),
+    length    = vapply(pwms_kept, function(p) ncol(p@profileMatrix), integer(1))
+  )
+
+  # Determine pwm_source label.
+  pwm_source <- if (!is.null(motif_pwms)) "user"
+                else if (motif_set == "JASPAR2020") sprintf("JASPAR2020_%s", collection)
+                else if (motif_set == "cisbp") sprintf("cisbp_v%d", pwm_version)
+                else motif_set
+
+  proj$peak_annotations[[anno_name]] <- list(
+    name          = anno_name,
+    type          = "motif",
+    matches       = m,
+    positions     = motif_positions,
+    motif_summary = motif_summary,
+    pwm_source    = pwm_source
+  )
+
+  if (verbose) {
+    message(sprintf(
+      "  Stored '%s' (%d motifs, %d non-zero entries)",
+      anno_name, ncol(m), Matrix::nnzero(m)
+    ))
+  }
+  proj
+}
+
+########################################################################
+# Peak annotation accessors
+########################################################################
+
+#' Retrieve a stored peak annotation
+#'
+#' @param proj (MarchRProject) Project with stored annotations.
+#' @param name (character) Annotation name.
+#' @param ... Currently unused.
+#' @return A list with elements `name`, `type`, `matches`, `positions`, and
+#'   (for `type = "motif"`) `motif_summary` and `pwm_source`.
+#'
+#' @name get_peak_annotation
+NULL
+
+#' @export
+#' @noRd
+get_peak_annotation <- function(proj, name, ...) {
+  UseMethod("get_peak_annotation")
+}
+
+#' @rdname get_peak_annotation
+#' @export
+get_peak_annotation.MarchRProject <- function(proj, name, ...) {
+  assert_for(proj, "MarchRProject")
+  assert_for(name, "character")
+  assertthat::assert_that(length(name) == 1, msg = "`name` must be a single character string.")
+  if (!name %in% names(proj$peak_annotations)) {
+    rlang::abort(sprintf(
+      "Annotation '%s' not found. Available: %s",
+      name,
+      ifelse(length(proj$peak_annotations) == 0, "(none)",
+             paste(names(proj$peak_annotations), collapse = ", "))
+    ))
+  }
+  proj$peak_annotations[[name]]
+}
+
+#' List names of all stored peak annotations
+#'
+#' @param proj (MarchRProject)
+#' @param ... Currently unused.
+#' @return Character vector of annotation names.
+#' @name get_peak_annotations
+NULL
+
+#' @export
+#' @noRd
+get_peak_annotations <- function(proj, ...) {
+  UseMethod("get_peak_annotations")
+}
+
+#' @rdname get_peak_annotations
+#' @export
+get_peak_annotations.MarchRProject <- function(proj, ...) {
+  assert_for(proj, "MarchRProject")
+  nm <- names(proj$peak_annotations)
+  if (is.null(nm)) character(0) else nm
+}
+
+#' Retrieve the peak x annotation match matrix
+#'
+#' @param proj (MarchRProject)
+#' @param name (character) Annotation name.
+#' @param ... Currently unused.
+#' @return `Matrix::dgCMatrix` of dimensions n_peaks x n_annotations.
+#' @name get_matches
+NULL
+
+#' @export
+#' @noRd
+get_matches <- function(proj, name, ...) {
+  UseMethod("get_matches")
+}
+
+#' @rdname get_matches
+#' @export
+get_matches.MarchRProject <- function(proj, name, ...) {
+  get_peak_annotation(proj, name)$matches
+}
+
+#' Retrieve per-annotation positions
+#'
+#' @param proj (MarchRProject)
+#' @param name (character) Annotation name.
+#' @param anno (character or NULL) Optional partial / case-insensitive match
+#'   pattern. If NULL (default), returns the full GRangesList. If set, returns
+#'   a subset GRangesList containing all entries whose names match `anno` via
+#'   `grep(anno, names(pos), ignore.case = TRUE)`. Matches ArchR's
+#'   `getPositions(annoName = ...)` behavior.
+#' @param ... Currently unused.
+#' @return `GRangesList` in both cases. When `anno` is set, the list is
+#'   subset to matching entries (use `[[1]]` to unwrap a single match).
+#' @name get_positions
+NULL
+
+#' @export
+#' @noRd
+get_positions <- function(proj, name, anno = NULL, ...) {
+  UseMethod("get_positions")
+}
+
+#' @rdname get_positions
+#' @export
+get_positions.MarchRProject <- function(proj, name, anno = NULL, ...) {
+  pos <- get_peak_annotation(proj, name)$positions
+  if (is.null(anno)) {
+    return(pos)
+  }
+  idx <- grep(anno, names(pos), ignore.case = TRUE)
+  if (length(idx) == 0L) {
+    rlang::abort(sprintf(
+      "Annotation entry '%s' not found within '%s'. Available: %s",
+      anno, name, paste(names(pos), collapse = ", ")
+    ))
+  }
+  pos[idx]
 }

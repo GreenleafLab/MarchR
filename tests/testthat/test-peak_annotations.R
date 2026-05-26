@@ -1,0 +1,486 @@
+test_that(".peak_set_to_granges builds a GRanges from peak_set tibble", {
+  proj <- create_test_project_with_peaks()
+  gr <- MarchR:::.peak_set_to_granges(proj$peak_set)
+  expect_s4_class(gr, "GRanges")
+  expect_equal(length(gr), nrow(proj$peak_set))
+  expect_equal(as.character(GenomicRanges::seqnames(gr)), proj$peak_set$chr)
+  expect_equal(GenomicRanges::start(gr), proj$peak_set$start)
+})
+
+test_that(".coerce_to_grangeslist accepts a single GRanges", {
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000, 2000))
+  grl <- MarchR:::.coerce_to_grangeslist(gr)
+  expect_s4_class(grl, "CompressedGRangesList")
+  expect_equal(length(grl), 1)
+  expect_equal(names(grl), "Region_1")
+})
+
+test_that(".coerce_to_grangeslist passes through GRangesList", {
+  grl_in <- GenomicRanges::GRangesList(
+    A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1, 100)),
+    B = GenomicRanges::GRanges("chr2", IRanges::IRanges(1, 100))
+  )
+  grl_out <- MarchR:::.coerce_to_grangeslist(grl_in)
+  expect_equal(names(grl_out), c("A", "B"))
+})
+
+test_that(".coerce_to_grangeslist accepts a list of GRanges", {
+  lst <- list(
+    A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1, 100)),
+    B = GenomicRanges::GRanges("chr2", IRanges::IRanges(1, 100))
+  )
+  grl <- MarchR:::.coerce_to_grangeslist(lst)
+  expect_s4_class(grl, "CompressedGRangesList")
+  expect_equal(names(grl), c("A", "B"))
+})
+
+test_that(".coerce_to_grangeslist rejects unsupported input", {
+  expect_error(MarchR:::.coerce_to_grangeslist(42), "GRanges")
+})
+
+test_that(".coerce_to_grangeslist rejects partially-named character paths", {
+  paths <- c(A = "a.bed", "b.bed", C = "c.bed")
+  expect_error(MarchR:::.coerce_to_grangeslist(paths), "non-empty")
+})
+
+test_that(".coerce_to_grangeslist rejects NA-named GRangesList", {
+  grl_in <- GenomicRanges::GRangesList(
+    A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1, 100)),
+    GenomicRanges::GRanges("chr2", IRanges::IRanges(1, 100))
+  )
+  names(grl_in)[2] <- NA_character_
+  expect_error(MarchR:::.coerce_to_grangeslist(grl_in), "non-empty")
+})
+
+test_that("add_peak_annotations rejects multi-element name", {
+  proj <- create_test_project_with_peaks()
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
+  expect_error(
+    add_peak_annotations(proj, gr, name = c("A", "B"), verbose = FALSE),
+    "single character"
+  )
+})
+
+test_that("add_peak_gc errors when project has no peak set", {
+  proj <- create_test_project()           # no peak_set
+  expect_error(
+    add_peak_gc(proj, bsgenome = NULL, verbose = FALSE),
+    "no peak set"
+  )
+})
+
+test_that("add_peak_gc populates idx and gc on peak_set", {
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg38")
+  bsg <- BSgenome.Hsapiens.UCSC.hg38::BSgenome.Hsapiens.UCSC.hg38
+
+  proj <- create_test_project_with_peaks()
+  proj <- add_peak_gc(proj, bsg, verbose = FALSE)
+
+  expect_true("gc"  %in% colnames(proj$peak_set))
+  expect_true("idx" %in% colnames(proj$peak_set))
+  expect_equal(proj$peak_set$idx, seq_len(nrow(proj$peak_set)))
+  expect_true(all(proj$peak_set$gc >= 0 & proj$peak_set$gc <= 1))
+  expect_equal(length(proj$peak_set$gc), nrow(proj$peak_set))
+})
+
+test_that("add_peak_gc respects overwrite = FALSE", {
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg38")
+  bsg <- BSgenome.Hsapiens.UCSC.hg38::BSgenome.Hsapiens.UCSC.hg38
+
+  proj <- create_test_project_with_peaks()
+  proj <- add_peak_gc(proj, bsg, verbose = FALSE)
+  proj$peak_set$gc[1] <- 0.999  # corrupt sentinel
+  proj <- add_peak_gc(proj, bsg, overwrite = FALSE, verbose = FALSE)
+  expect_equal(proj$peak_set$gc[1], 0.999)
+})
+
+test_that("add_peak_gc respects overwrite = TRUE", {
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg38")
+  bsg <- BSgenome.Hsapiens.UCSC.hg38::BSgenome.Hsapiens.UCSC.hg38
+
+  proj <- create_test_project_with_peaks()
+  proj <- add_peak_gc(proj, bsg, verbose = FALSE)
+  proj$peak_set$gc[1] <- 0.999
+  proj <- add_peak_gc(proj, bsg, overwrite = TRUE, verbose = FALSE)
+  expect_lt(proj$peak_set$gc[1], 0.999)
+})
+
+test_that("add_peak_gc matches direct Biostrings computation", {
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg38")
+  bsg <- BSgenome.Hsapiens.UCSC.hg38::BSgenome.Hsapiens.UCSC.hg38
+  proj <- create_test_project_with_peaks()
+  proj <- add_peak_gc(proj, bsg, verbose = FALSE)
+  gr <- MarchR:::.peak_set_to_granges(proj$peak_set)
+  expected <- as.numeric(Biostrings::letterFrequency(
+    BSgenome::getSeq(bsg, gr), "GC", as.prob = TRUE
+  ))
+  expect_equal(proj$peak_set$gc, expected)
+})
+
+test_that("add_peak_annotations errors when project has no peak set", {
+  proj <- create_test_project()
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1, 1000))
+  expect_error(
+    add_peak_annotations(proj, gr, verbose = FALSE),
+    "no peak set"
+  )
+})
+
+test_that("add_peak_annotations stores GRanges as single-element annotation", {
+  proj <- create_test_project_with_peaks()
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(start = 1000000, end = 1004500))
+  proj <- add_peak_annotations(proj, gr, name = "TestRegion", verbose = FALSE)
+
+  expect_true("TestRegion" %in% names(proj$peak_annotations))
+  anno <- proj$peak_annotations[["TestRegion"]]
+  expect_equal(anno$type, "regions")
+  expect_s4_class(anno$matches, "dgCMatrix")
+  expect_s4_class(anno$positions, "CompressedGRangesList")
+  expect_equal(ncol(anno$matches), 1)
+  expect_equal(nrow(anno$matches), nrow(proj$peak_set))
+})
+
+test_that("add_peak_annotations stores GRangesList input with named columns", {
+  proj <- create_test_project_with_peaks()
+  grl <- GenomicRanges::GRangesList(
+    A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    B = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
+  )
+  proj <- add_peak_annotations(proj, grl, name = "Multi", verbose = FALSE)
+  m <- proj$peak_annotations[["Multi"]]$matches
+  expect_equal(colnames(m), c("A", "B"))
+  expect_true(Matrix::nnzero(m) > 0)
+})
+
+test_that("add_peak_annotations drops zero-overlap annotations", {
+  proj <- create_test_project_with_peaks()
+  grl <- GenomicRanges::GRangesList(
+    Hit  = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    Miss = GenomicRanges::GRanges("chrUn_xxx", IRanges::IRanges(1, 100))
+  )
+  proj <- add_peak_annotations(proj, grl, name = "Filt", verbose = FALSE)
+  m <- proj$peak_annotations[["Filt"]]$matches
+  expect_equal(colnames(m), "Hit")
+  expect_equal(ncol(m), 1)
+})
+
+test_that("add_peak_annotations errors on duplicate name without force", {
+  proj <- create_test_project_with_peaks()
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
+  proj <- add_peak_annotations(proj, gr, name = "Dup", verbose = FALSE)
+  expect_error(
+    add_peak_annotations(proj, gr, name = "Dup", verbose = FALSE),
+    "already exists"
+  )
+})
+
+test_that("add_peak_annotations accepts force = TRUE for replacement", {
+  proj <- create_test_project_with_peaks()
+  gr1 <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
+  gr2 <- GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
+  proj <- add_peak_annotations(proj, gr1, name = "Same", verbose = FALSE)
+  expect_silent(
+    proj <- add_peak_annotations(proj, gr2, name = "Same",
+                                 force = TRUE, verbose = FALSE)
+  )
+  m <- proj$peak_annotations[["Same"]]$matches
+  hit_rows <- which(Matrix::rowSums(m) > 0)
+  expect_true(all(proj$peak_set$chr[hit_rows] == "chr2"))
+})
+
+test_that("add_peak_annotations match matrix matches manual findOverlaps", {
+  proj <- create_test_project_with_peaks()
+  gr <- GenomicRanges::GRanges(
+    "chr1",
+    IRanges::IRanges(start = c(1001500, 1003500), end = c(1002000, 1004000))
+  )
+  proj <- add_peak_annotations(proj, gr, name = "Manual", verbose = FALSE)
+
+  peak_gr <- MarchR:::.peak_set_to_granges(proj$peak_set)
+  expected_rows <- sort(unique(S4Vectors::queryHits(
+    GenomicRanges::findOverlaps(peak_gr, gr, ignore.strand = TRUE)
+  )))
+  m <- proj$peak_annotations[["Manual"]]$matches
+  observed_rows <- unname(sort(which(Matrix::rowSums(m) > 0)))
+  expect_equal(observed_rows, expected_rows)
+})
+
+test_that("get_peak_annotations returns the names of stored annotations", {
+  proj <- create_test_project_with_peaks()
+  expect_equal(get_peak_annotations(proj), character(0))
+
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
+  proj <- add_peak_annotations(proj, gr, name = "A", verbose = FALSE)
+  expect_equal(get_peak_annotations(proj), "A")
+})
+
+test_that("get_peak_annotation returns the full annotation list", {
+  proj <- create_test_project_with_peaks()
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
+  proj <- add_peak_annotations(proj, gr, name = "A", verbose = FALSE)
+
+  anno <- get_peak_annotation(proj, "A")
+  expect_equal(anno$name, "A")
+  expect_equal(anno$type, "regions")
+  expect_s4_class(anno$matches, "dgCMatrix")
+})
+
+test_that("get_peak_annotation errors on missing name", {
+  proj <- create_test_project_with_peaks()
+  expect_error(
+    get_peak_annotation(proj, "nonexistent"),
+    "not found"
+  )
+})
+
+test_that("get_matches returns the dgCMatrix", {
+  proj <- create_test_project_with_peaks()
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
+  proj <- add_peak_annotations(proj, gr, name = "A", verbose = FALSE)
+
+  m <- get_matches(proj, "A")
+  expect_s4_class(m, "dgCMatrix")
+  expect_equal(nrow(m), nrow(proj$peak_set))
+})
+
+test_that("get_positions with anno = NULL returns whole GRangesList", {
+  proj <- create_test_project_with_peaks()
+  grl <- GenomicRanges::GRangesList(
+    A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    B = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
+  )
+  proj <- add_peak_annotations(proj, grl, name = "Multi", verbose = FALSE)
+
+  pos <- get_positions(proj, "Multi")
+  expect_s4_class(pos, "CompressedGRangesList")
+  expect_equal(length(pos), 2)
+})
+
+test_that("get_positions with anno = name returns subset GRangesList (ArchR grep semantics)", {
+  proj <- create_test_project_with_peaks()
+  grl <- GenomicRanges::GRangesList(
+    A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    B = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
+  )
+  proj <- add_peak_annotations(proj, grl, name = "Multi", verbose = FALSE)
+
+  pos_a <- get_positions(proj, "Multi", anno = "A")
+  expect_s4_class(pos_a, "CompressedGRangesList")
+  expect_equal(length(pos_a), 1)
+  expect_equal(names(pos_a), "A")
+})
+
+test_that("get_positions anno is case-insensitive partial match (ArchR grep semantics)", {
+  proj <- create_test_project_with_peaks()
+  grl <- GenomicRanges::GRangesList(
+    CEBPA_1 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    CEBPB_2 = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000)),
+    GATA1_3 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
+  )
+  proj <- add_peak_annotations(proj, grl, name = "Motif", verbose = FALSE)
+
+  pos_cebp <- get_positions(proj, "Motif", anno = "CEBP")
+  expect_equal(length(pos_cebp), 2)
+  expect_true(all(c("CEBPA_1", "CEBPB_2") %in% names(pos_cebp)))
+
+  pos_gata <- get_positions(proj, "Motif", anno = "gata")
+  expect_equal(length(pos_gata), 1)
+  expect_equal(names(pos_gata), "GATA1_3")
+})
+
+test_that("get_positions errors on unknown anno entry", {
+  proj <- create_test_project_with_peaks()
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
+  proj <- add_peak_annotations(proj, gr, name = "Solo", verbose = FALSE)
+  expect_error(
+    get_positions(proj, "Solo", anno = "ghost"),
+    "not found"
+  )
+})
+
+test_that("get_matches errors on empty project with (none) hint", {
+  proj <- create_test_project_with_peaks()
+  expect_error(get_matches(proj, "anything"), "Available: \\(none\\)")
+})
+
+test_that("get_peak_annotation rejects multi-element name", {
+  proj <- create_test_project_with_peaks()
+  gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
+  proj <- add_peak_annotations(proj, gr, name = "A", verbose = FALSE)
+  expect_error(
+    get_peak_annotation(proj, c("A", "B")),
+    "single character"
+  )
+})
+
+test_that("print.MarchRProject truncates long peak_annotations lists", {
+  proj <- create_test_project_with_peaks()
+  for (i in 1:8) {
+    proj <- add_peak_annotations(
+      proj,
+      GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+      name = sprintf("Anno%02d", i),
+      verbose = FALSE
+    )
+  }
+  out <- capture.output(print(proj))
+  anno_line <- out[grepl("Anno0[0-9]", out)]
+  expect_true(any(grepl("\\.\\.\\.", anno_line)),
+              info = "Long annotation list should be truncated with ellipsis")
+})
+
+
+test_that(".summarize_chromvar_motifs extracts TF name from chromVARmotifs LINE pattern", {
+  skip_if_not_installed("TFBSTools")
+  m1 <- TFBSTools::PWMatrix(
+    ID   = "ENSG00000245848_LINE568_CEBPA_D_N4",
+    name = "CEBPA",
+    profileMatrix = matrix(0.25, 4, 6, dimnames = list(c("A","C","G","T"), NULL))
+  )
+  m2 <- TFBSTools::PWMatrix(
+    ID   = "ENSG00000172216_LINE569_CEBPB_D_N5",
+    name = "CEBPB",
+    profileMatrix = matrix(0.25, 4, 6, dimnames = list(c("A","C","G","T"), NULL))
+  )
+  pwms <- TFBSTools::PWMatrixList(m1, m2)
+  out <- MarchR:::.summarize_chromvar_motifs(pwms)
+  expect_equal(names(out), c("CEBPA_1", "CEBPB_2"))
+})
+
+test_that(".summarize_chromvar_motifs falls back to make.names for non-LINE names", {
+  skip_if_not_installed("TFBSTools")
+  m1 <- TFBSTools::PWMatrix(
+    ID = "id_A", name = "TF.A",
+    profileMatrix = matrix(0.25, 4, 6, dimnames = list(c("A","C","G","T"), NULL))
+  )
+  m2 <- TFBSTools::PWMatrix(
+    ID = "id_B", name = "TF B",
+    profileMatrix = matrix(0.25, 4, 6, dimnames = list(c("A","C","G","T"), NULL))
+  )
+  pwms <- TFBSTools::PWMatrixList(m1, m2)
+  out <- MarchR:::.summarize_chromvar_motifs(pwms)
+  # make.names("TF.A") -> "TF.A"; make.names("TF B") -> "TF.B"
+  expect_equal(names(out), c("TF.A_1", "TF.B_2"))
+})
+
+test_that(".summarize_chromvar_motifs makes names unique with index suffix", {
+  skip_if_not_installed("TFBSTools")
+  m1 <- TFBSTools::PWMatrix(
+    ID = "id_X", name = "DUP",
+    profileMatrix = matrix(0.25, 4, 6, dimnames = list(c("A","C","G","T"), NULL))
+  )
+  m2 <- TFBSTools::PWMatrix(
+    ID = "id_Y", name = "DUP",
+    profileMatrix = matrix(0.25, 4, 6, dimnames = list(c("A","C","G","T"), NULL))
+  )
+  pwms <- TFBSTools::PWMatrixList(m1, m2)
+  out <- MarchR:::.summarize_chromvar_motifs(pwms)
+  expect_equal(length(unique(names(out))), 2)
+  expect_match(names(out), "_[12]$")
+})
+
+test_that("add_motif_annotations errors on unknown motif_set", {
+  proj <- create_test_project_with_peaks()
+  expect_error(
+    add_motif_annotations(
+      proj, motif_pwms = NULL, motif_set = "bogus",
+      species = "Homo sapiens", anno_name = "M", verbose = FALSE
+    )
+  )
+})
+
+test_that("add_motif_annotations errors when project has no peak set", {
+  proj <- create_test_project()
+  expect_error(
+    add_motif_annotations(proj, motif_pwms = NULL, anno_name = "M",
+                          species = "Homo sapiens", verbose = FALSE),
+    "no peak set"
+  )
+})
+
+test_that("add_motif_annotations errors without bsgenome and without species", {
+  skip_if_not_installed("motifmatchr")
+  proj <- create_test_project_with_peaks()
+  expect_error(
+    add_motif_annotations(proj, motif_pwms = NULL, motif_set = "cisbp",
+                          species = NULL, bsgenome = NULL,
+                          anno_name = "M", verbose = FALSE),
+    "BSgenome|bsgenome"
+  )
+})
+
+test_that("add_motif_annotations stores motif annotation with correct shape", {
+  skip_if_not_installed("motifmatchr")
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg38")
+  skip_if_not_installed("TFBSTools")
+  bsg <- BSgenome.Hsapiens.UCSC.hg38::BSgenome.Hsapiens.UCSC.hg38
+
+  m1 <- TFBSTools::PWMatrix(
+    ID   = "test_LINE1_TFA_D_N1", name = "TFA",
+    profileMatrix = matrix(c(0.7, 0.1, 0.1, 0.1), 4, 6,
+                           dimnames = list(c("A","C","G","T"), NULL))
+  )
+  pwms <- TFBSTools::PWMatrixList(m1)
+
+  proj <- create_test_project_with_peaks()
+  proj <- add_motif_annotations(
+    proj, motif_pwms = pwms, anno_name = "TestMotif",
+    bsgenome = bsg, verbose = FALSE
+  )
+
+  expect_true("TestMotif" %in% names(proj$peak_annotations))
+  anno <- proj$peak_annotations[["TestMotif"]]
+  expect_equal(anno$type, "motif")
+  expect_s4_class(anno$matches, "dgCMatrix")
+  expect_s4_class(anno$positions, "CompressedGRangesList")
+  expect_true(is.data.frame(anno$motif_summary))
+  expect_true(all(c("name", "source_id", "length") %in% colnames(anno$motif_summary)))
+  expect_equal(anno$pwm_source, "user")
+})
+
+test_that("add_motif_annotations infers species from bsgenome", {
+  skip_if_not_installed("motifmatchr")
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg38")
+  skip_if_not_installed("TFBSTools")
+  bsg <- BSgenome.Hsapiens.UCSC.hg38::BSgenome.Hsapiens.UCSC.hg38
+
+  m1 <- TFBSTools::PWMatrix(
+    ID   = "id_x", name = "TFX",
+    profileMatrix = matrix(0.25, 4, 6, dimnames = list(c("A","C","G","T"), NULL))
+  )
+  pwms <- TFBSTools::PWMatrixList(m1)
+
+  proj <- create_test_project_with_peaks()
+  expect_silent(
+    proj <- add_motif_annotations(
+      proj, motif_pwms = pwms, anno_name = "Auto",
+      bsgenome = bsg, verbose = FALSE
+    )
+  )
+})
+
+test_that("add_motif_annotations errors on duplicate name without force", {
+  skip_if_not_installed("motifmatchr")
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg38")
+  skip_if_not_installed("TFBSTools")
+  bsg <- BSgenome.Hsapiens.UCSC.hg38::BSgenome.Hsapiens.UCSC.hg38
+
+  m1 <- TFBSTools::PWMatrix(
+    ID = "id_d", name = "TFD",
+    profileMatrix = matrix(0.25, 4, 6, dimnames = list(c("A","C","G","T"), NULL))
+  )
+  pwms <- TFBSTools::PWMatrixList(m1)
+
+  proj <- create_test_project_with_peaks()
+  proj <- add_motif_annotations(
+    proj, motif_pwms = pwms, anno_name = "Dup",
+    bsgenome = bsg, verbose = FALSE
+  )
+  expect_error(
+    add_motif_annotations(
+      proj, motif_pwms = pwms, anno_name = "Dup",
+      bsgenome = bsg, verbose = FALSE
+    ),
+    "already exists"
+  )
+})

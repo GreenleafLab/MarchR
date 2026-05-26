@@ -1049,6 +1049,81 @@ plot_marker_heatmap.MarchRProject <- function(
 
 
 ########################################################################
+# plot_enrichment_heatmap
+########################################################################
+
+#' Heatmap of group x motif enrichment
+#'
+#' Renders a `ComplexHeatmap::Heatmap` showing `-log10(adj p)` per
+#' (group, annotation). Top `n` motifs per group by `mlog10_padj` are kept
+#' (default 10). Values are clipped at `cutoff` for visual stability.
+#'
+#' @param enrichment (tibble) Long-format enrichment table. Must have columns
+#'   `group`, `annotation`, `mlog10_padj`.
+#' @param n (integer) Top motifs per group to include. Default 10.
+#' @param cutoff (numeric) Maximum `mlog10_padj` for color scale. Default 20.
+#' @param ... Additional arguments passed to `ComplexHeatmap::Heatmap()`.
+#'
+#' @return A `ComplexHeatmap::Heatmap` object.
+#'
+#' @details
+#' ArchR correspondence: `plotEnrichHeatmap()`. Color scale uses MarchR's
+#' "solarExtra" palette via `palette_continuous()`.
+#'
+#' @seealso \code{\link{palette_continuous}}
+#' @export
+plot_enrichment_heatmap <- function(enrichment, n = 10L, cutoff = 20, ...) {
+  if (!requireNamespace("ComplexHeatmap", quietly = TRUE)) {
+    rlang::abort(
+      'Package "ComplexHeatmap" required for plot_enrichment_heatmap(). Install: BiocManager::install("ComplexHeatmap")'
+    )
+  }
+  if (!requireNamespace("tidyr", quietly = TRUE)) {
+    rlang::abort(
+      'Package "tidyr" required for plot_enrichment_heatmap(). Install: install.packages("tidyr")'
+    )
+  }
+  assert_for(enrichment, "data.frame")
+  needed <- c("group", "annotation", "mlog10_padj")
+  if (!all(needed %in% colnames(enrichment))) {
+    rlang::abort(sprintf(
+      "enrichment must have columns: %s", paste(needed, collapse = ", ")
+    ))
+  }
+
+  # Top n motifs per group by mlog10_padj, union'd across groups so every
+  # group's top hits remain visible in the heatmap rows.
+  top <- enrichment %>%
+    dplyr::group_by(.data$group) %>%
+    dplyr::slice_max(.data$mlog10_padj, n = n, with_ties = FALSE) %>%
+    dplyr::ungroup()
+  keep_motifs <- unique(top$annotation)
+
+  mat <- enrichment %>%
+    dplyr::filter(.data$annotation %in% keep_motifs) %>%
+    dplyr::select(.data$group, .data$annotation, .data$mlog10_padj) %>%
+    tidyr::pivot_wider(names_from = .data$group,
+                       values_from = .data$mlog10_padj,
+                       values_fill = 0) %>%
+    tibble::column_to_rownames("annotation") %>%
+    as.matrix()
+  # Clip extreme values so a single tiny p-value doesn't flatten the color scale.
+  mat[mat > cutoff] <- cutoff
+
+  ComplexHeatmap::Heatmap(
+    mat,
+    name              = "-log10(padj)",
+    col               = palette_continuous("solarExtra", n = 100),
+    cluster_columns   = TRUE,
+    cluster_rows      = TRUE,
+    show_row_names    = TRUE,
+    show_column_names = TRUE,
+    ...
+  )
+}
+
+
+########################################################################
 # plot_doublet_scores
 ########################################################################
 
@@ -1729,4 +1804,42 @@ plot_tss_scatter.MarchRProject <- function(
     style = style, bins = bins, xlim = xlim, ylim = ylim,
     title = title, ...
   )
+}
+
+########################################################################
+# plot_var_deviations()
+########################################################################
+
+#' Variance scatter plot of motif deviations
+#'
+#' Plots rank vs. variance for the ranked output of `get_var_deviations()`.
+#' Top `n` motifs are highlighted.
+#'
+#' @param var_deviations (tibble) Output of `get_var_deviations()` with
+#'   columns `name`, `variance`, `rank`.
+#' @param n (integer) Number of top motifs to highlight. Default 25.
+#' @return A `ggplot` object.
+#' @details Equivalent to ArchR's `plotVarDeviations()`.
+#' @export
+plot_var_deviations <- function(var_deviations, n = 25L) {
+  assert_for(var_deviations, "data.frame")
+  needed <- c("name", "variance", "rank")
+  if (!all(needed %in% colnames(var_deviations))) {
+    rlang::abort(sprintf(
+      "var_deviations must have columns: %s", paste(needed, collapse = ", ")
+    ))
+  }
+  top <- head(var_deviations, n)
+  ggplot2::ggplot(
+    var_deviations,
+    ggplot2::aes(x = .data$rank, y = .data$variance)
+  ) +
+    ggplot2::geom_point(color = "lightgray") +
+    ggplot2::geom_point(data = top, color = "firebrick", size = 2) +
+    ggplot2::labs(
+      x     = "Rank",
+      y     = "Variance",
+      title = sprintf("Top %d motifs by deviation variance", nrow(top))
+    ) +
+    theme_archr()
 }

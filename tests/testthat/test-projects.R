@@ -20,3 +20,48 @@ test_that("Creating a project works", {
 #   # Check blacklist
 #   expect_true(!is.null(genome$annotations[['blacklist']]))
 # })
+
+########################################################################
+# peak_annotations slot
+########################################################################
+
+test_that("MarchRProject() initializes empty peak_annotations", {
+  proj <- MarchRProject(dir = tempdir())
+  expect_true("peak_annotations" %in% names(proj))
+  expect_equal(proj$peak_annotations, list())
+})
+
+test_that("validate_MarchRProject accepts a populated peak_annotations list", {
+  proj <- MarchRProject(dir = tempdir())
+  proj$peak_annotations[["Test"]] <- list(name = "Test", type = "regions")
+  expect_silent(validate_MarchRProject(proj))
+})
+
+test_that("validate_MarchRProject rejects a non-list peak_annotations", {
+  proj <- MarchRProject(dir = tempdir())
+  proj$peak_annotations <- "not a list"
+  expect_error(validate_MarchRProject(proj), "list")
+})
+
+########################################################################
+# background_peaks slot
+########################################################################
+
+test_that("MarchRProject() initializes background_peaks as NULL", {
+  proj <- MarchRProject(dir = tempdir())
+  expect_true("background_peaks" %in% names(proj))
+  expect_null(proj$background_peaks)
+})
+
+test_that("validate_MarchRProject accepts NULL or matrix background_peaks", {
+  proj <- MarchRProject(dir = tempdir())
+  expect_silent(validate_MarchRProject(proj))
+  proj$background_peaks <- matrix(integer(0), nrow = 0, ncol = 0)
+  expect_silent(validate_MarchRProject(proj))
+})
+
+test_that("validate_MarchRProject rejects non-matrix non-NULL background_peaks", {
+  proj <- MarchRProject(dir = tempdir())
+  proj$background_peaks <- "not a matrix"
+  expect_error(validate_MarchRProject(proj), "matrix")
+})

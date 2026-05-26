@@ -37,7 +37,15 @@ Suggests:
     circlize,
     patchwork,
     scattermore,
-    Seurat
+    Seurat,
+    BSgenome,
+    Biostrings,
+    motifmatchr,
+    chromVARmotifs,
+    TFBSTools,
+    JASPAR2020,
+    chromVAR,
+    tidyr
 Config/testthat/edition: 3
 LinkingTo: 
     Rcpp
