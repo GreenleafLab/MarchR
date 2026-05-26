@@ -136,3 +136,18 @@ create_test_project <- function(
 test_dataset <- create_test_dataset()
 test_dataset_with_frags <- create_test_dataset(include_fragments = TRUE)
 test_project <- create_test_project()
+
+#' Test fixture: project with a small synthetic peak_set on chr1+chr2.
+#' Coordinates are valid hg38 positions (~1 Mb in) so add_peak_gc() against
+#' BSgenome.Hsapiens.UCSC.hg38 returns meaningful GC fractions.
+create_test_project_with_peaks <- function(...) {
+  proj <- create_test_project(...)
+  proj$peak_set <- tibble::tibble(
+    chr   = c(rep("chr1", 5), rep("chr2", 5)),
+    start = as.integer(c(seq(1000000L, 1004000L, by = 1000L),
+                         seq(2000000L, 2004000L, by = 1000L))),
+    end   = as.integer(c(seq(1000500L, 1004500L, by = 1000L),
+                         seq(2000500L, 2004500L, by = 1000L)))
+  )
+  proj
+}

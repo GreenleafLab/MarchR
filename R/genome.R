@@ -336,6 +336,78 @@ set_chrom_sizes.MarchRProject <- function(
 }
 
 ########################################################################
+# set_genome_sequence() method definition
+########################################################################
+
+# Map a genome shortcut (hg19/hg38/mm9/mm10/mm39) to a BSgenome package name.
+.genome_to_bsgenome_package <- function(genome) {
+  switch(
+    genome,
+    "hg19" = "BSgenome.Hsapiens.UCSC.hg19",
+    "hg38" = "BSgenome.Hsapiens.UCSC.hg38",
+    "mm9"  = "BSgenome.Mmusculus.UCSC.mm9",
+    "mm10" = "BSgenome.Mmusculus.UCSC.mm10",
+    "mm39" = "BSgenome.Mmusculus.UCSC.mm39",
+    rlang::abort(sprintf(
+      "Unknown genome '%s'. Known shortcuts: hg19, hg38, mm9, mm10, mm39. For other genomes pass `package = 'BSgenome.Foo.Bar.baz'` directly.",
+      genome
+    ))
+  )
+}
+
+#' Set the BSgenome reference for a Genome or MarchRProject object
+#' @param x (Genome or MarchRProject) The object to set the sequence reference for.
+#' @param genome (character or NULL) Shortcut for common assemblies (`"hg19"`,
+#'   `"hg38"`, `"mm9"`, `"mm10"`, `"mm39"`). Resolved to the matching
+#'   `BSgenome.*` package name.
+#' @param package (character or NULL) Direct BSgenome package name (e.g.
+#'   `"BSgenome.Hsapiens.UCSC.hg38"`). Use this for assemblies not covered by
+#'   `genome`. Mutually exclusive with `genome`.
+#' @details Stores the BSgenome package name as a string in
+#'   `proj$genome$sequence`. The actual BSgenome object is loaded on demand by
+#'   downstream callers (`add_peak_gc()`, `add_motif_annotations()`).
+#' @name set_genome_sequence
+NULL
+
+#' @export
+#' @noRd
+set_genome_sequence <- function(x, genome = NULL, package = NULL, ...) {
+  UseMethod("set_genome_sequence")
+}
+
+#' @rdname set_genome_sequence
+#' @export
+set_genome_sequence.Genome <- function(x, genome = NULL, package = NULL, ...) {
+  if (is.null(genome) && is.null(package)) {
+    rlang::abort("Provide either `genome` (e.g. 'hg38') or `package` (e.g. 'BSgenome.Hsapiens.UCSC.hg38').")
+  }
+  if (!is.null(genome) && !is.null(package)) {
+    rlang::abort("Provide only one of `genome` or `package`, not both.")
+  }
+  pkg <- if (!is.null(package)) {
+    assert_for(package, "character")
+    package
+  } else {
+    assert_for(genome, "character")
+    .genome_to_bsgenome_package(genome)
+  }
+  if (!grepl("^BSgenome\\.", pkg)) {
+    rlang::abort(sprintf(
+      "Expected a BSgenome package name (starting with 'BSgenome.'), got '%s'.", pkg
+    ))
+  }
+  x$sequence <- pkg
+  return(x)
+}
+
+#' @rdname set_genome_sequence
+#' @export
+set_genome_sequence.MarchRProject <- function(x, genome = NULL, package = NULL, ...) {
+  x$genome <- set_genome_sequence(x$genome, genome = genome, package = package)
+  return(x)
+}
+
+########################################################################
 # get_chrom_sizes() method definition
 ########################################################################
 

@@ -1,5 +1,6 @@
 .Rproj.user
 .Rbuildignore
+.Rprofile
 MarchRProjects.Rproj
 .vscode
 sandbox*
@@ -12,3 +13,4 @@ compile_commands.json
 .claude
 validation
 __MACOSX/
+renv*
