@@ -44,3 +44,53 @@ test_that(".collect_insertions returns GRanges with two insertions per fragment"
   expect_setequal(unique(BiocGenerics::start(ins)),
                   c(seq(2L, 50L, 4L), seq(3L, 51L, 4L)))
 })
+
+test_that("add_kmer_bias errors when group_coverages missing", {
+  proj <- create_test_project(include_fragments = TRUE)
+  expect_error(
+    add_kmer_bias(proj, group_by = "clusters"),
+    "group_coverages"
+  )
+})
+
+test_that("add_kmer_bias populates observed and expected with correct shapes", {
+  skip_if_not_installed("Biostrings")
+  proj <- create_test_project(include_fragments = TRUE)
+  cell_names_all <- unlist(cell_names(proj), use.names = FALSE)
+  cell_names_ds1 <- cell_names(proj)[["dataset_1"]]
+  # Label all project cells (required by add_group_coverages) but assign
+  # NA outside dataset_1 so every A/B replicate has fragments in dataset_1;
+  # otherwise replicates drawn from other datasets produce silent all-zero
+  # columns.
+  groups <- setNames(rep(NA_character_, length(cell_names_all)), cell_names_all)
+  groups[cell_names_ds1] <- rep(c("A", "B"), length.out = length(cell_names_ds1))
+  proj <- add_group_coverages(
+    proj, group_by = groups, min_cells = 2L, min_replicates = 2L,
+    max_replicates = 2L, sample_ratio = 1, verbose = FALSE
+  )
+
+  bsg <- Biostrings::DNAStringSet(c(chr1 = paste(rep("ACGT", 50), collapse = "")))
+  proj <- add_kmer_bias(
+    proj, group_by = "custom_groups", k = 2L, n_sample = NULL,
+    bsgenome = bsg, dataset_name = "dataset_1", verbose = FALSE
+  )
+
+  kb <- proj$kmer_bias[["custom_groups"]]
+  expect_equal(nrow(kb$observed), 16L)
+  expect_equal(length(kb$expected), 16L)
+  expect_equal(kb$k, 2L)
+  expect_true(all(kb$observed >= 0))
+  # Each replicate must have non-zero total observed k-mers; an all-zero
+  # column would cause downstream divide-by-zero in get_footprints().
+  expect_true(all(colSums(kb$observed) > 0))
+})
+
+test_that("get_kmer_bias auto-selects single entry, errors on ambiguity", {
+  proj <- MarchRProject(dir = tempdir())
+  proj$kmer_bias[["clusters"]] <- list(observed = NULL, expected = NULL, k = 6L)
+  expect_equal(get_kmer_bias(proj)$k, 6L)
+
+  proj$kmer_bias[["cell_types"]] <- list(observed = NULL, expected = NULL, k = 6L)
+  expect_error(get_kmer_bias(proj), "Multiple")
+  expect_equal(get_kmer_bias(proj, group_by = "clusters")$k, 6L)
+})
