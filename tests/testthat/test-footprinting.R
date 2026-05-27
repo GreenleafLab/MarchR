@@ -94,3 +94,124 @@ test_that("get_kmer_bias auto-selects single entry, errors on ambiguity", {
   expect_error(get_kmer_bias(proj), "Multiple")
   expect_equal(get_kmer_bias(proj, group_by = "clusters")$k, 6L)
 })
+
+test_that("get_footprints with norm_method='none' returns ArchR-shaped SE without bias", {
+  skip_if_not_installed("SummarizedExperiment")
+  skip_if_not_installed("GenomicRanges")
+
+  proj <- create_test_project(include_fragments = TRUE)
+  # Restrict groups to dataset_1 cells; other cells get NA so add_group_coverages drops them.
+  ds1_cells <- cell_names(proj)[["dataset_1"]]
+  all_cells <- unlist(cell_names(proj), use.names = FALSE)
+  groups <- setNames(rep(NA_character_, length(all_cells)), all_cells)
+  groups[ds1_cells] <- rep(c("A", "B"), length.out = length(ds1_cells))
+  proj <- add_group_coverages(
+    proj, group_by = groups, min_cells = 2L, min_replicates = 2L,
+    max_replicates = 2L, sample_ratio = 1, verbose = FALSE
+  )
+  proj$genome$chrom_sizes <- c(chr1 = 1000L)
+
+  positions <- GenomicRanges::GRangesList(
+    motif1 = GenomicRanges::GRanges(
+      seqnames = "chr1",
+      ranges = IRanges::IRanges(start = c(100L, 200L), end = c(110L, 210L)),
+      strand = c("+", "+")
+    )
+  )
+
+  se <- get_footprints(
+    proj, positions = positions, group_by = "custom_groups",
+    flank = 50L, norm_method = "none", min_cells = 1L,
+    min_chrom_distance = 10L, dataset_name = "dataset_1", verbose = FALSE
+  )
+
+  expect_s4_class(se, "SummarizedExperiment")
+  expect_equal(nrow(se), (2 * 50L + 1L) * 2L)
+  expect_setequal(SummarizedExperiment::rowData(se)$type, c("footprint", "bias"))
+  expect_true("Group" %in% colnames(SummarizedExperiment::colData(se)))
+  expect_true("Replicate" %in% colnames(SummarizedExperiment::colData(se)))
+  bias_rows <- SummarizedExperiment::rowData(se)$type == "bias"
+  expect_true(all(is.na(SummarizedExperiment::assay(se, "motif1")[bias_rows, ])))
+
+  # Pin footprint counts: fixture insertions at positions 50, 51 land in
+  # motif1's window [50, 160] around center 105 (offsets -50, -49).
+  foot_rows <- SummarizedExperiment::rowData(se)$type == "footprint"
+  foot_mat <- SummarizedExperiment::assay(se, "motif1")[foot_rows, ]
+  expect_equal(sum(foot_mat), 10)
+  expect_equal(which(rowSums(foot_mat) > 0), c(1L, 2L))
+})
+
+test_that("get_footprints with norm_method='subtract' populates bias rows", {
+  skip_if_not_installed("SummarizedExperiment")
+  skip_if_not_installed("Biostrings")
+
+  proj <- create_test_project(include_fragments = TRUE)
+  ds1_cells <- cell_names(proj)[["dataset_1"]]
+  all_cells <- unlist(cell_names(proj), use.names = FALSE)
+  groups <- setNames(rep(NA_character_, length(all_cells)), all_cells)
+  groups[ds1_cells] <- rep(c("A", "B"), length.out = length(ds1_cells))
+  proj <- add_group_coverages(
+    proj, group_by = groups, min_cells = 2L, min_replicates = 2L,
+    max_replicates = 2L, sample_ratio = 1, verbose = FALSE
+  )
+  proj$genome$chrom_sizes <- c(chr1 = 1000L)
+
+  set.seed(42)
+  bsg <- Biostrings::DNAStringSet(
+    c(chr1 = paste(sample(c("A", "C", "G", "T"), 1000L, replace = TRUE),
+                   collapse = ""))
+  )
+  proj <- add_kmer_bias(
+    proj, group_by = "custom_groups", k = 2L, n_sample = NULL,
+    bsgenome = bsg, dataset_name = "dataset_1", verbose = FALSE
+  )
+
+  positions <- GenomicRanges::GRangesList(
+    motif1 = GenomicRanges::GRanges(
+      seqnames = "chr1",
+      ranges = IRanges::IRanges(start = c(100L, 200L), end = c(110L, 210L)),
+      strand = c("+", "+")
+    )
+  )
+
+  se <- get_footprints(
+    proj, positions = positions, group_by = "custom_groups",
+    flank = 50L, norm_method = "subtract", min_cells = 1L,
+    min_chrom_distance = 10L, dataset_name = "dataset_1",
+    bsgenome = bsg, verbose = FALSE
+  )
+
+  bias_rows <- SummarizedExperiment::rowData(se)$type == "bias"
+  bias_assay <- SummarizedExperiment::assay(se, "motif1")[bias_rows, ]
+  expect_false(any(is.na(bias_assay)))
+  expect_true(all(abs(colSums(bias_assay) - 1) < 1e-9))
+})
+
+test_that("get_footprints errors when norm_method != 'none' and kmer_bias missing", {
+  proj <- create_test_project(include_fragments = TRUE)
+  ds1_cells <- cell_names(proj)[["dataset_1"]]
+  all_cells <- unlist(cell_names(proj), use.names = FALSE)
+  groups <- setNames(rep(NA_character_, length(all_cells)), all_cells)
+  groups[ds1_cells] <- rep(c("A", "B"), length.out = length(ds1_cells))
+  proj <- add_group_coverages(
+    proj, group_by = groups, min_cells = 2L, min_replicates = 2L,
+    max_replicates = 2L, sample_ratio = 1, verbose = FALSE
+  )
+  proj$genome$chrom_sizes <- c(chr1 = 1000L)
+
+  positions <- GenomicRanges::GRangesList(
+    motif1 = GenomicRanges::GRanges(
+      seqnames = "chr1",
+      ranges = IRanges::IRanges(start = c(100L, 200L), end = c(110L, 210L)),
+      strand = c("+", "+")
+    )
+  )
+
+  expect_error(
+    get_footprints(proj, positions = positions, group_by = "custom_groups",
+                   flank = 50L, norm_method = "subtract", min_cells = 1L,
+                   min_chrom_distance = 10L, dataset_name = "dataset_1",
+                   verbose = FALSE),
+    "add_kmer_bias"
+  )
+})
