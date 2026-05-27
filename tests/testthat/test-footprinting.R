@@ -215,3 +215,47 @@ test_that("get_footprints errors when norm_method != 'none' and kmer_bias missin
     "add_kmer_bias"
   )
 })
+
+test_that("plot_footprints returns a patchwork composition per motif", {
+  skip_if_not_installed("patchwork")
+  skip_if_not_installed("SummarizedExperiment")
+  skip_if_not_installed("Biostrings")
+
+  proj <- create_test_project(include_fragments = TRUE)
+  ds1_cells <- cell_names(proj)[["dataset_1"]]
+  all_cells <- unlist(cell_names(proj), use.names = FALSE)
+  groups <- setNames(rep(NA_character_, length(all_cells)), all_cells)
+  groups[ds1_cells] <- rep(c("A", "B"), length.out = length(ds1_cells))
+  proj <- add_group_coverages(
+    proj, group_by = groups, min_cells = 2L, min_replicates = 2L,
+    max_replicates = 2L, sample_ratio = 1, verbose = FALSE
+  )
+  proj$genome$chrom_sizes <- c(chr1 = 1000L)
+
+  set.seed(42)
+  bsg <- Biostrings::DNAStringSet(
+    c(chr1 = paste(sample(c("A", "C", "G", "T"), 1000L, replace = TRUE),
+                   collapse = ""))
+  )
+  proj <- add_kmer_bias(
+    proj, group_by = "custom_groups", k = 2L, n_sample = NULL,
+    bsgenome = bsg, dataset_name = "dataset_1", verbose = FALSE
+  )
+
+  positions <- GenomicRanges::GRangesList(
+    motif1 = GenomicRanges::GRanges(
+      seqnames = "chr1",
+      ranges = IRanges::IRanges(start = c(100L, 200L), end = c(110L, 210L)),
+      strand = c("+", "+")
+    )
+  )
+  se <- get_footprints(
+    proj, positions = positions, group_by = "custom_groups",
+    flank = 50L, norm_method = "subtract", min_cells = 1L,
+    min_chrom_distance = 10L, dataset_name = "dataset_1",
+    bsgenome = bsg, verbose = FALSE
+  )
+
+  p <- plot_footprints(se, flank = 50L, flank_norm = 10L)
+  expect_s3_class(p, c("patchwork", "ggplot", "gg"), exact = FALSE)
+})

@@ -486,3 +486,164 @@ get_footprints.MarchRProject <- function(
   out[cbind(row_idx[keep], col_idx[keep])] <- fp_tbl$count[keep]
   out
 }
+
+########################################################################
+# plot_footprints()
+########################################################################
+
+#' Plot TF footprints from a get_footprints() SummarizedExperiment
+#'
+#' @param se_foot (SummarizedExperiment) From get_footprints().
+#' @param names (character or NULL) Subset of motifs (assay names). Default all.
+#' @param pal (named character or NULL) Color palette for groups.
+#' @param flank (integer) Must match get_footprints() flank. Default 250L.
+#' @param flank_norm (integer) bp at flank edge for normalization. Default 50L.
+#' @param norm_method (character) "subtract" (default), "divide", or "none".
+#' @param smooth_window (integer or NULL) Centered rolling-mean window (bp).
+#' @param base_size (numeric) ggplot base font size. Default 6.
+#' @param ... Unused.
+#'
+#' @return patchwork composition (single motif) or named list of compositions.
+#'
+#' @details Multi-panel TF footprint plot. Top panel shows mean +/- SD
+#'   ribbons per group from the bias-corrected footprint signal; bottom panel
+#'   shows the Tn5 k-mer bias track in the same per-group aggregation.
+#'
+#' @name plot_footprints
+NULL
+
+#' @export
+plot_footprints <- function(
+  se_foot,
+  names         = NULL,
+  pal           = NULL,
+  flank         = 250L,
+  flank_norm    = 50L,
+  norm_method   = c("subtract", "divide", "none"),
+  smooth_window = NULL,
+  base_size     = 6,
+  ...
+) {
+  norm_method <- match.arg(norm_method)
+  if (!requireNamespace("patchwork", quietly = TRUE)) {
+    rlang::abort("patchwork is required for plot_footprints(). install.packages('patchwork')")
+  }
+  if (is.null(names)) names <- names(SummarizedExperiment::assays(se_foot))
+
+  out <- lapply(names, function(nm) {
+    .gg_footprint_panel(se_foot, nm, pal, flank, flank_norm, norm_method,
+                        smooth_window, base_size)
+  })
+  names(out) <- names
+  if (length(out) == 1L) return(out[[1]])
+  out
+}
+
+.gg_footprint_panel <- function(se, name, pal, flank, flank_norm,
+                                norm_method, smooth_window, base_size) {
+  row_df <- SummarizedExperiment::rowData(se)
+  foot_idx <- row_df$type == "footprint"
+  bias_idx <- row_df$type == "bias"
+  foot <- SummarizedExperiment::assay(se, name)[foot_idx, , drop = FALSE]
+  bias <- SummarizedExperiment::assay(se, name)[bias_idx, , drop = FALSE]
+  pos <- row_df$x[foot_idx]
+
+  if (!is.null(smooth_window)) {
+    foot <- apply(foot, 2, .centered_roll_mean, smooth_window)
+    bias <- apply(bias, 2, .centered_roll_mean, smooth_window)
+  }
+
+  flank_rows <- which(abs(pos) >= flank - flank_norm)
+  foot <- sweep(foot, 2, colMeans(foot[flank_rows, , drop = FALSE]), "/")
+  bias <- sweep(bias, 2, colMeans(bias[flank_rows, , drop = FALSE]), "/")
+
+  foot <- switch(norm_method,
+    none     = foot,
+    subtract = foot - bias,
+    divide   = foot / bias
+  )
+
+  groups <- SummarizedExperiment::colData(se)$Group
+  foot_mean <- .group_means(foot, groups); foot_sd <- .group_sds(foot, groups)
+  bias_mean <- .group_means(bias, groups); bias_sd <- .group_sds(bias, groups)
+
+  plot_foot <- .stack_groups(foot_mean, foot_sd, pos)
+  plot_bias <- .stack_groups(bias_mean, bias_sd, pos)
+
+  if (is.null(pal)) {
+    pal <- stats::setNames(
+      grDevices::hcl.colors(ncol(foot_mean), "Dark 3"),
+      colnames(foot_mean)
+    )
+  }
+
+  gg_foot <- ggplot2::ggplot(plot_foot,
+      ggplot2::aes(x = .data$x, y = .data$mean, color = .data$group)) +
+    ggplot2::geom_ribbon(
+      ggplot2::aes(ymin = .data$mean - .data$sd, ymax = .data$mean + .data$sd,
+                   fill = .data$group),
+      alpha = 0.4, linetype = 0
+    ) +
+    ggplot2::geom_line() +
+    ggplot2::scale_color_manual(values = pal) +
+    ggplot2::scale_fill_manual(values = pal) +
+    ggplot2::labs(x = "Distance to motif center (bp)",
+                  y = "Normalized Insertions",
+                  title = name) +
+    ggplot2::theme_classic(base_size = base_size) +
+    ggplot2::theme(legend.position = "none")
+
+  gg_bias <- ggplot2::ggplot(plot_bias,
+      ggplot2::aes(x = .data$x, y = .data$mean, color = .data$group)) +
+    ggplot2::geom_ribbon(
+      ggplot2::aes(ymin = .data$mean - .data$sd, ymax = .data$mean + .data$sd,
+                   fill = .data$group),
+      alpha = 0.4, linetype = 0
+    ) +
+    ggplot2::geom_line() +
+    ggplot2::scale_color_manual(values = pal) +
+    ggplot2::scale_fill_manual(values = pal) +
+    ggplot2::labs(x = "Distance to motif center (bp)",
+                  y = "Tn5-Bias Normalized Insertions") +
+    ggplot2::theme_classic(base_size = base_size) +
+    ggplot2::theme(legend.position = "bottom")
+
+  patchwork::wrap_plots(gg_foot, gg_bias, ncol = 1, heights = c(2, 1))
+}
+
+.stack_groups <- function(mean_mat, sd_mat, pos) {
+  do.call(rbind, lapply(colnames(mean_mat), function(g) {
+    data.frame(x = pos, mean = mean_mat[, g], sd = sd_mat[, g], group = g)
+  }))
+}
+
+.group_means <- function(mat, groups) {
+  ug <- unique(groups)
+  out <- vapply(ug, function(g) rowMeans(mat[, groups == g, drop = FALSE]),
+                numeric(nrow(mat)))
+  colnames(out) <- ug
+  out
+}
+
+.group_sds <- function(mat, groups) {
+  ug <- unique(groups)
+  out <- vapply(ug, function(g) {
+    sub <- mat[, groups == g, drop = FALSE]
+    if (ncol(sub) <= 1L) return(rep(0, nrow(sub)))
+    apply(sub, 1, stats::sd)
+  }, numeric(nrow(mat)))
+  colnames(out) <- ug
+  out
+}
+
+.centered_roll_mean <- function(x, window) {
+  if (window <= 1L) return(x)
+  half <- window %/% 2L
+  out <- x
+  for (i in seq_along(x)) {
+    lo <- max(1L, i - half)
+    hi <- min(length(x), i + half)
+    out[i] <- mean(x[lo:hi])
+  }
+  out
+}
