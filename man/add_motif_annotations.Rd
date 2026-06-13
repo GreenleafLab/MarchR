@@ -16,7 +16,7 @@
   width = 7L,
   pwm_version = 2L,
   bsgenome = NULL,
-  force = FALSE,
+  overwrite = FALSE,
   verbose = TRUE,
   ...
 )
@@ -54,8 +54,8 @@ Default \code{5e-05} (matches ArchR).}
 extraction. When \code{NULL} (default), resolved from \code{proj$genome$sequence}
 (set via \code{set_genome_sequence()}).}
 
-\item{force}{(logical) Overwrite existing annotation with the same name.
-Default \code{FALSE}.}
+\item{overwrite}{(logical) Overwrite existing annotation with the same
+name. Default \code{FALSE}.}
 
 \item{verbose}{(logical) Print progress. Default \code{TRUE}.}
 

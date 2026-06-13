@@ -22,7 +22,7 @@
 #' @param bin_size (integer) chromVAR `bs` parameter. Default 50.
 #' @param seed (integer) Random seed. Default 1L. Honored by MarchR;
 #'   ArchR hard-codes set.seed(1).
-#' @param force (logical) Overwrite existing background_peaks. Default FALSE.
+#' @param overwrite (logical) Replace existing background_peaks. Default FALSE.
 #' @param verbose (logical) Default TRUE.
 #' @param ... Unused.
 #'
@@ -49,7 +49,7 @@ add_background_peaks.MarchRProject <- function(
   w            = 0.1,
   bin_size     = 50L,
   seed         = 1L,
-  force        = FALSE,
+  overwrite    = FALSE,
   verbose      = TRUE,
   ...
 ) {
@@ -61,8 +61,8 @@ add_background_peaks.MarchRProject <- function(
   if (is.null(proj$peak_set$gc)) {
     rlang::abort("peak_set$gc not set. Run add_peak_gc() first.")
   }
-  if (!is.null(proj$background_peaks) && !force) {
-    if (verbose) message("background_peaks already populated. Use force = TRUE to recompute.")
+  if (!is.null(proj$background_peaks) && !overwrite) {
+    if (verbose) message("background_peaks already populated. Use overwrite = TRUE to recompute.")
     return(proj)
   }
 

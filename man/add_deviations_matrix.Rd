@@ -10,13 +10,13 @@
   peak_annotation,
   matrix_name = NULL,
   dataset_names = character(0),
-  force = FALSE,
+  overwrite = FALSE,
   verbose = TRUE,
   ...
 )
 }
 \arguments{
-\item{proj}{(MarchRProject) Project with peak_annotations[\link{name}],
+\item{proj}{(MarchRProject) Project with peak_annotations[\link[TFBSTools:XMatrix-class]{TFBSTools::name}],
 background_peaks, and a PeakMatrix assay.}
 
 \item{peak_annotation}{(character) Name of the stored peak annotation.}
@@ -27,7 +27,7 @@ NULL (default), uses \code{peak_annotation}.}
 \item{dataset_names}{(character) Datasets to compute on. Default: all
 datasets that have a PeakMatrix.}
 
-\item{force}{(logical) Overwrite existing matrices. Default FALSE.}
+\item{overwrite}{(logical) Replace existing matrices. Default FALSE.}
 
 \item{verbose}{(logical) Default TRUE.}
 

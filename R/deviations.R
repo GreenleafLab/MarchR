@@ -31,7 +31,7 @@
 #'   NULL (default), uses `peak_annotation`.
 #' @param dataset_names (character) Datasets to compute on. Default: all
 #'   datasets that have a PeakMatrix.
-#' @param force (logical) Overwrite existing matrices. Default FALSE.
+#' @param overwrite (logical) Replace existing matrices. Default FALSE.
 #' @param verbose (logical) Default TRUE.
 #' @param ... Unused.
 #'
@@ -59,7 +59,7 @@ add_deviations_matrix.MarchRProject <- function(
   peak_annotation,
   matrix_name   = NULL,
   dataset_names = character(0),
-  force         = FALSE,
+  overwrite     = FALSE,
   verbose       = TRUE,
   ...
 ) {
@@ -88,9 +88,9 @@ add_deviations_matrix.MarchRProject <- function(
     peak_mat <- proj$datasets[[ds]]$matrices[["PeakMatrix"]]
 
     if ((dev_name %in% names(proj$datasets[[ds]]$matrices) ||
-         z_name   %in% names(proj$datasets[[ds]]$matrices)) && !force) {
+         z_name   %in% names(proj$datasets[[ds]]$matrices)) && !overwrite) {
       rlang::abort(sprintf(
-        "Assay '%s' or '%s' already exists on dataset '%s'. Use force = TRUE to overwrite.",
+        "Assay '%s' or '%s' already exists on dataset '%s'. Use overwrite = TRUE to replace.",
         dev_name, z_name, ds
       ))
     }
@@ -152,8 +152,19 @@ add_deviations_matrix.MarchRProject <- function(
     dimnames(deviations) <- list(colnames(matches), colnames(peak_mat))
     dimnames(z)          <- dimnames(deviations)
 
-    dev_iter <- BPCells::write_matrix_memory(as(deviations, "IterableMatrix"))
-    z_iter   <- BPCells::write_matrix_memory(as(z,          "IterableMatrix"))
+    dev_path <- file.path(proj$dir, "datasets", ds, "matrices", dev_name)
+    z_path   <- file.path(proj$dir, "datasets", ds, "matrices", z_name)
+    dir.create(dirname(dev_path), recursive = TRUE, showWarnings = FALSE)
+    if (overwrite) {
+      unlink(dev_path, recursive = TRUE)
+      unlink(z_path,   recursive = TRUE)
+    }
+    dev_iter <- BPCells::write_matrix_dir(
+      as(deviations, "IterableMatrix"), dev_path, compress = TRUE
+    )
+    z_iter <- BPCells::write_matrix_dir(
+      as(z, "IterableMatrix"), z_path, compress = TRUE
+    )
 
     proj$datasets[[ds]]$matrices[[dev_name]] <- dev_iter
     proj$datasets[[ds]]$matrices[[z_name]]   <- z_iter

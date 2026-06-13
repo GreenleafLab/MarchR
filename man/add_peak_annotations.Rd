@@ -9,7 +9,7 @@
   proj,
   regions,
   name = "Region",
-  force = FALSE,
+  overwrite = FALSE,
   verbose = TRUE,
   ...
 )
@@ -22,8 +22,8 @@ Input regions. See details for accepted forms.}
 
 \item{name}{(character) Name of the annotation. Default \code{"Region"}.}
 
-\item{force}{(logical) Overwrite existing annotation with the same name.
-Default \code{FALSE}.}
+\item{overwrite}{(logical) Overwrite existing annotation with the same
+name. Default \code{FALSE}.}
 
 \item{verbose}{(logical) Print progress. Default \code{TRUE}.}
 

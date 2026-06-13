@@ -83,7 +83,7 @@
 #' @param dataset_name (character or NULL) ATAC dataset. NULL auto-selects.
 #' @param threads (integer) Parallelism over replicates. Default 1L.
 #' @param seed (integer) Random seed. Default 1L.
-#' @param force (logical) Overwrite existing entry. Default FALSE.
+#' @param overwrite (logical) Replace existing entry. Default FALSE.
 #' @param verbose (logical) Default TRUE.
 #' @param ... Unused.
 #'
@@ -113,7 +113,7 @@ add_kmer_bias.MarchRProject <- function(
   dataset_name = NULL,
   threads      = 1L,
   seed         = 1L,
-  force        = FALSE,
+  overwrite    = FALSE,
   verbose      = TRUE,
   ...
 ) {
@@ -125,9 +125,9 @@ add_kmer_bias.MarchRProject <- function(
       group_by
     ))
   }
-  if (!is.null(proj$kmer_bias[[group_by]]) && !force) {
+  if (!is.null(proj$kmer_bias[[group_by]]) && !overwrite) {
     if (verbose) message(sprintf(
-      "kmer_bias[['%s']] already populated. Use force = TRUE to recompute.", group_by
+      "kmer_bias[['%s']] already populated. Use overwrite = TRUE to recompute.", group_by
     ))
     return(proj)
   }

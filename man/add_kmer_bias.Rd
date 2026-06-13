@@ -14,7 +14,7 @@
   dataset_name = NULL,
   threads = 1L,
   seed = 1L,
-  force = FALSE,
+  overwrite = FALSE,
   verbose = TRUE,
   ...
 )
@@ -39,7 +39,7 @@ NULL resolves from proj$genome$sequence.}
 
 \item{seed}{(integer) Random seed. Default 1L.}
 
-\item{force}{(logical) Overwrite existing entry. Default FALSE.}
+\item{overwrite}{(logical) Replace existing entry. Default FALSE.}
 
 \item{verbose}{(logical) Default TRUE.}
 

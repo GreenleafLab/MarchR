@@ -1068,6 +1068,11 @@ add_peak_gc.MarchRProject <- function(
     )
     af <- Biostrings::alphabetFrequency(views, as.prob = TRUE, baseOnly = TRUE)
     gc[chr_idx] <- af[, "G"] + af[, "C"]
+    # Explicit cache eviction to prevent accumulation
+    if (methods::.hasSlot(bsgenome, ".seqs_cache") &&
+        exists(chr, envir = bsgenome@.seqs_cache, inherits = FALSE)) {
+      rm(list = chr, envir = bsgenome@.seqs_cache)
+    }
   }
 
   proj$peak_set$gc  <- gc
@@ -1094,8 +1099,8 @@ add_peak_gc.MarchRProject <- function(
 #' @param regions (GRanges, GRangesList, list, or named character vector)
 #'   Input regions. See details for accepted forms.
 #' @param name (character) Name of the annotation. Default `"Region"`.
-#' @param force (logical) Overwrite existing annotation with the same name.
-#'   Default `FALSE`.
+#' @param overwrite (logical) Overwrite existing annotation with the same
+#'   name. Default `FALSE`.
 #' @param verbose (logical) Print progress. Default `TRUE`.
 #' @param ... Currently unused.
 #'
@@ -1128,7 +1133,7 @@ add_peak_annotations.MarchRProject <- function(
   proj,
   regions,
   name = "Region",
-  force = FALSE,
+  overwrite = FALSE,
   verbose = TRUE,
   ...
 ) {
@@ -1138,9 +1143,9 @@ add_peak_annotations.MarchRProject <- function(
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
     rlang::abort("Project has no peak set. Run add_reproducible_peak_set() first.")
   }
-  if (name %in% names(proj$peak_annotations) && !force) {
+  if (name %in% names(proj$peak_annotations) && !overwrite) {
     rlang::abort(sprintf(
-      "Annotation '%s' already exists. Use force = TRUE to overwrite.",
+      "Annotation '%s' already exists. Use overwrite = TRUE to replace.",
       name
     ))
   }
@@ -1227,8 +1232,8 @@ add_peak_annotations.MarchRProject <- function(
 #' @param bsgenome (BSgenome or NULL) Reference genome for sequence
 #'   extraction. When `NULL` (default), resolved from `proj$genome$sequence`
 #'   (set via `set_genome_sequence()`).
-#' @param force (logical) Overwrite existing annotation with the same name.
-#'   Default `FALSE`.
+#' @param overwrite (logical) Overwrite existing annotation with the same
+#'   name. Default `FALSE`.
 #' @param verbose (logical) Print progress. Default `TRUE`.
 #' @param ... Currently unused.
 #'
@@ -1269,7 +1274,7 @@ add_motif_annotations.MarchRProject <- function(
   width        = 7L,
   pwm_version  = 2L,
   bsgenome     = NULL,
-  force        = FALSE,
+  overwrite    = FALSE,
   verbose      = TRUE,
   ...
 ) {
@@ -1282,9 +1287,9 @@ add_motif_annotations.MarchRProject <- function(
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
     rlang::abort("Project has no peak set. Run add_reproducible_peak_set() first.")
   }
-  if (anno_name %in% names(proj$peak_annotations) && !force) {
+  if (anno_name %in% names(proj$peak_annotations) && !overwrite) {
     rlang::abort(sprintf(
-      "Annotation '%s' already exists. Use force = TRUE to overwrite.",
+      "Annotation '%s' already exists. Use overwrite = TRUE to replace.",
       anno_name
     ))
   }
@@ -1485,28 +1490,6 @@ get_peak_annotation.MarchRProject <- function(proj, name, ...) {
     ))
   }
   proj$peak_annotations[[name]]
-}
-
-#' List names of all stored peak annotations
-#'
-#' @param proj (MarchRProject)
-#' @param ... Currently unused.
-#' @return Character vector of annotation names.
-#' @name get_peak_annotations
-NULL
-
-#' @export
-#' @noRd
-get_peak_annotations <- function(proj, ...) {
-  UseMethod("get_peak_annotations")
-}
-
-#' @rdname get_peak_annotations
-#' @export
-get_peak_annotations.MarchRProject <- function(proj, ...) {
-  assert_for(proj, "MarchRProject")
-  nm <- names(proj$peak_annotations)
-  if (is.null(nm)) character(0) else nm
 }
 
 #' Retrieve the peak x annotation match matrix
