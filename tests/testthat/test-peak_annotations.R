@@ -174,14 +174,14 @@ test_that("add_peak_annotations errors on duplicate name without force", {
   )
 })
 
-test_that("add_peak_annotations accepts force = TRUE for replacement", {
+test_that("add_peak_annotations accepts overwrite = TRUE for replacement", {
   proj <- create_test_project_with_peaks()
   gr1 <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
   gr2 <- GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
   proj <- add_peak_annotations(proj, gr1, name = "Same", verbose = FALSE)
   expect_silent(
     proj <- add_peak_annotations(proj, gr2, name = "Same",
-                                 force = TRUE, verbose = FALSE)
+                                 overwrite = TRUE, verbose = FALSE)
   )
   m <- proj$peak_annotations[["Same"]]$matches
   hit_rows <- which(Matrix::rowSums(m) > 0)
@@ -205,13 +205,13 @@ test_that("add_peak_annotations match matrix matches manual findOverlaps", {
   expect_equal(observed_rows, expected_rows)
 })
 
-test_that("get_peak_annotations returns the names of stored annotations", {
+test_that("names(proj$peak_annotations) returns the names of stored annotations", {
   proj <- create_test_project_with_peaks()
-  expect_equal(get_peak_annotations(proj), character(0))
+  expect_null(names(proj$peak_annotations))
 
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
   proj <- add_peak_annotations(proj, gr, name = "A", verbose = FALSE)
-  expect_equal(get_peak_annotations(proj), "A")
+  expect_equal(names(proj$peak_annotations), "A")
 })
 
 test_that("get_peak_annotation returns the full annotation list", {

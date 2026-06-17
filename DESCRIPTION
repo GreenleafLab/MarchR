@@ -45,7 +45,9 @@ Suggests:
     TFBSTools,
     JASPAR2020,
     chromVAR,
-    tidyr
+    tidyr,
+    SummarizedExperiment,
+    S4Vectors
 Config/testthat/edition: 3
 LinkingTo: 
     Rcpp

@@ -196,6 +196,7 @@ new_MarchRProject <- function(
   peak_set = NULL,
   peak_annotations = list(),
   background_peaks = NULL,
+  kmer_bias = list(),
   threads = numeric(0)
 ) {
   project_object <- list(
@@ -209,6 +210,7 @@ new_MarchRProject <- function(
     peak_set = peak_set,
     peak_annotations = peak_annotations,
     background_peaks = background_peaks,
+    kmer_bias = kmer_bias,
     project_attr = list(
       threads = threads,
       cells_matching = list(),
@@ -260,6 +262,13 @@ validate_MarchRProject <- function(x) {
     )
   }
 
+  if ("kmer_bias" %in% names(x)) {
+    assertthat::assert_that(
+      inherits(x$kmer_bias, "list"),
+      msg = "kmer_bias must be a list"
+    )
+  }
+
   return(x)
 }
 
@@ -274,6 +283,7 @@ MarchRProject <- function(
   peak_set = NULL,
   peak_annotations = list(),
   background_peaks = NULL,
+  kmer_bias = list(),
   threads = numeric(0)
 ) {
   project_object <- new_MarchRProject(
@@ -287,6 +297,7 @@ MarchRProject <- function(
     peak_set = peak_set,
     peak_annotations = peak_annotations,
     background_peaks = background_peaks,
+    kmer_bias = kmer_bias,
     threads = threads
   )
   return(validate_MarchRProject(project_object))
