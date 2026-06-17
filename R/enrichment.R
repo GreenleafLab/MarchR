@@ -22,6 +22,8 @@
 #' @param bin_size (integer) chromVAR `bs` parameter. Default 50.
 #' @param seed (integer) Random seed. Default 1L. Honored by MarchR;
 #'   ArchR hard-codes set.seed(1).
+#' @param knn_ef (integer) `ef` parameter for `BPCells::knn_hnsw()` (only
+#'   used when `method = "bpcells"`).
 #' @param overwrite (logical) Replace existing background_peaks. Default FALSE.
 #' @param verbose (logical) Default TRUE.
 #' @param ... Unused.
@@ -49,6 +51,7 @@ add_background_peaks.MarchRProject <- function(
   w            = 0.1,
   bin_size     = 50L,
   seed         = 1L,
+  knn_ef       = 200L,
   overwrite    = FALSE,
   verbose      = TRUE,
   ...
@@ -77,7 +80,7 @@ add_background_peaks.MarchRProject <- function(
     .background_peaks_chromvar(row_sums, gc, proj$peak_set,
                                 n_iterations, w, bin_size, seed)
   } else {
-    .background_peaks_bpcells(row_sums, gc, len, n_iterations, seed)
+    .background_peaks_bpcells(row_sums, gc, len, n_iterations, seed, knn_ef)
   }
 
   attr(bgd, "method")  <- method
@@ -123,20 +126,21 @@ add_background_peaks.MarchRProject <- function(
 }
 
 # Path B: BPCells knn_hnsw on quantile-normalized (log10(rowSums+1), gc, length).
-.background_peaks_bpcells <- function(row_sums, gc, len, n_iter, seed) {
+.background_peaks_bpcells <- function(row_sums, gc, len, n_iter, seed, knn_ef = 200L) {
   bias_mat <- cbind(
     qnorm(rank(log10(row_sums + 1)) / (length(row_sums) + 1)),
     qnorm(rank(gc)                  / (length(gc)       + 1)),
     qnorm(rank(len)                 / (length(len)      + 1))
   )
   set.seed(seed)
-  knn <- BPCells::knn_hnsw(bias_mat, k = n_iter + 1L, ef = 200L)$idx
-  self_col <- vapply(seq_len(nrow(knn)), function(i) {
-    hits <- which(knn[i, ] == i)
-    if (length(hits) == 0L) 1L else hits[1]
-  }, integer(1))
+  knn <- suppressWarnings(BPCells::knn_hnsw(
+    bias_mat, k = n_iter + 1L, ef = knn_ef
+  )$idx)
   t(vapply(seq_len(nrow(knn)), function(i) {
-    sample(knn[i, -self_col[i]])
+    neighbors <- knn[i, ]
+    neighbors <- neighbors[neighbors != i]
+    if (length(neighbors) > n_iter) neighbors <- head(neighbors, n_iter)
+    sample(neighbors)
   }, integer(n_iter)))
 }
 
