@@ -878,7 +878,7 @@ add_peak_matrix.MarchRProject <- function(
 
 # Per-peak coordinate keys for matrix rownames.
 .peak_set_keys <- function(peak_set) {
-  paste(peak_set$chr, peak_set$start, peak_set$end, sep = "_")
+  paste0(peak_set$chr, ":", peak_set$start, "-", peak_set$end)
 }
 
 # Coerce GRanges / GRangesList / list / named BED-path vector to a named GRangesList.
@@ -1170,6 +1170,8 @@ add_peak_annotations.MarchRProject <- function(
     x = 1.0,
     dims = c(length(peak_gr), length(region_grl))
   )
+
+  m@x <- rep.int(1, length(m@x))
   rownames(m) <- .peak_set_keys(proj$peak_set)
   colnames(m) <- names(region_grl)
 
@@ -1413,6 +1415,8 @@ add_motif_annotations.MarchRProject <- function(
     x    = 1.0,
     dims = c(length(peak_gr), length(motif_positions))
   )
+  
+  m@x <- rep.int(1, length(m@x))
   rownames(m) <- .peak_set_keys(proj$peak_set)
   colnames(m) <- names(motif_positions)
 

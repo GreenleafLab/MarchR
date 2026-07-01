@@ -12,6 +12,7 @@
   w = 0.1,
   bin_size = 50L,
   seed = 1L,
+  knn_ef = 200L,
   overwrite = FALSE,
   verbose = TRUE,
   ...
@@ -34,6 +35,9 @@ Default 50 (matches ArchR).}
 
 \item{seed}{(integer) Random seed. Default 1L. Honored by MarchR;
 ArchR hard-codes set.seed(1).}
+
+\item{knn_ef}{(integer) \code{ef} parameter for \code{BPCells::knn_hnsw()} (only
+used when \code{method = "bpcells"}).}
 
 \item{overwrite}{(logical) Replace existing background_peaks. Default FALSE.}
 
