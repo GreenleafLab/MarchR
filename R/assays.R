@@ -199,7 +199,7 @@ get_assay_names.MarchRProject <- function(
 align_assays <- function(proj, assays = NULL) {
   assert_for(assays, c("NULL", "character"))
   all_assays <- get_assay_names(proj)
-  if (is(assays, NULL)) {
+  if (is.null(assays)) {
     assays <- get_assay_names(proj)
   } else {
     assert_that(
@@ -258,16 +258,14 @@ validate_assay_alignment <- function(proj, assays = NULL) {
   # }
   #assays <- setNames(as.list(rep(FALSE, length(assays))), assays)
   #}
-  assay_lengths <- list()
   res <- list()
-  # Check each assay across all datasets
+  # Compare every dataset's rownames for an assay against the first dataset that
+  # carries it; setequal catches both missing and extra features.
   for (assay_name in assays) {
-    row_names <- list()
-    # Compare each matrix's assay's rownames to the first matrix of this assay type
-    # Assign false if the intersect is not equal
+    res[[assay_name]] <- TRUE
+    row_names <- character(0)
     first_matrix <- TRUE
     for (dset_name in names(proj$datasets)) {
-      # Skip if a dataset doesn't have an assay
       if (!(assay_name %in% names(proj$datasets[[dset_name]]$matrices))) {
         next
       }
@@ -277,16 +275,11 @@ validate_assay_alignment <- function(proj, assays = NULL) {
       if (first_matrix) {
         row_names <- curr_row_names
         first_matrix <- FALSE
-      } else if (
-        # Comparison between length of intersect, and the length of first matrix rownames
-        length(intersect(row_names, curr_row_names)) != length(row_names)
-      ) {
+      } else if (!setequal(row_names, curr_row_names)) {
         res[[assay_name]] <- FALSE
         break
       }
     }
-    # Give that assay a TRUE alignment value if all intersections seemed reasonable
-    res[[assay_name]] <- TRUE
   }
   return(res)
 }

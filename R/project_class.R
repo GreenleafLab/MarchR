@@ -197,6 +197,7 @@ new_MarchRProject <- function(
   peak_annotations = list(),
   background_peaks = NULL,
   kmer_bias = list(),
+  impute_weights = NULL,
   threads = numeric(0)
 ) {
   project_object <- list(
@@ -211,6 +212,7 @@ new_MarchRProject <- function(
     peak_annotations = peak_annotations,
     background_peaks = background_peaks,
     kmer_bias = kmer_bias,
+    impute_weights = impute_weights,
     project_attr = list(
       threads = threads,
       cells_matching = list(),
@@ -269,6 +271,13 @@ validate_MarchRProject <- function(x) {
     )
   }
 
+  if (!is.null(x$impute_weights)) {
+    assertthat::assert_that(
+      inherits(x$impute_weights, "list"),
+      msg = "impute_weights must be a list or NULL"
+    )
+  }
+
   return(x)
 }
 
@@ -284,6 +293,7 @@ MarchRProject <- function(
   peak_annotations = list(),
   background_peaks = NULL,
   kmer_bias = list(),
+  impute_weights = NULL,
   threads = numeric(0)
 ) {
   project_object <- new_MarchRProject(
@@ -298,6 +308,7 @@ MarchRProject <- function(
     peak_annotations = peak_annotations,
     background_peaks = background_peaks,
     kmer_bias = kmer_bias,
+    impute_weights = impute_weights,
     threads = threads
   )
   return(validate_MarchRProject(project_object))
@@ -511,8 +522,6 @@ print_group_coverages_section <- function(x) {
 }
 
 # Helper function to print peak annotations information.
-# Lists each annotation name with its type ("motif" or "regions") so populated
-# entries are visible in `print(proj)` output.
 print_peak_annotations_section <- function(x) {
   if (length(x$peak_annotations) > 0) {
     entries <- vapply(
@@ -526,8 +535,6 @@ print_peak_annotations_section <- function(x) {
 }
 
 # Helper function to print background peaks information.
-# Surfaces the sampling method, number of iterations, and peak count attached
-# by add_background_peaks() so it's visible in `print(proj)` output.
 print_background_peaks_section <- function(x) {
   if (!is.null(x$background_peaks)) {
     method <- attr(x$background_peaks, "method") %||% "?"
@@ -535,6 +542,18 @@ print_background_peaks_section <- function(x) {
     cat(sprintf(
       "Background Peaks: %d peaks x %d iter (method = %s)\n",
       nrow(x$background_peaks), n_iter, method
+    ))
+  }
+}
+
+# Helper function to print imputation weights information.
+print_impute_weights_section <- function(x) {
+  if (!is.null(x$impute_weights)) {
+    embedding <- x$impute_weights$params$embedding_name %||% "?"
+    n_blocks <- length(x$impute_weights$weights)
+    cat(sprintf(
+      "Impute Weights: %d block%s (embedding = %s)\n",
+      n_blocks, ifelse(n_blocks == 1, "", "s"), embedding
     ))
   }
 }
@@ -553,4 +572,5 @@ print.MarchRProject <- function(x, ...) {
   print_peak_set_section(x)
   print_peak_annotations_section(x)
   print_background_peaks_section(x)
+  print_impute_weights_section(x)
 }

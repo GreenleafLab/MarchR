@@ -81,7 +81,9 @@ align_cells.MarchRProject <- function(
   how = c("intersect", "zero_fill")
 ) {
   assert_for(datasets, c("character", "NULL"))
-  datasets <- ifelse(is.null(datasets), names(proj$datasets), datasets)
+  if (is.null(datasets)) {
+    datasets <- names(proj$datasets)
+  }
   proj$datasets[datasets] <- purrr::map(
     datasets,
     ~ align_cells(proj$datasets[[.x]])
@@ -160,13 +162,14 @@ validate_cell_alignment.MarchRProject <- function(
   if (length(datasets) == 0) {
     datasets <- names(proj$datasets)
   }
-  # Use stored information for cell alignment
+  # Return a list named by dataset so callers can index res[[dataset_name]]
   if (lazy) {
-    res <- list()
-    res <- purrr::map(datasets, ~ proj$project_attr$cells_matching[[.x]])
+    res <- stats::setNames(
+      purrr::map(datasets, ~ proj$project_attr$cells_matching[[.x]]),
+      datasets
+    )
   } else {
-    # Recalculate cell alignment for datasets provided
-    res <- purrr::map(proj$datasets, validate_cell_alignment)
+    res <- purrr::map(proj$datasets[datasets], validate_cell_alignment)
   }
   return(res)
 }
