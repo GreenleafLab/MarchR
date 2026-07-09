@@ -1,9 +1,5 @@
 # MarchR
 
-<!-- badges: start -->
-[![R-CMD-check](https://github.com/GreenleafLab/MarchR/workflows/R-CMD-check/badge.svg)](https://github.com/GreenleafLab/MarchR/actions)
-<!-- badges: end -->
-
 ## Multi-Assay Multi-Dataset Disk-Backed Analysis
 
 MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of [BPCells](https://github.com/bnprks/BPCells).  It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.

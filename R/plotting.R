@@ -763,6 +763,7 @@ plot_embedding.MarchRProject <- function(
 #' @param impute (logical) Apply MAGIC imputation if weights available. Default TRUE.
 #' @param log_transform (logical) Apply \code{log2(x + 1)}. Default TRUE.
 #' @param limits Absolute value clipping: \code{c(min, max)} or \code{"range"}.
+#' @param patchwork (logical) Returns multi-gene output as patchwork object if TRUE. Default FALSE.
 #' @param verbose (logical) Print progress. Default TRUE.
 #' @param ... Passed to \code{\link{plot_embedding}} (e.g. \code{plot_as},
 #'   \code{colors_continuous}, \code{size}, \code{rastr}, \code{quant_cut}).
@@ -792,20 +793,20 @@ plot_gene_scores.MarchRProject <- function(
   impute = TRUE,
   log_transform = TRUE,
   limits = NULL,
+  patchwork = FALSE,
   verbose = TRUE,
   ...
 ) {
   assert_that(inherits(x, "MarchRProject"))
   assert_that(is.character(genes), length(genes) >= 1)
+  assert_that(is.logical(patchwork), length(patchwork) == 1, !is.na(patchwork))
   if (!is.null(limits) && !identical(limits, "range")) {
     assert_that(is.numeric(limits), length(limits) == 2, limits[1] < limits[2])
   }
 
-  # Resolve embedding
   cell_meta <- get_cell_metadata(x)
   emb_mat <- .fetch_embedding(cell_meta, embedding)
 
-  # Validate genes
   gene_score_mat <- x[[assay_name]]
   available_genes <- intersect(genes, rownames(gene_score_mat))
   missing_genes <- setdiff(genes, available_genes)
@@ -815,7 +816,6 @@ plot_gene_scores.MarchRProject <- function(
   }
   if (length(available_genes) == 0) rlang::abort("None of the requested genes were found.")
 
-  # Impute or materialize
   if (impute && !is.null(x$impute_weights)) {
     if (verbose) message("Imputing gene scores with MAGIC weights")
     mat <- impute_matrix(gene_score_mat[available_genes, , drop = FALSE], x$impute_weights)
@@ -828,7 +828,6 @@ plot_gene_scores.MarchRProject <- function(
 
   if (log_transform) mat <- log2(mat + 1)
 
-  # Apply absolute limits before passing to plot_embedding
   if (!is.null(limits)) {
     for (i in seq_len(nrow(mat))) {
       use_lim <- if (identical(limits, "range")) range(mat[i, ], na.rm = TRUE) else limits
@@ -854,7 +853,36 @@ plot_gene_scores.MarchRProject <- function(
   names(plots) <- available_genes
 
   if (length(plots) == 1) return(plots[[1]])
+  if (patchwork) {
+    return(.combine_gene_score_plots(
+      plots,
+      colors_continuous = dot_args$colors_continuous,
+      legend_title = dot_args$legend_title
+    ))
+  }
   plots
+}
+
+#' Assemble per-gene score plots into one shared-legend figure
+#'
+#' @keywords internal
+#' @noRd
+.combine_gene_score_plots <- function(plots, colors_continuous, legend_title) {
+  if (!requireNamespace("patchwork", quietly = TRUE)) {
+    rlang::abort(c(
+      'Package "patchwork" is required for patchwork = TRUE.',
+      i = 'Install: install.packages("patchwork")',
+      i = 'Or use patchwork = FALSE (default) to get a list of plots.'
+    ))
+  }
+  suppressMessages(
+    patchwork::wrap_plots(plots) +
+      patchwork::plot_layout(guides = "collect") &
+      ggplot2::scale_fill_gradientn(
+        colours = colors_continuous, limits = c(0, 1), name = legend_title
+      ) &
+      ggplot2::theme(legend.position = "bottom")
+  )
 }
 
 ########################################################################

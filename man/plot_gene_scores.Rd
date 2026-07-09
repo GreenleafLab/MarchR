@@ -15,6 +15,7 @@ plot_gene_scores(x, ...)
   impute = TRUE,
   log_transform = TRUE,
   limits = NULL,
+  patchwork = FALSE,
   verbose = TRUE,
   ...
 )
@@ -36,6 +37,8 @@ plot_gene_scores(x, ...)
 \item{log_transform}{(logical) Apply \code{log2(x + 1)}. Default TRUE.}
 
 \item{limits}{Absolute value clipping: \code{c(min, max)} or \code{"range"}.}
+
+\item{patchwork}{(logical) Returns multi-gene output as patchwork object if TRUE. Default FALSE.}
 
 \item{verbose}{(logical) Print progress. Default TRUE.}
 }
