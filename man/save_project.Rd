@@ -12,27 +12,13 @@ save_project(project, ...)
 \arguments{
 \item{project}{(MarchRProject) Project to save.}
 
-\item{...}{Unused; for S3 method consistency.}
-
 \item{path}{(character) Destination directory to write the project into.}
 
 \item{copy}{(logical) Copy matrices/fragments that live outside \code{path} into it
 so the directory is self-contained; otherwise reference them in place. Default: \code{TRUE}.}
 
-\item{overwrite}{(logical) Allow writing into a directory that already holds a saved
-project. When overwriting, on-disk data for datasets or assays no longer present in
-\code{project} is removed to keep the directory self-contained. Default: \code{FALSE}.}
-}
-\value{
-Invisibly, the project with its matrix/fragment handles repointed to
-the saved copies.
+\item{overwrite}{(logical) Allow overwriting into a directory that already holds a saved project. Default: \code{FALSE}.}
 }
 \description{
 Save a MarchRProject to a self-contained directory
-}
-\details{
-Analogous to ArchR's \code{saveArchRProject()}: heavy data is written
-beside a serialized shell and relocated on load. Unlike ArchR, paths under
-the project directory are stored relative (BPCells directories rather than
-Arrow files).
 }

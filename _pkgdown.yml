@@ -60,6 +60,7 @@ articles:
 - title: Tutorials
   contents:
   - marchr_pbmc3k
+  - marchr_hematopoiesis
 reference:
 - title: All Functions
 - subtitle: Package Overview
