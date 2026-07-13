@@ -109,7 +109,7 @@ test_that("get_footprints with norm_method='none' returns ArchR-shaped SE withou
     proj, group_by = groups, min_cells = 2L, min_replicates = 2L,
     max_replicates = 2L, sample_ratio = 1, verbose = FALSE
   )
-  proj$genome$chrom_sizes <- c(chr1 = 1000L)
+  proj$genome$chromosome_size <- tibble::tibble(chr = "chr1", start = 0, end = 1000L)
 
   positions <- GenomicRanges::GRangesList(
     motif1 = GenomicRanges::GRanges(
@@ -154,7 +154,7 @@ test_that("get_footprints with norm_method='subtract' populates bias rows", {
     proj, group_by = groups, min_cells = 2L, min_replicates = 2L,
     max_replicates = 2L, sample_ratio = 1, verbose = FALSE
   )
-  proj$genome$chrom_sizes <- c(chr1 = 1000L)
+  proj$genome$chromosome_size <- tibble::tibble(chr = "chr1", start = 0, end = 1000L)
 
   set.seed(42)
   bsg <- Biostrings::DNAStringSet(
@@ -197,7 +197,7 @@ test_that("get_footprints errors when norm_method != 'none' and kmer_bias missin
     proj, group_by = groups, min_cells = 2L, min_replicates = 2L,
     max_replicates = 2L, sample_ratio = 1, verbose = FALSE
   )
-  proj$genome$chrom_sizes <- c(chr1 = 1000L)
+  proj$genome$chromosome_size <- tibble::tibble(chr = "chr1", start = 0, end = 1000L)
 
   positions <- GenomicRanges::GRangesList(
     motif1 = GenomicRanges::GRanges(
@@ -230,7 +230,7 @@ test_that("plot_footprints returns a patchwork composition per motif", {
     proj, group_by = groups, min_cells = 2L, min_replicates = 2L,
     max_replicates = 2L, sample_ratio = 1, verbose = FALSE
   )
-  proj$genome$chrom_sizes <- c(chr1 = 1000L)
+  proj$genome$chromosome_size <- tibble::tibble(chr = "chr1", start = 0, end = 1000L)
 
   set.seed(42)
   bsg <- Biostrings::DNAStringSet(

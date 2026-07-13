@@ -34,7 +34,9 @@
 #' @param use_imputation (logical) Smooth gene scores via MAGIC before
 #'   integration. Default TRUE.
 #' @param transfer_params (list) Extra arguments forwarded to label transfer.
-#' @param build_matrix (logical) Build the imputed expression assay. Default TRUE.
+#' @param add_matrix_to_project (logical) Build the imputed `GeneIntegrationMatrix`
+#'   expression assay and attach it to each ATAC dataset. When FALSE, only the
+#'   predicted-label metadata columns are written. Default FALSE.
 #' @param scale_to (numeric) Column sum target for the output matrix. Default 10000.
 #' @param name_cell,name_group,name_score (character) Output metadata column
 #'   names for the matched reference cell, transferred label, and label score.
@@ -46,8 +48,8 @@
 #' @param ... Passed to methods.
 #'
 #' @return The MarchRProject with predicted-label metadata columns and, when
-#'   `build_matrix = TRUE`, the integrated expression assay added to each ATAC
-#'   dataset.
+#'   `add_matrix_to_project = TRUE`, the integrated expression assay added to each
+#'   ATAC dataset.
 #'
 #' @details
 #' **ArchR correspondence**: corresponds to ArchR's `addGeneIntegrationMatrix()`,
@@ -83,7 +85,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   n_genes               = 2000L,
   use_imputation        = TRUE,
   transfer_params       = list(),
-  build_matrix          = TRUE,
+  add_matrix_to_project = FALSE, # TODO: default to TRUE once peak-to-gene linkage implemented
   scale_to              = 10000,
   name_cell             = "predictedCell",
   name_group            = "predictedGroup",
@@ -120,13 +122,10 @@ add_gene_integration_matrix.MarchRProject <- function(
                            dataset_name = reference_dataset_name)
   gene_score <- proj[[use_matrix, atac_dataset_names]]
 
-  shared_genes <- intersect(rownames(gene_score), rownames(rna_mat))
-  if (length(shared_genes) < 5L) {
-    rlang::abort(sprintf(
-      "Found %d shared genes between the RNA assay and the gene-score matrix; need at least 5.",
-      length(shared_genes)
-    ))
-  }
+  shared_genes <- .intersect_integration_genes(
+    rna_features = rownames(rna_mat),
+    gene_score_features = rownames(gene_score)
+  )
   feature_set <- if (is.null(genes_use)) shared_genes else genes_use
 
   if (verbose) {
@@ -170,8 +169,7 @@ add_gene_integration_matrix.MarchRProject <- function(
       rna_sample <- if (length(rna_g) <= sample_cells_rna) {
         rna_g
       } else {
-        prob <- .integration_density(rna_g, embedding_rna)
-        withr::with_seed(seed, sample(rna_g, size = sample_cells_rna, prob = prob[rna_g]))
+        .sample_rna_cells(rna_g, sample_cells_rna, embedding_rna, seed)
       }
       block_specs[[length(block_specs) + 1L]] <- list(
         atac = blocks[[bi]], rna = rna_sample
@@ -179,7 +177,7 @@ add_gene_integration_matrix.MarchRProject <- function(
     }
   }
 
-  if (isTRUE(build_matrix)) {
+  if (isTRUE(add_matrix_to_project)) {
     out_dir <- file.path(proj$dir, paste0(matrix_name, "_", seed))
     if (dir.exists(out_dir)) {
       if (!overwrite) {
@@ -231,11 +229,11 @@ add_gene_integration_matrix.MarchRProject <- function(
       genes_use       = use_features,
       reduction       = reduction,
       transfer_params = transfer_params,
-      build_matrix    = build_matrix
+      build_matrix    = add_matrix_to_project
     )
     res$match_df$cell_names <- block_cells
 
-    if (isTRUE(build_matrix)) {
+    if (isTRUE(add_matrix_to_project)) {
       colnames(res$matched_rna) <- block_cells
       block_dir <- file.path(staging_dir, paste0("block_", i))
       .spill_matched_rna_block(res$matched_rna, scale_to = scale_to,
@@ -261,7 +259,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   proj <- write_pred(proj, name_score, df_all$predicted_score)
   proj <- write_pred(proj, name_cell,  df_all$predicted_cell)
 
-  if (isTRUE(build_matrix)) {
+  if (isTRUE(add_matrix_to_project)) {
     block_paths <- vapply(results, `[[`, character(1), "matched_rna")
     gim <- .build_integration_matrix(block_paths, out_dir = out_dir)
     for (d in atac_dataset_names) {
@@ -312,6 +310,149 @@ add_gene_integration_matrix.MarchRProject <- function(
   iy[iy < 1L] <- 1L
   w <- dens$z[cbind(pmin(ix, nrow(dens$z)), pmin(iy, ncol(dens$z)))]
   stats::setNames(w / sum(w), cells)
+}
+
+.intersect_integration_genes <- function(rna_features, gene_score_features) {
+  shared <- gene_score_features[gene_score_features %in% rna_features]
+  if (length(shared) < 5L) {
+    rlang::abort(sprintf(
+      "Found %d shared genes between the RNA assay and the gene-score matrix; need at least 5.",
+      length(shared)
+    ))
+  }
+  shared
+}
+
+.sample_rna_cells <- function(cells, sample_cells_rna, embedding_rna, seed) {
+  if (length(cells) <= sample_cells_rna) {
+    return(cells)
+  }
+  prob <- .integration_density(cells, embedding_rna)
+  withr::with_seed(seed, sample(cells, size = sample_cells_rna, prob = prob[cells]))
+}
+
+.normalize_cols_to <- function(mat, scale_to = 10000) {
+  col_sums <- Matrix::colSums(mat)
+  scale <- rep(0, length(col_sums))
+  nz <- col_sums != 0
+  scale[nz] <- scale_to / col_sums[nz]
+  scaled <- mat %*% Matrix::Diagonal(x = scale)
+  dimnames(scaled) <- dimnames(mat)
+  scaled
+}
+
+.scale_for_cca_bpcells <- function(mat, scale_factor = 1e4, scale_max = 10,
+                                   threads = 1L) {
+  if (!is(mat, "IterableMatrix") && canCoerce(mat, "IterableMatrix")) {
+    mat <- as(mat, "IterableMatrix")
+  }
+  mat <- normalize_log(mat, scale_factor = scale_factor, threads = threads)
+  mat <- .row_standardize_bpcells(mat, threads = threads)
+  mat <- .clamp_bpcells(mat, upper = scale_max)
+  .row_standardize_bpcells(mat, threads = threads)
+}
+
+.row_standardize_bpcells <- function(mat, threads = 1L) {
+  stats <- matrix_stats(mat, row_stats = "variance", threads = threads)
+  means <- stats$row_stats["mean", ]
+  vars <- stats$row_stats["variance", ]
+  sds <- sqrt(vars)
+  sds[!is.finite(sds) | sds == 0] <- 1
+  centered <- mat - means
+  centered / sds
+}
+
+.clamp_bpcells <- function(mat, lower = -Inf, upper = Inf) {
+  if (is.finite(upper)) {
+    mat <- min_scalar(mat, upper)
+  }
+  if (is.finite(lower)) {
+    mat <- min_scalar(mat * -1, -lower) * -1
+  }
+  mat
+}
+
+.cca_dim_reduction <- function(fitted_params, feature_names) {
+  dim_reduction <- DimReduction(
+    fitted_params = fitted_params,
+    feature_names = feature_names
+  )
+  class(dim_reduction) <- c("CCA", class(dim_reduction))
+  dim_reduction
+}
+
+.cca_bpcells <- function(reference, query, n_dims, cca_rank = 100L,
+                         scale_factor = 1e4, scale_max = 10, threads = 1L) {
+  if (!identical(rownames(reference), rownames(query))) {
+    rlang::abort(
+      "CCA requires reference and query to share identical feature rows in the same order."
+    )
+  }
+  max_rank <- min(nrow(reference), ncol(reference), ncol(query)) - 1L
+  rank <- min(as.integer(cca_rank), as.integer(max_rank))
+  if (rank < 1L) {
+    rlang::abort("CCA requires at least two features and two cells per side.")
+  }
+  n_dims <- min(as.integer(n_dims), rank)
+
+  ref_scaled <- .scale_for_cca_bpcells(reference, scale_factor = scale_factor,
+                                       scale_max = scale_max, threads = threads)
+  query_scaled <- .scale_for_cca_bpcells(query, scale_factor = scale_factor,
+                                         scale_max = scale_max, threads = threads)
+
+  ref_dir <- tempfile("cca_ref_")
+  query_dir <- tempfile("cca_query_")
+  on.exit(unlink(ref_dir, recursive = TRUE), add = TRUE)
+  on.exit(unlink(query_dir, recursive = TRUE), add = TRUE)
+  ref_scaled <- write_matrix_dir(
+    convert_matrix_type(ref_scaled, type = "float"),
+    ref_dir,
+    compress = TRUE
+  )
+  query_scaled <- write_matrix_dir(
+    convert_matrix_type(query_scaled, type = "float"),
+    query_dir,
+    compress = TRUE
+  )
+
+  ref_svd <- svds(ref_scaled, k = rank, threads = threads)
+  query_svd <- svds(query_scaled, k = rank, threads = threads)
+  m <- (diag(ref_svd$d, nrow = length(ref_svd$d)) %*%
+          crossprod(ref_svd$u, query_svd$u)) %*%
+    diag(query_svd$d, nrow = length(query_svd$d))
+  small <- svd(m, nu = n_dims, nv = n_dims)
+
+  ref_emb <- ref_svd$v %*% small$u[, seq_len(n_dims), drop = FALSE]
+  query_emb <- query_svd$v %*% small$v[, seq_len(n_dims), drop = FALSE]
+  signs <- ifelse(ref_emb[1, ] < 0, -1, 1)
+  ref_emb <- sweep(ref_emb, 2, signs, `*`)
+  query_emb <- sweep(query_emb, 2, signs, `*`)
+  ref_emb <- .l2_norm_rows(ref_emb)
+  query_emb <- .l2_norm_rows(query_emb)
+  rownames(ref_emb) <- colnames(reference)
+  rownames(query_emb) <- colnames(query)
+  colnames(ref_emb) <- paste0("CCA_", seq_len(n_dims))
+  colnames(query_emb) <- paste0("CCA_", seq_len(n_dims))
+
+  fitted_params <- list(
+    n_dimensions = n_dims,
+    cca_rank = rank,
+    singular_values = small$d[seq_len(n_dims)],
+    scale_factor = scale_factor,
+    scale_max = scale_max
+  )
+  dim_reduction <- .cca_dim_reduction(
+    fitted_params = fitted_params,
+    feature_names = rownames(reference)
+  )
+
+  list(reference = ref_emb, query = query_emb, dim_reduction = dim_reduction)
+}
+
+.l2_norm_rows <- function(mat) {
+  norm <- sqrt(rowSums(mat^2))
+  norm[!is.finite(norm) | norm == 0] <- 1
+  mat / norm
 }
 
 # Density-stratified interleave of ATAC cells into blocks of ~sample_cells_atac.
@@ -412,13 +553,7 @@ add_gene_integration_matrix.MarchRProject <- function(
 .spill_matched_rna_block <- function(matched_rna, scale_to, out_dir) {
   block_dgc <- as(matched_rna, "dgCMatrix")
   block_dgc@x <- exp(block_dgc@x) - 1
-
-  col_sums <- Matrix::colSums(block_dgc)
-  col_sums[col_sums == 0] <- 1
-  # %*% Diagonal drops dimnames, so restore them.
-  scaled <- block_dgc %*% Matrix::Diagonal(x = scale_to / col_sums)
-  dimnames(scaled) <- dimnames(block_dgc)
-
+  scaled <- .normalize_cols_to(block_dgc, scale_to = scale_to)
   write_matrix_dir(as(as(scaled, "dgCMatrix"), "IterableMatrix"),
                    out_dir, compress = TRUE)
   invisible(out_dir)
@@ -443,7 +578,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   nx <- nrow(block_emb)
   if (nx <= k) return(block_mat)
 
-  knn <- withr::with_seed(seed, BPCells::knn_hnsw(block_emb, k = k))
+  knn <- withr::with_seed(seed, BPCells::knn_hnsw(block_emb, k = k, verbose = FALSE))
 
   if (ka > 0L) {
     knn$dist <- knn$dist / knn$dist[, ka]

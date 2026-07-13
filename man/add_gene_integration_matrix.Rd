@@ -30,7 +30,7 @@ add_gene_integration_matrix(proj, ...)
   n_genes = 2000L,
   use_imputation = TRUE,
   transfer_params = list(),
-  build_matrix = TRUE,
+  add_matrix_to_project = FALSE,
   scale_to = 10000,
   name_cell = "predictedCell",
   name_group = "predictedGroup",
@@ -91,7 +91,9 @@ integration. Default TRUE.}
 
 \item{transfer_params}{(list) Extra arguments forwarded to label transfer.}
 
-\item{build_matrix}{(logical) Build the imputed expression assay. Default TRUE.}
+\item{add_matrix_to_project}{(logical) Build the imputed \code{GeneIntegrationMatrix}
+expression assay and attach it to each ATAC dataset. When FALSE, only the
+predicted-label metadata columns are written. Default FALSE.}
 
 \item{scale_to}{(numeric) Column sum target for the output matrix. Default 10000.}
 
@@ -110,8 +112,8 @@ names for the matched reference cell, transferred label, and label score.}
 }
 \value{
 The MarchRProject with predicted-label metadata columns and, when
-\code{build_matrix = TRUE}, the integrated expression assay added to each ATAC
-dataset.
+\code{add_matrix_to_project = TRUE}, the integrated expression assay added to each
+ATAC dataset.
 }
 \description{
 Aligns ATAC cells to an scRNA-seq reference via CCA, transferring reference

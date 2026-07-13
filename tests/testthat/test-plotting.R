@@ -220,6 +220,45 @@ test_that("plot_gene_scores produces ggplot list with ArchR theme", {
   expect_equal(plots[[1]]$theme$legend.position, "bottom")
 })
 
+test_that("plot_gene_scores patchwork = TRUE yields one shared bottom legend", {
+  skip_if_not_installed("patchwork")
+  proj <- create_test_project(cells = c(40), rna_val_method = "pois")
+  ds_name <- names(proj$datasets)[[1]]
+  ds_cells <- cell_names(proj$datasets[[ds_name]])
+  vals1 <- rnorm(length(ds_cells)); names(vals1) <- ds_cells
+  vals2 <- rnorm(length(ds_cells)); names(vals2) <- ds_cells
+  proj$datasets[[ds_name]] <- add_cell_metadata_col(
+    proj$datasets[[ds_name]], values = vals1, col_name = "UMAP_1", overwrite = TRUE
+  )
+  proj$datasets[[ds_name]] <- add_cell_metadata_col(
+    proj$datasets[[ds_name]], values = vals2, col_name = "UMAP_2", overwrite = TRUE
+  )
+  rna_mat <- get_matrix(proj$datasets[[ds_name]], assay_name = "RNA")
+  proj$datasets[[ds_name]] <- add_matrix(
+    proj$datasets[[ds_name]], rna_mat, mat_name = "GeneScoreMatrix", overwrite = TRUE
+  )
+
+  genes <- c("gene_1", "gene_2", "gene_3")
+
+  # Default is still the list of plots (non-breaking).
+  lst <- plot_gene_scores(proj, genes = genes, impute = FALSE)
+  expect_type(lst, "list")
+  expect_length(lst, 3)
+
+  # Combined figure: single patchwork with a bottom legend.
+  pw <- plot_gene_scores(proj, genes = genes, impute = FALSE, patchwork = TRUE)
+  expect_s3_class(pw, "patchwork")
+  expect_equal(pw$theme$legend.position, "bottom")
+
+  # The single-legend guarantee: every panel shares the identical [0, 1] fill
+  # scale, so guides = "collect" renders exactly one legend.
+  panels <- c(pw$patches$plots, list(pw))
+  fill_limits <- lapply(panels, function(p) {
+    ggplot2::ggplot_build(p)$plot$scales$get_scales("fill")$get_limits()
+  })
+  for (lim in fill_limits) expect_equal(lim, c(0, 1))
+})
+
 test_that("plot_doublet_scores uses plot_embedding for enrichment/score panels", {
   n <- 50
   scores <- data.frame(

@@ -7,8 +7,7 @@
 load_project(path)
 }
 \arguments{
-\item{path}{(character) A project directory previously written by
-\code{\link{save_project}}.}
+\item{path}{(character) A project directory previously written by \code{\link{save_project}}.}
 }
 \value{
 The reconstructed \code{MarchRProject} with lazy, disk-backed matrices
@@ -16,8 +15,4 @@ and fragments re-opened from \code{path}.
 }
 \description{
 Load a MarchRProject saved by save_project()
-}
-\details{
-Mirrors ArchR's \code{loadArchRProject()}: reads the stored shell and
-relocates on-disk references to the current directory.
 }

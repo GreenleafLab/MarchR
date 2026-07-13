@@ -220,7 +220,6 @@ plot_browser_track <- function(
   combine <- match.arg(combine)
   gene_track_mode <- match.arg(gene_track_mode)
 
-  # --- Resolve region ---
   if (is.null(region) && is.null(gene_symbol)) {
     rlang::abort("Provide either `region` or `gene_symbol`.")
   }
@@ -237,10 +236,8 @@ plot_browser_track <- function(
     if (verbose) log_progress(sprintf("Region for %s: %s", gene_symbol, region))
   }
 
-  # --- Select datasets ---
+  # Merge fragments across datasets
   dataset_names <- select_dataset_names(proj, dataset_names)
-
-  # --- Merge fragments across datasets ---
   frag_list <- lapply(dataset_names, function(ds) {
     get_fragments(proj, dataset_name = ds, frags_name = frags_name)
   })
@@ -251,7 +248,7 @@ plot_browser_track <- function(
   }
   frag_cells <- cellNames(merged_frags)
 
-  # --- Build cell groups ---
+  # Build cell groups
   groups <- extract_metadata_column(proj, group_by)
   # Subset to cells present in fragments
   groups <- groups[names(groups) %in% frag_cells]
@@ -277,12 +274,12 @@ plot_browser_track <- function(
   # Subset fragments to cells that have group assignments
   merged_frags <- merged_frags %>% select_cells(names(groups))
 
-  # --- Build cell read counts ---
+  # Build cell read counts
   cell_read_counts <- .get_cell_read_counts(
     proj, dataset_names, frags_name, norm_method, names(groups), verbose
   )
 
-  # --- Assemble tracks ---
+  # Assemble tracks
   track_list <- list()
 
   if ("coverage" %in% tracks) {
@@ -422,7 +419,7 @@ plot_browser_track <- function(
   }
 
   heights <- vapply(names(track_list), function(nm) {
-    switch(nm, coverage = 12, peaks = 1.2, loop = 3, gene = 2, scalebar = 0.5, 1)
+    switch(nm, coverage = 12, peaks = 1, loop = 3, gene = 2, scalebar = 0.5, 1)
   }, numeric(1))
 
   patchwork::wrap_plots(track_list, ncol = 1) +
@@ -597,9 +594,7 @@ plot_browser_track <- function(
     exons
   }
 
-  # Pack overlapping gene bodies onto distinct y-levels. Pad intervals by 10%
-  # of the region width so labels don't collide across rows even when bodies
-  # don't quite overlap.
+  # Pack overlapping gene bodies onto distinct y-levels.
   slop <- region_width * 0.10
   genes_sub$y <- if (nrow(genes_sub) > 0) {
     .pack_intervals(genes_sub$start - slop, genes_sub$end + slop)
@@ -628,6 +623,7 @@ plot_browser_track <- function(
       linewidth = exon_width
     ) +
     ggplot2::scale_color_manual(values = strand_colors, drop = FALSE) +
+    ggplot2::scale_x_continuous(expand = c(0, 0)) +
     ggplot2::coord_cartesian(xlim = c(r$start, r$end)) +
     ggplot2::scale_y_continuous(
       breaks = NULL,
@@ -739,12 +735,18 @@ plot_browser_track <- function(
       mapping = ggplot2::aes(xmin = start, xmax = end, ymin = 0, ymax = 1),
       fill = fill, color = NA
     ) +
+    ggplot2::scale_x_continuous(expand = c(0, 0)) +
     ggplot2::coord_cartesian(xlim = c(r$start, r$end)) +
-    ggplot2::scale_y_continuous(breaks = NULL, expand = c(0, 0)) +
+    ggplot2::scale_y_continuous(
+      breaks = NULL,
+      limits = c(0, 1),
+      expand = ggplot2::expansion(mult = c(0.25, 0.25))
+    ) +
     ggplot2::labs(x = NULL, y = "Peaks") +
-    ggplot2::theme_minimal(base_size = base_size) +
+    ggplot2::theme_bw(base_size = base_size) +
     ggplot2::theme(
       panel.grid = ggplot2::element_blank(),
+      panel.border = ggplot2::element_rect(color = "black", fill = NA),
       axis.text.y = ggplot2::element_blank(),
       axis.ticks.y = ggplot2::element_blank(),
       legend.position = "none"
@@ -792,8 +794,7 @@ plot_browser_track <- function(
 
   if (ylab_style == "archr") {
     # Use ggplot's computed per-panel y-scale max (the value the plot will
-    # actually be drawn against), not raw layer data. This is decoupled from
-    # layer ordering and ignores any auxiliary layers we might add or drop.
+    # actually be drawn against), not raw layer data.
     y_max <- tryCatch({
       built <- suppressWarnings(ggplot2::ggplot_build(gg))
       panel_max <- vapply(built$layout$panel_scales_y, function(s) {

@@ -352,10 +352,13 @@ get_footprints.MarchRProject <- function(
     ))
   }
 
-  chrom_lengths <- proj$genome$chrom_sizes
-  if (is.null(chrom_lengths)) {
-    rlang::abort("proj$genome$chrom_sizes not set. Run set_genome_sequence() or set chrom_sizes manually.")
+  chrom_sizes_tbl <- proj$genome$chromosome_size
+  if (is.null(chrom_sizes_tbl)) {
+    rlang::abort("proj$genome$chromosome_size not set. Run set_chrom_sizes() first.")
   }
+  chrom_lengths <- stats::setNames(
+    chrom_sizes_tbl$end - chrom_sizes_tbl$start, chrom_sizes_tbl$chr
+  )
 
   positions <- lapply(positions, function(gr) {
     chrs <- as.character(GenomicRanges::seqnames(gr))
