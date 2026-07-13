@@ -59,7 +59,6 @@ repo:
 articles:
 - title: Tutorials
   contents:
-  - marchr_pbmc3k
   - marchr_hematopoiesis
   - marchr_hematopoiesis_advanced
 reference:

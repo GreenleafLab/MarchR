@@ -26,7 +26,7 @@ chromVAR-style motif deviations and TF footprinting. Run the base vignette
 first -- it saves the project this one loads.
 
 ```{r message=FALSE}
-devtools::load_all()
+library(MarchR)
 library(ggplot2)
 library(patchwork)
 ```
@@ -127,6 +127,4 @@ via `add_trajectory()`, `get_trajectory()`, `plot_trajectory()`, and
 `plot_trajectory_heatmap()`.
 
 See `vignettes/marchr_hematopoiesis.Rmd` for the base workflow (fragment
-ingest through peak calling and marker-peak visualization) and
-`vignettes/marchr_pbmc3k.Rmd` for a from-scratch RNA+ATAC multiome
-walkthrough on a different dataset and genome build (hg38).
+ingest through peak calling and marker-peak visualization).

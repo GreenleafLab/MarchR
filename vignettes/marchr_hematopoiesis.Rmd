@@ -44,7 +44,7 @@ minutes.
 # Setup
 
 ```{r message=FALSE}
-devtools::load_all()
+library(MarchR)
 library(ggplot2)
 library(patchwork)
 ```
@@ -498,9 +498,14 @@ applies them on the fly.
 proj <- add_impute_weights(proj, embedding_name = "IterativeLSI")
 ```
 
+The gene-score UMAP panels use the same 9 lineage markers as the ArchR
+tutorial, keeping the raw-vs-imputed comparison focused.
+
 ```{r fig.width=10, fig.height=10}
+gene_score_markers <- c("CD34", "GATA1", "PAX5", "MS4A1", "MME", "CD14", "MPO", "CD3D", "CD8A")
+
 p_raw <- plot_gene_scores(
-  proj, genes = marker_genes, assay_name = "GeneScoreMatrix",
+  proj, genes = gene_score_markers, assay_name = "GeneScoreMatrix",
   impute = FALSE, colors_continuous = palette_continuous("horizonExtra")
 )
 wrap_plots(p_raw) + plot_layout(guides = "collect")
@@ -508,7 +513,7 @@ wrap_plots(p_raw) + plot_layout(guides = "collect")
 
 ```{r fig.width=10, fig.height=10}
 p_imputed <- plot_gene_scores(
-  proj, genes = marker_genes, assay_name = "GeneScoreMatrix",
+  proj, genes = gene_score_markers, assay_name = "GeneScoreMatrix",
   impute = TRUE, quant_cut = c(0.01, 0.95),
   colors_continuous = palette_continuous("horizonExtra")
 )
@@ -602,7 +607,7 @@ print(plot_marker_track("CD14"))
 # Pseudobulk group coverages and a reproducible peak set
 
 `add_group_coverages()` builds per-group pseudobulk replicates (ArchR's
-`addGroupCoverages()`); `add_reproducible_peak_set()` calls MACS3 on each
+`addGroupCoverages()`); `add_reproducible_peak_set()` calls MACS on each
 replicate and merges the results into one reproducible peak set (ArchR's
 `addReproduciblePeakSet()`). Needs MACS3 (or MACS2) on `PATH`.
 
@@ -803,6 +808,4 @@ message(sprintf("Final peak set: %d peaks", nrow(get_peak_set(proj))))
 
 This tutorial covered fragment ingest through peak calling, motif
 annotation, and marker-peak visualization. `vignettes/marchr_hematopoiesis_advanced.Rmd`
-picks up from here with chromVAR-style motif deviations and TF
-footprinting. See `vignettes/marchr_pbmc3k.Rmd` for a from-scratch RNA+ATAC
-multiome walkthrough on a different dataset and genome build (hg38).
+picks up from here with chromVAR-style motif deviations and TF footprinting.
