@@ -61,6 +61,7 @@ articles:
   contents:
   - marchr_pbmc3k
   - marchr_hematopoiesis
+  - marchr_hematopoiesis_advanced
 reference:
 - title: All Functions
 - subtitle: Package Overview
@@ -148,3 +149,9 @@ reference:
   contents:
   - plot_knee
   - plot_tss
+- subtitle: Trajectory Analysis
+  contents:
+  - add_trajectory
+  - get_trajectory
+  - plot_trajectory
+  - plot_trajectory_heatmap

@@ -101,6 +101,15 @@ log_progress <- function(msg, add_timestamp = TRUE) {
   (mat - row_means) / row_sds
 }
 
+# Rank-based quantile normalization to (0, 1]. Ties are floored (trunc) rather
+# than mid-ranked so the mapping is order-stable and reproducible.
+# @details Ports ArchR's `.getQuantiles` for the no-padding case (the only case
+#   used by the trajectory functions).
+# @noRd
+.get_quantiles <- function(v) {
+  trunc(rank(v)) / length(v)
+}
+
 ########################################################################
 # Assertion helpers from BPCells
 ########################################################################

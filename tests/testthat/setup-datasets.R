@@ -151,3 +151,56 @@ create_test_project_with_peaks <- function(...) {
   )
   proj
 }
+
+#' Test fixture: a project with a supervised trajectory structure.
+#' ~120 cells across 3 ordered clusters (C1<C2<C3) plus an off-trajectory
+#' cluster (C0). Reduced dims and UMAP follow a 1-D latent t; GeneScoreMatrix
+#' has ramping/peaking/flat features. Returns list(proj=, latent=, clusters=).
+create_test_trajectory_project <- function(seed = 1L, n_per = 30L) {
+  set.seed(seed)
+  clusters <- c("C1", "C2", "C3", "C0")
+  centers  <- c(0.15, 0.5, 0.85, 0.5)  # C0 sits mid-space, off the path
+  n_cells  <- length(clusters) * n_per
+
+  cell_ids <- paste0("cell_1_", seq_len(n_cells))
+  cl <- rep(clusters, each = n_per)
+  latent <- pmin(pmax(rep(centers, each = n_per) + rnorm(n_cells, 0, 0.05), 0), 1)
+
+  # Reduced dims: 5 dims, first two carry the latent signal, rest noise.
+  n_dims <- 5L
+  lsi <- rbind(
+    latent * 4,
+    (latent - 0.5)^2 * 4,
+    matrix(rnorm(n_cells * (n_dims - 2), 0, 0.1), nrow = n_dims - 2)
+  )
+  rownames(lsi) <- paste0("dim_", seq_len(n_dims))
+  colnames(lsi) <- cell_ids
+  lsi <- lsi %>% as("IterableMatrix")
+
+  # GeneScoreMatrix: 12 features (ramp up, ramp down, peak, flat + noise).
+  n_feat <- 12L
+  gsm <- rbind(
+    latent * 10,                        # gene_1 ramps up
+    (1 - latent) * 10,                  # gene_2 ramps down
+    exp(-((latent - 0.5)^2) / 0.02) * 8,# gene_3 peaks mid
+    matrix(rpois(n_cells * (n_feat - 3), 1), nrow = n_feat - 3)
+  )
+  gsm[gsm < 0] <- 0
+  gsm <- round(gsm)
+  rownames(gsm) <- paste0("gene_", seq_len(n_feat))
+  colnames(gsm) <- cell_ids
+  gsm <- gsm %>% as("IterableMatrix")
+
+  dataset <- MarchRDataset()
+  dataset <- add_matrix(dataset, lsi, mat_name = "IterativeLSI")
+  dataset <- add_matrix(dataset, gsm, mat_name = "GeneScoreMatrix")
+
+  proj <- MarchRProject()
+  proj <- insert_dataset(proj, dataset, dataset_name = "dataset_1")
+
+  proj <- add_cell_metadata_col(proj, setNames(cl, cell_ids), "clusters")
+  proj <- add_cell_metadata_col(proj, setNames(latent * 4, cell_ids), "UMAP_1")
+  proj <- add_cell_metadata_col(proj, setNames((latent - 0.5)^2 * 4, cell_ids), "UMAP_2")
+
+  list(proj = proj, latent = setNames(latent, cell_ids), clusters = setNames(cl, cell_ids))
+}

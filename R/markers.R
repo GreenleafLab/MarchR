@@ -390,7 +390,7 @@ add_marker_features.MarchRProject <- function(
   rownames(bias_mat) <- rownames(cell_metadata)
 
   # Quantile-normalize each bias dimension to [0,1] so all contribute equally
-  bias_mat_q <- apply(bias_mat, 2, function(v) trunc(rank(v)) / length(v))
+  bias_mat_q <- apply(bias_mat, 2, .get_quantiles)
   rownames(bias_mat_q) <- rownames(cell_metadata)
 
   use_groups <- sort(unique(groups))
