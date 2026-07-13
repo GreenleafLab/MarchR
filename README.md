@@ -4,7 +4,8 @@
 
 MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of [BPCells](https://github.com/bnprks/BPCells).  It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.
 
-### Key Features
+### Features
+*TODO: I will make this into a diagram soon...*
 
 - **Disk-backed storage**: Handle datasets larger than memory using BPCells' on-disk matrix and fragment backends
 - **Multi-assay support**: Integrate gene expression, ATAC-seq, and other omics data within a unified project
