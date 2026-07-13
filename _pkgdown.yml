@@ -1,4 +1,4 @@
-url: file:///C:/Users/ImmanuelDesktop/PycharmProjects/MarchR/docs/index.html
+url: https://greenleaflab.github.io/MarchR/
 template:
   bootstrap: 5
   light-switch: true
@@ -148,7 +148,9 @@ reference:
 - subtitle: Visualization
   contents:
   - plot_knee
-  - plot_tss
+  - plot_tss_scatter
+  - plot_tss_profile
+  - plot_fragment_length
 - subtitle: Trajectory Analysis
   contents:
   - add_trajectory

@@ -7,6 +7,6 @@
 # * https://testthat.r-lib.org/articles/special-files.html
 
 library(testthat)
-library(MarchRProjects)
+library(MarchR)
 
-test_check("MarchRProjects")
+test_check("MarchR")

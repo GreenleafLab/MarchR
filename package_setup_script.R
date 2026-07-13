@@ -17,5 +17,5 @@ devtools::install_github(
   "bnprks/BPCells/r"
 )
 
-# Install MarchRProjects from the local directory (adjust path if needed)
+# Load MarchR from the local directory (adjust path if needed)
 devtools::load_all(".", dependencies = TRUE)

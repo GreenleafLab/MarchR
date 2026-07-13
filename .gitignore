@@ -1,7 +1,9 @@
 .Rproj.user
-.Rbuildignore
 .Rprofile
-MarchRProjects.Rproj
+.Rhistory
+.RData
+.Ruserdata
+*.Rproj
 .vscode
 sandbox*
 compile_commands.json
@@ -13,5 +15,12 @@ compile_commands.json
 .claude
 validation
 __MACOSX/
-renv*
+renv/library/
+renv/local/
+renv/staging/
+renv/cache/
+renv/sandbox/
+renv/python/
+*.Rcheck/
+*.tar.gz
 .worktrees/

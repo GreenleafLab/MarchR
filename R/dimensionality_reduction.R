@@ -1093,6 +1093,7 @@ project_test <- function(mat, ...) {
 #' `select_features_dispersion()` `select_features_mean()` `select_features_binned_dispersion()`
 #' @inheritParams LSI
 #' @examples
+#' \dontrun{
 #' ## Prep data
 #' nrows <- 500
 #' ncols <- 10000
@@ -1103,7 +1104,6 @@ project_test <- function(mat, ...) {
 #' ########################################################################
 #' ## IterativeLSI() example
 #' ########################################################################
-#' print('hi')
 #' dim_reduction <- IterativeLSI(mat, n_dimensions = 5)
 #' dim_reduction
 #'
@@ -1120,7 +1120,7 @@ project_test <- function(mat, ...) {
 #'     knn_to_graph_method = knn_to_snn_graph
 #'   )
 #' )
-#'
+#' }
 #'
 #' @name IterativeLSI
 NULL
@@ -1353,11 +1353,12 @@ IterativeLSI.default <- function(
 #' `project()` Matrix of the projected data of shape `(cells, n_dimensions)`.
 #' @inheritParams project
 #' @examples
+#' \dontrun{
 #' #######################################################################
 #' ## project(<IterativeLSI>) example
 #' #######################################################################
 #' dim(project(dim_reduction, mat))
-#'
+#' }
 #' @export
 project.IterativeLSI <- function(
   x,

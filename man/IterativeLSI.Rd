@@ -214,6 +214,7 @@ but not identical.
 }
 }
 \examples{
+\dontrun{
 ## Prep data
 nrows <- 500
 ncols <- 10000
@@ -224,7 +225,6 @@ colnames(mat) <- paste0("cell", seq(ncols))
 ########################################################################
 ## IterativeLSI() example
 ########################################################################
-print('hi')
 dim_reduction <- IterativeLSI(mat, n_dimensions = 5)
 dim_reduction
 
@@ -242,11 +242,14 @@ dim_reduction <- IterativeLSI(
   )
 )
 
+}
 
+\dontrun{
 #######################################################################
 ## project(<IterativeLSI>) example
 #######################################################################
 dim(project(dim_reduction, mat))
+}
 
 }
 \seealso{

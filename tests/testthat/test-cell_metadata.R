@@ -1,4 +1,4 @@
-# Copyright 2025 MarchRProjects contributors
+# Copyright 2025 MarchR contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -77,7 +77,7 @@ test_that("Adding cell metadata to dataset works from ground up", {
     condition = sample(c("A", "B"), length(mat_cell_names), replace = TRUE),
     batch = sample(1:3, length(mat_cell_names), replace = TRUE)
   )
-  rownames(cell_metadata) <- mat_cell_names
+  rownames(cell_metadata) <- unlist(cell_names(proj_with_matrix), use.names = FALSE)
   # Try adding cell metadata to the empty project, expecting an error
   expect_error(
     proj %>% add_cell_metadata(cell_metadata)
