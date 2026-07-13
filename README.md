@@ -79,7 +79,7 @@ MarchR is built around three main classes:
 
 ### Documentation
 
-- [Getting Started Tutorial](articles/marchr_pbmc3k.html) - Full PBMC 3k workflow
+- [Getting Started Tutorial](articles/marchr_hematopoiesis.html) - Hematopoiesis scATAC-seq workflow
 - [Function Reference](reference/index.html)
 - [GitHub Repository](https://github.com/GreenleafLab/MarchR)
 

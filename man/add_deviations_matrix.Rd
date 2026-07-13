@@ -16,7 +16,7 @@
 )
 }
 \arguments{
-\item{proj}{(MarchRProject) Project with peak_annotations[\link[TFBSTools:XMatrix-class]{TFBSTools::name}],
+\item{proj}{(MarchRProject) Project with peak_annotations[\link{name}],
 background_peaks, and a PeakMatrix assay.}
 
 \item{peak_annotation}{(character) Name of the stored peak annotation.}

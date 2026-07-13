@@ -1,4 +1,4 @@
-# Copyright 2025 MarchRProjects contributors
+# Copyright 2025 MarchR contributors
 #
 # Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
 # https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
@@ -48,7 +48,7 @@ test_that("add_clusters.default works on a dense matrix", {
 
   clusters <- add_clusters(embedding, seed = 1L)
 
-  expect_type(clusters, "integer")
+  expect_type(clusters, "character")
   expect_equal(length(clusters), 40)
   expect_equal(names(clusters), rownames(embedding))
   expect_true(length(unique(clusters)) >= 1)
@@ -77,7 +77,7 @@ test_that("add_clusters.default with knn_annoy", {
     seed = 1L
   )
 
-  expect_type(clusters, "integer")
+  expect_type(clusters, "character")
   expect_equal(length(clusters), 40)
   expect_equal(names(clusters), rownames(embedding))
 })
@@ -94,7 +94,7 @@ test_that("add_clusters.default with leiden clustering", {
     seed = 1L
   )
 
-  expect_type(clusters, "integer")
+  expect_type(clusters, "character")
   expect_equal(length(clusters), 40)
 })
 
@@ -110,7 +110,7 @@ test_that("add_clusters.default with geodesic graph", {
     seed = 1L
   )
 
-  expect_type(clusters, "integer")
+  expect_type(clusters, "character")
   expect_equal(length(clusters), 40)
 })
 
@@ -292,21 +292,18 @@ test_that("add_clusters.MarchRProject errors on nonexistent embedding", {
   )
 })
 
-test_that("add_clusters.MarchRProject matches manual BPCells clustering", {
+test_that("add_clusters.MarchRProject matches add_clusters.default clustering", {
   skip_if_not_installed("RcppAnnoy")
   proj <- create_cluster_test_project()
   proj <- PCA(proj, assay_name = "RNA", output_assay_name = "test_pca", dim_reduction_name = "test_pca", n_dimensions = 5, n_features = 8)
 
-  # Manual approach (as in vignette)
+  # Manual approach using the same post-processing as the project wrapper
   embedding <- as.matrix(t(proj[["test_pca"]]))
-  set.seed(1L)
-  manual_clusters <- cluster_cells_graph(
+  manual_clusters <- add_clusters(
     embedding,
     knn_method = knn_annoy,
-    knn_to_graph_method = knn_to_snn_graph,
-    cluster_graph_method = cluster_graph_louvain
+    seed = 1L
   )
-  names(manual_clusters) <- rownames(embedding)
 
   # Wrapper approach
   proj <- add_clusters(
@@ -373,7 +370,7 @@ test_that("add_clusters.default with Seurat clustering", {
     seed = 1L
   )
 
-  expect_type(clusters, "integer")
+  expect_type(clusters, "character")
   expect_equal(length(clusters), 40)
   expect_equal(names(clusters), rownames(embedding))
 })
