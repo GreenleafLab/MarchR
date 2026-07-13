@@ -204,6 +204,28 @@ test_that(".build_integration_matrix lazy-cbinds per-block disk paths into one m
   expect_setequal(rownames(im), g)
 })
 
+test_that(".cca_bpcells returns matched reference/query embeddings", {
+  set.seed(10)
+  genes <- paste0("G", 1:12)
+  ref_cells <- paste0("r", 1:9)
+  query_cells <- paste0("q", 1:8)
+  ref <- matrix(rpois(length(genes) * length(ref_cells), 4), nrow = length(genes),
+                dimnames = list(genes, ref_cells))
+  query <- matrix(rpois(length(genes) * length(query_cells), 4), nrow = length(genes),
+                  dimnames = list(genes, query_cells))
+
+  cca <- .cca_bpcells(
+    as(as(ref, "dgCMatrix"), "IterableMatrix"),
+    as(as(query, "dgCMatrix"), "IterableMatrix"),
+    n_dims = 3L, cca_rank = 4L, threads = 1L
+  )
+
+  expect_equal(dim(cca$reference), c(length(ref_cells), 3L))
+  expect_equal(dim(cca$query), c(length(query_cells), 3L))
+  expect_identical(rownames(cca$reference), ref_cells)
+  expect_identical(rownames(cca$query), query_cells)
+})
+
 # Build an ATAC project (GeneScoreMatrix + IterativeLSI embedding) plus a separate
 # RNA reference dataset carrying an "RNA" assay and a known cell-type label column.
 make_integration_project <- function() {
