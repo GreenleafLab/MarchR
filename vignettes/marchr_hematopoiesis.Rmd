@@ -37,14 +37,9 @@ MarchR feature set end to end:
 - pseudo-bulk peak calling, motif annotation, and motif enrichment
 - Tn5-bias-corrected TF footprinting
 
-ChromVAR-style per-cell motif deviations are ArchR's tutorial too, but are
-omitted here for a concrete reason explained where that section would be:
-on this dataset's real scale, `add_deviations_matrix()` currently takes
-multiple hours to complete.
-
-This is a long-running vignette: it downloads ~3 fragment files (several
-hundred MB total) and calls MACS3 for peak calling, so building it end to
-end can take 20-40 minutes depending on hardware and network speed.
+This vignette downloads ~3 fragment files (several hundred MB total) and
+calls MACS3 for peak calling, so building it end to end can take 20-40
+minutes.
 
 # Setup
 
@@ -54,23 +49,15 @@ library(ggplot2)
 library(patchwork)
 ```
 
-Several steps use optional packages: `uwot`, `RcppHNSW`, `irlba` for
-dimensionality reduction and clustering; `Seurat` and `SummarizedExperiment`
-for scRNA-seq label transfer; `motifmatchr`, `chromVARmotifs`,
-`BSgenome.Hsapiens.UCSC.hg19` for motif scanning; `ComplexHeatmap` for
-heatmaps. Each optional step below checks for its dependency with
-`requireNamespace()` and skips cleanly if it is missing, but installing them
-ahead of time lets the vignette run in full.
+Optional packages used below (`uwot`, `RcppHNSW`, `irlba`, `Seurat`,
+`SummarizedExperiment`, `motifmatchr`, `chromVARmotifs`,
+`BSgenome.Hsapiens.UCSC.hg19`, `ComplexHeatmap`) are each guarded with
+`requireNamespace()` and skipped cleanly if missing.
 
-The raw fragment downloads, converted BPCells fragment directories, and
-reference genome assets (GENCODE annotations, blacklist, chromosome sizes)
-are large and expensive to refetch, so they are cached under a persistent
-directory that survives across separate runs of this vignette - the same
-pattern used by MarchR's own tutorial-reproduction validation script. The
-project directory itself (the actual analysis state: matrices, cell
-metadata, embeddings) is rebuilt fresh under a temporary directory each run.
-Delete `~/.cache/marchr_hematopoiesis` if you want to force a clean
-redownload.
+Downloads and reference genome assets are cached under
+`~/.cache/marchr_hematopoiesis` and persist across runs; delete that
+directory to force a clean redownload. The project directory itself is
+rebuilt fresh under `tempdir()` each run.
 
 ```{r}
 cache_dir <- file.path(path.expand("~"), ".cache", "marchr_hematopoiesis")
@@ -145,11 +132,7 @@ proj
 
 # Genome annotations
 
-The ArchR tutorial fragments are aligned to hg19. MarchR stores transcript
-annotations (used for fragment QC and gene-level browser tracks) separately
-from gene annotations (used for gene-score matrices), plus a blacklist and
-chromosome sizes for tile matrix construction, and the reference genome
-sequence for motif scanning later on.
+The ArchR tutorial fragments are aligned to hg19.
 
 ```{r}
 proj <- set_gene_annotations(
@@ -241,10 +224,8 @@ proj <- add_gene_score_matrix(
 )
 ```
 
-`align_cells()` needs at least one matrix present to compute its intersect
-target, which is why it runs after matrix construction rather than right
-after QC. It reconciles the fragments and every matrix in each dataset onto
-a single, consistent set of cells before any downstream analysis.
+`align_cells()` reconciles the fragments and every matrix onto a single,
+consistent set of cells; it needs at least one matrix built first.
 
 ```{r}
 proj <- align_cells(proj, how = "intersect")
@@ -252,11 +233,9 @@ proj <- align_cells(proj, how = "intersect")
 
 # Doublet scoring and filtering
 
-`add_doublet_scores()` simulates synthetic doublets by summing pairs of
-real cells' tile-matrix profiles, projects them into a fast LSI, and scores
-each real cell by its local doublet enrichment -- matching ArchR's
-`addDoubletScores()` defaults (`lsi_method = 1`, i.e. tf-logidf; binarized
-counts; UMAP-based scoring).
+`add_doublet_scores()` simulates synthetic doublets and scores each real
+cell by its local doublet enrichment, matching ArchR's `addDoubletScores()`
+defaults.
 
 ```{r}
 proj <- add_doublet_scores(
@@ -267,11 +246,9 @@ proj <- add_doublet_scores(
 )
 ```
 
-A sample with little internal heterogeneity (e.g. the CD34+-sorted
-progenitors) can fail `add_doublet_scores()`'s internal UMAP re-projection
-check, in which case it falls back to LSI-based scoring alone and has no
-`cell_umap` to plot; `plot_doublet_scores()` requires one, so that case is
-skipped with a message rather than plotted.
+A sample with little internal heterogeneity can fail the internal UMAP
+re-projection check and have no `cell_umap` to plot; skip that case with a
+message rather than error.
 
 ```{r fig.width=12, fig.height=4}
 for (sample_name in names(input_files)) {
@@ -296,11 +273,8 @@ proj <- filter_doublets(proj, verbose = TRUE)
 
 # Iterative LSI
 
-`IterativeLSI()` alternates between an intermediate low-resolution
-clustering and TF-IDF/SVD feature reselection, following ArchR's iterative
-LSI procedure. The intermediate clustering uses a coarser resolution
-(`0.2`) than the final cell-type-level clustering below, since its only
-job is to pick better variable features for the next LSI round.
+`IterativeLSI()` alternates between low-resolution clustering and TF-IDF/SVD
+feature reselection, following ArchR's iterative LSI procedure.
 
 ```{r}
 proj <- IterativeLSI(
@@ -320,9 +294,8 @@ proj <- IterativeLSI(
 
 # Clustering
 
-The final clustering is what every downstream grouping (markers, peak
-calling, motif enrichment, footprinting) falls back to if the optional
-scRNA-integration step below is skipped.
+This final clustering is the fallback grouping if scRNA integration below
+is skipped.
 
 ```{r}
 proj <- add_clusters(
@@ -360,11 +333,9 @@ plot_embedding(proj, color_by = "cell_metadata", col_name = "atac_clusters", tit
 # Defining cluster identity with a matched scRNA-seq reference
 
 ArchR's tutorial labels ATAC clusters using a matched scRNA-seq reference
-(Granja et al. 2019 hematopoiesis atlas) via Seurat CCA anchor-based label
-transfer. This step needs the optional `Seurat` and `SummarizedExperiment`
-packages; if either is missing it is skipped, and every downstream
-`group_by` below falls back to the unsupervised `atac_clusters` from the
-previous section.
+(Granja et al. 2019) via Seurat CCA anchor-based label transfer. Skipped if
+`Seurat`/`SummarizedExperiment` are missing, falling back to
+`atac_clusters`.
 
 ```{r}
 integration_ready <- requireNamespace("Seurat", quietly = TRUE) &&
@@ -544,8 +515,66 @@ p_imputed <- plot_gene_scores(
 wrap_plots(p_imputed) + plot_layout(guides = "collect")
 ```
 
-Compare the two: imputation sharpens marker-gene UMAPs considerably,
-especially for lowly-expressed lineage markers like `IRF8`.
+# Trajectory analysis
+
+`add_trajectory()` orders a sequence of cell groups and fits a smooth
+pseudotime spline through their centroids in `IterativeLSI` space,
+reproducing ArchR's `addTrajectory()`. A real analysis passes a
+biologically motivated lineage (e.g. HSC -> GMP -> Monocyte); here we order
+`group_identity` groups along the principal LSI axis instead, so the
+vignette runs regardless of whether scRNA integration ran above.
+
+```{r}
+lsi_coords <- as.matrix(t(proj[["IterativeLSI"]]))
+cells <- unlist(cell_names(proj), use.names = FALSE)
+lsi_coords <- lsi_coords[cells, , drop = FALSE]
+traj_groups <- get_cell_metadata(proj)[[group_identity]]
+group_centroid <- tapply(lsi_coords[, 1], traj_groups, mean)
+trajectory_path <- names(sort(group_centroid))
+trajectory_path
+```
+
+```{r}
+proj <- add_trajectory(
+  proj,
+  trajectory = trajectory_path,
+  name = "trajectory",
+  group_by = group_identity,
+  reduced_dims = "IterativeLSI"
+)
+```
+
+Color the embedding by pseudotime, with a smoothed arrow tracing the fitted
+path, alongside an imputed marker gene over the same cells.
+
+```{r fig.width=10, fig.height=5}
+plot_trajectory(
+  proj, trajectory = "trajectory", embedding = "UMAP", col_name = "trajectory"
+) +
+  plot_trajectory(
+    proj, trajectory = "trajectory", embedding = "UMAP",
+    color_by = "GeneScoreMatrix", col_name = "CD14",
+    impute_weights = get_impute_weights(proj), add_arrow = FALSE
+  )
+```
+
+`get_trajectory()` bins cells into pseudotime percentiles and smooths a
+feature matrix across them (ArchR's `getTrajectory()`);
+`plot_trajectory_heatmap()` orders features by where they peak. Both need
+`SummarizedExperiment` and `ComplexHeatmap`.
+
+```{r}
+trajectory_se_ready <- requireNamespace("SummarizedExperiment", quietly = TRUE) &&
+  requireNamespace("ComplexHeatmap", quietly = TRUE)
+```
+
+```{r eval=trajectory_se_ready, fig.width=8, fig.height=8}
+traj_se <- get_trajectory(
+  proj, name = "trajectory", assay_name = "GeneScoreMatrix",
+  smooth_window = 11L, trajectory_label = group_identity
+)
+plot_trajectory_heatmap(traj_se, label_top = 20L)
+```
 
 # Genome browser tracks
 
@@ -574,11 +603,8 @@ print(plot_marker_track("CD14"))
 
 `add_group_coverages()` builds per-group pseudobulk replicates (ArchR's
 `addGroupCoverages()`); `add_reproducible_peak_set()` calls MACS3 on each
-replicate and merges the results into one reproducible, fixed-width peak
-set (ArchR's `addReproduciblePeakSet()`). This step needs MACS3 (or MACS2,
-via `peak_method = "macs2"`) on `PATH` -- pass
-`macs_executable = "/path/to/macs3"` to `add_reproducible_peak_set()` if it
-is installed elsewhere.
+replicate and merges the results into one reproducible peak set (ArchR's
+`addReproduciblePeakSet()`). Needs MACS3 (or MACS2) on `PATH`.
 
 ```{r}
 proj <- add_group_coverages(proj, group_by = group_identity, verbose = TRUE)
@@ -611,11 +637,9 @@ section above.
 proj <- add_peak_gc(proj, verbose = TRUE, overwrite = TRUE)
 ```
 
-GENCODE's `start`/`end` are always the raw left/right genomic coordinates,
-not the TSS, so minus-strand genes need `end` (not `start`) as their TSS
-anchor -- the same strand handling `gene_region()` uses for browser tracks.
-This "Promoter" annotation is illustrative only; the tutorial does not use
-it further downstream.
+GENCODE's `start`/`end` are raw left/right coordinates, not the TSS, so
+minus-strand genes need `end` as their TSS anchor. This "Promoter"
+annotation is illustrative only and not used further downstream.
 
 ```{r}
 genes <- get_gene_annotations(proj, "genes")
@@ -759,115 +783,26 @@ plot_browser_track(
 )
 ```
 
-# ChromVAR-style motif deviations
+# Continue in the advanced vignette
 
-MarchR's `add_deviations_matrix()` reproduces ArchR's `addDeviationsMatrix()`
-/ `getVarDeviations()`: per-cell, bias-corrected motif accessibility
-deviations computed against the background peaks from the previous
-section. It is deliberately not run in this tutorial: on this dataset's
-real scale (126,173 peaks x 870 CIS-BP motifs, computed separately per
-dataset) a single background-permutation pass took upwards of 10 minutes,
-and the function needs `1 + n_iterations` such passes per dataset --
-multiple hours end to end at ArchR's default `n_iterations = 50`. This
-looks like a genuine performance characteristic of the current
-implementation's use of BPCells for this operation, worth a follow-up
-outside this vignette, rather than something to work around here. If you
-want per-cell deviations on your own data, call
-`add_deviations_matrix(proj, peak_annotation = "Motif", matrix_name = "Motif")`
-directly and budget accordingly.
-
-# TF footprinting
-
-Footprinting needs three prerequisites already built above: motif
-annotations, group coverages, and the resolved BSgenome. `add_kmer_bias()`
-caches the Tn5 k-mer insertion bias needed to subtract sequence bias from
-raw footprint signal (ArchR default: `k = 6`, `n_sample = 2e6`).
+`save_project()` writes a self-contained copy so `vignettes/marchr_hematopoiesis_advanced.Rmd`
+can `load_project()` it in a fresh R session -- variables don't persist
+across separately-rendered Rmd files, only what's saved to disk does.
 
 ```{r}
-footprint_ready <- motifs_ready && !is.null(proj$group_coverages[[group_identity]])
+saved_project_dir <- file.path(cache_dir, "saved_project")
+proj <- save_project(proj, path = saved_project_dir, overwrite = TRUE)
 ```
-
-Both `add_kmer_bias()` and `get_footprints()` need a single dataset to
-sample genomic k-mer contexts from -- with 3 fragment-bearing datasets in
-this project, that choice is ambiguous and must be made explicit. Tn5
-sequence bias is a property of the reference genome and enzyme, not the
-sample, so any one dataset works.
-
-```{r eval=footprint_ready}
-footprint_dataset <- names(input_files)[1]
-proj <- add_kmer_bias(
-  proj, group_by = group_identity, k = 6L, n_sample = 2e6L,
-  dataset_name = footprint_dataset, verbose = TRUE
-)
-
-top_motifs <- c("GATA1", "CEBPB", "PAX5", "EBF1", "TBX21", "SPI1")
-
-footprint_positions <- get_positions(proj, "Motif", anno = paste(top_motifs, collapse = "|"))
-```
-
-`get_footprints()` draws fragments from that same single dataset, but the
-group-coverage replicates it aggregates were built across all three
-datasets -- a group whose cells mostly live in a different sample can have
-too few cells in `footprint_dataset` specifically. Restrict to groups
-where every replicate clears `min_cells` within `footprint_dataset` itself.
-
-```{r eval=footprint_ready}
-footprint_min_cells <- 25L
-frag_cells <- cellNames(get_fragments(proj, dataset_name = footprint_dataset, frags_name = "ATAC"))
-reps <- proj$group_coverages[[group_identity]]
-footprint_groups <- names(reps)[vapply(reps, function(rep_list) {
-  all(vapply(rep_list, function(cells) {
-    length(intersect(cells, frag_cells)) >= footprint_min_cells
-  }, logical(1)))
-}, logical(1))]
-
-se_foot <- get_footprints(
-  proj, positions = footprint_positions, group_by = group_identity,
-  use_groups = footprint_groups, flank = 250L, min_cells = footprint_min_cells,
-  norm_method = "subtract", dataset_name = footprint_dataset, verbose = TRUE
-)
-```
-
-`plot_footprints()` applies flank normalization and smoothing on top of
-the raw Tn5-bias-subtracted signal from `get_footprints()`.
-
-```{r eval=footprint_ready, fig.width=12, fig.height=8}
-footprint_plots <- plot_footprints(
-  se_foot, flank = 250L, flank_norm = 50L, norm_method = "subtract", smooth_window = 5L
-)
-wrap_plots(footprint_plots)
-```
-
-# Summary
 
 ```{r}
-final_meta <- get_cell_metadata(proj, dataset_names = names(input_files))
+final_meta <- get_cell_metadata(proj, dataset_names = names(proj$datasets))
 message(sprintf("Cells after QC/doublet filtering: %d", nrow(final_meta)))
 message(sprintf("Number of ATAC clusters: %d", length(unique(final_meta$atac_clusters))))
 message(sprintf("Final peak set: %d peaks", nrow(get_peak_set(proj))))
 ```
 
-This tutorial reproduced the ArchR Hematopoiesis workflow end to end using
-only current MarchR functions:
-
-- fragment ingest, QC, and doublet filtering
-- `IterativeLSI()`, graph-based clustering, and UMAP
-- scRNA-seq label transfer for cluster identity (when `Seurat` is available)
-- marker gene detection and MAGIC imputation
-- genome browser tracks, before and after peak calling
-- pseudobulk peak calling, motif annotation, and motif enrichment
-- marker-peak visualization (heatmap, MA, volcano) and peak-overlay tracks
-- Tn5-bias-corrected TF footprinting
-
-Two things are deliberately not covered:
-
-- `ChromVAR-style per-cell motif deviations` -- `add_deviations_matrix()`
-  exists and works, but at this dataset's real scale it currently takes
-  multiple hours (explained in the "ChromVAR-style motif deviations"
-  section above). Run it yourself if you have the time budget.
-- `Peak-to-gene co-accessibility and trajectory analysis` -- the
-  underlying MarchR features (ArchR's `addCoAccessibility()` /
-  `addTrajectory()` equivalents) don't exist yet.
-
-See `vignettes/marchr_pbmc3k.Rmd` for a from-scratch RNA+ATAC multiome
-walkthrough on a different dataset and genome build (hg38).
+This tutorial covered fragment ingest through peak calling, motif
+annotation, and marker-peak visualization. `vignettes/marchr_hematopoiesis_advanced.Rmd`
+picks up from here with chromVAR-style motif deviations and TF
+footprinting. See `vignettes/marchr_pbmc3k.Rmd` for a from-scratch RNA+ATAC
+multiome walkthrough on a different dataset and genome build (hg38).

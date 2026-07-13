@@ -1,0 +1,132 @@
+---
+title: "MarchR Hematopoiesis tutorial: advanced features"
+author: "MarchR team"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2
+vignette: >
+  %\VignetteIndexEntry{MarchR Hematopoiesis tutorial: advanced features}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+# knitr::opts_chunk$set(
+#   collapse = TRUE,
+#   comment = "#>"
+# )
+```
+
+# Introduction
+
+This continues `vignettes/marchr_hematopoiesis.Rmd`, picking up with
+chromVAR-style motif deviations and TF footprinting. Run the base vignette
+first -- it saves the project this one loads.
+
+```{r message=FALSE}
+devtools::load_all()
+library(ggplot2)
+library(patchwork)
+```
+
+```{r}
+cache_dir <- file.path(path.expand("~"), ".cache", "marchr_hematopoiesis")
+saved_project_dir <- file.path(cache_dir, "saved_project")
+proj <- load_project(saved_project_dir)
+
+cell_meta_cols <- colnames(get_cell_metadata(proj, dataset_names = names(proj$datasets)))
+group_identity <- if ("cluster_identity" %in% cell_meta_cols) "cluster_identity" else "atac_clusters"
+motifs_ready <- requireNamespace("motifmatchr", quietly = TRUE) &&
+  requireNamespace("chromVARmotifs", quietly = TRUE)
+```
+
+# ChromVAR-style motif deviations
+
+`add_deviations_matrix()` reproduces ArchR's `addDeviationsMatrix()` /
+`getVarDeviations()`: per-cell, bias-corrected motif accessibility
+deviations against the background peaks built in the base vignette. It
+iterates once per background permutation per dataset over the full
+peak-by-cell matrix, so on datasets at this scale it can take hours.
+
+```{r eval=motifs_ready}
+proj <- add_deviations_matrix(proj, peak_annotation = "Motif", matrix_name = "Motif", verbose = TRUE)
+
+var_deviations <- get_var_deviations(proj, matrix_name = "Motif", n = 25L)
+head(var_deviations, 5)
+```
+
+# TF footprinting
+
+Footprinting needs three prerequisites already built in the base
+vignette: motif annotations, group coverages, and the resolved BSgenome.
+`add_kmer_bias()` caches the Tn5 k-mer insertion bias needed to subtract
+sequence bias from raw footprint signal (ArchR default: `k = 6`,
+`n_sample = 2e6`).
+
+```{r}
+footprint_ready <- motifs_ready && !is.null(proj$group_coverages[[group_identity]])
+```
+
+Both `add_kmer_bias()` and `get_footprints()` need one dataset to sample
+k-mer contexts from; with 3 fragment-bearing datasets, pass one explicitly.
+
+```{r eval=footprint_ready}
+footprint_dataset <- names(proj$datasets)[1]
+proj <- add_kmer_bias(
+  proj, group_by = group_identity, k = 6L, n_sample = 2e6L,
+  dataset_name = footprint_dataset, verbose = TRUE
+)
+
+top_motifs <- if (exists("var_deviations")) head(var_deviations$name, 6L) else
+  c("GATA1", "CEBPB", "PAX5", "EBF1", "TBX21", "SPI1")
+
+footprint_positions <- get_positions(proj, "Motif", anno = paste(top_motifs, collapse = "|"))
+```
+
+Group-coverage replicates span all three datasets, so restrict to groups
+where every replicate clears `min_cells` within `footprint_dataset` alone.
+
+```{r eval=footprint_ready}
+footprint_min_cells <- 25L
+frag_cells <- cellNames(get_fragments(proj, dataset_name = footprint_dataset, frags_name = "ATAC"))
+reps <- proj$group_coverages[[group_identity]]
+footprint_groups <- names(reps)[vapply(reps, function(rep_list) {
+  all(vapply(rep_list, function(cells) {
+    length(intersect(cells, frag_cells)) >= footprint_min_cells
+  }, logical(1)))
+}, logical(1))]
+
+se_foot <- get_footprints(
+  proj, positions = footprint_positions, group_by = group_identity,
+  use_groups = footprint_groups, flank = 250L, min_cells = footprint_min_cells,
+  norm_method = "subtract", dataset_name = footprint_dataset, verbose = TRUE
+)
+```
+
+`plot_footprints()` applies flank normalization and smoothing on top of
+the raw Tn5-bias-subtracted signal from `get_footprints()`.
+
+```{r eval=footprint_ready, fig.width=12, fig.height=8}
+footprint_plots <- plot_footprints(
+  se_foot, flank = 250L, flank_norm = 50L, norm_method = "subtract", smooth_window = 5L
+)
+wrap_plots(footprint_plots)
+```
+
+# Summary
+
+This advanced vignette covered chromVAR-style motif deviations and
+Tn5-bias-corrected TF footprinting.
+
+One thing is still not covered: **peak-to-gene co-accessibility** --
+ArchR's `addCoAccessibility()` / `addPeak2GeneLinks()` equivalents don't
+exist yet. Supervised trajectory analysis is covered in the base vignette
+via `add_trajectory()`, `get_trajectory()`, `plot_trajectory()`, and
+`plot_trajectory_heatmap()`.
+
+See `vignettes/marchr_hematopoiesis.Rmd` for the base workflow (fragment
+ingest through peak calling and marker-peak visualization) and
+`vignettes/marchr_pbmc3k.Rmd` for a from-scratch RNA+ATAC multiome
+walkthrough on a different dataset and genome build (hg38).
