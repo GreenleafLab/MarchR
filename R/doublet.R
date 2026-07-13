@@ -295,7 +295,7 @@ add_doublet_scores.MarchRProject <- function(
 #' Generate a matrix of simulated doublets from a non-normalized
 #' `(features x cells)` matrix. Random cell pairs are drawn with replacement,
 #' each side is independently downsampled at the entry level via
-#' \code{BPCells::bernoulli_sample()}, and the two sides are added with the
+#' \code{BPCells::sample_bernoulli()}, and the two sides are added with the
 #' lazy \code{IterableMatrix} \code{+} operator. The whole pipeline is one
 #' streaming C++ pass over \code{mat}; no full-matrix materialization occurs.
 #'
@@ -366,8 +366,8 @@ simulate_doublets.default <- function(
 
   mat_u32 <- convert_matrix_type(mat, type = "uint32_t")
 
-  left  <- bernoulli_sample(.repeating_col_select(mat_u32, idx1_all), sample_ratio, seed = seed)
-  right <- bernoulli_sample(.repeating_col_select(mat_u32, idx2_all), sample_ratio, seed = seed + 1L)
+  left  <- sample_bernoulli(.repeating_col_select(mat_u32, idx1_all), sample_ratio, seed = seed)
+  right <- sample_bernoulli(.repeating_col_select(mat_u32, idx2_all), sample_ratio, seed = seed + 1L)
   left + right
 }
 

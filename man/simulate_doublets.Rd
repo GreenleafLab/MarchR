@@ -41,7 +41,7 @@ materialize it via \code{write_matrix_dir()} (e.g. inside
 Generate a matrix of simulated doublets from a non-normalized
 \verb{(features x cells)} matrix. Random cell pairs are drawn with replacement,
 each side is independently downsampled at the entry level via
-\code{BPCells::bernoulli_sample()}, and the two sides are added with the
+\code{BPCells::sample_bernoulli()}, and the two sides are added with the
 lazy \code{IterableMatrix} \code{+} operator. The whole pipeline is one
 streaming C++ pass over \code{mat}; no full-matrix materialization occurs.
 }
