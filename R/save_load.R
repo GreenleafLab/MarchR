@@ -81,20 +81,58 @@ new_ondisk_ref <- function(kind, path, relative) {
   invisible(NULL)
 }
 
-# Remove block directories under <root>/impute_weights that the current save
-# did not write, plus any replicate dirs left empty as a result.
-.prune_impute_weights <- function(iw_root, kept) {
-  if (!dir.exists(iw_root)) return(invisible(NULL))
+# Recursively persist every BPCells iterable that lives outside the datasets
+# matrices/fragments (impute weights, marker-result caches, motif matches, ...)
+.persist_extra_iterables <- function(x, name, root, copy, overwrite, acc) {
+  if (is(x, "marchr_ondisk_ref")) return(x)
+  if (is(x, "IterableMatrix") || is(x, "IterableFragments")) {
+    kind <- if (is(x, "IterableMatrix")) "matrix" else "fragments"
+    target <- file.path(root, "extra", name)
+    dir.create(dirname(target), showWarnings = FALSE, recursive = TRUE)
+    res <- .persist_iterable(x, kind, target, root, copy, overwrite)
+    acc$kept <- c(acc$kept, normalizePath(target, mustWork = FALSE))
+    return(res$ref)
+  }
+  if (is.list(x)) {
+    attrs <- attributes(x)
+    y <- unclass(x)
+    nms <- names(y)
+    for (i in seq_along(y)) {
+      key <- if (!is.null(nms) && nzchar(nms[i])) nms[i] else as.character(i)
+      y[i] <- list(.persist_extra_iterables(
+        y[[i]], paste0(name, "-", key), root, copy, overwrite, acc
+      ))
+    }
+    attributes(y) <- attrs
+    return(y)
+  }
+  x
+}
+
+# Recursively reopen every marchr_ondisk_ref in `x` into a live BPCells handle,
+# collecting any missing directories in `acc$missing`.
+.reopen_refs <- function(x, root, acc) {
+  if (is(x, "marchr_ondisk_ref")) {
+    dir <- if (isTRUE(x$relative)) file.path(root, x$path) else x$path
+    if (!dir.exists(dir)) { acc$missing <- c(acc$missing, dir); return(x) }
+    return(if (identical(x$kind, "matrix")) open_matrix_dir(dir) else open_fragments_dir(dir))
+  }
+  if (is.list(x)) {
+    attrs <- attributes(x)
+    y <- unclass(x)
+    for (i in seq_along(y)) y[i] <- list(.reopen_refs(y[[i]], root, acc))
+    attributes(y) <- attrs
+    return(y)
+  }
+  x
+}
+
+# Remove subdirectories under <root>/extra not written by the current save.
+.prune_extra <- function(extra_root, kept) {
+  if (!dir.exists(extra_root)) return(invisible(NULL))
   kept <- normalizePath(kept, mustWork = FALSE)
-  for (rep_dir in list.dirs(iw_root, recursive = FALSE, full.names = TRUE)) {
-    for (blk in list.dirs(rep_dir, recursive = FALSE, full.names = TRUE)) {
-      if (!(normalizePath(blk, mustWork = FALSE) %in% kept)) {
-        unlink(blk, recursive = TRUE)
-      }
-    }
-    if (length(list.files(rep_dir, all.files = TRUE, no.. = TRUE)) == 0) {
-      unlink(rep_dir, recursive = TRUE)
-    }
+  for (d in list.dirs(extra_root, recursive = FALSE, full.names = TRUE)) {
+    if (!(normalizePath(d, mustWork = FALSE) %in% kept)) unlink(d, recursive = TRUE)
   }
   invisible(NULL)
 }
@@ -163,31 +201,15 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
     }
   }
 
-  # Persist impute weights
-  if (!is.null(project$impute_weights) &&
-      length(project$impute_weights$weights) > 0) {
-    iw_root <- file.path(root, "impute_weights")
-    iw_kept <- character(0)
-    for (rep_i in seq_along(project$impute_weights$weights)) {
-      for (block_i in seq_along(project$impute_weights$weights[[rep_i]])) {
-        target <- file.path(iw_root, paste0("rep", rep_i), paste0("block", block_i))
-        dir.create(dirname(target), showWarnings = FALSE, recursive = TRUE)
-        res <- .persist_iterable(project$impute_weights$weights[[rep_i]][[block_i]],
-                                 "matrix", target, root, copy, overwrite)
-        project$impute_weights$weights[[rep_i]][[block_i]] <- res$handle
-        shell$impute_weights$weights[[rep_i]][[block_i]] <- res$ref
-        iw_kept <- c(iw_kept, normalizePath(target, mustWork = FALSE))
-      }
-    }
-    if (had_prior_save) .prune_impute_weights(iw_root, iw_kept)
-    shell$impute_weights$weight_dir <- "impute_weights"
-    project$impute_weights$weight_dir <- iw_root
-  }
+  extra_acc <- new.env(parent = emptyenv())
+  extra_acc$kept <- character(0)
+  shell <- .persist_extra_iterables(shell, "x", root, copy, overwrite, extra_acc)
+  if (had_prior_save) .prune_extra(file.path(root, "extra"), extra_acc$kept)
 
   if (.has_iterable(shell)) {
     rlang::abort(paste(
-      "The project holds a BPCells matrix/fragment outside the datasets'",
-      "matrices/fragments lists; save_project cannot persist it safely."
+      "The project holds a BPCells matrix/fragment that could not be persisted",
+      "safely; save_project cannot persist it."
     ))
   }
 
@@ -227,37 +249,18 @@ load_project <- function(path) {
   shell <- readRDS(rds_path)
 
   root <- normalizePath(path, mustWork = FALSE)
-  missing <- character(0)
 
-  resolve <- function(ref) if (isTRUE(ref$relative)) file.path(root, ref$path) else ref$path
+  # Reopen every persisted iterable (datasets matrices/fragments plus any extra
+  # iterables under <root>/extra)
+  reopen_acc <- new.env(parent = emptyenv())
+  reopen_acc$missing <- character(0)
+  shell <- .reopen_refs(shell, root, reopen_acc)
 
-  for (ds_name in names(shell$datasets)) {
-    for (mat_name in names(shell$datasets[[ds_name]]$matrices)) {
-      dir <- resolve(shell$datasets[[ds_name]]$matrices[[mat_name]])
-      if (!dir.exists(dir)) { missing <- c(missing, dir); next }
-      shell$datasets[[ds_name]]$matrices[[mat_name]] <- open_matrix_dir(dir)
-    }
-    for (frag_name in names(shell$datasets[[ds_name]]$fragments)) {
-      dir <- resolve(shell$datasets[[ds_name]]$fragments[[frag_name]])
-      if (!dir.exists(dir)) { missing <- c(missing, dir); next }
-      shell$datasets[[ds_name]]$fragments[[frag_name]] <- open_fragments_dir(dir)
-    }
-  }
-
-  if (!is.null(shell$impute_weights) &&
-      length(shell$impute_weights$weights) > 0) {
-    for (rep_i in seq_along(shell$impute_weights$weights)) {
-      for (block_i in seq_along(shell$impute_weights$weights[[rep_i]])) {
-        dir <- resolve(shell$impute_weights$weights[[rep_i]][[block_i]])
-        if (!dir.exists(dir)) { missing <- c(missing, dir); next }
-        shell$impute_weights$weights[[rep_i]][[block_i]] <- open_matrix_dir(dir)
-      }
-    }
-    shell$impute_weights$weight_dir <- file.path(root, "impute_weights")
-  }
-
-  if (length(missing) > 0) {
-    rlang::abort(c("Cannot load project; referenced data directories are missing:", missing))
+  if (length(reopen_acc$missing) > 0) {
+    rlang::abort(c(
+      "Cannot load project; referenced data directories are missing:",
+      reopen_acc$missing
+    ))
   }
 
   shell$dir <- root
