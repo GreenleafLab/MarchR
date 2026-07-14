@@ -21,27 +21,14 @@ vignette: >
 
 # Introduction
 
-This vignette reproduces the [ArchR "Hematopoiesis" tutorial](https://www.archrproject.com/bookdown/index.html)
-workflow using MarchR. The dataset is three scATAC-seq fragment files
-(bone marrow, CD34+-sorted bone marrow, and PBMC) hosted by the ArchR authors,
-the same data used throughout the ArchR full manual from "Getting Started"
-through footprinting. Reproducing it here demonstrates the current
-MarchR feature set end to end:
+This vignette reproduces the [ArchR "Hematopoiesis" tutorial](https://www.archrproject.com/articles/Articles/tutorial.html)
+workflow using MarchR, with some slight additions. The dataset contains three scATAC-seq fragment files (bone marrow, CD34+-sorted bone marrow, and PBMC).
+**Importantly, this tutorial assumes that you are running MarchR locally.**
 
-- ingest 10x-style fragment files into disk-backed `MarchRProject` datasets
-- fragment-level QC (`qc_fragments()`) and doublet filtering (`add_doublet_scores()`)
-- iterative LSI (`IterativeLSI()`), clustering, and UMAP embedding
-- transferring cell-type labels from a matched scRNA-seq reference
-  (`add_gene_integration_matrix()`)
-- marker gene identification and MAGIC-based imputation
-- pseudo-bulk peak calling, motif annotation, and motif enrichment
-- Tn5-bias-corrected TF footprinting
-
-This vignette downloads ~3 fragment files (several hundred MB total) and
-calls MACS3 for peak calling, so building it end to end can take 20-40
-minutes.
 
 # Setup
+
+Firstly, load the required ArchR and plotting libraries following the installation instructions in the README.
 
 ```{r message=FALSE}
 library(MarchR)
@@ -53,11 +40,6 @@ Optional packages used below (`uwot`, `RcppHNSW`, `irlba`, `Seurat`,
 `SummarizedExperiment`, `motifmatchr`, `chromVARmotifs`,
 `BSgenome.Hsapiens.UCSC.hg19`, `ComplexHeatmap`) are each guarded with
 `requireNamespace()` and skipped cleanly if missing.
-
-Downloads and reference genome assets are cached under
-`~/.cache/marchr_hematopoiesis` and persist across runs; delete that
-directory to force a clean redownload. The project directory itself is
-rebuilt fresh under `tempdir()` each run.
 
 ```{r}
 cache_dir <- file.path(path.expand("~"), ".cache", "marchr_hematopoiesis")
@@ -181,45 +163,35 @@ length distribution per sample.
 for (sample_name in names(input_files)) {
   p_tss <- plot_tss_scatter(
     proj, dataset_name = sample_name, frags_name = "ATAC",
-    style = "ArchR", min_tss = 4
+    min_tss = 4
   )
   p_frag <- plot_fragment_length(
-    proj, dataset_name = sample_name, frags_name = "ATAC", style = "ArchR"
+    proj, dataset_name = sample_name, frags_name = "ATAC"
   )
   print(p_tss + p_frag)
 }
 ```
 
-`plot_tss_profile()` reproduces ArchR's `plotTSSEnrichment()`: normalized
-Tn5 insertion signal around the TSS, aggregated per sample rather than
-per cell.
+Plot normalized Tn5 insertion signal around the TSS, aggregated per sample.
 
 ```{r}
-plot_tss_profile(proj, group_by = "dataset_name")
+plot_tss_profile(proj)
 ```
 
 # Tile matrix and gene score matrix
 
-Build a genome-wide 500bp tile matrix (used for LSI and doublet scoring)
-and a gene score matrix (used for marker genes and imputation) across all
-three datasets.
+Build a genome-wide 500bp tile matrix and a gene score matrix across all three datasets.
 
 ```{r}
 proj <- add_tile_matrix(
   proj,
   dataset_names = names(input_files),
-  frags_name = "ATAC",
-  output_assay_name = "TileMatrix",
-  blacklist = TRUE,
-  tile_size = 500,
-  mode = "insertions",
-  overwrite = TRUE
+  frags_name = "ATAC"
 )
 
 proj <- add_gene_score_matrix(
   proj,
   frags_name = "ATAC",
-  output_assay_name = "GeneScoreMatrix",
   overwrite = TRUE
 )
 ```
@@ -228,7 +200,7 @@ proj <- add_gene_score_matrix(
 consistent set of cells; it needs at least one matrix built first.
 
 ```{r}
-proj <- align_cells(proj, how = "intersect")
+proj <- align_cells(proj)
 ```
 
 # Doublet scoring and filtering
@@ -241,7 +213,6 @@ defaults.
 proj <- add_doublet_scores(
   proj,
   assay_name = "TileMatrix",
-  scoring_method = "UMAP",
   verbose = TRUE
 )
 ```
@@ -255,11 +226,8 @@ for (sample_name in names(input_files)) {
   tryCatch({
     print(plot_doublet_scores(
       proj,
-      dataset_name = sample_name,
-      plot = c("enrichment", "score", "density")
+      dataset_name = sample_name
     ))
-  }, error = function(e) {
-    message(sprintf("Skipping doublet plot for %s: %s", sample_name, conditionMessage(e)))
   })
 }
 ```
@@ -279,8 +247,6 @@ feature reselection, following ArchR's iterative LSI procedure.
 ```{r}
 proj <- IterativeLSI(
   proj, assay_name = "TileMatrix",
-  output_assay_name = "IterativeLSI",
-  dim_reduction_name = "IterativeLSI",
   cluster_method = cluster_cells_graph(
     knn_method = knn_hnsw(k = 20L),
     knn_to_graph_method = knn_to_snn_graph,
@@ -315,10 +281,8 @@ proj <- add_clusters(
 proj <- add_umap(
   proj,
   embedding_name = "IterativeLSI",
-  output_assay_name = "UMAP",
   n_neighbors = 30L,
   min_dist = 0.5,
-  metric = "cosine",
   seed = 1234L,
   overwrite = TRUE,
   verbose = TRUE
@@ -326,133 +290,8 @@ proj <- add_umap(
 ```
 
 ```{r fig.width=10, fig.height=5}
-plot_embedding(proj, color_by = "cell_metadata", col_name = "atac_clusters", title = "UMAP - Clusters") +
-  plot_embedding(proj, color_by = "cell_metadata", col_name = "dataset_name", title = "UMAP - Samples")
-```
-
-# Defining cluster identity with a matched scRNA-seq reference
-
-ArchR's tutorial labels ATAC clusters using a matched scRNA-seq reference
-(Granja et al. 2019) via Seurat CCA anchor-based label transfer. Skipped if
-`Seurat`/`SummarizedExperiment` are missing, falling back to
-`atac_clusters`.
-
-```{r}
-integration_ready <- requireNamespace("Seurat", quietly = TRUE) &&
-  requireNamespace("SummarizedExperiment", quietly = TRUE)
-group_identity <- "atac_clusters"
-```
-
-```{r eval=integration_ready}
-scrna_url <- paste0(
-  "https://jeffgranja.s3.amazonaws.com/ArchR/TestData/",
-  "scRNA-Hematopoiesis-Granja-2019.rds"
-)
-scrna_path <- file.path(data_dir, "scRNA-Hematopoiesis-Granja-2019.rds")
-if (!file.exists(scrna_path)) {
-  download.file(scrna_url, scrna_path, mode = "wb", quiet = TRUE)
-}
-se_rna <- readRDS(scrna_path)
-```
-
-Build an `IterableMatrix` from the reference counts, keyed by gene symbol
-so it intersects the `GeneScoreMatrix` feature names, and insert it as its
-own RNA-only dataset.
-
-```{r eval=integration_ready}
-rna_counts <- as(SummarizedExperiment::assay(se_rna), "dgCMatrix")
-row_meta <- SummarizedExperiment::rowData(se_rna)
-gene_symbols <- if ("name" %in% colnames(row_meta)) {
-  as.character(row_meta$name)
-} else {
-  rownames(se_rna)
-}
-keep_genes <- !is.na(gene_symbols) & !duplicated(gene_symbols)
-rna_counts <- rna_counts[keep_genes, , drop = FALSE]
-rownames(rna_counts) <- gene_symbols[keep_genes]
-
-bio_labels <- as.character(SummarizedExperiment::colData(se_rna)$BioClassification)
-names(bio_labels) <- colnames(rna_counts)
-
-rna_dir <- file.path(project_dir, "datasets", "scRNA_reference", "matrices", "RNA")
-if (!dir.exists(rna_dir)) {
-  write_matrix_dir(rna_counts, rna_dir, compress = TRUE)
-}
-rna_im <- open_matrix_dir(rna_dir)
-
-proj <- insert_dataset(proj, dataset_name = "scRNA_reference")
-proj <- add_matrix(
-  proj, rna_im, mat_name = "RNA",
-  dataset_name = "scRNA_reference", prefix_cells = FALSE, overwrite = TRUE
-)
-proj <- add_cell_metadata_col(
-  proj, bio_labels, col_name = "BioClassification",
-  dataset_name = "scRNA_reference", overwrite = TRUE
-)
-rm(rna_counts, se_rna)
-```
-
-`add_gene_integration_matrix()` transfers `BioClassification` labels onto
-every ATAC cell using CCA anchors between the RNA reference and the
-`GeneScoreMatrix` + `IterativeLSI` embedding.
-
-```{r eval=integration_ready}
-proj <- add_gene_integration_matrix(
-  proj,
-  reference_dataset_name = "scRNA_reference",
-  atac_dataset_names = names(input_files),
-  use_matrix = "GeneScoreMatrix",
-  reduced_dims = "IterativeLSI",
-  group_rna = "BioClassification",
-  build_matrix = FALSE,
-  verbose = TRUE,
-  sample_cells_atac = 2000L,
-  use_imputation = TRUE,
-  overwrite = TRUE
-)
-```
-
-Each ATAC cluster is then relabeled by its dominant transferred identity --
-ArchR's "Clusters2" remapping -- so downstream grouping is a stable,
-identity-labeled clustering rather than a noisy per-cell prediction.
-
-```{r eval=integration_ready}
-integration_meta <- get_cell_metadata(proj, dataset_names = names(input_files))
-cluster_map <- integration_meta %>%
-  dplyr::count(atac_clusters, predictedGroup) %>%
-  dplyr::group_by(atac_clusters) %>%
-  dplyr::slice_max(n, n = 1, with_ties = FALSE) %>%
-  dplyr::ungroup()
-cluster_to_identity <- stats::setNames(
-  cluster_map$predictedGroup, as.character(cluster_map$atac_clusters)
-)
-
-for (sample_name in names(input_files)) {
-  cells_d <- colnames(get_matrix(proj, assay_name = "GeneScoreMatrix", dataset_name = sample_name))
-  ds_meta <- get_cell_metadata(proj, dataset_names = sample_name)
-  ds_identity <- cluster_to_identity[as.character(ds_meta[cells_d, "atac_clusters"])]
-  names(ds_identity) <- cells_d
-  proj <- add_cell_metadata_col(
-    proj, ds_identity, col_name = "cluster_identity",
-    dataset_name = sample_name, overwrite = TRUE
-  )
-}
-group_identity <- "cluster_identity"
-
-# The reference dataset's job is done -- drop it so later ATAC-only,
-# all-dataset steps (e.g. add_group_coverages) never enumerate its cells.
-proj$datasets[["scRNA_reference"]] <- NULL
-```
-
-```{r eval=integration_ready, fig.width=8, fig.height=5}
-plot_embedding(proj, color_by = "cell_metadata", col_name = "cluster_identity",
-               title = "UMAP - scRNA cluster identity")
-```
-
-```{r}
-if (!integration_ready) {
-  message("Seurat / SummarizedExperiment not installed; using unsupervised atac_clusters for all downstream grouping.")
-}
+plot_embedding(proj, col_name = "atac_clusters", title = "UMAP - Clusters") +
+  plot_embedding(proj, col_name = "dataset_name", title = "UMAP - Samples")
 ```
 
 # Marker genes
@@ -461,8 +300,7 @@ if (!integration_ready) {
 proj <- add_marker_features(
   proj,
   assay_name = "GeneScoreMatrix",
-  group_by = group_identity,
-  method = "wilcoxon"
+  group_by = "atac_clusters"
 )
 ```
 
@@ -505,80 +343,19 @@ tutorial, keeping the raw-vs-imputed comparison focused.
 gene_score_markers <- c("CD34", "GATA1", "PAX5", "MS4A1", "MME", "CD14", "MPO", "CD3D", "CD8A")
 
 p_raw <- plot_gene_scores(
-  proj, genes = gene_score_markers, assay_name = "GeneScoreMatrix",
-  impute = FALSE, colors_continuous = palette_continuous("horizonExtra")
+  proj, genes = gene_score_markers,
+  impute = FALSE, colors_continuous = palette_continuous("horizonExtra"), patchwork = TRUE
 )
 wrap_plots(p_raw) + plot_layout(guides = "collect")
 ```
 
 ```{r fig.width=10, fig.height=10}
 p_imputed <- plot_gene_scores(
-  proj, genes = gene_score_markers, assay_name = "GeneScoreMatrix",
-  impute = TRUE, quant_cut = c(0.01, 0.95),
+  proj, genes = gene_score_markers,
+  quant_cut = c(0.01, 0.95),
   colors_continuous = palette_continuous("horizonExtra")
 )
 wrap_plots(p_imputed) + plot_layout(guides = "collect")
-```
-
-# Trajectory analysis
-
-`add_trajectory()` orders a sequence of cell groups and fits a smooth
-pseudotime spline through their centroids in `IterativeLSI` space,
-reproducing ArchR's `addTrajectory()`. A real analysis passes a
-biologically motivated lineage (e.g. HSC -> GMP -> Monocyte); here we order
-`group_identity` groups along the principal LSI axis instead, so the
-vignette runs regardless of whether scRNA integration ran above.
-
-```{r}
-lsi_coords <- as.matrix(t(proj[["IterativeLSI"]]))
-cells <- unlist(cell_names(proj), use.names = FALSE)
-lsi_coords <- lsi_coords[cells, , drop = FALSE]
-traj_groups <- get_cell_metadata(proj)[[group_identity]]
-group_centroid <- tapply(lsi_coords[, 1], traj_groups, mean)
-trajectory_path <- names(sort(group_centroid))
-trajectory_path
-```
-
-```{r}
-proj <- add_trajectory(
-  proj,
-  trajectory = trajectory_path,
-  name = "trajectory",
-  group_by = group_identity,
-  reduced_dims = "IterativeLSI"
-)
-```
-
-Color the embedding by pseudotime, with a smoothed arrow tracing the fitted
-path, alongside an imputed marker gene over the same cells.
-
-```{r fig.width=10, fig.height=5}
-plot_trajectory(
-  proj, trajectory = "trajectory", embedding = "UMAP", col_name = "trajectory"
-) +
-  plot_trajectory(
-    proj, trajectory = "trajectory", embedding = "UMAP",
-    color_by = "GeneScoreMatrix", col_name = "CD14",
-    impute_weights = get_impute_weights(proj), add_arrow = FALSE
-  )
-```
-
-`get_trajectory()` bins cells into pseudotime percentiles and smooths a
-feature matrix across them (ArchR's `getTrajectory()`);
-`plot_trajectory_heatmap()` orders features by where they peak. Both need
-`SummarizedExperiment` and `ComplexHeatmap`.
-
-```{r}
-trajectory_se_ready <- requireNamespace("SummarizedExperiment", quietly = TRUE) &&
-  requireNamespace("ComplexHeatmap", quietly = TRUE)
-```
-
-```{r eval=trajectory_se_ready, fig.width=8, fig.height=8}
-traj_se <- get_trajectory(
-  proj, name = "trajectory", assay_name = "GeneScoreMatrix",
-  smooth_window = 11L, trajectory_label = group_identity
-)
-plot_trajectory_heatmap(traj_se, label_top = 20L)
 ```
 
 # Genome browser tracks
@@ -590,10 +367,10 @@ the gene model, matching ArchR's pre-peak-calling tutorial output.
 plot_marker_track <- function(gene) {
   region <- gene_region(
     get_gene_annotations(proj, "genes"),
-    gene_symbol = gene, upstream = 50000L, downstream = 50000L, strand_aware = TRUE
+    gene_symbol = gene, upstream = 50000L, downstream = 50000L
   )
   plot_browser_track(
-    proj, region = region, group_by = group_identity, frags_name = "ATAC",
+    proj, region = region, group_by = "atac_clusters", frags_name = "ATAC",
     tracks = c("coverage", "gene"), bins = 400L, norm_method = "ReadsInTSS",
     title = gene
   )
@@ -604,195 +381,11 @@ plot_marker_track <- function(gene) {
 print(plot_marker_track("CD14"))
 ```
 
-# Pseudobulk group coverages and a reproducible peak set
+# Save the project
 
-`add_group_coverages()` builds per-group pseudobulk replicates (ArchR's
-`addGroupCoverages()`); `add_reproducible_peak_set()` calls MACS on each
-replicate and merges the results into one reproducible peak set (ArchR's
-`addReproduciblePeakSet()`). Needs MACS3 (or MACS2) on `PATH`.
-
-```{r}
-proj <- add_group_coverages(proj, group_by = group_identity, verbose = TRUE)
-
-proj <- add_reproducible_peak_set(
-  proj,
-  group_by = group_identity,
-  peak_method = "macs3",
-  threads = 4,
-  verbose = TRUE
-)
-
-peak_set <- get_peak_set(proj)
-message(sprintf("Final peak set: %d peaks", nrow(peak_set)))
-```
-
-```{r}
-proj <- add_peak_matrix(proj, output_assay_name = "PeakMatrix", overwrite = TRUE, verbose = TRUE)
-```
-
-# Peak annotations: GC content and motifs
-
-`add_peak_gc()` records per-peak GC content (used later for GC-matched
-background peaks). `add_motif_annotations()` scans every peak for CIS-BP
-motif matches; it needs `motifmatchr`, `chromVARmotifs`, and the resolved
-`BSgenome.Hsapiens.UCSC.hg19` package set up in the Genome annotations
-section above.
-
-```{r}
-proj <- add_peak_gc(proj, verbose = TRUE, overwrite = TRUE)
-```
-
-GENCODE's `start`/`end` are raw left/right coordinates, not the TSS, so
-minus-strand genes need `end` as their TSS anchor. This "Promoter"
-annotation is illustrative only and not used further downstream.
-
-```{r}
-genes <- get_gene_annotations(proj, "genes")
-tss <- ifelse(genes$strand == "-", genes$end, genes$start)
-upstream_offset <- ifelse(genes$strand == "-", 100L, 2000L)
-downstream_offset <- ifelse(genes$strand == "-", 2000L, 100L)
-promoter_gr <- GenomicRanges::GRanges(
-  seqnames = genes$chr,
-  ranges = IRanges::IRanges(
-    start = pmax(tss - upstream_offset, 1L),
-    end = tss + downstream_offset
-  )
-)
-proj <- add_peak_annotations(proj, promoter_gr, name = "Promoter", verbose = TRUE)
-```
-
-```{r}
-motifs_ready <- requireNamespace("motifmatchr", quietly = TRUE) &&
-  requireNamespace("chromVARmotifs", quietly = TRUE)
-```
-
-```{r eval=motifs_ready}
-proj <- add_motif_annotations(
-  proj, motif_set = "cisbp", anno_name = "Motif", verbose = TRUE, overwrite = TRUE
-)
-```
-
-# Background peaks and motif enrichment
-
-`add_background_peaks()` samples GC- and accessibility-matched background
-peaks per peak (ArchR's `addBgdPeaks()`); marker peaks come from
-`add_marker_features()` on the `PeakMatrix`; `peak_annotation_enrichment()`
-tests each group's marker peaks for motif over-representation against
-their backgrounds (ArchR's `peakAnnoEnrichment()`).
-
-```{r}
-proj <- add_background_peaks(proj, method = "bpcells", knn_ef = 200L, verbose = TRUE, overwrite = TRUE)
-
-proj <- add_marker_features(
-  proj, assay_name = "PeakMatrix", group_by = group_identity, verbose = TRUE, overwrite = TRUE
-)
-marker_peaks <- get_marker_features(proj, "PeakMatrix")
-```
-
-```{r eval=motifs_ready}
-motif_enrichment <- peak_annotation_enrichment(
-  proj, marker_result = marker_peaks, peak_annotation = "Motif",
-  background = "background_peaks", verbose = TRUE
-)
-message(sprintf("Motif enrichment: %d (group, motif) rows", nrow(motif_enrichment)))
-```
-
-```{r eval=motifs_ready, fig.width=8, fig.height=8}
-plot_enrichment_heatmap(motif_enrichment, n = 10L)
-```
-
-# Visualizing marker peaks
-
-MarchR has `plot_marker_heatmap()` for peaks but no direct
-`plotMarkers()` equivalent for MA/volcano plots, so those are built
-inline from the `MarkerResult` tibble's `foreground_mean`,
-`background_mean`, `log2_fc`, and `p_val_adj` columns.
-
-```{r fig.width=8, fig.height=8}
-ht_peaks <- plot_marker_heatmap(
-  proj, assay_name = "PeakMatrix", p_val_cutoff = 0.1, log2_fc_cutoff = 0.5, transpose = TRUE
-)
-ComplexHeatmap::draw(ht_peaks, heatmap_legend_side = "bot")
-```
-
-```{r}
-peak_fdr <- 0.1
-peak_log2fc <- 1
-
-marker_df <- as.data.frame(marker_peaks)
-sig_counts <- marker_df %>%
-  dplyr::filter(p_val_adj <= peak_fdr, log2_fc >= peak_log2fc) %>%
-  dplyr::count(foreground, sort = TRUE)
-sel_group <- sig_counts$foreground[1]
-
-g <- marker_df %>% dplyr::filter(foreground == sel_group)
-g$sig <- g$p_val_adj <= peak_fdr & abs(g$log2_fc) >= peak_log2fc
-```
-
-```{r fig.width=6, fig.height=5}
-ggplot(g, aes(log10(foreground_mean + 1), log2_fc, color = sig)) +
-  geom_point(size = 0.4, alpha = 0.6) +
-  scale_color_manual(values = c("FALSE" = "grey70", "TRUE" = "firebrick3")) +
-  geom_hline(yintercept = c(-peak_log2fc, peak_log2fc), linetype = "dashed") +
-  labs(x = "log10(mean accessibility + 1)", y = "log2(Fold Change)", color = "Significant",
-       title = sprintf("Marker peaks MA - %s", sel_group)) +
-  theme_archr()
-```
-
-```{r fig.width=6, fig.height=5}
-ggplot(g, aes(log2_fc, -log10(pmax(p_val_adj, 1e-300)), color = sig)) +
-  geom_point(size = 0.4, alpha = 0.6) +
-  scale_color_manual(values = c("FALSE" = "grey70", "TRUE" = "firebrick3")) +
-  geom_vline(xintercept = c(-peak_log2fc, peak_log2fc), linetype = "dashed") +
-  geom_hline(yintercept = -log10(peak_fdr), linetype = "dashed") +
-  labs(x = "log2(Fold Change)", y = "-log10(FDR)", color = "Significant",
-       title = sprintf("Marker peaks Volcano - %s", sel_group)) +
-  theme_archr()
-```
-
-Overlay the selected group's significant marker peaks on a GATA1 browser
-track by parsing the `"chr:start-end"` feature strings back into
-coordinates.
-
-```{r fig.width=8, fig.height=6}
-sig_peaks <- g[g$sig, , drop = FALSE]
-coords <- regmatches(sig_peaks$feature, regexec("^(.*):([0-9]+)-([0-9]+)$", sig_peaks$feature))
-marker_peak_gr <- do.call(rbind, lapply(coords, function(x) {
-  data.frame(chr = x[2], start = as.integer(x[3]), end = as.integer(x[4]))
-}))
-
-region <- gene_region(
-  get_gene_annotations(proj, "genes"),
-  gene_symbol = "GATA1", upstream = 50000L, downstream = 50000L, strand_aware = TRUE
-)
-plot_browser_track(
-  proj, region = region, group_by = group_identity, frags_name = "ATAC",
-  bins = 400L, norm_method = "ReadsInTSS", features = marker_peak_gr,
-  title = sprintf("GATA1 (%s marker peaks)", sel_group)
-)
-```
-
-# Genome browser tracks with peaks
-
-With a peak set now defined, `plot_browser_track()`'s default track list
-includes a peaks track alongside coverage and the gene model.
-
-```{r fig.width=8, fig.height=6}
-region <- gene_region(
-  get_gene_annotations(proj, "genes"),
-  gene_symbol = "GATA1", upstream = 50000L, downstream = 50000L, strand_aware = TRUE
-)
-plot_browser_track(
-  proj, region = region, group_by = group_identity, frags_name = "ATAC",
-  bins = 400L, norm_method = "ReadsInTSS", title = "GATA1"
-)
-```
-
-# Continue in the advanced vignette
-
-`save_project()` writes a self-contained copy so `vignettes/marchr_hematopoiesis_advanced.Rmd`
-can `load_project()` it in a fresh R session -- variables don't persist
-across separately-rendered Rmd files, only what's saved to disk does.
+`save_project()` writes a self-contained copy so
+`vignettes/marchr_hematopoiesis_advanced.Rmd` can `load_project()` it in a
+fresh R session.
 
 ```{r}
 saved_project_dir <- file.path(cache_dir, "saved_project")
@@ -803,9 +396,11 @@ proj <- save_project(proj, path = saved_project_dir, overwrite = TRUE)
 final_meta <- get_cell_metadata(proj, dataset_names = names(proj$datasets))
 message(sprintf("Cells after QC/doublet filtering: %d", nrow(final_meta)))
 message(sprintf("Number of ATAC clusters: %d", length(unique(final_meta$atac_clusters))))
-message(sprintf("Final peak set: %d peaks", nrow(get_peak_set(proj))))
 ```
 
-This tutorial covered fragment ingest through peak calling, motif
-annotation, and marker-peak visualization. `vignettes/marchr_hematopoiesis_advanced.Rmd`
-picks up from here with chromVAR-style motif deviations and TF footprinting.
+This tutorial mirrors the brief ArchR "Hematopoiesis" tutorial: fragment
+ingest, QC, doublet filtering, iterative LSI, clustering, UMAP, marker genes,
+MAGIC imputation, and pre-peak genome browser tracks.
+`vignettes/marchr_hematopoiesis_advanced.Rmd` loads the saved project and
+continues with scRNA integration, trajectory analysis, peak calling, motif
+enrichment, chromVAR deviations, and TF footprinting.

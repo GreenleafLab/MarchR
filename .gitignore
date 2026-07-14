@@ -1,5 +1,4 @@
 .Rproj.user
-.Rprofile
 .Rhistory
 .RData
 .Ruserdata
@@ -24,3 +23,4 @@ renv/python/
 *.Rcheck/
 *.tar.gz
 .worktrees/
+docs

@@ -30,10 +30,76 @@ MarchR is an R package for analyzing large-scale multi-omics datasets with disk-
 
 ### Installation
 
-Install the development version from GitHub:
+#### System requirements
+
+- R >= 4.0.0
+- A C++20-capable compiler (MarchR compiles C++ via Rcpp). On Linux use
+  GCC >= 10 or Clang >= 11; on macOS install the Xcode command-line tools.
+
+#### Required dependencies
+
+Installing MarchR from GitHub will install required dependencies:
+```r
+# install.packages("remotes")
+remotes::install_github("GreenleafLab/MarchR")
+```
+
+#### Optional dependencies (feature-gated)
+
+Many MarchR features are optional and their packages are only loaded on demand.
+Install just the groups/packages you need.
+
+From CRAN:
 
 ```r
-remotes::install_github("GreenleafLab/MarchR")
+install.packages(c(
+  "harmony",      # batch correction / integration
+  "uwot",         # UMAP embeddings
+  "Rtsne",        # t-SNE embeddings
+  "circlize",     # heatmap color scales
+  "patchwork",    # multi-panel plot composition
+  "scattermore",  # fast embedding scatter plots
+  "ggrepel",      # non-overlapping plot labels
+  "Seurat",       # scRNA integration
+  "MASS", "dplyr", "tidyr"
+))
+```
+
+From Bioconductor:
+
+```r
+# install.packages("BiocManager")
+BiocManager::install(c(
+  "ComplexHeatmap",              # marker / enrichment heatmaps
+  "chromVAR", "motifmatchr",     # TF motif deviations & matching
+  "TFBSTools", "JASPAR2020",     # motif databases
+  "BSgenome", "Biostrings",      # genome sequence access
+  "BSgenome.Hsapiens.UCSC.hg19", # hg19 reference (swap for your genome)
+  "GenomicRanges", "IRanges",
+  "SummarizedExperiment", "S4Vectors"
+))
+```
+
+From GitHub:
+
+```r
+# Curated motif sets used by motif enrichment / chromVAR
+remotes::install_github("GreenleafLab/chromVARmotifs")
+```
+
+#### External tools
+
+- **Peak calling** requires [MACS](https://github.com/macs3-project/MACS)
+  (MACS3 preferred, MACS2 supported) on your `PATH`. Install via
+  `pip install macs3`.
+
+#### Development setup
+
+To work on MarchR from a local clone, `package_setup_script.R` bootstraps a
+development environment (dev tools + BPCells, then `devtools::load_all()`):
+
+```r
+source("package_setup_script.R")
 ```
 
 ### Quick Start
