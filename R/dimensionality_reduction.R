@@ -1711,7 +1711,9 @@ PCA.default <- function(
   if (verbose) {
     cat("Applying z-score normalization...\n")
   }
-  x_norm <- (x_norm - feature_means) / feature_vars
+  feature_sds <- sqrt(feature_vars)
+  feature_sds[feature_sds == 0] <- 1
+  x_norm <- (x_norm - feature_means) / feature_sds
 
   # Adjust n_dimensions to be valid for SVD
   # BPCells requires at least 3 rows and cols, so max dims is min(nrow, ncol) - 1
@@ -1877,16 +1879,13 @@ project.PCA <- function(x, mat, threads = 1L, ...) {
     mat_norm <- mat_norm[fitted_params$variable_features, ]
   }
 
-  # Z-score normalize using training statistics
-  mat_norm <- (mat_norm - fitted_params$feature_means) /
-    sqrt(fitted_params$feature_vars)
+  # Z-score normalize using the same guarded standard deviations as training.
+  feature_sds <- sqrt(fitted_params$feature_vars)
+  feature_sds[feature_sds == 0] <- 1
+  mat_norm <- (mat_norm - fitted_params$feature_means) / feature_sds
 
   # Project using fitted loadings
   pc_embeddings <- t(as.matrix(mat_norm)) %*% fitted_params$feature_loadings
-  pc_embeddings <- BPCells::multiply_cols(
-    pc_embeddings,
-    fitted_params$singular_values
-  )
 
   rownames(pc_embeddings) <- colnames(mat)
   colnames(pc_embeddings) <- paste0("PC_", 1:fitted_params$n_dimensions)
