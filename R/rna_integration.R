@@ -91,7 +91,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   name_group            = "predictedGroup",
   name_score            = "predictedScore",
   genes_use             = NULL,
-  threads               = proj$project_attr$threads,
+  threads               = get_threads(),
   seed                  = 1L,
   verbose               = TRUE,
   overwrite             = FALSE,
@@ -342,7 +342,7 @@ add_gene_integration_matrix.MarchRProject <- function(
 }
 
 .scale_for_cca_bpcells <- function(mat, scale_factor = 1e4, scale_max = 10,
-                                   threads = 1L) {
+                                   threads = get_threads()) {
   if (!is(mat, "IterableMatrix") && canCoerce(mat, "IterableMatrix")) {
     mat <- as(mat, "IterableMatrix")
   }
@@ -352,7 +352,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   .row_standardize_bpcells(mat, threads = threads)
 }
 
-.row_standardize_bpcells <- function(mat, threads = 1L) {
+.row_standardize_bpcells <- function(mat, threads = get_threads()) {
   stats <- matrix_stats(mat, row_stats = "variance", threads = threads)
   means <- stats$row_stats["mean", ]
   vars <- stats$row_stats["variance", ]
@@ -382,7 +382,7 @@ add_gene_integration_matrix.MarchRProject <- function(
 }
 
 .cca_bpcells <- function(reference, query, n_dims, cca_rank = 100L,
-                         scale_factor = 1e4, scale_max = 10, threads = 1L) {
+                         scale_factor = 1e4, scale_max = 10, threads = get_threads()) {
   if (!identical(rownames(reference), rownames(query))) {
     rlang::abort(
       "CCA requires reference and query to share identical feature rows in the same order."

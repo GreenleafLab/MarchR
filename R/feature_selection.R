@@ -67,7 +67,7 @@ select_features_variance <- function(
   mat,
   num_feats = 25000L,
   normalize_method = NULL,
-  threads = 1L,
+  threads = get_threads(),
   ...
 ) {
   if (rlang::is_missing(mat)) {
@@ -81,7 +81,7 @@ select_features_variance.default <- function(
   mat,
   num_feats = 25000L,
   normalize_method = NULL,
-  threads = 1L
+  threads = get_threads()
 ) {
   assert_greater_than_zero(num_feats)
   assert_len(num_feats, 1)
@@ -113,7 +113,7 @@ select_features_variance.default <- function(
     score = matrix_stats(
       mat,
       row_stats = "variance",
-      threads = 1,
+      threads = threads,
     )$row_stats["variance", ]
   ) %>%
     dplyr::mutate(
@@ -142,7 +142,7 @@ select_features_dispersion <- function(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = 1L,
+  threads = get_threads(),
   ...
 ) {
   if (rlang::is_missing(mat)) {
@@ -156,7 +156,7 @@ select_features_dispersion.default <- function(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = 1L
+  threads = get_threads()
 ) {
   assert_greater_than_zero(num_feats)
   assert_len(num_feats, 1)
@@ -218,7 +218,7 @@ select_features_mean <- function(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = 1L
+  threads = get_threads()
 ) {
   if (rlang::is_missing(mat)) {
     return(create_s3_partial())
@@ -231,7 +231,7 @@ select_features_mean.default <- function(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = 1L
+  threads = get_threads()
 ) {
   assert_greater_than_zero(num_feats)
   assert_is_wholenumber(threads)
@@ -301,7 +301,7 @@ select_features_binned_dispersion <- function(
   mat,
   num_feats = 0.05,
   n_bins = 20,
-  threads = 1L
+  threads = get_threads()
 ) {
   if (rlang::is_missing(mat)) {
     return(create_s3_partial())
@@ -314,7 +314,7 @@ select_features_binned_dispersion.default <- function(
   mat,
   num_feats = 0.05,
   n_bins = 20,
-  threads = 1L
+  threads = get_threads()
 ) {
   assert_greater_than_zero(num_feats)
   assert_len(num_feats, 1)
@@ -397,7 +397,7 @@ select_features_top <- function(
   mat,
   num_feats = 25000,
   filter_quantile = 0.995,
-  threads = 1L,
+  threads = get_threads(),
   ...
 ) {
   if (rlang::is_missing(mat)) {
@@ -411,7 +411,7 @@ select_features_top.default <- function(
   mat,
   num_feats = 25000,
   filter_quantile = 0.995,
-  threads = 1L,
+  threads = get_threads(),
   ...
 ) {
   assert_greater_than_zero(num_feats)

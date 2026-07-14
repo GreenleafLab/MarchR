@@ -698,7 +698,7 @@ LSI <- function(
   binarize = FALSE,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   ...
 ) {
@@ -719,7 +719,7 @@ LSI.default <- function(
   binarize = FALSE,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 ) {
   assert_is_mat(x)
@@ -875,7 +875,7 @@ LSI.MarchRProject <- function(
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 ) {
   assert_is_character(dataset_names)
@@ -943,7 +943,7 @@ LSI.MarchRProject <- function(
 #' dim(project(lsi_result, mat))
 #'
 #' @export
-project.LSI <- function(x, mat, threads = 1L, ...) {
+project.LSI <- function(x, mat, threads = get_threads(), ...) {
   assert_is_mat(mat)
 
   fitted_params <- x$fitted_params
@@ -1146,7 +1146,7 @@ IterativeLSI <- function(
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   ...
 ) {
@@ -1174,7 +1174,7 @@ IterativeLSI.default <- function(
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 ) {
   assert_has_package("RcppHNSW")
@@ -1364,7 +1364,7 @@ project.IterativeLSI <- function(
   x,
   mat,
   iteration = x$fitted_params$iterations,
-  threads = 1L,
+  threads = get_threads(),
   ...
 ) {
   assert_is_mat(mat)
@@ -1461,7 +1461,7 @@ IterativeLSI.MarchRProject <- function(
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 ) {
   assert_is_character(dataset_names)
@@ -1608,7 +1608,7 @@ PCA <- function(
   scale_factor = 1e4,
   n_features = 1000L,
   n_dimensions = 50L,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   ...
 ) {
@@ -1626,7 +1626,7 @@ PCA.default <- function(
   scale_factor = 1e4,
   n_features = 1000L,
   n_dimensions = 50L,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 ) {
   assert_is_mat(x)
@@ -1799,7 +1799,7 @@ PCA.MarchRProject <- function(
   n_features = 1000L,
   n_dimensions = 50L,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 ) {
   assert_is_character(dataset_names)
@@ -1843,7 +1843,7 @@ PCA.MarchRProject <- function(
 
 #' @rdname PCA
 #' @export
-project.PCA <- function(x, mat, threads = 1L, ...) {
+project.PCA <- function(x, mat, threads = get_threads(), ...) {
   assert_is_mat(mat)
   fitted_params <- x$fitted_params
 

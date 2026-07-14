@@ -24,11 +24,17 @@
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 )
 
-\method{project}{IterativeLSI}(x, mat, iteration = x$fitted_params$iterations, threads = 1L, ...)
+\method{project}{IterativeLSI}(
+  x,
+  mat,
+  iteration = x$fitted_params$iterations,
+  threads = get_threads(),
+  ...
+)
 
 \method{IterativeLSI}{MarchRProject}(
   x,
@@ -52,7 +58,7 @@
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 )
 }
@@ -241,7 +247,6 @@ dim_reduction <- IterativeLSI(
     knn_to_graph_method = knn_to_snn_graph
   )
 )
-
 }
 
 \dontrun{
@@ -250,7 +255,6 @@ dim_reduction <- IterativeLSI(
 #######################################################################
 dim(project(dim_reduction, mat))
 }
-
 }
 \seealso{
 \code{LSI()} \code{DimReduction()} \code{BPCells::svds()}

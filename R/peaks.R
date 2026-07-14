@@ -131,7 +131,7 @@ add_reproducible_peak_set.MarchRProject <- function(
   frags_name = character(0),
   dataset_names = character(0),
   macs_executable = NULL,
-  threads = 1L,
+  threads = get_threads(),
   verbose = TRUE,
   ...
 ) {

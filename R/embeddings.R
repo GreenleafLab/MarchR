@@ -68,7 +68,7 @@ add_umap.default <- function(
   metric = "cosine",
   n_components = 2L,
   seed = 1L,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   umap_params = list(),
   ...
@@ -162,7 +162,7 @@ add_umap.MarchRDataset <- function(
   seed = 1L,
   store_as_matrix = FALSE,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   umap_params = list(),
   ...
@@ -281,7 +281,7 @@ add_umap.MarchRProject <- function(
   seed = 1L,
   store_as_matrix = FALSE,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   umap_params = list(),
   ...
@@ -455,7 +455,7 @@ add_tsne.default <- function(
   max_iterations = 1000L,
   n_components = 2L,
   seed = 1L,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   tsne_params = list(),
   ...
@@ -543,7 +543,7 @@ add_tsne.MarchRDataset <- function(
   seed = 1L,
   store_as_matrix = FALSE,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   tsne_params = list(),
   ...
@@ -660,7 +660,7 @@ add_tsne.MarchRProject <- function(
   seed = 1L,
   store_as_matrix = FALSE,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   tsne_params = list(),
   ...

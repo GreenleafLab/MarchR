@@ -13,7 +13,7 @@
   max_iterations = 1000L,
   n_components = 2L,
   seed = 1L,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   tsne_params = list(),
   ...
@@ -29,7 +29,7 @@
   seed = 1L,
   store_as_matrix = FALSE,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   tsne_params = list(),
   ...
@@ -46,7 +46,7 @@
   seed = 1L,
   store_as_matrix = FALSE,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   tsne_params = list(),
   ...

@@ -20,7 +20,7 @@ add_doublet_scores(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   ...
 )

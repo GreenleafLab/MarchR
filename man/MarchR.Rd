@@ -2,6 +2,7 @@
 % Please edit documentation in R/MarchR.R
 \docType{package}
 \name{MarchR}
+\alias{MarchR-package}
 \alias{MarchR}
 \title{MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.}
 \description{

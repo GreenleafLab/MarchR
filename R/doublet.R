@@ -86,7 +86,7 @@ add_doublet_scores <- function(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
-  threads = 1L,
+  threads = get_threads(),
   verbose=FALSE,
   ...
 ) {
@@ -111,7 +111,7 @@ add_doublet_scores.MarchRDataset <- function(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
-  threads = 1L,
+  threads = get_threads(),
   verbose=FALSE
 ) {
   assert_is_character(assay_name)
@@ -193,7 +193,7 @@ add_doublet_scores.MarchRProject <- function(
   combine = FALSE,
   force = FALSE,
   seed = 1,
-  threads = 1L,
+  threads = get_threads(),
   verbose=FALSE
 ) {
   assert_is_character(assay_name)
@@ -414,7 +414,8 @@ simulate_doublets.default <- function(
   umap_params = list(),
   min_corr_threshold = 0.9,
   force = FALSE,
-  seed = 1,
+  seed = 1L,
+  threads = get_threads(),
   verbose = FALSE
 ) {
   if (verbose) {
@@ -430,6 +431,7 @@ simulate_doublets.default <- function(
     metric       = "euclidean",
     ret_nn       = TRUE,
     ret_model    = TRUE,
+    n_threads    = threads,
     verbose      = verbose
   )
   umap_args <- modifyList(umap_defaults, umap_params)
@@ -442,6 +444,7 @@ simulate_doublets.default <- function(
   umap_reprojected <- uwot::umap_transform(
     as.matrix(lsi_cells),
     umap_model,
+    n_threads = threads,
     verbose = verbose
   )
 
@@ -519,7 +522,7 @@ project_doublets <- function(
   umap_params = list(),
   force = FALSE,
   seed = 1,
-  threads = 1L,
+  threads = get_threads(),
   verbose= FALSE,
   ...
 ) {
@@ -542,7 +545,7 @@ project_doublets.default <- function(
   umap_params = list(),
   force = FALSE,
   seed = 1,
-  threads = 1L,
+  threads = get_threads(),
   verbose= FALSE
 ) {
   assert_is_mat(mat)
@@ -582,6 +585,7 @@ project_doublets.default <- function(
     umap_params = umap_params,
     min_corr_threshold = 0.9,
     force = force,
+    threads = threads,
     verbose = verbose
   )
 
@@ -594,6 +598,7 @@ project_doublets.default <- function(
     umap_doublets <- uwot::umap_transform(
       as.matrix(lsi_doublets),
       umap_model,
+      n_threads = threads,
       verbose = verbose
     )
     colnames(umap_cells) <- c("UMAP1", "UMAP2")
