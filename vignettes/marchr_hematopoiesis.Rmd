@@ -1,6 +1,6 @@
 ---
 title: "MarchR Hematopoiesis tutorial"
-author: "MarchR team"
+author: "Eric Liu"
 output:
   html_document:
     toc: true
@@ -13,20 +13,17 @@ vignette: >
 ---
 
 ```{r setup, include=FALSE}
-# knitr::opts_chunk$set(
-#   collapse = TRUE,
-#   comment = "#>"
-# )
+knitr::opts_chunk$set(collapse = TRUE)
 ```
 
-# Introduction
+## Introduction
 
 This vignette reproduces the [ArchR "Hematopoiesis" tutorial](https://www.archrproject.com/articles/Articles/tutorial.html)
 workflow using MarchR, with some slight additions. The dataset contains three scATAC-seq fragment files (bone marrow, CD34+-sorted bone marrow, and PBMC).
 **Importantly, this tutorial assumes that you are running MarchR locally.**
 
 
-# Setup
+## Setup
 
 Firstly, load the required ArchR and plotting libraries following the installation instructions in the README.
 
@@ -34,6 +31,13 @@ Firstly, load the required ArchR and plotting libraries following the installati
 library(MarchR)
 library(ggplot2)
 library(patchwork)
+```
+
+`set_threads()` registers a session-global thread count that every MarchR
+function reads by default.
+
+```{r}
+set_threads(6)
 ```
 
 Optional packages used below (`uwot`, `RcppHNSW`, `irlba`, `Seurat`,
@@ -55,7 +59,7 @@ project_dir <- file.path(out_dir, "marchr_project")
 dir.create(project_dir, showWarnings = FALSE)
 ```
 
-# Download and convert the Hematopoiesis fragment files
+## Download and convert the Hematopoiesis fragment files
 
 The three samples are hosted as the same fragment files ArchR's
 `getTutorialData("Hematopoiesis")` downloads.
@@ -93,9 +97,9 @@ frag_list <- lapply(names(input_files), function(sample_name) {
 names(frag_list) <- names(input_files)
 ```
 
-# Initialize a MarchR project
+## Initialize a MarchR project
 
-Each sample becomes its own dataset within one `MarchRProject`, all backed
+Each sample becomes its own `MarchRDataset` within one `MarchRProject`, all backed
 by the same on-disk project directory.
 
 ```{r}
@@ -112,9 +116,10 @@ for (sample_name in names(input_files)) {
 proj
 ```
 
-# Genome annotations
+## Genome annotations
 
 The ArchR tutorial fragments are aligned to hg19.
+**Note that the built-in GENCODE hg19 annotation set differs from the one used in ArchR and does not include exons.**
 
 ```{r}
 proj <- set_gene_annotations(
@@ -139,7 +144,7 @@ proj <- set_chrom_sizes(proj, genome = "hg19", dir_name = ref_dir)
 proj <- set_genome_sequence(proj, genome = "hg19")
 ```
 
-# Quality control
+## Quality control
 
 Filter cells with `qc_fragments()` using the ArchR tutorial's thresholds
 (`minFrags = 1000`, `minTSS = 4`).
@@ -159,7 +164,7 @@ for (sample_name in names(input_files)) {
 Inspect the TSS enrichment vs. fragment count relationship and fragment
 length distribution per sample.
 
-```{r fig.width=10, fig.height=4}
+```{r fig.width=10, fig.height=6}
 for (sample_name in names(input_files)) {
   p_tss <- plot_tss_scatter(
     proj, dataset_name = sample_name, frags_name = "ATAC",
@@ -178,7 +183,7 @@ Plot normalized Tn5 insertion signal around the TSS, aggregated per sample.
 plot_tss_profile(proj)
 ```
 
-# Tile matrix and gene score matrix
+## Tile matrix and gene score matrix
 
 Build a genome-wide 500bp tile matrix and a gene score matrix across all three datasets.
 
@@ -203,7 +208,7 @@ consistent set of cells; it needs at least one matrix built first.
 proj <- align_cells(proj)
 ```
 
-# Doublet scoring and filtering
+## Doublet scoring and filtering
 
 `add_doublet_scores()` simulates synthetic doublets and scores each real
 cell by its local doublet enrichment, matching ArchR's `addDoubletScores()`
@@ -221,7 +226,7 @@ A sample with little internal heterogeneity can fail the internal UMAP
 re-projection check and have no `cell_umap` to plot; skip that case with a
 message rather than error.
 
-```{r fig.width=12, fig.height=4}
+```{r fig.width=10, fig.height=4}
 for (sample_name in names(input_files)) {
   tryCatch({
     print(plot_doublet_scores(
@@ -239,7 +244,7 @@ every dataset in the project.
 proj <- filter_doublets(proj, verbose = TRUE)
 ```
 
-# Iterative LSI
+## Iterative LSI
 
 `IterativeLSI()` alternates between low-resolution clustering and TF-IDF/SVD
 feature reselection, following ArchR's iterative LSI procedure.
@@ -258,7 +263,7 @@ proj <- IterativeLSI(
 )
 ```
 
-# Clustering
+## Clustering
 
 This final clustering is the fallback grouping if scRNA integration below
 is skipped.
@@ -275,7 +280,7 @@ proj <- add_clusters(
 )
 ```
 
-# UMAP embedding
+## UMAP embedding
 
 ```{r}
 proj <- add_umap(
@@ -294,7 +299,7 @@ plot_embedding(proj, col_name = "atac_clusters", title = "UMAP - Clusters") +
   plot_embedding(proj, col_name = "dataset_name", title = "UMAP - Samples")
 ```
 
-# Marker genes
+## Marker genes
 
 ```{r}
 proj <- add_marker_features(
@@ -315,7 +320,7 @@ marker_genes <- c(
 )
 ```
 
-```{r fig.width=8, fig.height=8}
+```{r fig.width=8, fig.height=6.5}
 ht <- plot_marker_heatmap(
   proj,
   assay_name = "GeneScoreMatrix",
@@ -326,7 +331,7 @@ ht <- plot_marker_heatmap(
 ComplexHeatmap::draw(ht, heatmap_legend_side = "bot")
 ```
 
-# Imputation with MAGIC
+## Imputation with MAGIC
 
 Raw gene scores are noisy at the single-cell level. `add_impute_weights()`
 computes MAGIC diffusion weights from the LSI embedding; `plot_gene_scores(impute = TRUE)`
@@ -343,22 +348,28 @@ tutorial, keeping the raw-vs-imputed comparison focused.
 gene_score_markers <- c("CD34", "GATA1", "PAX5", "MS4A1", "MME", "CD14", "MPO", "CD3D", "CD8A")
 
 p_raw <- plot_gene_scores(
-  proj, genes = gene_score_markers,
-  impute = FALSE, colors_continuous = palette_continuous("horizonExtra"), patchwork = TRUE
+  proj,
+  genes = gene_score_markers,
+  impute = FALSE,
+  colors_continuous = palette_continuous("horizonExtra"),
+  patchwork = TRUE
 )
 wrap_plots(p_raw) + plot_layout(guides = "collect")
 ```
 
 ```{r fig.width=10, fig.height=10}
 p_imputed <- plot_gene_scores(
-  proj, genes = gene_score_markers,
+  proj,
+  genes = gene_score_markers,
+  impute = TRUE,
   quant_cut = c(0.01, 0.95),
-  colors_continuous = palette_continuous("horizonExtra")
+  colors_continuous = palette_continuous("horizonExtra"),
+  patchwork = TRUE
 )
 wrap_plots(p_imputed) + plot_layout(guides = "collect")
 ```
 
-# Genome browser tracks
+## Genome browser tracks
 
 Before peaks exist, browser tracks show per-group pseudobulk coverage plus
 the gene model, matching ArchR's pre-peak-calling tutorial output.
@@ -367,11 +378,18 @@ the gene model, matching ArchR's pre-peak-calling tutorial output.
 plot_marker_track <- function(gene) {
   region <- gene_region(
     get_gene_annotations(proj, "genes"),
-    gene_symbol = gene, upstream = 50000L, downstream = 50000L
+    gene_symbol = gene,
+    upstream = 50000L,
+    downstream = 50000L
   )
   plot_browser_track(
-    proj, region = region, group_by = "atac_clusters", frags_name = "ATAC",
-    tracks = c("coverage", "gene"), bins = 400L, norm_method = "ReadsInTSS",
+    proj,
+    region = region,
+    group_by = "atac_clusters",
+    frags_name = "ATAC",
+    tracks = c("coverage", "gene"),
+    bins = 400L,
+    norm_method = "ReadsInTSS",
     title = gene
   )
 }
@@ -381,11 +399,10 @@ plot_marker_track <- function(gene) {
 print(plot_marker_track("CD14"))
 ```
 
-# Save the project
+## Save the project
 
-`save_project()` writes a self-contained copy so
-`vignettes/marchr_hematopoiesis_advanced.Rmd` can `load_project()` it in a
-fresh R session.
+`save_project()` writes a self-contained copy of the MarchRProject so
+you can run `load_project()` and load your project into a fresh R session.
 
 ```{r}
 saved_project_dir <- file.path(cache_dir, "saved_project")

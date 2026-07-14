@@ -1248,6 +1248,9 @@ plot_doublet_scores.MarchRDataset <- function(
       # Density panel: custom overlay (grey background + colored doublets)
       cell_df <- as.data.frame(umap_cells)
       colnames(cell_df) <- c("x", "y")
+      # Match the square panel geometry of plot_embedding() so all panels align
+      dens_xlim <- extendrange(range(cell_df$x, na.rm = TRUE), f = 0.05)
+      dens_ylim <- extendrange(range(cell_df$y, na.rm = TRUE), f = 0.05)
       panels$density <- ggplot2::ggplot() +
         ggplot2::geom_point(
           data = cell_df, ggplot2::aes(x = x, y = y),
@@ -1264,6 +1267,10 @@ plot_doublet_scores.MarchRDataset <- function(
         ggplot2::xlab(.format_axis_label(colnames(umap_cells)[1])) +
         ggplot2::ylab(.format_axis_label(colnames(umap_cells)[2])) +
         ggplot2::ggtitle("Doublet Density Overlayed") +
+        ggplot2::coord_equal(
+          ratio = diff(dens_xlim) / diff(dens_ylim),
+          xlim = dens_xlim, ylim = dens_ylim, expand = FALSE
+        ) +
         theme_archr(base_size = dot_args$base_size %||% 10,
                     legend_text_size = dot_args$legend_text_size %||% 5) +
         ggplot2::theme(
