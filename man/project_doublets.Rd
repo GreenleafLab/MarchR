@@ -16,7 +16,7 @@ project_doublets(
   umap_params = list(),
   force = FALSE,
   seed = 1,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   ...
 )

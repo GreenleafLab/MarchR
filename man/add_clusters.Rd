@@ -15,7 +15,7 @@
   max_clusters = 25L,
   prefix = "C",
   seed = 1L,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   ...
 )
@@ -33,7 +33,7 @@
   prefix = "C",
   seed = 1L,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   ...
 )

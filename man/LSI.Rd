@@ -16,7 +16,7 @@
   binarize = FALSE,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 )
 
@@ -33,11 +33,11 @@
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 )
 
-\method{project}{LSI}(x, mat, threads = 1L, ...)
+\method{project}{LSI}(x, mat, threads = get_threads(), ...)
 }
 \arguments{
 \item{x}{(IterableMatrix; \code{MarchR::MarchRDataset}, or \code{MarchR::MarchRProject}) Input to apply LSI to.

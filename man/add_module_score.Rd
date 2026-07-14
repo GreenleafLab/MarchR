@@ -15,7 +15,7 @@
   n_background = 100L,
   seed = 1L,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   ...
 )
@@ -30,7 +30,7 @@
   n_background = 100L,
   seed = 1L,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE,
   ...
 )

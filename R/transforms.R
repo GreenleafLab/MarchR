@@ -195,7 +195,7 @@ NULL
 
 #' @export
 #' @noRd
-normalize_log <- function(x, scale_factor = 1e4, threads = 1L, ...) {
+normalize_log <- function(x, scale_factor = 1e4, threads = get_threads(), ...) {
   if (rlang::is_missing(x)) {
     return(create_s3_partial())
   }
@@ -207,7 +207,7 @@ normalize_log <- function(x, scale_factor = 1e4, threads = 1L, ...) {
 normalize_log.Matrix <- function(
   x,
   scale_factor = 1e4,
-  threads = 1L
+  threads = get_threads()
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -239,7 +239,7 @@ normalize_log.MarchRDataset <- function(
   output_assay_name = character(0),
   scale_factor = 1e4,
   return_matrix = FALSE,
-  threads = 1L
+  threads = get_threads()
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -267,7 +267,7 @@ normalize_log.MarchRProject <- function(
   output_assay_name = character(0),
   scale_factor = 1e4,
   return_matrix = FALSE,
-  threads = 1L
+  threads = get_threads()
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -314,7 +314,7 @@ normalize_tfidf <- function(
   feature_means = NULL,
   scale_factor = 1e4,
   lsi_method = 2,
-  threads = 1L,
+  threads = get_threads(),
   ...
 ) {
   if (rlang::is_missing(x)) {
@@ -329,7 +329,7 @@ normalize_tfidf.Matrix <- function(
   feature_means = NULL,
   scale_factor = 1e4,
   lsi_method = 2,
-  threads = 1L
+  threads = get_threads()
 ) {
   BPCells:::assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -430,7 +430,7 @@ normalize_tfidf.MarchRDataset <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   return_matrix = FALSE,
-  threads = 1L
+  threads = get_threads()
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -460,7 +460,7 @@ normalize_tfidf.MarchRProject <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   return_matrix = FALSE,
-  threads = 1L
+  threads = get_threads()
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)

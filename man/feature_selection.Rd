@@ -17,35 +17,35 @@
   mat,
   num_feats = 25000L,
   normalize_method = NULL,
-  threads = 1L
+  threads = get_threads()
 )
 
 \method{select_features_dispersion}{default}(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = 1L
+  threads = get_threads()
 )
 
 \method{select_features_mean}{default}(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = 1L
+  threads = get_threads()
 )
 
 \method{select_features_binned_dispersion}{default}(
   mat,
   num_feats = 0.05,
   n_bins = 20,
-  threads = 1L
+  threads = get_threads()
 )
 
 select_features_top(
   mat,
   num_feats = 25000,
   filter_quantile = 0.995,
-  threads = 1L,
+  threads = get_threads(),
   ...
 )
 }

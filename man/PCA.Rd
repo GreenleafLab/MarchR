@@ -13,7 +13,7 @@
   scale_factor = 10000,
   n_features = 1000L,
   n_dimensions = 50L,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 )
 
@@ -28,11 +28,11 @@
   n_features = 1000L,
   n_dimensions = 50L,
   overwrite = FALSE,
-  threads = 1L,
+  threads = get_threads(),
   verbose = FALSE
 )
 
-\method{project}{PCA}(x, mat, threads = 1L, ...)
+\method{project}{PCA}(x, mat, threads = get_threads(), ...)
 }
 \arguments{
 \item{x}{(IterableMatrix, MarchRDataset, or MarchRProject) Input matrix or MarchR object.}

@@ -36,7 +36,7 @@ add_gene_integration_matrix(proj, ...)
   name_group = "predictedGroup",
   name_score = "predictedScore",
   genes_use = NULL,
-  threads = proj$project_attr$threads,
+  threads = get_threads(),
   seed = 1L,
   verbose = TRUE,
   overwrite = FALSE,

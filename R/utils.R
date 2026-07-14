@@ -773,3 +773,47 @@ create_small_matrix_base <- function(
   colnames(mat) <- paste0(col_name_prefix, "_", 1:ncol)
   return(mat %>% as("IterableMatrix"))
 }
+
+########################################################################
+# Global thread configuration
+########################################################################
+
+#' Set the default number of threads for MarchR functions
+#'
+#' Stores a session-global thread count that every MarchR function reads by
+#' default via \code{get_threads()}. Set it once and all downstream functions
+#' pick it up.
+#'
+#' @param threads (integer) Thread count. Default \code{floor(detectCores()/2)}.
+#' @param force (logical) Allow setting at/above \code{detectCores()-1}. Default FALSE.
+#' @return \code{NULL}
+#' @export
+set_threads <- function(threads = floor(parallel::detectCores() / 2), force = FALSE) {
+  assert_for(threads, "numeric")
+  assert_for(force, "logical")
+  n_cores <- parallel::detectCores()
+
+  if (threads >= n_cores - 1 && !force) {
+    rlang::inform(sprintf(
+      "Requested %d threads >= detectCores() - 1 (%d); capping to %d. Set force = TRUE to override.",
+      as.integer(threads), n_cores - 1, n_cores - 2
+    ))
+    threads <- n_cores - 2
+  }
+
+  threads <- max(1L, as.integer(round(threads)))
+  if (threads > 1) RNGkind("L'Ecuyer-CMRG")
+  options(MarchR.threads = threads)
+  rlang::inform(sprintf("Set default MarchR threads to %d.", threads))
+}
+
+#' Get the default number of threads for MarchR functions
+#'
+#' @return (integer) The session-global thread count, or 1 if unset.
+#' @details Reads the \code{MarchR.threads} option set by \code{set_threads()}.
+#'   Returns \code{1L} when unset.
+#' @export
+get_threads <- function() {
+  t <- getOption("MarchR.threads")
+  if (is.null(t) || !is.numeric(t) || t < 1) 1L else as.integer(t)
+}
