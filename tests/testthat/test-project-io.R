@@ -159,3 +159,53 @@ test_that("save_project aborts if a stray iterable sits in an unhandled slot", {
   path <- tempfile("saveproj")
   expect_error(save_project(proj, path = path), "cannot persist")
 })
+
+test_that("save_project persists impute_weights and load_project reopens them", {
+  proj <- create_test_project()
+
+  # Minimal on-disk weight structure mirroring add_impute_weights():
+  # one replicate, one block, an on-disk IterableMatrix in a tempfile dir.
+  m <- abs(Matrix::rsparsematrix(4, 4, 0.6))
+  diag(m) <- 1
+  blk <- write_matrix_dir(
+    as(as(m, "dgCMatrix"), "IterableMatrix"),
+    tempfile("iwblk"), compress = FALSE
+  )
+  wd <- tempfile("impute_weights_"); dir.create(wd)
+  proj$impute_weights <- list(
+    weights = list(list(blk)),
+    weight_dir = wd,
+    params = list(embedding_name = "LSI", td = 3, ka = 4, epsilon = 1)
+  )
+  before <- as.matrix(proj$impute_weights$weights[[1]][[1]])
+
+  path <- tempfile("saveproj")
+  expect_no_error(save_project(proj, path = path))
+
+  # Weight matrices copied into the project directory.
+  expect_true(dir.exists(file.path(path, "impute_weights", "rep1", "block1")))
+
+  # Serialized shell stores a relative ref, not a live iterable.
+  shell <- readRDS(file.path(path, "project.rds"))
+  ref <- shell$impute_weights$weights[[1]][[1]]
+  expect_s3_class(ref, "marchr_ondisk_ref")
+  expect_true(ref$relative)
+  expect_equal(ref$path, file.path("impute_weights", "rep1", "block1"))
+
+  # Reload reopens a functional matrix identical to the original.
+  loaded <- load_project(path)
+  reopened <- loaded$impute_weights$weights[[1]][[1]]
+  expect_s4_class(reopened, "MatrixDir")
+  expect_equal(as.matrix(reopened), before)
+  expect_equal(
+    normalizePath(loaded$impute_weights$weight_dir),
+    normalizePath(file.path(path, "impute_weights"))
+  )
+
+  # Load -> resave-in-place -> reload must not lose the weights: the reopened
+  # block already points at its target dir, so save must not delete it first.
+  resaved <- save_project(loaded, path = path, overwrite = TRUE)
+  expect_true(dir.exists(file.path(path, "impute_weights", "rep1", "block1")))
+  reloaded <- load_project(path)
+  expect_equal(as.matrix(reloaded$impute_weights$weights[[1]][[1]]), before)
+})

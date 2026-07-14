@@ -81,6 +81,24 @@ new_ondisk_ref <- function(kind, path, relative) {
   invisible(NULL)
 }
 
+# Remove block directories under <root>/impute_weights that the current save
+# did not write, plus any replicate dirs left empty as a result.
+.prune_impute_weights <- function(iw_root, kept) {
+  if (!dir.exists(iw_root)) return(invisible(NULL))
+  kept <- normalizePath(kept, mustWork = FALSE)
+  for (rep_dir in list.dirs(iw_root, recursive = FALSE, full.names = TRUE)) {
+    for (blk in list.dirs(rep_dir, recursive = FALSE, full.names = TRUE)) {
+      if (!(normalizePath(blk, mustWork = FALSE) %in% kept)) {
+        unlink(blk, recursive = TRUE)
+      }
+    }
+    if (length(list.files(rep_dir, all.files = TRUE, no.. = TRUE)) == 0) {
+      unlink(rep_dir, recursive = TRUE)
+    }
+  }
+  invisible(NULL)
+}
+
 #' Save a MarchRProject to a self-contained directory
 #'
 #' @param project (MarchRProject) Project to save.
@@ -145,6 +163,27 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
     }
   }
 
+  # Persist impute weights
+  if (!is.null(project$impute_weights) &&
+      length(project$impute_weights$weights) > 0) {
+    iw_root <- file.path(root, "impute_weights")
+    iw_kept <- character(0)
+    for (rep_i in seq_along(project$impute_weights$weights)) {
+      for (block_i in seq_along(project$impute_weights$weights[[rep_i]])) {
+        target <- file.path(iw_root, paste0("rep", rep_i), paste0("block", block_i))
+        dir.create(dirname(target), showWarnings = FALSE, recursive = TRUE)
+        res <- .persist_iterable(project$impute_weights$weights[[rep_i]][[block_i]],
+                                 "matrix", target, root, copy, overwrite)
+        project$impute_weights$weights[[rep_i]][[block_i]] <- res$handle
+        shell$impute_weights$weights[[rep_i]][[block_i]] <- res$ref
+        iw_kept <- c(iw_kept, normalizePath(target, mustWork = FALSE))
+      }
+    }
+    if (had_prior_save) .prune_impute_weights(iw_root, iw_kept)
+    shell$impute_weights$weight_dir <- "impute_weights"
+    project$impute_weights$weight_dir <- iw_root
+  }
+
   if (.has_iterable(shell)) {
     rlang::abort(paste(
       "The project holds a BPCells matrix/fragment outside the datasets'",
@@ -203,6 +242,18 @@ load_project <- function(path) {
       if (!dir.exists(dir)) { missing <- c(missing, dir); next }
       shell$datasets[[ds_name]]$fragments[[frag_name]] <- open_fragments_dir(dir)
     }
+  }
+
+  if (!is.null(shell$impute_weights) &&
+      length(shell$impute_weights$weights) > 0) {
+    for (rep_i in seq_along(shell$impute_weights$weights)) {
+      for (block_i in seq_along(shell$impute_weights$weights[[rep_i]])) {
+        dir <- resolve(shell$impute_weights$weights[[rep_i]][[block_i]])
+        if (!dir.exists(dir)) { missing <- c(missing, dir); next }
+        shell$impute_weights$weights[[rep_i]][[block_i]] <- open_matrix_dir(dir)
+      }
+    }
+    shell$impute_weights$weight_dir <- file.path(root, "impute_weights")
   }
 
   if (length(missing) > 0) {
