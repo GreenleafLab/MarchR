@@ -444,6 +444,41 @@ test_that("PCA works", {
   expect_equal(pca_res, pca_res_proj, tolerance = 1e-7)
 })
 
+test_that("PCA training normalization divides by standard deviation", {
+  set.seed(12345)
+  mat <- matrix(runif(240), nrow = 10) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat) <- paste0("feat", seq_len(nrow(mat)))
+  colnames(mat) <- paste0("cell", seq_len(ncol(mat)))
+
+  n_dimensions <- 5
+  # Select all features so the normalized matrix PCA operates on can be
+  # reproduced exactly and the comparison does not depend on selection.
+  pca_res <- PCA(
+    mat,
+    n_dimensions = n_dimensions,
+    n_features = nrow(mat)
+  )$cell_embeddings
+
+  # Reference pipeline using an explicit z-score (divide by SD, not variance).
+  x_norm <- normalize_log(mat, scale_factor = 1e4)
+  stats <- BPCells::matrix_stats(x_norm, row_stats = "variance")
+  means <- stats$row_stats["mean", ]
+  sds <- sqrt(stats$row_stats["variance", ])
+  sds[sds == 0] <- 1
+  z <- (x_norm - means) / sds
+  svd_ref <- BPCells::svds(z, k = n_dimensions)
+  ref_embeddings <- multiply_cols(svd_ref$v, svd_ref$d)
+
+  # SVD column signs are arbitrary; the Gram matrix is sign-flip invariant.
+  expect_equal(
+    unname(pca_res %*% t(pca_res)),
+    unname(ref_embeddings %*% t(ref_embeddings)),
+    tolerance = 1e-6
+  )
+})
+
 test_that("PCA parameter limiting works", {
   set.seed(12345)
   # Create small matrix to test parameter limiting

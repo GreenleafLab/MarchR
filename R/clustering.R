@@ -104,10 +104,15 @@ add_clusters.default <- function(
       }
       all_outlier_idx <- which(clusters %in% small_clusts)
       non_outlier_idx <- which(!clusters %in% small_clusts)
-      knn_res <- knn_method(
+      outlier_knn_method <- partial_apply(
+        knn_method,
+        k = min(10L, length(non_outlier_idx)),
+        .overwrite = TRUE,
+        .missing_args_error = FALSE
+      )
+      knn_res <- outlier_knn_method(
         data = x[non_outlier_idx, , drop = FALSE],
-        query = x[all_outlier_idx, , drop = FALSE],
-        k = min(10L, length(non_outlier_idx))
+        query = x[all_outlier_idx, , drop = FALSE]
       )
       for (j in seq_along(all_outlier_idx)) {
         neighbor_clusters <- clusters[non_outlier_idx[knn_res$idx[j, ]]]
