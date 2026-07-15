@@ -1144,8 +1144,7 @@ plot_markers.MarkerResult <- function(
   p <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, color = color)) +
     ggplot2::geom_point(size = size) +
     ggplot2::scale_color_manual(values = pal, name = NULL) +
-    ggplot2::labs(x = d$xlab, y = d$ylab,
-                  title = sprintf("%s\n%s", group, d$title)) +
+    ggplot2::labs(x = d$xlab, y = d$ylab, title = d$title) +
     theme_archr(aspect_ratio = 1)
 
   if (plot_as == "ma") {

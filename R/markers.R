@@ -222,7 +222,14 @@ add_marker_features.default <- function(
     )
 
     sub_result <- BPCells::marker_features(mat[, all_cells], sub_groups, method = method)
-    sub_result[sub_result$foreground == grp, ]
+    sub_result <- sub_result[sub_result$foreground == grp, ]
+
+    # Foreground and background hold equal cell counts (n) from the paired bias
+    # matching, so the ArchR-equivalent fold change uses a 1/n mean-scale offset.
+    sub_result$log2_fc <- .archr_log2fc(
+      sub_result$foreground_mean, sub_result$background_mean, length(fg_cells)
+    )
+    sub_result
   })
 
   result <- dplyr::bind_rows(results)
@@ -487,15 +494,35 @@ add_marker_features.MarchRProject <- function(
   return(groups)
 }
 
-#' Add adjusted p-values and log2 fold change to marker results
+#' ArchR-equivalent log2 fold change from per-cell group means
+#'
+#' ArchR computes log2((rowSums(mat1) + 1) / (rowSums(mat2) + 1)) with the
+#' foreground and background holding equal cell counts (n). Summed counts equal
+#' the per-cell mean times n, so this reconstructs the same statistic; the
+#' effective pseudocount on the mean scale is 1/n.
+#' @keywords internal
+#' @noRd
+.archr_log2fc <- function(foreground_mean, background_mean, n) {
+  log2((foreground_mean * n + 1) / (background_mean * n + 1))
+}
+
+#' Add adjusted p-values and (when absent) log2 fold change to marker results
+#'
+#' Leaves an existing \code{log2_fc} column untouched so callers that already
+#' computed an ArchR-equivalent fold change are not overwritten. Falls back to a
+#' small mean-scale pseudocount only when no fold change is present.
 #' @keywords internal
 #' @noRd
 .annotate_markers <- function(result, p_adjust_method = "BH") {
-  result %>%
-    dplyr::mutate(
-      p_val_adj = stats::p.adjust(p_val_raw, method = p_adjust_method),
-      log2_fc = log2((foreground_mean + 1e-4) / (background_mean + 1e-4))
+  result <- dplyr::mutate(
+    result, p_val_adj = stats::p.adjust(p_val_raw, method = p_adjust_method)
+  )
+  if (!"log2_fc" %in% names(result)) {
+    result <- dplyr::mutate(
+      result, log2_fc = log2((foreground_mean + 1e-4) / (background_mean + 1e-4))
     )
+  }
+  result
 }
 
 ########################################################################
@@ -671,7 +698,8 @@ get_marker_features <- function(proj, assay_name = character(0)) {
   n_up <- sum(color == "Up-Regulated")
   n_dn <- sum(color == "Down-Regulated")
   title <- sprintf(
-    "Number of features = %s\nUp-Regulated = %s (%s%%)\nDown-Regulated = %s (%s%%)",
+    paste0("Number of features = %s\nNumber Up-Regulated = %s (%s Percent)\n",
+           "Number Down-Regulated = %s (%s Percent)"),
     nrow(g), n_up, round(100 * n_up / nrow(g), 2), n_dn, round(100 * n_dn / nrow(g), 2)
   )
 

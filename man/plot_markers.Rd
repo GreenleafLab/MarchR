@@ -60,7 +60,7 @@ Visualizes differential accessibility/expression results for a single
 cell group as an MA plot, a Volcano plot, or a mean-difference Volcano.
 }
 \details{
-\strong{ArchR correspondence}: Corresponds to ArchR's \code{plotMarkers()}.
+Corresponds to ArchR's \code{plotMarkers()}.
 The MA x-axis is \code{log2((foreground_mean + background_mean)/2 + 1)} and
 both the MA y-axis and the Volcano x-axis are clipped to a symmetric,
 outlier-robust range \code{+/- max(quantile(abs(log2_fc), 0.999), 4) * 1.05}.
