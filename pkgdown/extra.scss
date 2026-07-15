@@ -1,0 +1,48 @@
+// Code styling: clean neutral "light gray box" look (NumPy-style), replacing
+// gruvbox's yellow/colored syntax highlighting with calm, readable tones.
+
+// Code blocks: light gray box in light mode, muted dark box in dark mode.
+div.sourceCode,
+pre {
+  background-color: #f6f8fa;
+  border-radius: 0.375rem;
+}
+
+[data-bs-theme="dark"] div.sourceCode,
+[data-bs-theme="dark"] pre {
+  background-color: #161b22;
+}
+
+// Inline code: light gray pill with neutral text (matches NumPy inline code).
+:not(pre) > code {
+  color: #1f2328;
+  background-color: #eff1f3;
+  border-radius: 0.25rem;
+  padding: 0.12em 0.35em;
+}
+
+[data-bs-theme="dark"] :not(pre) > code {
+  color: #e6edf3;
+  background-color: rgba(255, 255, 255, 0.10);
+}
+
+// Flatten syntax highlighting to neutral text so nothing renders yellow.
+// !important is needed to beat gruvbox's per-token class selectors
+// (e.g. `code span.at`), which outrank an element-only selector.
+// Comments stay a muted gray so code is still easy to scan.
+pre code span {
+  color: #24292f !important;
+}
+pre code span.co,
+pre code span.cn {
+  color: #6e7781 !important;
+  font-style: italic;
+}
+
+[data-bs-theme="dark"] pre code span {
+  color: #c9d1d9 !important;
+}
+[data-bs-theme="dark"] pre code span.co,
+[data-bs-theme="dark"] pre code span.cn {
+  color: #8b949e !important;
+}

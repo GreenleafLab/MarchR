@@ -12,8 +12,7 @@ set_threads(threads = floor(parallel::detectCores()/2), force = FALSE)
 \item{force}{(logical) Allow setting at/above \code{detectCores()-1}. Default FALSE.}
 }
 \value{
-\code{NULL}, invisibly. Called for the side effect of setting the
-\code{MarchR.threads} option; read the value back with \code{get_threads()}.
+\code{NULL}
 }
 \description{
 Stores a session-global thread count that every MarchR function reads by

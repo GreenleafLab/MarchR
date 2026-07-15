@@ -17,6 +17,7 @@ plot_trajectory_heatmap(
   label_markers = NULL,
   label_top = 50L,
   label_rows = FALSE,
+  legend_direction = "vertical",
   row_order = NULL,
   use_seqnames = NULL,
   return_matrix = FALSE
@@ -47,6 +48,8 @@ plot_trajectory_heatmap(
 
 \item{label_rows}{(logical) Show all row names. Default FALSE.}
 
+\item{legend_direction}{(character) Legend orientation, "vertical" or "horizontal". Default "vertical".}
+
 \item{row_order}{(vector/NULL) Explicit row order; overrides peak ordering. Default NULL.}
 
 \item{use_seqnames}{(character/NULL) Subset rows by \code{rowData$seqnames}. Default NULL.}
@@ -61,5 +64,6 @@ Heatmap of feature dynamics across a trajectory
 }
 \details{
 Ports ArchR's \code{plotTrajectoryHeatmap}. Rows are ordered by the position of
-their maximum along pseudotime (\code{which.max}), not by clustering.
+their maximum along pseudotime (\code{which.max}), not by clustering. A horizontal legend
+pairs with \code{ComplexHeatmap::draw(heatmap_legend_side = "bottom")}.
 }

@@ -13,12 +13,78 @@ vignette: >
 ---
 
 ```{r setup, include=FALSE}
-knitr::opts_chunk$set(collapse = TRUE)
+knitr::opts_chunk$set(collapse = FALSE)
+
+# Collect each chunk's printed output, messages, and warnings into a single
+# collapsible "Output" box rendered after the code, keeping code and logs
+# visually separate.
+local({
+  buf <- new.env(parent = emptyenv())
+  buf$txt <- character(0)
+  collect <- function(x, options) {
+    buf$txt <- c(buf$txt, x)
+    ""
+  }
+  esc <- function(x) {
+    x <- gsub("&", "&amp;", x, fixed = TRUE)
+    x <- gsub("<", "&lt;", x, fixed = TRUE)
+    gsub(">", "&gt;", x, fixed = TRUE)
+  }
+  default_chunk <- knitr::knit_hooks$get("chunk")
+  knitr::knit_hooks$set(
+    output = collect,
+    message = collect,
+    warning = collect,
+    chunk = function(x, options) {
+      out <- default_chunk(x, options)
+      if (length(buf$txt)) {
+        body <- esc(paste(buf$txt, collapse = ""))
+        buf$txt <- character(0)
+        out <- paste0(
+          out, "\n\n```{=html}\n",
+          "<details class=\"marchr-log\"><summary>Output</summary>",
+          "<pre class=\"marchr-log-body\"><code>", body, "</code></pre></details>\n",
+          "```\n\n"
+        )
+      }
+      out
+    }
+  )
+})
+```
+
+```{css, echo=FALSE}
+details.marchr-log {
+  background-color: #eef4fb;
+  border: 1px solid #cfe0f3;
+  border-left: 4px solid #4f88c6;
+  border-radius: 4px;
+  margin: 0.5em 0 1em 0;
+  padding: 0.4em 0.8em;
+}
+details.marchr-log > summary {
+  cursor: pointer;
+  color: #2c5c8f;
+  font-weight: 600;
+  font-size: 0.85em;
+  list-style: none;
+}
+details.marchr-log > summary::-webkit-details-marker { display: none; }
+details.marchr-log > summary::before { content: "\25B6  "; }
+details.marchr-log[open] > summary::before { content: "\25BC  "; }
+details.marchr-log .marchr-log-body {
+  background: transparent;
+  border: none;
+  margin: 0.4em 0 0 0;
+  padding: 0;
+  font-size: 0.85em;
+  white-space: pre-wrap;
+}
 ```
 
 ## Introduction
 
-This vignette reproduces the [ArchR "Hematopoiesis" tutorial](https://www.archrproject.com/articles/Articles/tutorial.html)
+This vignette builds upon the [ArchR "Hematopoiesis" Tutorial](https://www.archrproject.com/articles/Articles/tutorial.html)
 workflow using MarchR, with some slight additions. The dataset contains three scATAC-seq fragment files (bone marrow, CD34+-sorted bone marrow, and PBMC).
 **Importantly, this tutorial assumes that you are running MarchR locally.**
 
@@ -37,7 +103,7 @@ library(patchwork)
 function reads by default.
 
 ```{r}
-set_threads(6)
+set_threads(1)
 ```
 
 Optional packages used below (`uwot`, `RcppHNSW`, `irlba`, `Seurat`,
@@ -59,7 +125,7 @@ project_dir <- file.path(out_dir, "marchr_project")
 dir.create(project_dir, showWarnings = FALSE)
 ```
 
-## Download and convert the Hematopoiesis fragment files
+## Download and Convert Fragments
 
 The three samples are hosted as the same fragment files ArchR's
 `getTutorialData("Hematopoiesis")` downloads.
@@ -97,7 +163,7 @@ frag_list <- lapply(names(input_files), function(sample_name) {
 names(frag_list) <- names(input_files)
 ```
 
-## Initialize a MarchR project
+## Initialize a MarchRProject
 
 Each sample becomes its own `MarchRDataset` within one `MarchRProject`, all backed
 by the same on-disk project directory.
@@ -116,7 +182,7 @@ for (sample_name in names(input_files)) {
 proj
 ```
 
-## Genome annotations
+## Genome Annotations
 
 The ArchR tutorial fragments are aligned to hg19.
 **Note that the built-in GENCODE hg19 annotation set differs from the one used in ArchR and does not include exons.**
@@ -144,7 +210,7 @@ proj <- set_chrom_sizes(proj, genome = "hg19", dir_name = ref_dir)
 proj <- set_genome_sequence(proj, genome = "hg19")
 ```
 
-## Quality control
+## Quality Control
 
 Filter cells with `qc_fragments()` using the ArchR tutorial's thresholds
 (`minFrags = 1000`, `minTSS = 4`).
@@ -183,7 +249,7 @@ Plot normalized Tn5 insertion signal around the TSS, aggregated per sample.
 plot_tss_profile(proj)
 ```
 
-## Tile matrix and gene score matrix
+## Tile Matrix and Gene Score Matrix
 
 Build a genome-wide 500bp tile matrix and a gene score matrix across all three datasets.
 
@@ -208,7 +274,7 @@ consistent set of cells; it needs at least one matrix built first.
 proj <- align_cells(proj)
 ```
 
-## Doublet scoring and filtering
+## Doublet Scoring and Filtering
 
 `add_doublet_scores()` simulates synthetic doublets and scores each real
 cell by its local doublet enrichment, matching ArchR's `addDoubletScores()`
@@ -275,12 +341,12 @@ proj <- add_clusters(
   col_name = "atac_clusters",
   overwrite = TRUE,
   verbose = TRUE,
-  cluster_graph_method = cluster_graph_seurat(resolution = 0.7),
+  cluster_graph_method = cluster_graph_seurat(resolution = 0.8),
   knn_method = knn_annoy(k = 20)
 )
 ```
 
-## UMAP embedding
+## UMAP Embedding
 
 ```{r}
 proj <- add_umap(
@@ -299,7 +365,7 @@ plot_embedding(proj, col_name = "atac_clusters", title = "UMAP - Clusters") +
   plot_embedding(proj, col_name = "dataset_name", title = "UMAP - Samples")
 ```
 
-## Marker genes
+## Marker Genes
 
 ```{r}
 proj <- add_marker_features(
@@ -334,7 +400,7 @@ ComplexHeatmap::draw(ht, heatmap_legend_side = "bot")
 ## Imputation with MAGIC
 
 Raw gene scores are noisy at the single-cell level. `add_impute_weights()`
-computes MAGIC diffusion weights from the LSI embedding; `plot_gene_scores(impute = TRUE)`
+computes [MAGIC](https://github.com/krishnaswamylab/MAGIC) diffusion weights from the LSI embedding; `plot_gene_scores(impute = TRUE)`
 applies them on the fly.
 
 ```{r}
@@ -369,10 +435,9 @@ p_imputed <- plot_gene_scores(
 wrap_plots(p_imputed) + plot_layout(guides = "collect")
 ```
 
-## Genome browser tracks
+## Genome Browser Tracks
 
-Before peaks exist, browser tracks show per-group pseudobulk coverage plus
-the gene model, matching ArchR's pre-peak-calling tutorial output.
+Browser tracks show per-group pseudobulk coverage plus the gene model.
 
 ```{r}
 plot_marker_track <- function(gene) {
@@ -399,7 +464,7 @@ plot_marker_track <- function(gene) {
 print(plot_marker_track("CD14"))
 ```
 
-## Save the project
+## Project Saving
 
 `save_project()` writes a self-contained copy of the MarchRProject so
 you can run `load_project()` and load your project into a fresh R session.

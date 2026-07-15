@@ -423,7 +423,8 @@ get_trajectory.MarchRProject <- function(proj, name = "trajectory",
 # (trajectory rows are pre-ordered by peak position).
 # @noRd
 .build_trajectory_heatmap <- function(mat, pal, limits, label_idx, column_labels,
-                                      column_pal, name, label_rows = FALSE) {
+                                      column_pal, name, label_rows = FALSE,
+                                      legend_direction = "vertical") {
   col_fun <- circlize::colorRamp2(
     seq(min(limits), max(limits), length.out = length(pal)), pal
   )
@@ -439,7 +440,8 @@ get_trajectory.MarchRProject <- function(proj, name = "trajectory",
   if (!is.null(column_labels)) {
     top_anno <- ComplexHeatmap::HeatmapAnnotation(
       label = column_labels,
-      col = list(label = column_pal), show_legend = TRUE
+      col = list(label = column_pal), show_legend = TRUE,
+      annotation_legend_param = list(direction = legend_direction)
     )
   }
   ComplexHeatmap::Heatmap(
@@ -447,7 +449,8 @@ get_trajectory.MarchRProject <- function(proj, name = "trajectory",
     cluster_rows = FALSE, cluster_columns = FALSE,
     show_row_names = label_rows, show_column_names = FALSE,
     right_annotation = right_anno, top_annotation = top_anno,
-    use_raster = TRUE
+    use_raster = TRUE,
+    heatmap_legend_param = list(direction = legend_direction)
   )
 }
 
@@ -465,24 +468,28 @@ get_trajectory.MarchRProject <- function(proj, name = "trajectory",
 #' @param label_markers (character/NULL) Rownames to label. Default NULL.
 #' @param label_top (integer) Label the top-variance N rows. Default 50.
 #' @param label_rows (logical) Show all row names. Default FALSE.
+#' @param legend_direction (character) Legend orientation, "vertical" or "horizontal". Default "vertical".
 #' @param row_order (vector/NULL) Explicit row order; overrides peak ordering. Default NULL.
 #' @param use_seqnames (character/NULL) Subset rows by `rowData$seqnames`. Default NULL.
 #' @param return_matrix (logical) Return the ordered plotted matrix, not the heatmap. Default FALSE.
 #' @return A `ComplexHeatmap::Heatmap`, or the ordered matrix if `return_matrix = TRUE`.
 #' @details Ports ArchR's `plotTrajectoryHeatmap`. Rows are ordered by the position of
-#'   their maximum along pseudotime (`which.max`), not by clustering.
+#'   their maximum along pseudotime (`which.max`), not by clustering. A horizontal legend
+#'   pairs with `ComplexHeatmap::draw(heatmap_legend_side = "bottom")`.
 #' @export
 plot_trajectory_heatmap <- function(se_trajectory, var_cutoff = 0.9, max_features = 25000L,
                                     scale_rows = TRUE, limits = c(-1.5, 1.5),
                                     grep_exclude = NULL, pal = NULL,
                                     color_columns = FALSE, column_pal = NULL,
                                     label_markers = NULL, label_top = 50L,
-                                    label_rows = FALSE, row_order = NULL,
+                                    label_rows = FALSE, legend_direction = "vertical",
+                                    row_order = NULL,
                                     use_seqnames = NULL, return_matrix = FALSE) {
   if (!requireNamespace("SummarizedExperiment", quietly = TRUE)) {
     rlang::abort("Package 'SummarizedExperiment' is required for plot_trajectory_heatmap().")
   }
   assert_for(se_trajectory, "SummarizedExperiment")
+  legend_direction <- match.arg(legend_direction, c("vertical", "horizontal"))
 
   if (!is.null(use_seqnames)) {
     sn <- as.character(SummarizedExperiment::rowData(se_trajectory)$seqnames)
@@ -585,7 +592,8 @@ plot_trajectory_heatmap <- function(se_trajectory, var_cutoff = 0.9, max_feature
   .build_trajectory_heatmap(
     mat = mat, pal = pal_cols, limits = if (scale_rows) limits else range(mat),
     label_idx = label_idx, column_labels = column_labels,
-    column_pal = column_pal_map, name = heatmap_name, label_rows = label_rows
+    column_pal = column_pal_map, name = heatmap_name, label_rows = label_rows,
+    legend_direction = legend_direction
   )
 }
 

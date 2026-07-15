@@ -5,6 +5,8 @@ template:
   theme: gruvbox-light
   theme-dark: gruvbox-dark
   math-rendering: mathjax
+  bslib:
+    navbar-bg: "#282828"
   includes:
     in_header: |
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.css" integrity="sha384-Htz9HMhiwV8GuQ28Xr9pEs1B4qJiYu/nYLLwlDklR53QibDfmQzi7rYxXhMH/5/u" crossorigin="anonymous">
@@ -51,6 +53,19 @@ template:
           });
         });
       </script>
+navbar:
+  structure:
+    left: [reference, tutorials]
+    right: [search, github, lightswitch]
+  components:
+    tutorials:
+      text: Tutorials
+      menu:
+      - text: Hematopoiesis
+        href: articles/marchr_hematopoiesis.html
+      # Re-enable once the advanced tutorial is built:
+      # - text: "Hematopoiesis: advanced features"
+      #   href: articles/marchr_hematopoiesis_advanced.html
 repo:
   url:
     home: https://github.com/GreenleafLab/MarchR
@@ -66,12 +81,13 @@ reference:
 - subtitle: Package Overview
   contents:
   - MarchR
-  - anRpackage-package
 - subtitle: Project & Dataset Management
   contents:
   - create_example_project
   - insert_dataset
   - select_dataset
+  - load_project
+  - save_project
 - subtitle: Matrix Operations
   contents:
   - add_matrix
@@ -79,7 +95,6 @@ reference:
   - get_assay_names
   - get_feature_names
   - get_values
-  - zero_fill_matrix
 - subtitle: Fragment Operations
   contents: 
   - add_fragments
@@ -95,13 +110,14 @@ reference:
   - get_fragment_qc
   - run_matrix_qc
   - run_fragment_qc
-  - rcpp_hello_world
 - subtitle: Normalizations
   contents:
+  - normalize
   - normalize_log
   - normalize_tfidf
 - subtitle: Feature Selection
   contents:
+  - feature_selection
   - select_features_variance
   - select_features_dispersion
   - select_features_mean
@@ -117,6 +133,7 @@ reference:
 - subtitle: Integration
   contents:
   - run_harmony
+  - add_gene_integration_matrix
 - subtitle: Genome & Annotations
   contents:
   - set_gene_annotations
@@ -125,6 +142,7 @@ reference:
   - get_gene_annotations
   - get_blacklist
   - get_chrom_sizes
+  - set_genome_sequence
 - subtitle: Cell & Feature Metadata
   contents:
   - add_cell_metadata
@@ -139,7 +157,6 @@ reference:
   - subset_assays
   - subset_project.MarchRDataset
   - subset_project.MarchRProject
-  - subset_MarchR
   - align_cells
   - align_assays
   - validate_cell_alignment
@@ -150,9 +167,93 @@ reference:
   - plot_tss_scatter
   - plot_tss_profile
   - plot_fragment_length
+- subtitle: Clustering
+  contents:
+  - add_clusters
+- subtitle: Embeddings
+  contents:
+  - add_umap
+  - add_tsne
+  - plot_embedding
+- subtitle: Gene Scores & Modules
+  contents:
+  - add_gene_score_matrix
+  - plot_gene_scores
+  - add_module_score
+- subtitle: Peak Calling & Coverage
+  contents:
+  - add_group_coverages
+  - get_group_coverages
+  - add_reproducible_peak_set
+  - add_peak_matrix
+  - add_peak_gc
+  - get_peak_set
+- subtitle: Peak & Motif Annotations
+  contents:
+  - add_peak_annotations
+  - get_peak_annotation
+  - add_motif_annotations
+  - peak_annotation_enrichment
+  - custom_enrichment
+  - get_matches
+  - get_positions
+- subtitle: Motif Deviations
+  contents:
+  - add_deviations_matrix
+  - add_background_peaks
+  - get_background_peaks
+  - get_var_deviations
+  - plot_var_deviations
+  - add_kmer_bias
+  - get_kmer_bias
+- subtitle: Doublet Detection
+  contents:
+  - add_doublet_scores
+  - score_doublets
+  - simulate_doublets
+  - project_doublets
+  - filter_doublets
+  - plot_doublet_scores
+  - add_doublet_umap
+  - get_doublet_umap
+  - remove_doublet_umap
+- subtitle: Marker Features
+  contents:
+  - get_marker_features
+  - add_marker_features
+  - MarkerResult
+  - plot_marker_heatmap
+- subtitle: Imputation
+  contents:
+  - add_impute_weights
+  - get_impute_weights
+  - impute_matrix
+- subtitle: Footprinting
+  contents:
+  - get_footprints
+  - plot_footprints
+- subtitle: Genome Browser
+  contents:
+  - plot_browser_track
+- subtitle: Enrichment Visualization
+  contents:
+  - plot_enrichment_heatmap
+- subtitle: Palettes & Themes
+  contents:
+  - palette_continuous
+  - palette_discrete
+  - theme_archr
+- subtitle: Parallelization
+  contents:
+  - get_threads
+  - set_threads
 - subtitle: Trajectory Analysis
   contents:
   - add_trajectory
   - get_trajectory
   - plot_trajectory
   - plot_trajectory_heatmap
+- subtitle: Utilities
+  contents:
+  - strip_cell_prefix
+  - gene_region

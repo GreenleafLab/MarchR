@@ -455,6 +455,7 @@ subset_project.MarchRProject <- function(
 #' @param by_dataset (logical) For project methods, subset by dataset (`TRUE`) or
 #'   by cell names (`FALSE`). Ignored for dataset methods.
 #' @param ... Additional arguments passed to `subset_project()`.
+#' @keywords internal
 #' @name subset_MarchR
 NULL
 

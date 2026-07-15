@@ -5,28 +5,8 @@
 MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of [BPCells](https://github.com/bnprks/BPCells).  It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.
 
 ### Features
-*TODO: I will make this into a diagram soon...*
 
-- **Disk-backed storage**: Handle datasets larger than memory using BPCells' on-disk matrix and fragment backends
-- **Multi-assay support**: Integrate gene expression, ATAC-seq, and other omics data within a unified project
-- **Project persistence**: Save and load self-contained, disk-backed projects
-- **Quality control**: Per-cell QC for matrices (read depth, feature prevalence) and fragments (TSS enrichment, fragment size)
-- **Doublet detection**: Simulation-based doublet scoring with filtering
-- **Dimensionality reduction**: LSI, Iterative LSI, and PCA with projection support for new data
-- **Batch correction**: Harmony integration for multi-sample experiments
-- **Clustering**: Graph-based clustering with outlier reassignment and cluster merging
-- **Embeddings**: UMAP and t-SNE for single-cell visualization
-- **Gene scores**: Gene activity and tile matrices computed from ATAC fragments
-- **Marker detection**: Differential marker testing with bias-matched background selection
-- **Imputation**: MAGIC diffusion-based imputation for smoothing sparse signals
-- **scRNA integration**: Align scATAC gene scores to an scRNA reference for cross-modality label and expression transfer
-- **Module scores**: Gene-set signature scoring across cells
-- **Pseudobulk replicates**: Group coverages for reproducible, replicate-aware downstream analysis
-- **Peak calling**: Pseudobulk reproducible peak sets with MACS2 integration
-- **Motif and feature enrichment**: Hypergeometric enrichment of motifs and peak annotations in marker peaks, with bias-matched backgrounds
-- **ChromVAR deviations**: Per-cell TF motif accessibility deviations with variable-deviation ranking
-- **Footprinting**: Tn5 bias-corrected TF footprinting
-- **Visualization**: Embedding plots, marker heatmaps, genome browser tracks, TSS profiles, enrichment heatmaps, and ArchR-style themes
+![MarchR features and workflow diagram](man/figures/MarchR_Diagram.svg)
 
 ### Installation
 

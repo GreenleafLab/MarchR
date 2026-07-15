@@ -54,3 +54,4 @@ matrix values.
 matrix values (or a list of matrices when \code{by_dataset = TRUE}).
 
 }}
+\keyword{internal}
