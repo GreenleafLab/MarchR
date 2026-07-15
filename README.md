@@ -134,6 +134,6 @@ MarchR is built around three main classes:
 If you use MarchR in your research, please cite:
 
 ```
-Abdi, I. (2025). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.
+Liu E, Abdi I. (2026). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.
 R package version 0.0.1. https://github.com/GreenleafLab/MarchR
 ```
