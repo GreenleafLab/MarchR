@@ -362,3 +362,29 @@ test_that("plot_tss_scatter validates input columns", {
   bad_df <- data.frame(a = 1, b = 2)
   expect_error(plot_tss_scatter(bad_df), "nFrags")
 })
+
+########################################################################
+# plot_markers tests
+########################################################################
+
+test_that("plot_markers title uses ArchR's exact wording without a group prefix", {
+  res <- tibble::tibble(
+    foreground = "A", background = NA_character_, feature = paste0("p", 1:4),
+    p_val_raw = c(1e-30, 1e-3, 0.5, 0.9),
+    foreground_mean = c(10, 0.001, 1, 5), background_mean = c(0.001, 10, 1, 0.2),
+    p_val_adj = c(1e-28, 5e-3, 0.6, 1e-6), log2_fc = c(4, -4, 0, 3)
+  )
+  mr <- MarkerResult(results = res, matrix = NULL, groups = NULL,
+                     params = list(assay_name = "PeakMatrix"))
+  p <- plot_markers(mr, group = "A", plot_as = "volcano",
+                    fdr_cutoff = 0.1, log2_fc_cutoff = 1)
+  expect_s3_class(p, "gg")
+  expect_equal(
+    p$labels$title,
+    paste0(
+      "Number of features = 4\n",
+      "Number Up-Regulated = 2 (50 Percent)\n",
+      "Number Down-Regulated = 1 (25 Percent)"
+    )
+  )
+})

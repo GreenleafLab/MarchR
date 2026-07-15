@@ -256,6 +256,62 @@ test_that(".annotate_markers adds p_val_adj and log2_fc with pseudocount", {
   expect_true(result$log2_fc[4] > 10)
 })
 
+test_that(".archr_log2fc matches ArchR sum-based fold change with offset 1", {
+  fg <- c(1.0, 0.001, 0.5)
+  bg <- c(0.001, 1.0, 0.5)
+  n <- 100L
+  # ArchR: log2((rowSums(mat1) + 1)/(rowSums(mat2) + 1)) with n1 == n2 == n,
+  # and rowSums = per-cell mean * n
+  expect_equal(
+    MarchR:::.archr_log2fc(fg, bg, n),
+    log2((fg * n + 1) / (bg * n + 1))
+  )
+})
+
+test_that(".archr_log2fc dampens near-zero-background peaks relative to a tiny offset", {
+  # A peak present in foreground, absent in background. The 1/n effective
+  # offset (n = 394) must be far less extreme than a 1e-4 mean offset.
+  fg <- 1.0
+  bg <- 0.0
+  n <- 394L
+  archr <- MarchR:::.archr_log2fc(fg, bg, n)
+  naive <- log2((fg + 1e-4) / (bg + 1e-4))
+  expect_lt(archr, naive)
+  expect_lt(archr, 10)   # ArchR-scale, not the runaway +13 of the 1e-4 offset
+})
+
+test_that(".build_marker_plot_data title matches ArchR's exact wording", {
+  res <- tibble::tibble(
+    foreground = "A", background = NA_character_, feature = paste0("p", 1:4),
+    p_val_raw = c(1e-30, 1e-3, 0.5, 0.9),
+    foreground_mean = c(10, 0.001, 1, 5), background_mean = c(0.001, 10, 1, 0.2),
+    p_val_adj = c(1e-28, 5e-3, 0.6, 1e-6), log2_fc = c(4, -4, 0, 3)
+  )
+  # Up = p1, p4 (2 = 50%); Down = p2 (1 = 25%); p3 fails cutoffs
+  d <- MarchR:::.build_marker_plot_data(
+    res, group = "A", plot_as = "volcano", fdr_cutoff = 0.1, log2_fc_cutoff = 1
+  )
+  expect_equal(
+    d$title,
+    paste0(
+      "Number of features = 4\n",
+      "Number Up-Regulated = 2 (50 Percent)\n",
+      "Number Down-Regulated = 1 (25 Percent)"
+    )
+  )
+})
+
+test_that(".annotate_markers does not overwrite an existing log2_fc column", {
+  res <- tibble::tibble(
+    foreground = "A", background = NA_character_, feature = c("G1", "G2"),
+    p_val_raw = c(0.01, 0.2), foreground_mean = c(2, 0.5),
+    background_mean = c(1, 1), log2_fc = c(42, -42)
+  )
+  out <- MarchR:::.annotate_markers(res, "BH")
+  expect_equal(out$log2_fc, c(42, -42))
+  expect_true("p_val_adj" %in% colnames(out))
+})
+
 
 ########################################################################
 # MarkerResult class tests
