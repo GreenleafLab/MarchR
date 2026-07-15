@@ -21,3 +21,4 @@ If there are cells in \code{all_cells} that are not in \code{mat}, they will be 
 \description{
 Zero fill a matrix to have all cells in \code{all_cells}, including ordering.
 }
+\keyword{internal}

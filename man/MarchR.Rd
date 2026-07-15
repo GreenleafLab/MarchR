@@ -9,7 +9,12 @@
 Multi-Assay Multi-Dataset Disk-Backed Analysis.
 }
 \author{
-\strong{Maintainer}: Immanuel Abdi \email{iabdi@stanford.edu}
+\strong{Maintainer}: Eric Liu \email{erliu1@stanford.edu}
+
+Authors:
+\itemize{
+  \item Immanuel Abdi \email{iabdi@stanford.edu}
+}
 
 Other contributors:
 \itemize{
