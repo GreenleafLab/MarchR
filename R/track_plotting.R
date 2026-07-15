@@ -122,6 +122,9 @@ gene_region <- function(transcripts, gene_symbol,
 #'   (e.g. correlation) to color arcs by. \code{NULL} (default) disables coloring.
 #' @param loop_track_label (character) Y-axis label for the loop track. Default
 #'   \code{"Links"}.
+#' @param loop_within_region (logical) Keep only loops with both anchors inside
+#'   the region (ArchR behavior). When FALSE, loops with one anchor in the region
+#'   are drawn truncated. Default \code{TRUE}.
 #' @param features (GRanges, data.frame, or NULL) Peak intervals for the
 #'   \code{"peaks"} track. \code{NULL} (default) uses the project's stored
 #'   peak set via \code{get_peak_set()}.
@@ -202,6 +205,7 @@ plot_browser_track <- function(
   loops = NULL,
   loop_color_by = NULL,
   loop_track_label = "Links",
+  loop_within_region = TRUE,
   features = NULL,
   upstream = 5e4,
   downstream = 5e4,
@@ -326,9 +330,34 @@ plot_browser_track <- function(
   }
 
   if ("loop" %in% tracks && !is.null(loops)) {
-    track_list$loop <- trackplot_loop(
+    if (loop_within_region) {
+      # ArchR keeps only loops with both anchors inside the region.
+      r <- .parse_region_string(region)
+      if (methods::is(loops, "GRanges")) {
+        loops <- loops[as.character(GenomicRanges::seqnames(loops)) == r$chr &
+                         GenomicRanges::start(loops) >= r$start &
+                         GenomicRanges::end(loops) <= r$end]
+      } else {
+        loops <- loops[loops$chr == r$chr & loops$start >= r$start &
+                         loops$end <= r$end, , drop = FALSE]
+      }
+    }
+    loop_track <- trackplot_loop(
       loops, region, color_by = loop_color_by, track_label = loop_track_label
     )
+    # Rotate the left-axis label like the coverage track and add a small
+    # vertical buffer so arcs do not touch the panel border.
+    suppressMessages(
+      loop_track <- loop_track +
+        ggplot2::theme(strip.text.y.left = ggplot2::element_text(
+          angle = 90, size = base_size * 0.8
+        )) +
+        ggplot2::scale_y_continuous(
+          labels = NULL, breaks = NULL,
+          expand = ggplot2::expansion(mult = c(0.08, 0.12))
+        )
+    )
+    track_list$loop <- loop_track
   }
 
   if ("gene" %in% tracks) {
