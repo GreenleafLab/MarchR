@@ -205,16 +205,21 @@ add_peak2gene_links.MarchRProject <- function(
   gene_mat_full <- proj[[use_matrix, dataset_names]]
 
   metadata <- get_cell_metadata(proj, dataset_names)
-  if (!"predictedScore" %in% colnames(metadata)) {
-    rlang::abort("Cell metadata has no 'predictedScore' column required to filter cells.")
+  cell_sets <- list(rownames(emb_full), colnames(peak_mat_full),
+                    colnames(gene_mat_full))
+  # Prediction-score filtering only applies to label-transferred matrices
+  # (GeneIntegrationMatrix). Without that column there is no confidence score
+  # to gate on, so keep all cells.
+  if ("predictedScore" %in% colnames(metadata)) {
+    score_cells <- rownames(metadata)[
+      !is.na(metadata$predictedScore) & metadata$predictedScore >= prediction_cutoff
+    ]
+    cell_sets <- c(cell_sets, list(score_cells))
+  } else if (verbose) {
+    message("No 'predictedScore' column found; skipping prediction_cutoff filtering.")
   }
-  score_cells <- rownames(metadata)[
-    !is.na(metadata$predictedScore) & metadata$predictedScore >= prediction_cutoff
-  ]
 
-  keep_cells <- Reduce(intersect, list(
-    rownames(emb_full), colnames(peak_mat_full), colnames(gene_mat_full), score_cells
-  ))
+  keep_cells <- Reduce(intersect, cell_sets)
   if (!is.null(cells_to_use)) keep_cells <- intersect(keep_cells, cells_to_use)
   if (length(keep_cells) == 0) {
     rlang::abort("No cells remain after prediction_cutoff filtering and cell selection.")

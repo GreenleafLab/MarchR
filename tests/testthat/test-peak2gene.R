@@ -205,3 +205,15 @@ test_that("get_peak2gene_links loops connect peak summit to gene TSS", {
   expect_true(GenomicRanges::start(top) %in% c(1000250L, 1005000L) |
               GenomicRanges::end(top) %in% c(1005000L, 1010250L))
 })
+
+test_that("add_peak2gene_links skips prediction filtering when predictedScore is absent", {
+  proj <- create_test_linkage_project()
+  proj <- remove_cell_metadata(proj, "predictedScore")
+  expect_false("predictedScore" %in% colnames(get_cell_metadata(proj)))
+
+  proj <- add_peak2gene_links(proj, embedding_name = "IterativeLSI",
+                              use_matrix = "GeneScoreMatrix",
+                              k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
+  expect_s3_class(proj$peak2gene_links, "data.frame")
+  expect_gt(nrow(proj$peak2gene_links), 0L)
+})
