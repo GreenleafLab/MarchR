@@ -127,6 +127,101 @@ new_ondisk_ref <- function(kind, path, relative) {
   x
 }
 
+# TRUE if `p` looks like an absolute filesystem path (POSIX "/..." or a
+# Windows drive/UNC prefix). Copied-in aggregate paths are stored relative to
+# the save root and rebased at load; external (copy = FALSE) ones stay absolute,
+# so load_project uses this to tell the two apart.
+.is_absolute_path <- function(p) {
+  grepl("^(/|~|[A-Za-z]:[\\\\/]|\\\\\\\\)", p)
+}
+
+# Copy an on-disk aggregate matrix directory (referenced by a plain path
+# attribute on co_accessibility/peak2gene_links, not a live BPCells handle)
+# into `<root>/<rel_subdir>` and return what the attr should hold afterwards:
+#   path     - relative-to-root subdir (copied-in case) or absolute (external),
+#              or NULL when `src` no longer exists so no dangling ref survives
+#   kept     - absolute dir written this save (for prune protection), else NULL
+#   external - absolute path referenced outside root (copy = FALSE), else NULL
+.persist_linkage_aggregate <- function(src, rel_subdir, root, copy) {
+  if (is.null(src) || !nzchar(src) || !dir.exists(src)) {
+    return(list(path = NULL, kept = NULL, external = NULL))
+  }
+  src_norm <- normalizePath(src, mustWork = FALSE)
+  target_norm <- normalizePath(file.path(root, rel_subdir), mustWork = FALSE)
+  if (!copy) {
+    rel <- .path_relative_to(src_norm, root)
+    if (is.null(rel)) return(list(path = src_norm, kept = NULL, external = src_norm))
+    return(list(path = rel, kept = src_norm, external = NULL))
+  }
+  if (!identical(src_norm, target_norm)) {
+    dir.create(dirname(target_norm), showWarnings = FALSE, recursive = TRUE)
+    if (dir.exists(target_norm)) unlink(target_norm, recursive = TRUE)
+    dir.create(target_norm, showWarnings = FALSE, recursive = TRUE)
+    file.copy(list.files(src_norm, full.names = TRUE), target_norm, recursive = TRUE)
+  }
+  list(path = rel_subdir, kept = target_norm, external = NULL)
+}
+
+# Rewrite the agg_path/atac_path/rna_path attrs on co_accessibility and
+# peak2gene_links so the aggregate metacell matrices they point to survive
+# save_project() (and a subsequent directory rename), storing them relative to
+# the save root for load_project to rebase. Each copied-in dir is a direct
+# child of extra/ (matching .prune_extra's immediate-child scan) so dropping a
+# result and resaving reclaims its orphaned aggregate. Returns only the dirs
+# actually written this save in `kept`, and must run before .prune_extra().
+.persist_linkage_aggregates <- function(shell, root, copy, external) {
+  kept <- character(0)
+  if (!is.null(shell$co_accessibility)) {
+    res <- .persist_linkage_aggregate(
+      attr(shell$co_accessibility, "agg_path"),
+      file.path("extra", "linkage-coaccessibility"), root, copy
+    )
+    attr(shell$co_accessibility, "agg_path") <- res$path
+    if (!is.null(res$external)) external <- c(external, res$external)
+    if (!is.null(res$kept)) kept <- c(kept, res$kept)
+  }
+  if (!is.null(shell$peak2gene_links)) {
+    res_atac <- .persist_linkage_aggregate(
+      attr(shell$peak2gene_links, "atac_path"),
+      file.path("extra", "linkage-peak2gene-atac"), root, copy
+    )
+    attr(shell$peak2gene_links, "atac_path") <- res_atac$path
+    if (!is.null(res_atac$external)) external <- c(external, res_atac$external)
+    if (!is.null(res_atac$kept)) kept <- c(kept, res_atac$kept)
+
+    res_rna <- .persist_linkage_aggregate(
+      attr(shell$peak2gene_links, "rna_path"),
+      file.path("extra", "linkage-peak2gene-rna"), root, copy
+    )
+    attr(shell$peak2gene_links, "rna_path") <- res_rna$path
+    if (!is.null(res_rna$external)) external <- c(external, res_rna$external)
+    if (!is.null(res_rna$kept)) kept <- c(kept, res_rna$kept)
+  }
+  list(shell = shell, external = external, kept = kept)
+}
+
+# Rebase one relative aggregate-path attr against the load root; absolute
+# (external) paths are left as saved.
+.rebase_linkage_path <- function(x, attr_name, root) {
+  p <- attr(x, attr_name)
+  if (is.null(p) || !nzchar(p) || .is_absolute_path(p)) return(x)
+  attr(x, attr_name) <- normalizePath(file.path(root, p), mustWork = FALSE)
+  x
+}
+
+# Rebase all aggregate-path attrs on the loaded co_accessibility/peak2gene_links
+# results so they point into the (possibly relocated) load root.
+.rebase_linkage_aggregates <- function(shell, root) {
+  if (!is.null(shell$co_accessibility)) {
+    shell$co_accessibility <- .rebase_linkage_path(shell$co_accessibility, "agg_path", root)
+  }
+  if (!is.null(shell$peak2gene_links)) {
+    shell$peak2gene_links <- .rebase_linkage_path(shell$peak2gene_links, "atac_path", root)
+    shell$peak2gene_links <- .rebase_linkage_path(shell$peak2gene_links, "rna_path", root)
+  }
+  shell
+}
+
 # Remove subdirectories under <root>/extra not written by the current save.
 .prune_extra <- function(extra_root, kept) {
   if (!dir.exists(extra_root)) return(invisible(NULL))
@@ -204,6 +299,12 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
   extra_acc <- new.env(parent = emptyenv())
   extra_acc$kept <- character(0)
   shell <- .persist_extra_iterables(shell, "x", root, copy, overwrite, extra_acc)
+
+  agg_res <- .persist_linkage_aggregates(shell, root, copy, external)
+  shell <- agg_res$shell
+  external <- agg_res$external
+  extra_acc$kept <- c(extra_acc$kept, agg_res$kept)
+
   if (had_prior_save) .prune_extra(file.path(root, "extra"), extra_acc$kept)
 
   if (.has_iterable(shell)) {
@@ -262,6 +363,11 @@ load_project <- function(path) {
       reopen_acc$missing
     ))
   }
+
+  # Linkage aggregate matrices are referenced by plain path attrs (not
+  # marchr_ondisk_refs), so .reopen_refs skips them; rebase their relative
+  # paths against the load root so they survive a directory rename.
+  shell <- .rebase_linkage_aggregates(shell, root)
 
   shell$dir <- root
   shell
