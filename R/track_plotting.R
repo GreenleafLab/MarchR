@@ -118,6 +118,10 @@ gene_region <- function(transcripts, gene_symbol,
 #' @param loops (data.frame, GRanges, or NULL) Loop/interaction data with
 #'   \code{chr}, \code{start}, \code{end} columns. Only used when
 #'   \code{"loop"} is in \code{tracks}.
+#' @param loop_color_by (character or NULL) Name of a numeric \code{loops} column
+#'   (e.g. correlation) to color arcs by. \code{NULL} (default) disables coloring.
+#' @param loop_track_label (character) Y-axis label for the loop track. Default
+#'   \code{"Links"}.
 #' @param features (GRanges, data.frame, or NULL) Peak intervals for the
 #'   \code{"peaks"} track. \code{NULL} (default) uses the project's stored
 #'   peak set via \code{get_peak_set()}.
@@ -196,6 +200,8 @@ plot_browser_track <- function(
   annotation_name = character(0),
   gene_track_mode = c("gene", "transcript"),
   loops = NULL,
+  loop_color_by = NULL,
+  loop_track_label = "Links",
   features = NULL,
   upstream = 5e4,
   downstream = 5e4,
@@ -320,7 +326,9 @@ plot_browser_track <- function(
   }
 
   if ("loop" %in% tracks && !is.null(loops)) {
-    track_list$loop <- trackplot_loop(loops, region)
+    track_list$loop <- trackplot_loop(
+      loops, region, color_by = loop_color_by, track_label = loop_track_label
+    )
   }
 
   if ("gene" %in% tracks) {
