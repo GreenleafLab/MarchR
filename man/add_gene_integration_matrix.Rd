@@ -30,7 +30,7 @@ add_gene_integration_matrix(proj, ...)
   n_genes = 2000L,
   use_imputation = TRUE,
   transfer_params = list(),
-  add_matrix_to_project = FALSE,
+  add_matrix_to_project = TRUE,
   scale_to = 10000,
   name_cell = "predictedCell",
   name_group = "predictedGroup",
@@ -93,7 +93,7 @@ integration. Default TRUE.}
 
 \item{add_matrix_to_project}{(logical) Build the imputed \code{GeneIntegrationMatrix}
 expression assay and attach it to each ATAC dataset. When FALSE, only the
-predicted-label metadata columns are written. Default FALSE.}
+predicted-label metadata columns are written. Default TRUE.}
 
 \item{scale_to}{(numeric) Column sum target for the output matrix. Default 10000.}
 
