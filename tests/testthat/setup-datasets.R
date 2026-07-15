@@ -204,3 +204,70 @@ create_test_trajectory_project <- function(seed = 1L, n_per = 30L) {
 
   list(proj = proj, latent = setNames(latent, cell_ids), clusters = setNames(cl, cell_ids))
 }
+
+#' Test fixture: a project with an IterativeLSI embedding, a PeakMatrix on
+#' chr1 (peaks within co-accessibility distance) plus two constant-count peaks
+#' on chr2 (for empirical-pval trans-chromosome sampling), a peak_set, gene
+#' annotations, a GeneIntegrationMatrix, and a predictedScore column. Built for
+#' linkage tests.
+create_test_linkage_project <- function(seed = 1L, n_cells = 120L) {
+  set.seed(seed)
+  cell_ids <- paste0("cell_1_", seq_len(n_cells))
+  latent   <- runif(n_cells)
+
+  n_dims <- 5L
+  lsi <- rbind(latent * 4, (latent - 0.5)^2 * 4,
+               matrix(rnorm(n_cells * (n_dims - 2), 0, 0.1), nrow = n_dims - 2))
+  rownames(lsi) <- paste0("dim_", seq_len(n_dims)); colnames(lsi) <- cell_ids
+  lsi <- lsi %>% as("IterableMatrix")
+
+  n_peaks <- 8L
+  peak_start <- as.integer(seq(1000000L, 1070000L, length.out = n_peaks))
+  pk <- rbind(latent * 20, latent * 20,
+              matrix(rpois(n_cells * (n_peaks - 2), 2), nrow = n_peaks - 2))
+  pk <- round(pmax(pk, 0))
+  peak_names <- paste0("chr1:", peak_start, "-", peak_start + 500L)
+
+  # Peaks on a second chromosome exist only to give empirical-pval's
+  # trans-chromosome null sampling something to draw from. They are never
+  # candidate pairs (findOverlaps finds no gene near them because no gene lives
+  # on chr2), so they cannot appear in the observed links or outrank the
+  # injected chr1 signal in tests that assert on the strongest link.
+  chr2_start <- c(2000000L, 2010000L)
+  pk_chr2 <- matrix(5, nrow = 2, ncol = n_cells)
+  chr2_names <- paste0("chr2:", chr2_start, "-", chr2_start + 500L)
+
+  pk <- rbind(pk, pk_chr2)
+  rownames(pk) <- c(peak_names, chr2_names); colnames(pk) <- cell_ids
+  pk <- pk %>% as("dgCMatrix") %>% as("IterableMatrix")
+
+  gim <- rbind(latent * 15,
+               matrix(rpois(n_cells * 2, 3), nrow = 2))
+  gim <- round(pmax(gim, 0))
+  rownames(gim) <- paste0("gene_", 1:3); colnames(gim) <- cell_ids
+  gim <- gim %>% as("dgCMatrix") %>% as("IterableMatrix")
+
+  dataset <- MarchRDataset()
+  dataset <- add_matrix(dataset, lsi, mat_name = "IterativeLSI")
+  dataset <- add_matrix(dataset, pk,  mat_name = "PeakMatrix")
+  dataset <- add_matrix(dataset, gim, mat_name = "GeneIntegrationMatrix")
+
+  proj <- MarchRProject()
+  proj <- insert_dataset(proj, dataset, dataset_name = "dataset_1")
+  proj$peak_set <- tibble::tibble(
+    chr = c(rep("chr1", n_peaks), rep("chr2", 2)),
+    start = c(peak_start, chr2_start), end = c(peak_start + 500L, chr2_start + 500L),
+    idx = seq_len(n_peaks + 2L)
+  )
+  proj$genome$annotations$genes <- data.frame(
+    chr = rep("chr1", 3),
+    start = c(1005000L, 1035000L, 1065000L),
+    end   = c(1006000L, 1036000L, 1066000L),
+    strand = c("+", "+", "-"),
+    gene_name = paste0("gene_", 1:3),
+    stringsAsFactors = FALSE
+  )
+  proj <- add_cell_metadata_col(proj, setNames(runif(n_cells, 0.5, 1), cell_ids),
+                                "predictedScore")
+  proj
+}
