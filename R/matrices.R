@@ -221,6 +221,7 @@ get_matrix_qc.MarchRProject <- function(
 #' @param all_cells (character vector) A vector of all cells that should be in the output matrix.
 #' If there are cells in `all_cells` that are not in `mat`, they will be added with zero values.
 #' @return (IterableMatrix) The zero filled matrix.
+#' @keywords internal
 #' @export
 zero_fill_matrix <- function(mat, all_feats, all_cells) {
   assert_for(mat, "IterableMatrix")
