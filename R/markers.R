@@ -630,3 +630,74 @@ get_marker_features <- function(proj, assay_name = character(0)) {
     results = results_tbl
   )
 }
+
+########################################################################
+# Marker MA / Volcano plot data preparation
+########################################################################
+
+#' Build MA/Volcano plot data for one foreground group
+#'
+#' @keywords internal
+#' @noRd
+.build_marker_plot_data <- function(
+  results, group, plot_as = c("volcano", "ma", "volcano_diff"),
+  fdr_cutoff = 0.01, log2_fc_cutoff = 0.5
+) {
+  plot_as <- match.arg(plot_as)
+
+  assertthat::assert_that(
+    group %in% results$foreground,
+    msg = sprintf("Group '%s' not found in marker results.", group)
+  )
+  g <- results[results$foreground == group, , drop = FALSE]
+
+  # Significance mask (NA -> not significant), matching ArchR's cutOff semantics
+  pass <- g$p_val_adj <= fdr_cutoff & abs(g$log2_fc) >= log2_fc_cutoff
+  pass[is.na(pass)] <- FALSE
+
+  # FDR floored away from zero so -log10 is finite
+  fdr <- g$p_val_adj
+  fdr[is.na(fdr)] <- 1
+
+  # 3-way color: Up / Down among significant, everything else Not-Differential
+  color <- ifelse(pass, "Differential", "Not-Differential")
+  color[color == "Differential"] <-
+    ifelse(g$log2_fc[color == "Differential"] > 0, "Up-Regulated", "Down-Regulated")
+
+  # Symmetric, outlier-robust clip (ArchR: max(quantile(|.|, .999), 4) * 1.05)
+  clip <- function(v) max(stats::quantile(abs(v), 0.999, na.rm = TRUE), 4) * 1.05
+
+  mean_diff <- g$foreground_mean - g$background_mean
+  n_up <- sum(color == "Up-Regulated")
+  n_dn <- sum(color == "Down-Regulated")
+  title <- sprintf(
+    "Number of features = %s\nUp-Regulated = %s (%s%%)\nDown-Regulated = %s (%s%%)",
+    nrow(g), n_up, round(100 * n_up / nrow(g), 2), n_dn, round(100 * n_dn / nrow(g), 2)
+  )
+
+  out <- list(color = color, title = title, plot_as = plot_as)
+
+  if (plot_as == "ma") {
+    q <- clip(g$log2_fc)
+    out$x <- log2((g$foreground_mean + g$background_mean) / 2 + 1)
+    out$y <- g$log2_fc
+    out$ylim <- c(-q, q)
+    out$xlab <- "Log2 Mean"
+    out$ylab <- "Log2 Fold Change"
+  } else if (plot_as == "volcano") {
+    q <- clip(g$log2_fc)
+    out$x <- g$log2_fc
+    out$y <- -log10(pmax(fdr, .Machine$double.xmin))
+    out$xlim <- c(-q, q)
+    out$xlab <- "Log2 Fold Change"
+    out$ylab <- "-Log10 FDR"
+  } else { # volcano_diff
+    q <- clip(mean_diff)
+    out$x <- mean_diff
+    out$y <- -log10(pmax(fdr, .Machine$double.xmin))
+    out$xlim <- c(-q, q)
+    out$xlab <- "Mean Difference"
+    out$ylab <- "-Log10 FDR"
+  }
+  out
+}

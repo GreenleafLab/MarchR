@@ -1077,6 +1077,111 @@ plot_marker_heatmap.MarchRProject <- function(
 
 
 ########################################################################
+# plot_markers
+########################################################################
+
+#' Marker MA / Volcano plots
+#'
+#' Visualizes differential accessibility/expression results for a single
+#' cell group as an MA plot, a Volcano plot, or a mean-difference Volcano.
+#'
+#' @param x (MarkerResult | MarchRProject) Marker results, or a project holding
+#'   stored results.
+#' @param group (character|NULL) Foreground group to plot. NULL uses the first
+#'   group in the results. Default NULL.
+#' @param plot_as (character) One of \code{"volcano"}, \code{"ma"},
+#'   \code{"volcano_diff"}. Default \code{"volcano"}.
+#' @param fdr_cutoff (numeric) Adjusted p-value threshold for significance.
+#'   Default 0.01.
+#' @param log2_fc_cutoff (numeric) Absolute log2 fold-change threshold for
+#'   significance. Default 0.5.
+#' @param size (numeric) Point size. Default 1.
+#' @param ... Additional arguments passed to methods.
+#' @return A \code{ggplot2} object.
+#'
+#' @details
+#' Corresponds to ArchR's \code{plotMarkers()}.
+#' The MA x-axis is \code{log2((foreground_mean + background_mean)/2 + 1)} and
+#' both the MA y-axis and the Volcano x-axis are clipped to a symmetric,
+#' outlier-robust range \code{+/- max(quantile(abs(log2_fc), 0.999), 4) * 1.05}.
+#' Points are colored Up-Regulated / Down-Regulated / Not-Differential.
+#'
+#' @seealso \code{\link{add_marker_features}}, \code{\link{get_marker_features}},
+#'   \code{\link{plot_marker_heatmap}}
+#' @export
+plot_markers <- function(x, ...) {
+  UseMethod("plot_markers")
+}
+
+#' @rdname plot_markers
+#' @export
+plot_markers.MarkerResult <- function(
+  x,
+  group = NULL,
+  plot_as = c("volcano", "ma", "volcano_diff"),
+  fdr_cutoff = 0.01,
+  log2_fc_cutoff = 0.5,
+  size = 1,
+  ...
+) {
+  plot_as <- match.arg(plot_as)
+  results <- x$results
+  if (is.null(group)) group <- sort(unique(results$foreground))[1]
+
+  d <- .build_marker_plot_data(
+    results, group = group, plot_as = plot_as,
+    fdr_cutoff = fdr_cutoff, log2_fc_cutoff = log2_fc_cutoff
+  )
+
+  pal <- c("Up-Regulated" = "firebrick3",
+           "Not-Differential" = "lightgrey",
+           "Down-Regulated" = "dodgerblue3")
+
+  # Plot non-differential points first so differential points sit on top
+  ord <- order(factor(d$color, levels = c("Not-Differential", "Down-Regulated", "Up-Regulated")))
+  df <- data.frame(x = d$x[ord], y = d$y[ord], color = d$color[ord])
+
+  p <- ggplot2::ggplot(df, ggplot2::aes(x = x, y = y, color = color)) +
+    ggplot2::geom_point(size = size) +
+    ggplot2::scale_color_manual(values = pal, name = NULL) +
+    ggplot2::labs(x = d$xlab, y = d$ylab,
+                  title = sprintf("%s\n%s", group, d$title)) +
+    theme_archr(aspect_ratio = 1)
+
+  if (plot_as == "ma") {
+    p <- p + ggplot2::geom_hline(yintercept = 0, linetype = "dashed") +
+      ggplot2::coord_cartesian(ylim = d$ylim)
+  } else {
+    p <- p + ggplot2::geom_vline(xintercept = 0, linetype = "dashed") +
+      ggplot2::coord_cartesian(xlim = d$xlim)
+  }
+  p
+}
+
+#' @rdname plot_markers
+#' @param assay_name (character) Name of the stored marker result to plot. Uses
+#'   smart selection when only one result exists. (MarchRProject method only.)
+#' @export
+plot_markers.MarchRProject <- function(
+  x,
+  assay_name = character(0),
+  group = NULL,
+  plot_as = c("volcano", "ma", "volcano_diff"),
+  fdr_cutoff = 0.01,
+  log2_fc_cutoff = 0.5,
+  size = 1,
+  ...
+) {
+  plot_as <- match.arg(plot_as)
+  marker_result <- get_marker_features(x, assay_name)
+  plot_markers.MarkerResult(
+    marker_result, group = group, plot_as = plot_as,
+    fdr_cutoff = fdr_cutoff, log2_fc_cutoff = log2_fc_cutoff, size = size
+  )
+}
+
+
+########################################################################
 # plot_enrichment_heatmap
 ########################################################################
 
