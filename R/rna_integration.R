@@ -36,7 +36,7 @@
 #' @param transfer_params (list) Extra arguments forwarded to label transfer.
 #' @param add_matrix_to_project (logical) Build the imputed `GeneIntegrationMatrix`
 #'   expression assay and attach it to each ATAC dataset. When FALSE, only the
-#'   predicted-label metadata columns are written. Default FALSE.
+#'   predicted-label metadata columns are written. Default TRUE.
 #' @param scale_to (numeric) Column sum target for the output matrix. Default 10000.
 #' @param name_cell,name_group,name_score (character) Output metadata column
 #'   names for the matched reference cell, transferred label, and label score.
@@ -85,7 +85,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   n_genes               = 2000L,
   use_imputation        = TRUE,
   transfer_params       = list(),
-  add_matrix_to_project = FALSE, # TODO: default to TRUE once peak-to-gene linkage implemented
+  add_matrix_to_project = TRUE,
   scale_to              = 10000,
   name_cell             = "predictedCell",
   name_group            = "predictedGroup",

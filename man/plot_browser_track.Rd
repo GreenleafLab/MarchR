@@ -18,6 +18,9 @@ plot_browser_track(
   annotation_name = character(0),
   gene_track_mode = c("gene", "transcript"),
   loops = NULL,
+  loop_color_by = NULL,
+  loop_track_label = "Links",
+  loop_within_region = TRUE,
   features = NULL,
   upstream = 50000,
   downstream = 50000,
@@ -81,6 +84,16 @@ draws one row per transcript using the annotation named by
 \item{loops}{(data.frame, GRanges, or NULL) Loop/interaction data with
 \code{chr}, \code{start}, \code{end} columns. Only used when
 \code{"loop"} is in \code{tracks}.}
+
+\item{loop_color_by}{(character or NULL) Name of a numeric \code{loops} column
+(e.g. correlation) to color arcs by. \code{NULL} (default) disables coloring.}
+
+\item{loop_track_label}{(character) Y-axis label for the loop track. Default
+\code{"Links"}.}
+
+\item{loop_within_region}{(logical) Keep only loops with both anchors inside
+the region (ArchR behavior). When FALSE, loops with one anchor in the region
+are drawn truncated. Default \code{TRUE}.}
 
 \item{features}{(GRanges, data.frame, or NULL) Peak intervals for the
 \code{"peaks"} track. \code{NULL} (default) uses the project's stored

@@ -198,6 +198,8 @@ new_MarchRProject <- function(
   background_peaks = NULL,
   kmer_bias = list(),
   impute_weights = NULL,
+  co_accessibility = NULL,
+  peak2gene_links = NULL,
   threads = numeric(0)
 ) {
   project_object <- list(
@@ -213,6 +215,8 @@ new_MarchRProject <- function(
     background_peaks = background_peaks,
     kmer_bias = kmer_bias,
     impute_weights = impute_weights,
+    co_accessibility = co_accessibility,
+    peak2gene_links = peak2gene_links,
     project_attr = list(
       threads = threads,
       cells_matching = list(),
@@ -278,6 +282,22 @@ validate_MarchRProject <- function(x) {
     )
   }
 
+  # Check co_accessibility
+  if ("co_accessibility" %in% names(x) && !is.null(x$co_accessibility)) {
+    assertthat::assert_that(
+      inherits(x$co_accessibility, "data.frame"),
+      msg = "co_accessibility must be a data.frame or NULL"
+    )
+  }
+
+  # Check peak2gene_links
+  if ("peak2gene_links" %in% names(x) && !is.null(x$peak2gene_links)) {
+    assertthat::assert_that(
+      inherits(x$peak2gene_links, "data.frame"),
+      msg = "peak2gene_links must be a data.frame or NULL"
+    )
+  }
+
   return(x)
 }
 
@@ -294,6 +314,8 @@ MarchRProject <- function(
   background_peaks = NULL,
   kmer_bias = list(),
   impute_weights = NULL,
+  co_accessibility = NULL,
+  peak2gene_links = NULL,
   threads = numeric(0)
 ) {
   project_object <- new_MarchRProject(
@@ -309,6 +331,8 @@ MarchRProject <- function(
     background_peaks = background_peaks,
     kmer_bias = kmer_bias,
     impute_weights = impute_weights,
+    co_accessibility = co_accessibility,
+    peak2gene_links = peak2gene_links,
     threads = threads
   )
   return(validate_MarchRProject(project_object))
@@ -558,6 +582,20 @@ print_impute_weights_section <- function(x) {
   }
 }
 
+# Helper function to print co-accessibility information.
+print_co_accessibility_section <- function(x) {
+  if (!is.null(x$co_accessibility)) {
+    cat(sprintf("Co-Accessibility: %d links\n", nrow(x$co_accessibility)))
+  }
+}
+
+# Helper function to print peak-to-gene linkage information.
+print_peak2gene_links_section <- function(x) {
+  if (!is.null(x$peak2gene_links)) {
+    cat(sprintf("Peak2Gene Links: %d links\n", nrow(x$peak2gene_links)))
+  }
+}
+
 #' @export
 print.MarchRProject <- function(x, ...) {
   cat("MarchRProject Object\n")
@@ -573,4 +611,6 @@ print.MarchRProject <- function(x, ...) {
   print_peak_annotations_section(x)
   print_background_peaks_section(x)
   print_impute_weights_section(x)
+  print_co_accessibility_section(x)
+  print_peak2gene_links_section(x)
 }

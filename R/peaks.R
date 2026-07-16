@@ -876,9 +876,12 @@ add_peak_matrix.MarchRProject <- function(
   )
 }
 
-# Per-peak coordinate keys for matrix rownames.
+# Per-peak coordinate keys for matrix rownames. Coordinates are stored as
+# doubles, so format them without scientific notation to keep round values
+# (e.g. 1000000, not 1e+06) consistent with PeakMatrix rownames.
 .peak_set_keys <- function(peak_set) {
-  paste0(peak_set$chr, ":", peak_set$start, "-", peak_set$end)
+  fmt <- function(x) format(x, scientific = FALSE, trim = TRUE)
+  paste0(peak_set$chr, ":", fmt(peak_set$start), "-", fmt(peak_set$end))
 }
 
 # Coerce GRanges / GRangesList / list / named BED-path vector to a named GRangesList.
