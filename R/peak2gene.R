@@ -1,7 +1,6 @@
 ########################################################################
 # Peak-to-gene linkage: correlation of peak accessibility with gene
-# expression/integration scores across low-overlap KNN metacells,
-# restricted to within-max_dist peak-to-TSS pairs.
+# expression/integration scores
 ########################################################################
 
 #' Compute peak-to-gene links
@@ -18,13 +17,7 @@ add_peak2gene_links <- function(proj, ...) {
   UseMethod("add_peak2gene_links")
 }
 
-# Background (null) correlation distribution for a set of observed peak-gene
-# pairs: for each chromosome present among the pairs' ATAC peaks, correlate a
-# capped random sample of trans-chromosome peaks against the genes that pair
-# with a same-chromosome peak, then pool the correlations across chromosomes.
-# atac_dense/rna_dense are feature x metacell matrices; pairs has integer
-# columns `a` (row of atac_dense) and `b` (row of rna_dense); peak_chr is the
-# per-row chromosome label aligned to atac_dense's rows.
+# Background (null) correlation distribution for a set of observed peak-gene pairs
 .p2g_null_correlations <- function(atac_dense, rna_dense, pairs, peak_chr, n = 1000L) {
   if (nrow(pairs) == 0L) return(numeric(0))
   peak_seq <- peak_chr[pairs$a]
@@ -42,11 +35,7 @@ add_peak2gene_links <- function(proj, ...) {
   unlist(null_cor, use.names = FALSE)
 }
 
-# Empirical p-values: z-score each observed correlation against a
-# trans-chromosome null correlation distribution and convert to a two-sided
-# normal p-value, then BH-adjust. `correlation` is the observed per-pair
-# Pearson correlation (same row order as `pairs`). Falls back to NA when the
-# null distribution has too few draws (e.g. every peak shares one chromosome).
+# Empirical p-values
 .p2g_empirical_pval <- function(correlation, atac_dense, rna_dense, pairs, peak_chr,
                                 n = 1000L) {
   if (length(correlation) == 0L) return(list(pval = numeric(0), fdr = numeric(0)))
@@ -62,9 +51,7 @@ add_peak2gene_links <- function(proj, ...) {
   list(pval = pval, fdr = stats::p.adjust(pval, method = "fdr"))
 }
 
-# Permuted p-values (Regner et al. 2021 style): shuffle metacell columns of
-# the ATAC matrix, recompute correlation/pval for every observed pair, and
-# average the resulting p-value over n_perm permutations.
+# Permuted p-values
 .p2g_permuted_pval <- function(atac_dense, rna_dense, pairs, n, n_perm = 100L) {
   if (nrow(pairs) == 0L) return(numeric(0))
   n_cells <- ncol(atac_dense)
@@ -87,8 +74,7 @@ add_peak2gene_links <- function(proj, ...) {
 #' @rdname add_peak2gene_links
 #' @param embedding_name (character) Dim reduction assay name; auto-selected if only one exists.
 #' @param atac_assay_name (character) Peak matrix assay name. Default "PeakMatrix".
-#' @param use_matrix (character) Gene expression/integration assay name. Default
-#'   "GeneIntegrationMatrix".
+#' @param use_matrix (character) Gene expression/integration assay name. Default "GeneIntegrationMatrix".
 #' @param dataset_names (character) Datasets to include. Default all.
 #' @param dims_to_use (integer) Embedding dimensions to use. Default 1:30.
 #' @param cells_to_use (character; optional) Cell subset. Default NULL (all cells).
@@ -99,12 +85,9 @@ add_peak2gene_links <- function(proj, ...) {
 #' @param max_dist (integer) Max peak-to-TSS distance in bp for a candidate pair. Default 250000L.
 #' @param scale_to (numeric) Per-metacell depth normalization target. Default 1e4.
 #' @param log2_norm (logical) Apply log2(x + 1) after depth normalization. Default TRUE.
-#' @param prediction_cutoff (numeric) Minimum `predictedScore` cell-metadata value to keep a
-#'   cell. Default 0.4.
-#' @param add_empirical_pval (logical) Add EmpPval/EmpFDR from a trans-chromosome null
-#'   correlation background. Default FALSE.
-#' @param add_permuted_pval (logical) Add PermPval/PermFDR from column-shuffled correlation
-#'   permutations. Default FALSE.
+#' @param prediction_cutoff (numeric) Minimum `predictedScore` cell-metadata value to keep a cell. Default 0.4.
+#' @param add_empirical_pval (logical) Add EmpPval/EmpFDR from a trans-chromosome null correlation background. Default FALSE.
+#' @param add_permuted_pval (logical) Add PermPval/PermFDR from column-shuffled correlation permutations. Default FALSE.
 #' @param n_perm (integer) Permutations for `add_permuted_pval`. Default 100L.
 #' @param knn_method (function) KNN engine (BPCells partial-application). Default `knn_hnsw()`.
 #' @param seed (integer) Random seed for metacell sampling and p-value resampling. Default 1L.
@@ -135,7 +118,7 @@ add_peak2gene_links <- function(proj, ...) {
 #'   observed `Pval`, each evaluated at `Pval`, matching ArchR's
 #'   `pmin(ecdf(PermPval)(Pval) / ecdf(Pval)(Pval), 1)`.
 #'
-#'   Two deviations from ArchR, both negligible in practice: (a) the permuted t-statistic is
+#'   Two deviations from ArchR: (a) the permuted t-statistic is
 #'   computed through the shared correlation helper, which floors the denominator at
 #'   `pmax(1 - r^2, 1e-17)`; ArchR omits this floor in its permutation branch, so results
 #'   differ only at `|r| == 1`, unreachable with real depth-normalized data. (b) Zero-variance
@@ -207,9 +190,7 @@ add_peak2gene_links.MarchRProject <- function(
   metadata <- get_cell_metadata(proj, dataset_names)
   cell_sets <- list(rownames(emb_full), colnames(peak_mat_full),
                     colnames(gene_mat_full))
-  # Prediction-score filtering only applies to label-transferred matrices
-  # (GeneIntegrationMatrix). Without that column there is no confidence score
-  # to gate on, so keep all cells.
+
   if ("predictedScore" %in% colnames(metadata)) {
     score_cells <- rownames(metadata)[
       !is.na(metadata$predictedScore) & metadata$predictedScore >= prediction_cutoff
@@ -236,10 +217,7 @@ add_peak2gene_links.MarchRProject <- function(
                                  overlap_cutoff = overlap_cutoff,
                                  knn_method = knn_method, seed = seed, verbose = verbose)
 
-  # PeakMatrix rows are genomically sorted while peak_set keeps peak-calling
-  # order, so pairing/correlation must use PeakMatrix row order to stay aligned
-  # with the aggregated ATAC matrix. `ord` maps each PeakMatrix row to its
-  # peak_set row.
+  # PeakMatrix rows are genomically sorted
   ord <- match(rownames(peak_mat), .peak_set_keys(proj$peak_set))
   if (anyNA(ord)) {
     rlang::abort("PeakMatrix rownames do not reconcile with proj$peak_set coordinates.")
@@ -248,8 +226,6 @@ add_peak2gene_links.MarchRProject <- function(
   summit <- as.integer((peaks$start + peaks$end) / 2L)
   peak_gr <- GenomicRanges::GRanges(peaks$chr, IRanges::IRanges(summit, width = 1L))
 
-  # use_matrix rownames are gene names; keep only rows matched to an annotated
-  # gene so the aggregated RNA matrix rows align 1:1 with `geneset`.
   gi <- match(rownames(gene_mat), genes$gene_name)
   ok <- !is.na(gi)
   gene_mat <- gene_mat[which(ok), ]
@@ -316,7 +292,7 @@ add_peak2gene_links.MarchRProject <- function(
   proj
 }
 
-#' Retrieve peak-to-gene links, optionally as loop arcs
+#' Retrieve peak-to-gene links
 #'
 #' @param proj (MarchRProject) Project with `peak2gene_links` computed.
 #' @param ... Additional arguments passed to methods.

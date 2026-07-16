@@ -1,6 +1,5 @@
 ########################################################################
-# Co-accessibility: correlation of peak accessibility across low-overlap
-# KNN metacells, restricted to within-max_dist peak pairs.
+# Co-accessibility: correlation of peak accessibility
 ########################################################################
 
 #' Compute peak-peak co-accessibility
@@ -86,9 +85,6 @@ add_co_accessibility.MarchRProject <- function(
   peak_mat <- proj[[atac_assay_name, dataset_names]]
   if (!is.null(cells_to_use)) peak_mat <- peak_mat[, cells_to_use]
 
-  # PeakMatrix rows are genomically sorted while peak_set keeps peak-calling
-  # order, so pairing/correlation must use PeakMatrix row order to stay aligned
-  # with agg_dense. `ord` maps each PeakMatrix row to its peak_set row.
   ord <- match(rownames(peak_mat), .peak_set_keys(proj$peak_set))
   if (anyNA(ord)) {
     rlang::abort(
@@ -101,8 +97,6 @@ add_co_accessibility.MarchRProject <- function(
 
   windows <- GenomicRanges::resize(peak_gr, width = 2L * max_dist + 1L, fix = "center")
   hits <- GenomicRanges::findOverlaps(windows, peak_gr, ignore.strand = TRUE)
-  # findOverlaps only matches within the same seqname, so q < s alone dedups
-  # unordered pairs and drops self-pairs.
   q <- S4Vectors::queryHits(hits); s <- S4Vectors::subjectHits(hits)
   keep <- q < s
   if (!is.null(exclude_chr)) keep <- keep & !(peaks$chr[q] %in% exclude_chr)
@@ -114,8 +108,6 @@ add_co_accessibility.MarchRProject <- function(
   agg_dense <- as.matrix(agg$matrix)
 
   res <- .correlate_pairs(agg_dense, agg_dense, pairs, n = length(groups))
-  # queryHits/subjectHits index rows of proj$peak_set; map agg-row pair indices
-  # back through `ord`.
   query_hits <- if (nrow(res) > 0) ord[res$a] else integer(0)
   subject_hits <- if (nrow(res) > 0) ord[res$b] else integer(0)
   proj$co_accessibility <- data.frame(
@@ -134,7 +126,7 @@ add_co_accessibility.MarchRProject <- function(
   proj
 }
 
-#' Retrieve co-accessibility links, optionally as loop arcs
+#' Retrieve co-accessibility links
 #'
 #' @param proj (MarchRProject) Project with `co_accessibility` computed.
 #' @param ... Additional arguments passed to methods.

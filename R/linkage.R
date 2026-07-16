@@ -1,6 +1,5 @@
 ########################################################################
-# Shared low-overlap KNN-metacell engine for co-accessibility and
-# peak-to-gene linkage.
+# Shared low-overlap engine for co-accessibility and peak-to-gene linkage.
 ########################################################################
 
 #' Build low-overlap KNN metacell groups from an embedding
@@ -14,8 +13,7 @@
 #' @param k (integer) Neighbors per anchor (cells per group). Default 100L.
 #' @param overlap_cutoff (numeric) Drop a group sharing more than
 #'   \code{floor(overlap_cutoff * k)} cells with any accepted group. Default 0.8.
-#' @param knn_method (function) KNN engine (BPCells partial-app). Default
-#'   \code{knn_hnsw()}.
+#' @param knn_method (function) KNN engine (BPCells partial-app). Default \code{knn_hnsw()}.
 #' @param seed (integer) Random seed for anchor sampling. Default 1L.
 #' @param verbose (logical) Print progress. Default TRUE.
 #'
@@ -39,8 +37,7 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
   n_anchors <- min(as.integer(knn_iteration), n_cells)
   anchor_idx <- sample(n_cells, n_anchors)
 
-  # Override any k/verbose baked into knn_method so requested group size holds
-  # regardless of the KNN engine's own defaults.
+  # Override any k/verbose baked into knn_method
   knn_call <- partial_apply(knn_method, k = k, verbose = verbose,
                             .missing_args_error = FALSE)
   knn <- knn_call(data = embedding, query = embedding[anchor_idx, , drop = FALSE])
@@ -55,9 +52,7 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
   lapply(keep, function(i) cell_names[idx[i, ]])
 }
 
-# Greedy overlap pruning: accept a group only if it shares <= cutoff cells
-# with every already-accepted group. The O(knn_iteration^2) pairwise-intersect
-# scan is acceptable at the documented default scale (knn_iteration <= 500).
+# Overlap pruning
 .overlap_dedup <- function(idx, cutoff) {
   accepted <- integer(0)
   accepted_sets <- list()
@@ -80,8 +75,7 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
 
 # Aggregate a feature x cell matrix into feature x metacell sums via a sparse
 # cells x groups assignment matrix (cells may belong to multiple groups), then
-# depth-normalize each metacell to scale_to and optionally log2(x+1). When
-# out_dir is given the summed matrix is flushed to disk before normalization.
+# depth-normalize each metacell to scale_to and optionally log2(x+1).
 .aggregate_metacells <- function(mat, groups, scale_to = 1e4, log2_norm = TRUE,
                                  out_dir = NULL) {
   cell_names <- colnames(mat)
@@ -112,11 +106,7 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
   list(matrix = agg_norm, path = out_dir)
 }
 
-# Vectorized paired-row Pearson correlation across n metacell columns, with
-# t-stat, two-sided p-value, BH FDR, and raw/quantile variance per side. mat_a
-# and mat_b are dense feature x metacell matrices; pairs has integer columns
-# `a` (row of mat_a) and `b` (row of mat_b). Pairs are processed in blocks to
-# bound the transient memory of the elementwise row products.
+# Vectorized paired-row Pearson correlation across n metacell columns
 .correlate_pairs <- function(mat_a, mat_b, pairs, n, block = 250000L) {
   assert_that(n == ncol(mat_a), n == ncol(mat_b))
 
@@ -155,10 +145,7 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
   rowSums((m - mu)^2) / (ncol(m) - 1)
 }
 
-# Row-standardize a dense feature x metacell matrix (zero mean, unit norm per
-# row) so a dot product between two rows equals their Pearson correlation.
-# Zero-variance rows are pinned to a norm of 1, so their standardized row is
-# all zero and any correlation involving them evaluates to 0 rather than NaN.
+# Row-standardize a dense feature x metacell matrix (zero mean, unit norm per row)
 .zscore_rows <- function(m) {
   mc <- m - rowMeans(m)
   ss <- sqrt(rowSums(mc^2))
@@ -166,10 +153,7 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
   mc / ss
 }
 
-# Pearson correlation between arbitrary row-index pairs of two pre-standardized
-# (via .zscore_rows) matrices. ai/bi are equal-length row-index vectors into
-# za/zb respectively. Indices are processed in blocks to bound the transient
-# memory of the elementwise row products.
+# Pearson correlation between arbitrary row-index pairs of two pre-standardized (via .zscore_rows) matrices.
 .row_cor_indexed <- function(za, zb, ai, bi, block = 250000L) {
   np <- length(ai)
   corr <- numeric(np)
@@ -180,10 +164,7 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
   corr
 }
 
-# Build a GRanges of arcs connecting two single-base anchor sets for track
-# plotting. start/end span the two anchor positions; `value` carries the
-# correlation. Coordinates are quantized to `resolution` bins and coincident-
-# anchor and duplicate arcs are dropped; results are sorted by descending value.
+# Build a GRanges of arcs connecting two single-base anchor sets for track plotting.
 .make_linkage_loops <- function(links, anchors_a, anchors_b, resolution = 1L) {
   aa <- anchors_a[links$a]
   pa <- GenomicRanges::start(aa)
@@ -199,12 +180,8 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
   )
   gr$value <- links$correlation
   if (!is.null(links$fdr)) gr$FDR <- links$fdr
-  # A single-base IRanges has width 1, so an arc whose anchors coincide
-  # (start == end) is the width-1 case, not width 0.
+
   gr <- gr[GenomicRanges::width(gr) > 1]
-  # Sort by descending correlation before dedup: duplicated() ignores mcols and
-  # keeps the first row, so ordering first ensures the strongest arc survives
-  # among pairs binned onto shared coordinates.
   gr <- gr[order(-gr$value)]
   gr[!duplicated(gr)]
 }
