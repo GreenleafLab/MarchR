@@ -345,17 +345,20 @@ plot_browser_track <- function(
     loop_track <- trackplot_loop(
       loops, region, color_by = loop_color_by, track_label = loop_track_label
     )
-    # Rotate the left-axis label like the coverage track and add a small
-    # vertical buffer so arcs do not touch the panel border.
+    # Render the label as a rotated y-axis title (dropping trackplot_loop's left
+    # facet strip) so it sits in the same left band as the peaks/gene/coverage
+    # track labels, and add a small vertical buffer so arcs clear the border.
     suppressMessages(
       loop_track <- loop_track +
-        ggplot2::theme(strip.text.y.left = ggplot2::element_text(
-          angle = 90, size = base_size * 0.8
-        )) +
+        ggplot2::facet_null() +
+        ggplot2::labs(y = loop_track_label) +
         ggplot2::scale_y_continuous(
           labels = NULL, breaks = NULL,
           expand = ggplot2::expansion(mult = c(0.08, 0.12))
-        )
+        ) +
+        ggplot2::theme(axis.title.y = ggplot2::element_text(
+          angle = 90, size = base_size
+        ))
     )
     track_list$loop <- loop_track
   }
