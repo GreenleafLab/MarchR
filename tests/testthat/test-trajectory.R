@@ -214,3 +214,32 @@ test_that("plot_trajectory can color by an assay feature", {
                        col_name = "gene_1", add_arrow = FALSE)
   expect_s3_class(p, "ggplot")
 })
+
+test_that("plot_trajectory_profile returns a ggplot of value vs pseudotime with a smooth", {
+  f <- create_test_trajectory_project()
+  proj <- add_trajectory(f$proj, trajectory = c("C1","C2","C3"), reduced_dims = "IterativeLSI")
+  p <- plot_trajectory_profile(proj, color_by = "GeneScoreMatrix", col_name = "gene_1")
+  expect_s3_class(p, "ggplot")
+  expect_true(all(c("pseudotime", "value") %in% colnames(p$data)))
+  expect_true(all(p$data$pseudotime >= 0 & p$data$pseudotime <= 100))
+  geoms <- vapply(p$layers, function(l) class(l$geom)[1], character(1))
+  expect_true(any(grepl("Smooth", geoms)))
+})
+
+test_that("plot_trajectory_profile smooth = FALSE omits the smooth layer", {
+  f <- create_test_trajectory_project()
+  proj <- add_trajectory(f$proj, trajectory = c("C1","C2","C3"), reduced_dims = "IterativeLSI")
+  p <- plot_trajectory_profile(proj, color_by = "GeneScoreMatrix", col_name = "gene_1",
+                               smooth = FALSE)
+  geoms <- vapply(p$layers, function(l) class(l$geom)[1], character(1))
+  expect_false(any(grepl("Smooth", geoms)))
+})
+
+test_that("plot_trajectory_profile errors on missing feature", {
+  f <- create_test_trajectory_project()
+  proj <- add_trajectory(f$proj, trajectory = c("C1","C2","C3"), reduced_dims = "IterativeLSI")
+  expect_error(
+    plot_trajectory_profile(proj, color_by = "GeneScoreMatrix", col_name = "nope"),
+    "not found"
+  )
+})
