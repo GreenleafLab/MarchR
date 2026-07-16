@@ -601,6 +601,38 @@ plot_trajectory_heatmap <- function(se_trajectory, var_cutoff = 0.9, max_feature
 # plot_trajectory
 ########################################################################
 
+# Per-cell coloring values for a trajectory plot: a cell_metadata column
+# (returned as-is, may be discrete) or an assay feature (numeric, optionally
+# imputed and log2-scaled). Returns a vector named by and ordered to `cells`.
+# @noRd
+.trajectory_feature_values <- function(proj, cell_meta, cells, color_by, col_name,
+                                       log2_norm = NULL, impute_weights = NULL) {
+  if (identical(color_by, "cell_metadata")) {
+    if (!(col_name %in% colnames(cell_meta))) {
+      rlang::abort(sprintf("Column '%s' not found in cell metadata.", col_name))
+    }
+    values <- cell_meta[[col_name]]
+    names(values) <- rownames(cell_meta)
+    return(values[cells])
+  }
+  fmat <- proj[[color_by]]
+  if (!(col_name %in% rownames(fmat))) {
+    rlang::abort(sprintf("Feature '%s' not found in assay '%s'.", col_name, color_by))
+  }
+  # Impute over the full cell set the weights were built on, then select `cells`;
+  # subsetting before imputation would drop cells the weights reference.
+  if (!is.null(impute_weights)) {
+    dense <- impute_matrix(fmat[col_name, , drop = FALSE], impute_weights)
+    vals <- as.numeric(dense[1, cells])
+  } else {
+    vals <- as.numeric(as.matrix(fmat[col_name, cells, drop = FALSE]))
+  }
+  if (is.null(log2_norm)) log2_norm <- tolower(color_by) == "genescorematrix"
+  if (isTRUE(log2_norm)) vals <- log2(vals + 1)
+  names(vals) <- cells
+  vals
+}
+
 #' Plot a trajectory on an embedding
 #'
 #' @param proj (MarchRProject) Project with a fitted trajectory.
@@ -650,9 +682,7 @@ plot_trajectory.MarchRProject <- function(proj, trajectory = "trajectory", embed
   names(pt) <- rownames(meta)
 
   if (identical(color_by, "cell_metadata")) {
-    values <- meta[[col_name]]
-    names(values) <- rownames(meta)
-    values <- values[rownames(emb)]
+    values <- .trajectory_feature_values(proj, meta, rownames(emb), color_by, col_name)
     clip <- !identical(col_name, trajectory)
     p <- plot_embedding.default(
       x = values, embedding = emb,
@@ -662,20 +692,9 @@ plot_trajectory.MarchRProject <- function(proj, trajectory = "trajectory", embed
       size = size, plot_as = plot_as, rastr = rastr
     )
   } else {
-    fmat <- proj[[color_by]]
-    if (!(col_name %in% rownames(fmat))) {
-      rlang::abort(sprintf("Feature '%s' not found in assay '%s'.", col_name, color_by))
-    }
-    fmat <- fmat[, rownames(emb), drop = FALSE]
-    if (!is.null(impute_weights)) {
-      dense <- impute_matrix(fmat[col_name, , drop = FALSE], impute_weights)
-      vals <- as.numeric(dense[1, rownames(emb)])
-    } else {
-      vals <- as.numeric(as.matrix(fmat[col_name, , drop = FALSE]))
-    }
-    if (is.null(log2_norm)) log2_norm <- tolower(color_by) == "genescorematrix"
-    if (isTRUE(log2_norm)) vals <- log2(vals + 1)
-    names(vals) <- rownames(emb)
+    vals <- .trajectory_feature_values(
+      proj, meta, rownames(emb), color_by, col_name, log2_norm, impute_weights
+    )
     p <- plot_embedding.default(
       x = vals, embedding = emb,
       colors_continuous = palette_continuous(continuous_set),
@@ -701,4 +720,93 @@ plot_trajectory.MarchRProject <- function(proj, trajectory = "trajectory", embed
     )
   }
   p
+}
+
+########################################################################
+# plot_trajectory_profile
+########################################################################
+
+#' Plot a feature's dynamics across pseudotime
+#'
+#' @param proj (MarchRProject) Project with a fitted trajectory.
+#' @param trajectory (character) Pseudotime column name. Default "trajectory".
+#' @param color_by (character) "cell_metadata" or an assay name. Default "cell_metadata".
+#' @param col_name (character) Metadata column or feature name for the y axis. Default `trajectory`.
+#' @param log2_norm (logical/NULL) log2 feature values; auto for GeneScoreMatrix if NULL. Default NULL.
+#' @param impute_weights (list/NULL) Impute weights from `get_impute_weights()`. Default NULL.
+#' @param continuous_set (character) Continuous palette for the pseudotime color. Default "horizonExtra".
+#' @param quant_cut (numeric/NULL) Quantile clip for the y values. Default c(0.01, 0.99).
+#' @param smooth (logical) Overlay a `geom_smooth` trend line. Default TRUE.
+#' @param smooth_span (numeric) loess span for the trend line. Default 0.75.
+#' @param size (numeric) Point size. Default 0.5.
+#' @param rastr (logical) Rasterize points. Default FALSE.
+#' @return A `ggplot` of value (y) versus pseudotime (x), colored by pseudotime.
+#' @details Ports the pseudotime-vs-value panel of ArchR's `plotTrajectory` (its second
+#'   list element). Compose with the embedding panel from `plot_trajectory()` using
+#'   `patchwork` (`plot_trajectory(...) + plot_trajectory_profile(...)`).
+#' @export
+plot_trajectory_profile <- function(proj, trajectory = "trajectory",
+                                    color_by = "cell_metadata", col_name = trajectory,
+                                    log2_norm = NULL, impute_weights = NULL,
+                                    continuous_set = "horizonExtra",
+                                    quant_cut = c(0.01, 0.99),
+                                    smooth = TRUE, smooth_span = 0.75,
+                                    size = 0.5, rastr = FALSE) {
+  UseMethod("plot_trajectory_profile")
+}
+
+#' @export
+plot_trajectory_profile.MarchRProject <- function(proj, trajectory = "trajectory",
+                                                  color_by = "cell_metadata",
+                                                  col_name = trajectory,
+                                                  log2_norm = NULL, impute_weights = NULL,
+                                                  continuous_set = "horizonExtra",
+                                                  quant_cut = c(0.01, 0.99),
+                                                  smooth = TRUE, smooth_span = 0.75,
+                                                  size = 0.5, rastr = FALSE) {
+  assert_for(proj, "MarchRProject")
+  meta <- .restore_project_cell_metadata(proj)
+  if (!(trajectory %in% colnames(meta))) {
+    rlang::abort(sprintf("Trajectory column '%s' not found. Run add_trajectory() first.", trajectory))
+  }
+  pt <- meta[[trajectory]]
+  names(pt) <- rownames(meta)
+  on_cells <- names(pt)[!is.na(pt)]
+  if (length(on_cells) == 0) {
+    rlang::abort("No cells lie on the trajectory (all pseudotime values are NA).")
+  }
+
+  vals <- .trajectory_feature_values(
+    proj, meta, on_cells, color_by, col_name, log2_norm, impute_weights
+  )
+  if (!is.numeric(vals)) {
+    rlang::abort("plot_trajectory_profile requires a numeric feature or column for the y axis.")
+  }
+
+  df <- data.frame(pseudotime = as.numeric(pt[on_cells]), value = as.numeric(vals),
+                   stringsAsFactors = FALSE)
+  df <- df[order(df$pseudotime), ]
+  if (!is.null(quant_cut)) {
+    qs <- stats::quantile(df$value, quant_cut, na.rm = TRUE, names = FALSE)
+    df$value[df$value < qs[1]] <- qs[1]
+    df$value[df$value > qs[2]] <- qs[2]
+  }
+
+  gg <- ggplot2::ggplot(
+    df, ggplot2::aes(x = .data$pseudotime, y = .data$value, color = .data$pseudotime)
+  ) +
+    .point_geom(size = size, rastr = rastr) +
+    ggplot2::scale_color_gradientn(
+      colors = palette_continuous(continuous_set), name = "PseudoTime"
+    ) +
+    ggplot2::labs(x = "PseudoTime", y = col_name) +
+    theme_archr()
+
+  if (smooth) {
+    gg <- gg + ggplot2::geom_smooth(
+      method = "loess", span = smooth_span, color = "black",
+      formula = y ~ x
+    )
+  }
+  gg
 }
