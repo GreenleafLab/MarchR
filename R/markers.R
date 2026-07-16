@@ -224,8 +224,6 @@ add_marker_features.default <- function(
     sub_result <- BPCells::marker_features(mat[, all_cells], sub_groups, method = method)
     sub_result <- sub_result[sub_result$foreground == grp, ]
 
-    # Foreground and background hold equal cell counts (n) from the paired bias
-    # matching, so the ArchR-equivalent fold change uses a 1/n mean-scale offset.
     sub_result$log2_fc <- .archr_log2fc(
       sub_result$foreground_mean, sub_result$background_mean, length(fg_cells)
     )
