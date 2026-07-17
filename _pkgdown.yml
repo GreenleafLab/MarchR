@@ -63,6 +63,8 @@ navbar:
       menu:
       - text: Hematopoiesis
         href: articles/marchr_hematopoiesis.html
+      - text: "Multiome (ATAC + RNA)"
+        href: articles/marchr_multiome.html
       # Re-enable once the advanced tutorial is built:
       # - text: "Hematopoiesis: advanced features"
       #   href: articles/marchr_hematopoiesis_advanced.html
@@ -75,6 +77,7 @@ articles:
 - title: Tutorials
   contents:
   - marchr_hematopoiesis
+  - marchr_multiome
   - marchr_hematopoiesis_advanced
 reference:
 - title: All Functions
