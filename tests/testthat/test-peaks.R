@@ -848,3 +848,16 @@ test_that("add_peak_matrix prints messages when verbose", {
   )
 })
 
+
+test_that(".peak_set_keys formats round coordinates without scientific notation", {
+  # Coordinates are stored as doubles; round values like 1e6 must render as
+  # "1000000" so they reconcile with PeakMatrix rownames.
+  ps <- data.frame(
+    chr = c("chr17", "chr1"),
+    start = c(999499, 100000),
+    end = c(1000000, 200000)
+  )
+  keys <- MarchR:::.peak_set_keys(ps)
+  expect_equal(keys, c("chr17:999499-1000000", "chr1:100000-200000"))
+  expect_false(any(grepl("e\\+", keys)))
+})

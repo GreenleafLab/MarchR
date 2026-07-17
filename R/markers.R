@@ -222,7 +222,14 @@ add_marker_features.default <- function(
     )
 
     sub_result <- BPCells::marker_features(mat[, all_cells], sub_groups, method = method)
-    sub_result[sub_result$foreground == grp, ]
+    sub_result <- sub_result[sub_result$foreground == grp, ]
+
+    # Foreground and background hold equal cell counts (n) from the paired bias
+    # matching, so the ArchR-equivalent fold change uses a 1/n mean-scale offset.
+    sub_result$log2_fc <- .archr_log2fc(
+      sub_result$foreground_mean, sub_result$background_mean, length(fg_cells)
+    )
+    sub_result
   })
 
   result <- dplyr::bind_rows(results)
@@ -487,15 +494,35 @@ add_marker_features.MarchRProject <- function(
   return(groups)
 }
 
-#' Add adjusted p-values and log2 fold change to marker results
+#' ArchR-equivalent log2 fold change from per-cell group means
+#'
+#' ArchR computes log2((rowSums(mat1) + 1) / (rowSums(mat2) + 1)) with the
+#' foreground and background holding equal cell counts (n). Summed counts equal
+#' the per-cell mean times n, so this reconstructs the same statistic; the
+#' effective pseudocount on the mean scale is 1/n.
+#' @keywords internal
+#' @noRd
+.archr_log2fc <- function(foreground_mean, background_mean, n) {
+  log2((foreground_mean * n + 1) / (background_mean * n + 1))
+}
+
+#' Add adjusted p-values and (when absent) log2 fold change to marker results
+#'
+#' Leaves an existing \code{log2_fc} column untouched so callers that already
+#' computed an ArchR-equivalent fold change are not overwritten. Falls back to a
+#' small mean-scale pseudocount only when no fold change is present.
 #' @keywords internal
 #' @noRd
 .annotate_markers <- function(result, p_adjust_method = "BH") {
-  result %>%
-    dplyr::mutate(
-      p_val_adj = stats::p.adjust(p_val_raw, method = p_adjust_method),
-      log2_fc = log2((foreground_mean + 1e-4) / (background_mean + 1e-4))
+  result <- dplyr::mutate(
+    result, p_val_adj = stats::p.adjust(p_val_raw, method = p_adjust_method)
+  )
+  if (!"log2_fc" %in% names(result)) {
+    result <- dplyr::mutate(
+      result, log2_fc = log2((foreground_mean + 1e-4) / (background_mean + 1e-4))
     )
+  }
+  result
 }
 
 ########################################################################
@@ -629,4 +656,76 @@ get_marker_features <- function(proj, assay_name = character(0)) {
     groups = unique_groups,
     results = results_tbl
   )
+}
+
+########################################################################
+# Marker MA / Volcano plot data preparation
+########################################################################
+
+#' Build MA/Volcano plot data for one foreground group
+#'
+#' @keywords internal
+#' @noRd
+.build_marker_plot_data <- function(
+  results, group, plot_as = c("volcano", "ma", "volcano_diff"),
+  fdr_cutoff = 0.01, log2_fc_cutoff = 0.5
+) {
+  plot_as <- match.arg(plot_as)
+
+  assertthat::assert_that(
+    group %in% results$foreground,
+    msg = sprintf("Group '%s' not found in marker results.", group)
+  )
+  g <- results[results$foreground == group, , drop = FALSE]
+
+  # Significance mask (NA -> not significant), matching ArchR's cutOff semantics
+  pass <- g$p_val_adj <= fdr_cutoff & abs(g$log2_fc) >= log2_fc_cutoff
+  pass[is.na(pass)] <- FALSE
+
+  # FDR floored away from zero so -log10 is finite
+  fdr <- g$p_val_adj
+  fdr[is.na(fdr)] <- 1
+
+  # 3-way color: Up / Down among significant, everything else Not-Differential
+  color <- ifelse(pass, "Differential", "Not-Differential")
+  color[color == "Differential"] <-
+    ifelse(g$log2_fc[color == "Differential"] > 0, "Up-Regulated", "Down-Regulated")
+
+  # Symmetric, outlier-robust clip (ArchR: max(quantile(|.|, .999), 4) * 1.05)
+  clip <- function(v) max(stats::quantile(abs(v), 0.999, na.rm = TRUE), 4) * 1.05
+
+  mean_diff <- g$foreground_mean - g$background_mean
+  n_up <- sum(color == "Up-Regulated")
+  n_dn <- sum(color == "Down-Regulated")
+  title <- sprintf(
+    paste0("Number of features = %s\nNumber Up-Regulated = %s (%s Percent)\n",
+           "Number Down-Regulated = %s (%s Percent)"),
+    nrow(g), n_up, round(100 * n_up / nrow(g), 2), n_dn, round(100 * n_dn / nrow(g), 2)
+  )
+
+  out <- list(color = color, title = title, plot_as = plot_as)
+
+  if (plot_as == "ma") {
+    q <- clip(g$log2_fc)
+    out$x <- log2((g$foreground_mean + g$background_mean) / 2 + 1)
+    out$y <- g$log2_fc
+    out$ylim <- c(-q, q)
+    out$xlab <- "Log2 Mean"
+    out$ylab <- "Log2 Fold Change"
+  } else if (plot_as == "volcano") {
+    q <- clip(g$log2_fc)
+    out$x <- g$log2_fc
+    out$y <- -log10(pmax(fdr, .Machine$double.xmin))
+    out$xlim <- c(-q, q)
+    out$xlab <- "Log2 Fold Change"
+    out$ylab <- "-Log10 FDR"
+  } else { # volcano_diff
+    q <- clip(mean_diff)
+    out$x <- mean_diff
+    out$y <- -log10(pmax(fdr, .Machine$double.xmin))
+    out$xlim <- c(-q, q)
+    out$xlab <- "Mean Difference"
+    out$ylab <- "-Log10 FDR"
+  }
+  out
 }
