@@ -99,11 +99,20 @@ gene_region <- function(transcripts, gene_symbol,
 #'   \code{"coverage"}, \code{"peaks"}, \code{"gene"}, \code{"loop"},
 #'   \code{"scalebar"}. Default is \code{c("coverage", "peaks", "gene")}.
 #' @param bins (integer) Number of bins for coverage tiling. Default is 500.
+#'   Ignored when \code{tile_size} is set.
+#' @param tile_size (integer or NULL) Fixed bin width in base pairs (ArchR's
+#'   \code{tileSize}). When set, \code{bins} is derived as
+#'   \code{region_width \%/\% tile_size}. \code{NULL} (default) uses \code{bins}.
 #' @param norm_method (character) Normalization method for coverage tracks.
 #'   \code{"nFrags"} (default) normalizes by total fragments per cell.
 #'   \code{"ReadsInTSS"} normalizes by TSS-overlapping reads.
 #'   \code{"nCells"} normalizes by number of cells per group (no per-cell
 #'   scaling — pass a vector of ones).
+#' @param norm_style (character) Coverage scaling formula. \code{"rpkm"}
+#'   (default, BPCells) scales by \code{1e9 / (group_reads * bin_width)}
+#'   (insertions per kilobase per normalized read). \code{"archr"} reproduces
+#'   ArchR's \code{plotBrowserTrack} scaling, \code{1e4 / group_reads} (per-bin,
+#'   not divided by bin width), yielding ArchR-comparable y-axis values.
 #' @param annotation_name (character) Name of gene annotation stored in the
 #'   project genome to use for the gene track. Defaults to \code{"transcripts"}
 #'   (required shape for BPCells' \code{trackplot_gene()}). Only used when
@@ -199,7 +208,9 @@ plot_browser_track <- function(
   frags_name = character(0),
   tracks = c("coverage", "peaks", "gene"),
   bins = 500L,
+  tile_size = NULL,
   norm_method = c("nFrags", "ReadsInTSS", "nCells"),
+  norm_style = c("rpkm", "archr"),
   annotation_name = character(0),
   gene_track_mode = c("gene", "transcript"),
   loops = NULL,
@@ -225,6 +236,7 @@ plot_browser_track <- function(
   assert_is_character(frags_name)
   assert_is_character(tracks)
   norm_method <- match.arg(norm_method)
+  norm_style <- match.arg(norm_style)
   strip_position <- match.arg(strip_position)
   ylab_style <- match.arg(ylab_style)
   combine <- match.arg(combine)
@@ -293,11 +305,28 @@ plot_browser_track <- function(
   track_list <- list()
 
   if ("coverage" %in% tracks) {
+    # Resolve the effective bin count (tile_size overrides bins) and the bin
+    # width BPCells will use, so the ArchR scaling below is exact.
+    r <- .parse_region_string(region)
+    region_width <- r$end - r$start
+    if (!is.null(tile_size)) {
+      bins <- max(region_width %/% as.integer(tile_size), 1L)
+    }
+    bin_width <- max(region_width %/% as.integer(bins), 1L)
+
+    # BPCells normalizes as 1e9 / (group_reads * bin_width). ArchR normalizes as
+    # 1e4 / group_reads. Scaling the per-cell read counts by 1e5 / bin_width
+    # converts BPCells' RPKM output into ArchR's per-bin units exactly.
+    coverage_read_counts <- cell_read_counts
+    if (norm_style == "archr") {
+      coverage_read_counts <- cell_read_counts * (1e5 / bin_width)
+    }
+
     coverage_args <- list(
       fragments = merged_frags,
       region = region,
       groups = groups,
-      cell_read_counts = cell_read_counts,
+      cell_read_counts = coverage_read_counts,
       bins = as.integer(bins)
     )
     if (!is.null(colors)) {

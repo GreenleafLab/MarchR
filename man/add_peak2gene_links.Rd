@@ -43,8 +43,7 @@ dim reduction.}
 
 \item{atac_assay_name}{(character) Peak matrix assay name. Default "PeakMatrix".}
 
-\item{use_matrix}{(character) Gene expression/integration assay name. Default
-"GeneIntegrationMatrix".}
+\item{use_matrix}{(character) Gene expression/integration assay name. Default "GeneIntegrationMatrix".}
 
 \item{dataset_names}{(character) Datasets to include. Default all.}
 
@@ -66,14 +65,11 @@ dim reduction.}
 
 \item{log2_norm}{(logical) Apply log2(x + 1) after depth normalization. Default TRUE.}
 
-\item{prediction_cutoff}{(numeric) Minimum \code{predictedScore} cell-metadata value to keep a
-cell. Default 0.4.}
+\item{prediction_cutoff}{(numeric) Minimum \code{predictedScore} cell-metadata value to keep a cell. Default 0.4.}
 
-\item{add_empirical_pval}{(logical) Add EmpPval/EmpFDR from a trans-chromosome null
-correlation background. Default FALSE.}
+\item{add_empirical_pval}{(logical) Add EmpPval/EmpFDR from a trans-chromosome null correlation background. Default FALSE.}
 
-\item{add_permuted_pval}{(logical) Add PermPval/PermFDR from column-shuffled correlation
-permutations. Default FALSE.}
+\item{add_permuted_pval}{(logical) Add PermPval/PermFDR from column-shuffled correlation permutations. Default FALSE.}
 
 \item{n_perm}{(integer) Permutations for \code{add_permuted_pval}. Default 100L.}
 
@@ -114,7 +110,7 @@ averaged into \code{PermPval}. \code{PermFDR} compares the empirical CDF of \cod
 observed \code{Pval}, each evaluated at \code{Pval}, matching ArchR's
 \code{pmin(ecdf(PermPval)(Pval) / ecdf(Pval)(Pval), 1)}.
 
-Two deviations from ArchR, both negligible in practice: (a) the permuted t-statistic is
+Two deviations from ArchR: (a) the permuted t-statistic is
 computed through the shared correlation helper, which floors the denominator at
 \code{pmax(1 - r^2, 1e-17)}; ArchR omits this floor in its permutation branch, so results
 differ only at \verb{|r| == 1}, unreachable with real depth-normalized data. (b) Zero-variance

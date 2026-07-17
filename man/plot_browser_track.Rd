@@ -14,7 +14,9 @@ plot_browser_track(
   frags_name = character(0),
   tracks = c("coverage", "peaks", "gene"),
   bins = 500L,
+  tile_size = NULL,
   norm_method = c("nFrags", "ReadsInTSS", "nCells"),
+  norm_style = c("rpkm", "archr"),
   annotation_name = character(0),
   gene_track_mode = c("gene", "transcript"),
   loops = NULL,
@@ -60,13 +62,24 @@ if only one exists.}
 \code{"coverage"}, \code{"peaks"}, \code{"gene"}, \code{"loop"},
 \code{"scalebar"}. Default is \code{c("coverage", "peaks", "gene")}.}
 
-\item{bins}{(integer) Number of bins for coverage tiling. Default is 500.}
+\item{bins}{(integer) Number of bins for coverage tiling. Default is 500.
+Ignored when \code{tile_size} is set.}
+
+\item{tile_size}{(integer or NULL) Fixed bin width in base pairs (ArchR's
+\code{tileSize}). When set, \code{bins} is derived as
+\code{region_width \%/\% tile_size}. \code{NULL} (default) uses \code{bins}.}
 
 \item{norm_method}{(character) Normalization method for coverage tracks.
 \code{"nFrags"} (default) normalizes by total fragments per cell.
 \code{"ReadsInTSS"} normalizes by TSS-overlapping reads.
 \code{"nCells"} normalizes by number of cells per group (no per-cell
 scaling — pass a vector of ones).}
+
+\item{norm_style}{(character) Coverage scaling formula. \code{"rpkm"}
+(default, BPCells) scales by \code{1e9 / (group_reads * bin_width)}
+(insertions per kilobase per normalized read). \code{"archr"} reproduces
+ArchR's \code{plotBrowserTrack} scaling, \code{1e4 / group_reads} (per-bin,
+not divided by bin width), yielding ArchR-comparable y-axis values.}
 
 \item{annotation_name}{(character) Name of gene annotation stored in the
 project genome to use for the gene track. Defaults to \code{"transcripts"}
