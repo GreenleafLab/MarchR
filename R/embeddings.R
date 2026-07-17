@@ -214,7 +214,10 @@ add_umap.MarchRDataset <- function(
     umap_params = umap_params
   )
 
-  # Write each UMAP/t-SNE dimension as a separate metadata column (UMAP_1, UMAP_2, ...)
+  # Name metadata columns by output_assay_name (default "UMAP" -> UMAP_1, UMAP_2, ...)
+  colnames(umap_coords) <- paste0(output_assay_name, "_", seq_len(ncol(umap_coords)))
+
+  # Write each UMAP/t-SNE dimension as a separate metadata column
   for (i in seq_len(ncol(umap_coords))) {
     col_values <- umap_coords[, i]
     names(col_values) <- rownames(umap_coords)
@@ -354,6 +357,9 @@ add_umap.MarchRProject <- function(
     verbose = verbose,
     umap_params = umap_params
   )
+
+  # Name metadata columns by output_assay_name so distinct embeddings don't collide
+  colnames(umap_coords) <- paste0(output_assay_name, "_", seq_len(ncol(umap_coords)))
 
   # Distribute the joint UMAP coordinates back to each dataset's cell metadata
   for (i in seq_len(ncol(umap_coords))) {
@@ -594,7 +600,10 @@ add_tsne.MarchRDataset <- function(
     tsne_params = tsne_params
   )
 
-  # Write each dimension as a separate metadata column (e.g. TSNE_1, TSNE_2)
+  # Name metadata columns by output_assay_name (default "TSNE" -> TSNE_1, TSNE_2, ...)
+  colnames(tsne_coords) <- paste0(output_assay_name, "_", seq_len(ncol(tsne_coords)))
+
+  # Write each dimension as a separate metadata column
   for (i in seq_len(ncol(tsne_coords))) {
     col_values <- tsne_coords[, i]
     names(col_values) <- rownames(tsne_coords)
@@ -732,6 +741,9 @@ add_tsne.MarchRProject <- function(
     verbose = verbose,
     tsne_params = tsne_params
   )
+
+  # Name metadata columns by output_assay_name so distinct embeddings don't collide
+  colnames(tsne_coords) <- paste0(output_assay_name, "_", seq_len(ncol(tsne_coords)))
 
   # Distribute the joint t-SNE coordinates back to each dataset's cell metadata
   for (i in seq_len(ncol(tsne_coords))) {
