@@ -12,12 +12,17 @@ save_project(project, ...)
 \arguments{
 \item{project}{(MarchRProject) Project to save.}
 
+\item{...}{Additional arguments passed to methods.}
+
 \item{path}{(character) Destination directory to write the project into.}
 
 \item{copy}{(logical) Copy matrices/fragments that live outside \code{path} into it
 so the directory is self-contained; otherwise reference them in place. Default: \code{TRUE}.}
 
 \item{overwrite}{(logical) Allow overwriting into a directory that already holds a saved project. Default: \code{FALSE}.}
+}
+\value{
+(invisibly) The input \code{MarchRProject} with its \code{dir} field set to \code{path}.
 }
 \description{
 Save a MarchRProject to a self-contained directory

@@ -3,7 +3,7 @@
 \name{get_co_accessibility}
 \alias{get_co_accessibility}
 \alias{get_co_accessibility.MarchRProject}
-\title{Retrieve co-accessibility links, optionally as loop arcs}
+\title{Retrieve co-accessibility links}
 \usage{
 get_co_accessibility(proj, ...)
 
@@ -32,7 +32,7 @@ GRanges of arcs spanning each linked peak pair, with \code{value} holding the co
 \code{FDR} the false discovery rate.
 }
 \description{
-Retrieve co-accessibility links, optionally as loop arcs
+Retrieve co-accessibility links
 }
 \details{
 Reproduces ArchR's \code{getCoAccessibility()}.
