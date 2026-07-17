@@ -261,6 +261,24 @@ test_that("add_umap.MarchRProject stores in cell_metadata by default", {
   expect_false("UMAP" %in% names(proj$datasets[["dataset2"]]$matrices))
 })
 
+test_that("add_umap.MarchRProject names metadata columns by output_assay_name", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  proj <- add_umap(proj, embedding_name = "test_pca",
+                   output_assay_name = "UMAP_ATAC", seed = 1L)
+  meta1 <- proj$datasets[["dataset1"]]$cell_metadata
+  expect_true(all(c("UMAP_ATAC_1", "UMAP_ATAC_2") %in% colnames(meta1)))
+  expect_false(any(c("UMAP_1", "UMAP_2") %in% colnames(meta1)))
+
+  # A second embedding under a different name coexists without collision
+  proj <- add_umap(proj, embedding_name = "test_pca",
+                   output_assay_name = "UMAP_RNA", seed = 1L)
+  meta1 <- proj$datasets[["dataset1"]]$cell_metadata
+  expect_true(all(c("UMAP_ATAC_1", "UMAP_ATAC_2",
+                    "UMAP_RNA_1", "UMAP_RNA_2") %in% colnames(meta1)))
+})
+
 test_that("add_umap.MarchRProject stores as matrix when store_as_matrix = TRUE", {
   skip_if_not_installed("uwot")
   proj <- create_embedding_test_project()
@@ -552,6 +570,24 @@ test_that("add_tsne.MarchRProject stores in cell_metadata by default", {
   # Should NOT be in matrices by default
   expect_false("TSNE" %in% names(proj$datasets[["dataset1"]]$matrices))
   expect_false("TSNE" %in% names(proj$datasets[["dataset2"]]$matrices))
+})
+
+test_that("add_tsne.MarchRProject names metadata columns by output_assay_name", {
+  skip_if_not_installed("Rtsne")
+  proj <- create_embedding_test_project()
+
+  proj <- add_tsne(proj, embedding_name = "test_pca",
+                   output_assay_name = "TSNE_ATAC", seed = 1L)
+  meta1 <- proj$datasets[["dataset1"]]$cell_metadata
+  expect_true(all(c("TSNE_ATAC_1", "TSNE_ATAC_2") %in% colnames(meta1)))
+  expect_false(any(c("TSNE_1", "TSNE_2") %in% colnames(meta1)))
+
+  # A second embedding under a different name coexists without collision
+  proj <- add_tsne(proj, embedding_name = "test_pca",
+                   output_assay_name = "TSNE_RNA", seed = 1L)
+  meta1 <- proj$datasets[["dataset1"]]$cell_metadata
+  expect_true(all(c("TSNE_ATAC_1", "TSNE_ATAC_2",
+                    "TSNE_RNA_1", "TSNE_RNA_2") %in% colnames(meta1)))
 })
 
 test_that("add_tsne.MarchRProject stores as matrix when store_as_matrix = TRUE", {
