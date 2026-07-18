@@ -1012,6 +1012,9 @@ project_test <- function(mat, ...) {
 #' @param feature_selection_method (function) Method to use for selecting features in iterations 2+.
 #'   In iteration 1, this is only used when `first_selection = "var"`.
 #'   Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
+#' @param total_features (numeric) Cap on the feature pool used for the iterations 2+ pseudobulk
+#'   re-selection, keeping the `total_features` most accessible features by `feature_means` before
+#'   pseudobulking. Default `Inf` uses every feature (no cap).
 #' @param scale_dims (logical) Whether to apply row-wise z-score scaling to
 #'   the LSI embedding. When \code{TRUE} (default, matching ArchR), each cell's
 #'   coordinates are z-scored across dimensions so no single PC dominates
@@ -1125,6 +1128,76 @@ project_test <- function(mat, ...) {
 #' @name IterativeLSI
 NULL
 
+#' Fused pseudobulk + variance feature selection for IterativeLSI
+#'
+#' Reproduces the output of
+#' `select_features_variance(pseudobulk_matrix(x, clustering_res), normalize_method = normalize_log(scale_factor))`
+#' without ever holding the full `(features x clusters)` pseudobulk as one dense matrix.
+#' Per-cluster sequencing depth is computed from a single direct pass over `x`, then the
+#' pseudobulk is built and log-normalized one row block at a time so only one block is
+#' dense in memory at once; each block's per-feature variance is folded into the running
+#' score vector before the block is discarded.
+#' @param x (IterableMatrix) Counts matrix with dimensions `(features x cells)`.
+#' @param clustering_res (factor/character) Cluster assignment per cell, length `ncol(x)`.
+#' @param num_feats (numeric) Number of features to mark as highly_variable. Default `25000L`.
+#' @param scale_factor (numeric) Scale factor applied during log-normalization. Default `1e4`.
+#' @param threads (integer) Number of threads to use for the direct-pass matrix stats.
+#' @param block_size (integer) Number of feature rows processed per block. Default `2e5`.
+#' @return Tibble with columns `feature`, `score`, `highly_variable`, matching
+#'   `select_features_variance()`'s output shape.
+#' @keywords internal
+#' @noRd
+.fused_pseudobulk_var_features <- function(
+  x,
+  clustering_res,
+  num_feats = 25000L,
+  scale_factor = 1e4,
+  threads = get_threads(),
+  block_size = 2e5
+) {
+  cell_groups <- droplevels(as.factor(clustering_res))
+  n_clusters <- nlevels(cell_groups)
+  n_feats <- nrow(x)
+  if (num_feats < 1 && num_feats > 0) {
+    num_feats <- floor(n_feats * num_feats)
+  }
+  num_feats <- min(max(num_feats, 0), n_feats)
+
+  membership <- Matrix::sparseMatrix(
+    i = seq_along(cell_groups),
+    j = as.integer(cell_groups),
+    x = 1,
+    dims = c(ncol(x), n_clusters)
+  )
+
+  # Per-cluster sequencing depth from one direct pass over x: this is the sum of
+  # per-cell total counts within each cluster, equal to what normalize_log would
+  # compute from the full pseudobulk's column means, without building it.
+  cell_depth <- matrix_stats(x, col_stats = "mean", threads = threads)$col_stats["mean", ] *
+    n_feats
+  cluster_depth <- as.numeric(tapply(cell_depth, cell_groups, sum))
+
+  score <- numeric(n_feats)
+  block_starts <- seq(1, n_feats, by = block_size)
+  for (block_start in block_starts) {
+    block_end <- min(block_start + block_size - 1, n_feats)
+    idx <- block_start:block_end
+    pseudobulk_block <- as.matrix(x[idx, ] %*% membership)
+    normalized_block <- log1p(sweep(pseudobulk_block, 2, cluster_depth, "/") * scale_factor)
+    block_means <- rowMeans(normalized_block)
+    score[idx] <- rowSums((normalized_block - block_means)^2) / (n_clusters - 1)
+  }
+
+  features_df <- tibble::tibble(
+    feature = rownames(x),
+    score = score
+  ) %>%
+    dplyr::mutate(
+      highly_variable = dplyr::row_number(dplyr::desc(score)) <= num_feats
+    )
+  return(features_df)
+}
+
 #' @export
 #' @noRd
 IterativeLSI <- function(
@@ -1132,6 +1205,7 @@ IterativeLSI <- function(
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
+  total_features = Inf,
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1160,6 +1234,7 @@ IterativeLSI.default <- function(
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
+  total_features = Inf,
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1182,9 +1257,15 @@ IterativeLSI.default <- function(
   assert_greater_than_zero(n_iterations)
   assert_is_wholenumber(n_iterations)
   assert_is_wholenumber(threads)
+  assert_greater_than_zero(total_features)
   assert_for(verbose, "logical")
   assert_for(scale_dims, "logical")
   first_selection <- match.arg(first_selection)
+
+  # Only the default variance-based selector has a fused pseudobulk path; a custom
+  # feature_selection_method keeps using the full dense pseudobulk unconditionally.
+  fused_pseudobulk <- isTRUE(getOption("marchr.fused_pseudobulk", FALSE)) &&
+    identical(feature_selection_method, select_features_variance)
 
   # Binarize for both LSI and feature selection
   if (binarize) {
@@ -1222,6 +1303,16 @@ IterativeLSI.default <- function(
     threads = threads,
     .missing_args_error = FALSE
   )
+
+  # Cap the feature pool used for pseudobulk re-selection in iterations 2+ to the
+  # top total_features most accessible features, keeping original row indices so
+  # variable_features still map back to rows of x.
+  cap_pool <- is.finite(total_features) && total_features < nrow(x)
+  if (cap_pool) {
+    feature_pool <- sort(
+      order(fitted_params$feature_means, decreasing = TRUE)[seq_len(total_features)]
+    )
+  }
   if (verbose) {
     log_progress("Starting Iterative LSI")
   }
@@ -1241,6 +1332,12 @@ IterativeLSI.default <- function(
       var_feature_table <- select_features_top(x)
     } else if (i == 1) {
       var_feature_table <- feature_selection_method(x)
+    } else if (fused_pseudobulk) {
+      var_feature_table <- .fused_pseudobulk_var_features(
+        x, clustering_res,
+        scale_factor = scale_factor,
+        threads = threads
+      )
     } else {
       # Subsequent iterations: log-normalize pseudo-bulk before feature selection
       var_feature_table <- feature_selection_method(
@@ -1317,11 +1414,15 @@ IterativeLSI.default <- function(
     )
     fitted_params$iter_info$clusters[[i]] <- clustering_res
     # pseudobulk and pass onto next iteration
-    if (verbose) {
-      log_progress("Pseudobulking matrix")
+    if (!fused_pseudobulk) {
+      if (verbose) {
+        log_progress("Pseudobulking matrix")
+      }
+      pseudobulk_input <- if (cap_pool) x[feature_pool, ] else x
+      pseudobulk_res <- pseudobulk_matrix(pseudobulk_input, clustering_res, threads = threads) %>%
+        as("IterableMatrix")
+      rownames(pseudobulk_res)
     }
-    pseudobulk_res <- pseudobulk_matrix(x, clustering_res, threads = threads) %>% as("IterableMatrix")
-    rownames(pseudobulk_res)
   }
   if (verbose) {
     log_progress("Finished running Iterative LSI")
@@ -1446,6 +1547,7 @@ IterativeLSI.MarchRProject <- function(
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
+  total_features = Inf,
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1492,6 +1594,7 @@ IterativeLSI.MarchRProject <- function(
     n_iterations = n_iterations,
     first_selection = first_selection,
     feature_selection_method = feature_selection_method,
+    total_features = total_features,
     scale_factor = scale_factor,
     lsi_method = lsi_method,
     binarize = binarize,

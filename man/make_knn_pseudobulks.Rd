@@ -24,8 +24,7 @@ make_knn_pseudobulks(
 \item{overlap_cutoff}{(numeric) Drop a group sharing more than
 \code{floor(overlap_cutoff * k)} cells with any accepted group. Default 0.8.}
 
-\item{knn_method}{(function) KNN engine (BPCells partial-app). Default
-\code{knn_hnsw()}.}
+\item{knn_method}{(function) KNN engine (BPCells partial-app). Default \code{knn_hnsw()}.}
 
 \item{seed}{(integer) Random seed for anchor sampling. Default 1L.}
 

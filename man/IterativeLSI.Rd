@@ -12,6 +12,7 @@
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
+  total_features = Inf,
   scale_factor = 10000,
   lsi_method = 2,
   binarize = TRUE,
@@ -45,6 +46,7 @@
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
+  total_features = Inf,
   scale_factor = 10000,
   lsi_method = 2,
   binarize = TRUE,
@@ -80,6 +82,10 @@ for RNA data.}
 \item{feature_selection_method}{(function) Method to use for selecting features in iterations 2+.
 In iteration 1, this is only used when \code{first_selection = "var"}.
 Current builtin options are \code{select_features_variance}, \code{select_features_dispersion}, \code{select_features_mean}, \code{select_features_binned_dispersion}}
+
+\item{total_features}{(numeric) Cap on the feature pool used for the iterations 2+ pseudobulk
+re-selection, keeping the \code{total_features} most accessible features by \code{feature_means} before
+pseudobulking. Default \code{Inf} uses every feature (no cap).}
 
 \item{scale_factor}{(numeric) Scaling factor to multiply matrix by during tf-idf normalization.}
 
