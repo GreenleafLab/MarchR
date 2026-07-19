@@ -49,8 +49,7 @@ existing ATAC dataset, aligned by cell barcode.
 \details{
 Barcodes are intersected between the RNA matrix and the target dataset, dropping
 non-shared cells from both sides with a message. The RNA assay is added into the
-existing dataset rather than creating a new one. This version imports a single
-HDF5 file and does not perform multi-sample gene reconciliation.
+existing dataset rather than creating a new one.
 
 Feature IDs (the 10x \code{features/id} field, typically Ensembl IDs) are used as the
 assay row names, and gene symbols (\code{features/name}) are stored in the assay's

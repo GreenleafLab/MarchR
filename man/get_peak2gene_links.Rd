@@ -3,7 +3,7 @@
 \name{get_peak2gene_links}
 \alias{get_peak2gene_links}
 \alias{get_peak2gene_links.MarchRProject}
-\title{Retrieve peak-to-gene links, optionally as loop arcs}
+\title{Retrieve peak-to-gene links}
 \usage{
 get_peak2gene_links(proj, ...)
 
@@ -42,7 +42,7 @@ GRanges of arcs spanning each linked peak summit and gene TSS, with \code{value}
 correlation and \code{FDR} the false discovery rate.
 }
 \description{
-Retrieve peak-to-gene links, optionally as loop arcs
+Retrieve peak-to-gene links
 }
 \details{
 Reproduces ArchR's \code{getPeak2GeneLinks()}.

@@ -483,6 +483,3 @@ message(sprintf("Number of ATAC clusters: %d", length(unique(final_meta$atac_clu
 This tutorial mirrors the brief ArchR "Hematopoiesis" tutorial: fragment
 ingest, QC, doublet filtering, iterative LSI, clustering, UMAP, marker genes,
 MAGIC imputation, and pre-peak genome browser tracks.
-`vignettes/marchr_hematopoiesis_advanced.Rmd` loads the saved project and
-continues with scRNA integration, trajectory analysis, peak calling, motif
-enrichment, chromVAR deviations, and TF footprinting.
