@@ -15,6 +15,14 @@ MarchR is an R package for analyzing large-scale multi-omics datasets with disk-
 - R >= 4.0.0
 - A C++20-capable compiler (MarchR compiles C++ via Rcpp). On Linux use
   GCC >= 10 or Clang >= 11; on macOS install the Xcode command-line tools.
+- The HDF5 C library, required by [BPCells](https://github.com/bnprks/BPCells):
+  ```sh
+  # Debian/Ubuntu
+  sudo apt install libhdf5-dev
+
+  # macOS
+  brew install hdf5
+  ```
 
 #### Required dependencies
 
@@ -36,6 +44,8 @@ install.packages(c(
   "harmony",      # batch correction / integration
   "uwot",         # UMAP embeddings
   "Rtsne",        # t-SNE embeddings
+  "RcppHNSW",     # approximate KNN
+  "igraph",       # graph-based clustering
   "circlize",     # heatmap color scales
   "patchwork",    # multi-panel plot composition
   "scattermore",  # fast embedding scatter plots
@@ -76,7 +86,18 @@ remotes::install_github("GreenleafLab/chromVARmotifs")
 #### Development setup
 
 To work on MarchR from a local clone, `package_setup_script.R` bootstraps a
-development environment (dev tools + BPCells, then `devtools::load_all()`):
+development environment (dev tools + BPCells, then `devtools::load_all()`). Install the following libraries first:
+
+```sh
+# Debian/Ubuntu
+sudo apt install libcurl4-openssl-dev libssl-dev libxml2-dev \
+  libfontconfig1-dev libfreetype-dev libuv1-dev libharfbuzz-dev \
+  libfribidi-dev libpng-dev libtiff-dev libjpeg-dev libwebp-dev
+
+# macOS
+brew install curl openssl libxml2 freetype fontconfig libuv harfbuzz \
+  fribidi libpng libtiff jpeg webp
+```
 
 ```r
 source("package_setup_script.R")
