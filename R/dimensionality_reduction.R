@@ -1198,6 +1198,156 @@ NULL
   return(features_df)
 }
 
+#' Persist a streamed IterativeLSI pseudobulk matrix
+#'
+#' Uses BPCells' native pseudobulk kernel on chunks aligned with the input storage
+#' order. Column-major inputs are split by cluster and row-major inputs by feature
+#' rows, so each source storage unit is consumed once while the dense working
+#' result remains bounded. Persisted chunks are combined lazily for downstream
+#' feature selection.
+#' @param x (`IterableMatrix`) Counts matrix with dimensions `(features x cells)`.
+#' @param groups Cluster assignment per cell.
+#' @param feature_indices Optional rows of `x` to include.
+#' @param integer_sums Whether sums are provably safe to store as `uint32_t`.
+#' @param temp_parent Parent directory for temporary BPCells storage.
+#' @param threads Number of threads for the native pseudobulk kernel.
+#' @param row_block_size Maximum feature rows per row-major chunk.
+#' @return A list containing the disk-backed chunked `matrix` and its owning
+#'   `path` vector.
+#' @keywords internal
+#' @noRd
+.write_streamed_pseudobulk <- function(
+  x,
+  groups,
+  feature_indices = NULL,
+  integer_sums = FALSE,
+  temp_parent = tempdir(),
+  threads = get_threads(),
+  row_block_size = 2e5
+) {
+  if (!methods::is(x, "IterableMatrix")) {
+    rlang::abort("`x` must be a BPCells IterableMatrix.")
+  }
+  if (length(groups) != ncol(x)) {
+    rlang::abort("`groups` must have one cluster assignment per column of `x`.")
+  }
+  if (anyNA(groups)) {
+    rlang::abort("`groups` cannot contain missing cluster assignments.")
+  }
+  if (!is.logical(integer_sums) || length(integer_sums) != 1L || is.na(integer_sums)) {
+    rlang::abort("`integer_sums` must be TRUE or FALSE.")
+  }
+  if (!is.character(temp_parent) || length(temp_parent) != 1L || is.na(temp_parent) ||
+    !dir.exists(temp_parent)) {
+    rlang::abort("`temp_parent` must be an existing directory.")
+  }
+  if (!is.numeric(threads) || length(threads) != 1L || is.na(threads) ||
+    threads < 0 || threads != floor(threads)) {
+    rlang::abort("`threads` must be a non-negative whole number.")
+  }
+  if (!is.numeric(row_block_size) || length(row_block_size) != 1L ||
+    is.na(row_block_size) || !is.finite(row_block_size) ||
+    row_block_size < 1 || row_block_size != floor(row_block_size)) {
+    rlang::abort("`row_block_size` must be a positive whole number.")
+  }
+
+  groups <- droplevels(as.factor(groups))
+  if (nlevels(groups) == 0L) {
+    rlang::abort("`groups` must contain at least one cluster.")
+  }
+  if (integer_sums && ncol(x) > 2^32 - 1) {
+    rlang::abort("Binarized pseudobulk sums exceed BPCells' uint32 range.")
+  }
+
+  if (!is.null(feature_indices)) {
+    if (!is.numeric(feature_indices) || anyNA(feature_indices) ||
+      any(feature_indices < 1) || any(feature_indices > nrow(x)) ||
+      any(feature_indices != floor(feature_indices)) || anyDuplicated(feature_indices)) {
+      rlang::abort("`feature_indices` must contain unique valid row indices of `x`.")
+    }
+    x <- x[as.integer(feature_indices), ]
+  }
+
+  product_type <- if (integer_sums) "uint32_t" else "double"
+  group_ids <- as.integer(groups)
+  pseudobulk_dirs <- character()
+  write_succeeded <- FALSE
+  on.exit({
+    if (!write_succeeded) {
+      unlink(pseudobulk_dirs, recursive = TRUE, expand = FALSE)
+    }
+  }, add = TRUE)
+
+  persist_chunk <- function(chunk, label) {
+    chunk_dir <- tempfile(
+      sprintf("marchr-iterative-lsi-pseudobulk-%s-", label),
+      tmpdir = temp_parent
+    )
+    # Register ownership before writing so a partial directory is removed if the
+    # writer or a later chunk fails.
+    pseudobulk_dirs <<- c(pseudobulk_dirs, chunk_dir)
+    chunk <- methods::as(chunk, "IterableMatrix")
+    chunk <- convert_matrix_type(chunk, product_type)
+    persisted <- write_matrix_dir(
+      chunk,
+      chunk_dir,
+      compress = integer_sums
+    )
+    if (!identical(matrix_type(persisted), product_type)) {
+      rlang::abort("Persisted pseudobulk chunk has an unexpected numeric storage type.")
+    }
+    persisted
+  }
+
+  if (storage_order(x) == "col") {
+    chunks <- lapply(seq_len(nlevels(groups)), function(group_index) {
+      cell_indices <- which(group_ids == group_index)
+      group_name <- levels(groups)[group_index]
+      chunk <- pseudobulk_matrix(
+        x[, cell_indices],
+        factor(rep.int(group_name, length(cell_indices)), levels = group_name),
+        method = "sum",
+        threads = as.integer(threads)
+      )
+      dimnames(chunk) <- list(rownames(x), group_name)
+      persist_chunk(chunk, sprintf("cluster-%d", group_index))
+    })
+    pseudobulk <- Reduce(cbind, chunks)
+  } else {
+    block_starts <- seq.int(1L, nrow(x), by = as.integer(row_block_size))
+    chunks <- lapply(seq_along(block_starts), function(block_index) {
+      block_start <- block_starts[block_index]
+      block_end <- min(block_start + row_block_size - 1, nrow(x))
+      feature_indices <- seq.int(block_start, block_end)
+      chunk <- pseudobulk_matrix(
+        x[feature_indices, ],
+        groups,
+        method = "sum",
+        threads = as.integer(threads)
+      )
+      dimnames(chunk) <- list(rownames(x)[feature_indices], levels(groups))
+      persist_chunk(chunk, sprintf("rows-%d", block_index))
+    })
+    pseudobulk <- Reduce(rbind, chunks)
+  }
+
+  if (!methods::is(pseudobulk, "IterableMatrix")) {
+    rlang::abort("Streamed pseudobulk did not produce an IterableMatrix.")
+  }
+  if (!identical(dim(pseudobulk), c(nrow(x), nlevels(groups)))) {
+    rlang::abort("Streamed pseudobulk produced unexpected dimensions.")
+  }
+  if (!identical(matrix_type(pseudobulk), product_type)) {
+    rlang::abort("Persisted pseudobulk has an unexpected numeric storage type.")
+  }
+  if (!identical(dimnames(pseudobulk), list(rownames(x), levels(groups)))) {
+    rlang::abort("Streamed pseudobulk did not preserve feature and cluster names.")
+  }
+  write_succeeded <- TRUE
+
+  list(matrix = pseudobulk, path = pseudobulk_dirs)
+}
+
 #' @export
 #' @noRd
 IterativeLSI <- function(
@@ -1262,10 +1412,39 @@ IterativeLSI.default <- function(
   assert_for(scale_dims, "logical")
   first_selection <- match.arg(first_selection)
 
-  # Only the default variance-based selector has a fused pseudobulk path; a custom
-  # feature_selection_method keeps using the full dense pseudobulk unconditionally.
-  fused_pseudobulk <- isTRUE(getOption("marchr.fused_pseudobulk", FALSE)) &&
-    identical(feature_selection_method, select_features_variance)
+  pseudobulk_mode_option <- getOption("marchr.iterative_lsi_pseudobulk", NULL)
+  legacy_fused_option <- isTRUE(getOption("marchr.fused_pseudobulk", FALSE))
+  if (is.null(pseudobulk_mode_option)) {
+    pseudobulk_mode <- if (
+      legacy_fused_option && identical(feature_selection_method, select_features_variance)
+    ) {
+      "row_fused"
+    } else {
+      "dense"
+    }
+  } else {
+    if (!is.character(pseudobulk_mode_option) || length(pseudobulk_mode_option) != 1L) {
+      rlang::abort("Option `marchr.iterative_lsi_pseudobulk` must be a single string.")
+    }
+    pseudobulk_mode <- match.arg(
+      pseudobulk_mode_option,
+      c("streamed", "dense", "row_fused")
+    )
+    if (
+      pseudobulk_mode == "row_fused" &&
+        !identical(feature_selection_method, select_features_variance)
+    ) {
+      rlang::abort(
+        "The `row_fused` pseudobulk mode only supports `select_features_variance`."
+      )
+    }
+  }
+  pseudobulk_temp_dirs <- character()
+  on.exit({
+    if (length(pseudobulk_temp_dirs) > 0L) {
+      unlink(unique(pseudobulk_temp_dirs), recursive = TRUE, expand = FALSE)
+    }
+  }, add = TRUE)
 
   # Binarize for both LSI and feature selection
   if (binarize) {
@@ -1332,9 +1511,10 @@ IterativeLSI.default <- function(
       var_feature_table <- select_features_top(x)
     } else if (i == 1) {
       var_feature_table <- feature_selection_method(x)
-    } else if (fused_pseudobulk) {
+    } else if (pseudobulk_mode == "row_fused") {
+      fused_input <- if (cap_pool) x[feature_pool, ] else x
       var_feature_table <- .fused_pseudobulk_var_features(
-        x, clustering_res,
+        fused_input, clustering_res,
         scale_factor = scale_factor,
         threads = threads
       )
@@ -1346,6 +1526,18 @@ IterativeLSI.default <- function(
           scale_factor = scale_factor
         )
       )
+    }
+    if (i > 1L && pseudobulk_mode == "streamed") {
+      previous_pseudobulk_dir <- pseudobulk_dir
+      pseudobulk_res <- NULL
+      pseudobulk_info <- NULL
+      unlink(previous_pseudobulk_dir, recursive = TRUE, expand = FALSE)
+      if (!any(dir.exists(previous_pseudobulk_dir))) {
+        pseudobulk_temp_dirs <- setdiff(
+          pseudobulk_temp_dirs,
+          previous_pseudobulk_dir
+        )
+      }
     }
     variable_features <- var_feature_table %>%
       dplyr::filter(highly_variable) %>%
@@ -1413,8 +1605,23 @@ IterativeLSI.default <- function(
       cluster_input, clustering_res, max_clusters, verbose = verbose
     )
     fitted_params$iter_info$clusters[[i]] <- clustering_res
-    # pseudobulk and pass onto next iteration
-    if (!fused_pseudobulk) {
+    # Pseudobulk and pass onto the next iteration.
+    if (pseudobulk_mode == "streamed") {
+      if (verbose) {
+        log_progress("Streaming pseudobulk matrix to temporary storage")
+      }
+      pseudobulk_info <- .write_streamed_pseudobulk(
+        x,
+        clustering_res,
+        feature_indices = if (cap_pool) feature_pool else NULL,
+        integer_sums = binarize,
+        temp_parent = getOption("marchr.iterative_lsi_tempdir", tempdir()),
+        threads = threads
+      )
+      pseudobulk_temp_dirs <- c(pseudobulk_temp_dirs, pseudobulk_info$path)
+      pseudobulk_res <- pseudobulk_info$matrix
+      pseudobulk_dir <- pseudobulk_info$path
+    } else if (pseudobulk_mode == "dense") {
       if (verbose) {
         log_progress("Pseudobulking matrix")
       }
