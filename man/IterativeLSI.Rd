@@ -97,7 +97,8 @@ pseudobulking. Default \code{Inf} uses every feature (no cap).}
 \item \code{4} or \code{"logtf-idf"}: Log(term frequency) multiplied by inverse document frequency
 }}
 
-\item{binarize}{(logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.}
+\item{binarize}{(logical) If \code{TRUE} (the default), binarize the input
+accessibility matrix before running each LSI iteration.}
 
 \item{n_dimensions}{(integer) Number of SVD dimensions to compute per
 iteration. Default 30.}
@@ -125,17 +126,25 @@ clusters are merged via hierarchical clustering on centroids. Default is
 \code{6L}, matching ArchR's \code{clusterParams$maxClusters}. Set to
 \code{NULL} to disable.}
 
-\item{depth}{(numeric vector or NULL) Per-cell fragment counts for depth correlation filtering.
-MarchRProject methods extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.}
+\item{depth}{(numeric vector or NULL) Per-cell fragment counts used for
+depth-correlation filtering after transformation with
+\code{log10(depth + 1)}. The MarchRProject method uses \code{nFrags} from fragment
+QC when available. If \code{NULL}, matrix column sums are used.}
 
-\item{outlier_quantiles}{(numeric vector or NULL) Quantile bounds for filtering extreme cells
-before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
+\item{outlier_quantiles}{(numeric vector or NULL) Lower and upper
+column-sum quantiles used to exclude extreme cells while fitting each SVD.
+Excluded cells are projected back into the fitted space. Default
+\code{c(0.02, 0.98)}; set to \code{NULL} to disable.}
 
 \item{threads}{(integer) Number of threads to use.  Also gets passed down into \code{feature_selection_method} and \code{cluster_method}}
+
+\item{verbose}{(logical) Print progress messages.}
 
 \item{mat}{(IterableMatrix) Counts matrix of shape \verb{(features x cells)}.}
 
 \item{iteration}{(integer) Which iteration of \code{IterativeLSI}'s features and loadings to use for projection.}
+
+\item{...}{Additional arguments passed to methods.}
 
 \item{assay_name}{(character) Name of the assay to apply the function to. If not provided, defaults to the first assay in the dataset.}
 
@@ -148,9 +157,9 @@ before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
 \item{overwrite}{(logical) If \code{TRUE}, overwrites existing DimReduction with the same name.}
 }
 \value{
-\code{IterativeLSI()} A named list with two elements:
+For a matrix input, \code{IterativeLSI()} returns a named list with two elements:
 \itemize{
-\item \code{cell_embeddings}: Matrix \verb{(cells, n_dimensions)} containing the final iteration embeddings.
+\item \code{cell_embeddings}: Matrix \verb{(cells, retained dimensions)} containing the final iteration embeddings.
 \item \code{dim_reduction}: DimReduction object of class \code{c("IterativeLSI", "DimReduction")} whose \code{fitted_params} include:
 \itemize{
 \item \code{lsi_method}: The method used for LSI
@@ -169,12 +178,15 @@ before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
 }
 }
 
+For a MarchRProject input, the modified project is returned with the fitted
+reduction in \code{dim_reductions} and cell embeddings stored as assays.
+
 \code{project()} Matrix of the projected data of shape \verb{(cells, n_dimensions)}.
 }
 \description{
-Given a \verb{(features x cells)} counts matrix, perform IterativeLSI to create a latent space representation of the matrix of shape \verb{(n_dimensions, ncol(mat))}.
-This uses the method described in \href{https://doi.org/10.1038/s41588-021-00790-6}{ArchR} (Granja et al; 2019).
-See details for more specific information.  Returns a DimReduction object, which allows for projection of matrices with the same features into the same latent space.
+Given a \verb{(features x cells)} counts matrix, perform IterativeLSI to create cell embeddings with shape \verb{(cells, retained dimensions)}.
+This uses the method described in \href{https://doi.org/10.1038/s41588-021-00790-6}{ArchR} (Granja et al. 2021).
+The returned fitted \code{dim_reduction} component can project matrices with the same features into the fitted latent space.
 }
 \details{
 The Iterative LSI method is as follows:
@@ -185,7 +197,7 @@ The Iterative LSI method is as follows:
 \code{\link{select_features_top}} (accessibility-based), \code{"var"} uses
 \code{feature_selection_method}
 \item Perform LSI on the selected features
-\item If \code{n_iterations} is 1, return the projected data from the first PCA projection
+\item If \code{n_iterations} is 1, return the projected data from the first LSI fit
 \item Else, cluster the LSI results using \code{cluster_method}
 }
 \item For each subsequent iteration:
@@ -193,7 +205,7 @@ The Iterative LSI method is as follows:
 \item Pseudobulk the clusters from the previous iteration, log-normalize the
 pseudo-bulk matrix, then select features using \code{feature_selection_method}
 \item Perform LSI on the selected features
-\item If this is the final iteration, return the projected data from this PCA projection
+\item If this is the final iteration, return the projected data from this LSI fit
 \item Else, cluster the LSI results using \code{cluster_method}
 }
 }
@@ -216,13 +228,11 @@ data. This can then be fed into \code{uwot::umap()}.
 \item ArchR filters out PCs with a correlation to sequencing depth greater
 than 0.75. \code{corr_cutoff} defaults to 0.75 in
 \code{IterativeLSI()}.
-\item ArchR filters out outliers dependent on number of accessible regions of
-cells, by the bottom and top quantiles. This is not implemented in
-\code{IterativeLSI()}, but can be done as a preprocessing step.
-\item ArchR computes depth correlation using \code{log10(nFrags + 1)} from
-cell metadata, whereas MarchR currently uses the raw column sums of the
-input matrix. For binarized tile matrices these are highly correlated
-but not identical.
+\item MarchR excludes cells at the requested \code{outlier_quantiles} while fitting
+each SVD, then projects those cells back into the fitted latent space.
+\item For MarchRProject inputs with fragment QC, depth correlation uses
+\code{log10(nFrags + 1)}, matching ArchR. For direct matrix inputs without a
+supplied \code{depth}, MarchR instead uses raw matrix column sums.
 }
 }
 \examples{
@@ -237,11 +247,12 @@ colnames(mat) <- paste0("cell", seq(ncols))
 ########################################################################
 ## IterativeLSI() example
 ########################################################################
-dim_reduction <- IterativeLSI(mat, n_dimensions = 5)
-dim_reduction
+lsi_result <- IterativeLSI(mat, n_dimensions = 5)
+lsi_result$cell_embeddings
+lsi_result$dim_reduction
 
 ## Can customize parameters using partialization
-dim_reduction <- IterativeLSI(
+lsi_result <- IterativeLSI(
   mat,
   n_dimensions = 10,
   feature_selection_method = select_features_variance(

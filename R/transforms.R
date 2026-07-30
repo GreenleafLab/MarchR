@@ -119,7 +119,8 @@ apply_to_assay.MarchRProject <- function(
       res_matrices[[dset_name]],
       mat_name = output_assay_name,
       dataset_name = dset_name,
-      overwrite = TRUE
+      overwrite = TRUE,
+      prefix_cells = FALSE
     )
   }
   return(x)

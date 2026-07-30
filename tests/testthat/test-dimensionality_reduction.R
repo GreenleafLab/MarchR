@@ -95,6 +95,7 @@ test_that("Iterative LSI works", {
     n_iterations = 2,
     n_dimensions = 10L,
     first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 250L),
     binarize = FALSE,
     outlier_quantiles = NULL,
     cluster_method = cluster_cells_graph(knn_method = knn_annoy)
@@ -126,6 +127,7 @@ test_that("Iterative LSI works with parameterized clustering", {
       mat,
       n_dimensions = 10L,
       first_selection = "var",
+      feature_selection_method = select_features_variance(num_feats = 250L),
       binarize = FALSE,
       cluster_method = cluster_cells_graph(
         knn_method = knn_annoy(k = 12),

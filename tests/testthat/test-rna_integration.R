@@ -146,10 +146,22 @@ test_that(".run_integration_block returns a per-cell prediction data.frame", {
   genes <- paste0("G", 1:50)
   atac_cells <- paste0("a", seq_len(n_atac))
   rna_cells <- paste0("r", seq_len(n_rna))
-  gene_block <- matrix(rpois(50 * n_atac, 3), nrow = 50,
-                       dimnames = list(genes, atac_cells))
-  rna_counts <- matrix(rpois(50 * n_rna, 3), nrow = 50,
-                       dimnames = list(genes, rna_cells))
+  gene_block <- as(
+    Matrix::Matrix(
+      matrix(rpois(50 * n_atac, 3), nrow = 50,
+             dimnames = list(genes, atac_cells)),
+      sparse = TRUE
+    ),
+    "dgCMatrix"
+  )
+  rna_counts <- as(
+    Matrix::Matrix(
+      matrix(rpois(50 * n_rna, 3), nrow = 50,
+             dimnames = list(genes, rna_cells)),
+      sparse = TRUE
+    ),
+    "dgCMatrix"
+  )
   seurat_rna <- Seurat::CreateSeuratObject(counts = rna_counts)
   seurat_rna$Group <- rep(c("T", "B"), each = n_rna / 2)
   seurat_rna <- Seurat::NormalizeData(seurat_rna, verbose = FALSE)
@@ -261,9 +273,14 @@ make_integration_project <- function() {
 test_that("add_gene_integration_matrix writes predicted columns (unconstrained)", {
   skip_if_not_installed("Seurat")
   proj <- make_integration_project()
-  proj <- add_gene_integration_matrix(
-    proj, reference_dataset_name = "ref", atac_dataset_names = "atac",
-    group_rna = "cell_type", build_matrix = FALSE, use_imputation = FALSE, verbose = FALSE
+  # Seurat warns that this deliberately small fixture has too few features for
+  # its default CCA approximation; the integration behavior is still testable.
+  proj <- suppressWarnings(
+    add_gene_integration_matrix(
+      proj, reference_dataset_name = "ref", atac_dataset_names = "atac",
+      group_rna = "cell_type", add_matrix_to_project = FALSE,
+      use_imputation = FALSE, verbose = FALSE
+    )
   )
   cm <- get_cell_metadata(proj, dataset_names = "atac")
   expect_true(all(c("predictedGroup", "predictedScore", "predictedCell") %in% colnames(cm)))
@@ -274,9 +291,12 @@ test_that("add_gene_integration_matrix writes predicted columns (unconstrained)"
 test_that("add_gene_integration_matrix builds the GeneIntegrationMatrix assay", {
   skip_if_not_installed("Seurat")
   proj <- make_integration_project()
-  proj <- add_gene_integration_matrix(
-    proj, reference_dataset_name = "ref", atac_dataset_names = "atac",
-    group_rna = "cell_type", build_matrix = TRUE, use_imputation = FALSE, verbose = FALSE
+  proj <- suppressWarnings(
+    add_gene_integration_matrix(
+      proj, reference_dataset_name = "ref", atac_dataset_names = "atac",
+      group_rna = "cell_type", add_matrix_to_project = TRUE,
+      use_imputation = FALSE, verbose = FALSE
+    )
   )
   gim <- get_matrix(proj, assay_name = "GeneIntegrationMatrix", dataset_name = "atac")
   expect_s4_class(gim, "IterableMatrix")
@@ -298,9 +318,12 @@ test_that("add_gene_integration_matrix runs with MAGIC imputation enabled", {
   # use_imputation = TRUE must build impute weights over the ATAC cells only; the
   # reference dataset has no reduced-dims embedding, so this guards that scoping.
   proj <- make_integration_project()
-  proj <- add_gene_integration_matrix(
-    proj, reference_dataset_name = "ref", atac_dataset_names = "atac",
-    group_rna = "cell_type", build_matrix = FALSE, use_imputation = TRUE, verbose = FALSE
+  proj <- suppressWarnings(
+    add_gene_integration_matrix(
+      proj, reference_dataset_name = "ref", atac_dataset_names = "atac",
+      group_rna = "cell_type", add_matrix_to_project = FALSE,
+      use_imputation = TRUE, verbose = FALSE
+    )
   )
   cm <- get_cell_metadata(proj, dataset_names = "atac")
   expect_true(all(cm$predictedGroup %in% c("T", "B")))

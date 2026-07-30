@@ -132,7 +132,8 @@
 #' @param pre_filter_quantile (numeric) Per-group centroid-distance keep quantile. Default 0.9.
 #' @param post_filter_quantile (numeric) Spline-distance keep quantile. Default 0.9.
 #' @param use_all (logical) Also align cells outside `trajectory` groups. Default FALSE.
-#' @param dof (integer) Degrees of freedom for the per-dimension spline. Default 250.
+#' @param dof (integer) Degrees of freedom for the per-dimension spline. Default
+#'   250; capped at the number of unique trajectory time points.
 #' @param spar (numeric) Smoothing parameter for the spline. Default 1.
 #' @param knn_method (function) BPCells KNN partial. Default `knn_hnsw(k = 3L)`.
 #' @param force (logical) Allow < 3 groups and overwrite existing column. Default FALSE.
@@ -233,7 +234,7 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
     stats::smooth.spline(
       x = initial_time,
       y = mat_filter[names(initial_time), j],
-      df = dof, spar = spar
+      df = spline_dof, spar = spar
     )[[2]]
   }))
 

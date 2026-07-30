@@ -40,7 +40,8 @@ add_trajectory(
 
 \item{use_all}{(logical) Also align cells outside \code{trajectory} groups. Default FALSE.}
 
-\item{dof}{(integer) Degrees of freedom for the per-dimension spline. Default 250.}
+\item{dof}{(integer) Degrees of freedom for the per-dimension spline. Default
+250; capped at the number of unique trajectory time points.}
 
 \item{spar}{(numeric) Smoothing parameter for the spline. Default 1.}
 

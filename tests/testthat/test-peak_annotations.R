@@ -158,7 +158,10 @@ test_that("add_peak_annotations drops zero-overlap annotations", {
     Hit  = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
     Miss = GenomicRanges::GRanges("chrUn_xxx", IRanges::IRanges(1, 100))
   )
-  proj <- add_peak_annotations(proj, grl, name = "Filt", verbose = FALSE)
+  # The unmatched fixture deliberately uses a sequence level absent from peaks.
+  proj <- suppressWarnings(
+    add_peak_annotations(proj, grl, name = "Filt", verbose = FALSE)
+  )
   m <- proj$peak_annotations[["Filt"]]$matches
   expect_equal(colnames(m), "Hit")
   expect_equal(ncol(m), 1)
