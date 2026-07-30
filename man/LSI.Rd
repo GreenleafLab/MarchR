@@ -64,7 +64,7 @@ the corr_cutoff, it will be excluded from the final PCA matrix.}
 \item{binarize}{(logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.}
 
 \item{depth}{(numeric vector or NULL) Per-cell fragment counts for depth correlation filtering.
-MarchRProject methods extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.}
+The MarchRProject method extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.}
 
 \item{outlier_quantiles}{(numeric vector or NULL) Quantile bounds for filtering extreme cells
 before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
@@ -105,8 +105,8 @@ A list with the following items:
 }
 \description{
 Given a \verb{(features x cells)} counts matrix, perform LSI, which sequentially
-executes TF-IDF normalization and PCA to create a latent-space
-representation of shape \verb{(cells, n_dimensions)}.
+executes TF-IDF normalization and SVD to create a latent-space
+representation of shape \verb{(cells, retained dimensions)}.
 Returns both the fitted-cell embeddings and a reusable \code{DimReduction}
 object for projecting new matrices with the same features.
 }

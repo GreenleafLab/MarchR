@@ -30,6 +30,33 @@ validate_Genome <- function(x) {
   return(x)
 }
 
+#' Create a MarchR genome reference
+#'
+#' `Genome()` creates the reference-genome component stored in a
+#' [MarchRProject()]. In most workflows, start with an empty genome and populate
+#' it with [set_chrom_sizes()], [set_gene_annotations()], [set_blacklist()], and
+#' [set_genome_sequence()].
+#'
+#' @param chromosome_size A data frame with `chr`, `start`, and `end` columns,
+#'   or an empty list for an unconfigured genome.
+#' @param annotations A named list of genome annotation tables, typically
+#'   populated with [set_gene_annotations()].
+#' @param sequence A character vector naming the configured `BSgenome` package,
+#'   or `character(0)` when no sequence reference is configured.
+#'
+#' @return A validated object of class `Genome`.
+#' @family core classes
+#' @export
+#'
+#' @examples
+#' genome <- Genome(
+#'   chromosome_size = data.frame(
+#'     chr = "chr1",
+#'     start = 0,
+#'     end = 248956422
+#'   )
+#' )
+#' genome
 Genome <- function(
   chromosome_size = list(),
   annotations = list(),
@@ -100,6 +127,30 @@ validate_MarchRDataset <- function(x) {
   x
 }
 
+#' Create a MarchR dataset
+#'
+#' `MarchRDataset()` represents one biological dataset within a
+#' [MarchRProject()]. It stores aligned assay matrices, fragment objects,
+#' per-cell metadata, and quality-control results. Most users create an empty
+#' dataset through [insert_dataset()] and then add matrices or fragments with
+#' [add_matrix()] and [add_fragments()].
+#'
+#' @param matrices A named list of feature-by-cell matrix assays.
+#' @param fragments A named list of BPCells fragment objects.
+#' @param cell_metadata A data frame of per-cell metadata whose row names are
+#'   cell identifiers, or `NULL`.
+#' @param qc_frags A named list of fragment quality-control results.
+#' @param qc_matrices A named list of matrix quality-control results.
+#' @param doublet_data Doublet-scoring results created by
+#'   [add_doublet_scores()], or `NULL`.
+#'
+#' @return A validated object of class `MarchRDataset`.
+#' @family core classes
+#' @export
+#'
+#' @examples
+#' dataset <- MarchRDataset()
+#' dataset
 MarchRDataset <- function(
   matrices = list(),
   fragments = list(),
@@ -301,6 +352,45 @@ validate_MarchRProject <- function(x) {
   return(x)
 }
 
+#' Create a MarchR project
+#'
+#' `MarchRProject()` is the top-level container for one or more
+#' [MarchRDataset()] objects plus their shared genome, dimensional reductions,
+#' metadata, and analysis results.
+#'
+#' Supply a durable `dir` for real analyses. The default `tempdir()` is useful
+#' for examples and tests, but its contents can disappear when the R session
+#' ends. Use [save_project()] to create a self-contained saved project.
+#'
+#' @param dir Directory used for disk-backed project artifacts. Defaults to
+#'   `tempdir()` for temporary/example projects.
+#' @param genome A [Genome()] object shared by the project.
+#' @param datasets A named list of [MarchRDataset()] objects.
+#' @param feature_metadata A named list of per-assay feature metadata.
+#' @param dim_reductions A named list of fitted dimensional-reduction objects.
+#' @param marker_results A named list of marker-analysis results.
+#' @param group_coverages A named list of pseudobulk group coverages.
+#' @param peak_set A peak-set data frame or `NULL`.
+#' @param peak_annotations A named list of peak annotations.
+#' @param background_peaks A background-peak matrix or `NULL`.
+#' @param kmer_bias A named list of k-mer bias results.
+#' @param impute_weights Imputation weights or `NULL`.
+#' @param co_accessibility A co-accessibility result data frame or `NULL`.
+#' @param peak2gene_links A peak-to-gene result data frame or `NULL`.
+#' @param threads Optional project-level thread setting. Use [set_threads()] for
+#'   the session-global default.
+#'
+#' @return A validated object of class `MarchRProject`.
+#' @family core classes
+#' @seealso [insert_dataset()], [save_project()], [load_project()]
+#' @export
+#'
+#' @examples
+#' project_dir <- tempfile("marchr-project-")
+#' dir.create(project_dir)
+#' project <- MarchRProject(dir = project_dir)
+#' project <- insert_dataset(project, dataset_name = "sample1")
+#' project
 MarchRProject <- function(
   dir = tempdir(),
   genome = Genome(),

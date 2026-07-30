@@ -31,4 +31,4 @@ devtools::install_github(
 )
 
 # Load MarchR from the local directory (adjust path if needed)
-devtools::load_all(".", dependencies = TRUE)
+devtools::load_all(".")

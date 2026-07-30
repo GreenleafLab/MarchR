@@ -1233,9 +1233,9 @@ plot_enrichment_heatmap <- function(enrichment, n = 10L, cutoff = 20, ...) {
 
   mat <- enrichment %>%
     dplyr::filter(.data$annotation %in% keep_motifs) %>%
-    dplyr::select(.data$group, .data$annotation, .data$mlog10_padj) %>%
-    tidyr::pivot_wider(names_from = .data$group,
-                       values_from = .data$mlog10_padj,
+    dplyr::select("group", "annotation", "mlog10_padj") %>%
+    tidyr::pivot_wider(names_from = "group",
+                       values_from = "mlog10_padj",
                        values_fill = 0) %>%
     tibble::column_to_rownames("annotation") %>%
     as.matrix()

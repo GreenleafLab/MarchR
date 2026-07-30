@@ -2,13 +2,13 @@
 # add_doublet_scores() method definition
 ########################################################################
 
-#' Add doublet clustering and scores to a MarchRProject
+#' Add doublet scores to a MarchR object
 #' 
-#' For a given Tile (ATAC) Matrix in each sample in the MarchRProject provided, this function will independently score and assign doublet information to each cell.
-#' This allows for removing strong heterotypic doublet-based clusters downstream. A doublet results from a droplet that
-#' contained two cells, causing the ATAC-seq data to be a mixture of the signal from each cell. 
+#' For a TileMatrix or other count assay in a MarchRDataset or MarchRProject,
+#' simulate synthetic doublets and score each observed cell by its proximity to
+#' synthetic doublets. These scores can then be used by [filter_doublets()].
 #' 
-#' @param x (MarchRDataset or MarchRProject)
+#' @param x A MarchRDataset or MarchRProject.
 #' @param assay_name (character) The name of the matrix/assay to perform operation on. If not provided,
 #'   will use smart selection when only one assay is present.
 #' @param dataset_names (character) For MarchRProject only. The name(s) of the dataset(s) containing input tile matrix.
@@ -34,22 +34,27 @@
 #'   See the function `umap` in the `uwot` package.
 #'
 #' @param scoring_method (character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
-#'   This affects results in output columns: `doublet_enrichment` and `doublet_scores`
+#'   This affects results in output columns: `doublet_enrichment` and `doublet_score`.
 #'   Possible values are "UMAP" or "LSI". Default is "UMAP".
 #' @param knn_method (function) KNN method. Default
 #'   \code{knn_hnsw(k = 10L, metric = "euclidean", ef = 200L)}. Put KNN-specific
 #'   arguments such as \code{k} or \code{metric} inside the partial function.
 #' 
-#' @param combine (logical) MarchRProject only. If TRUE, will combine matrices from `dataset_names` as replicates of the same experiment.
-#'   Matricies must have the same `assay_name`. 
+#' @param combine (logical) MarchRProject only. If `TRUE`, combine matrices
+#'   from `dataset_names` as replicates of one experiment and store the scored
+#'   result as a new dataset whose name joins the source dataset names.
+#'   Matrices must have the same `assay_name`.
 #' @param force (logical) Force through UMAP projection to scoring even if R^2 < 0.9 for re-projection of training data.
 #'   This typically indicates a very homogenous population of cells, and is not recommended to continue. Default is FALSE. 
-#' @param seed (integer) UMAP generation RNG seed
-#' @param threads (integer) Number of threads for parallel computation. Passed `project_doublets`, `score_doublets`. Default is 1.
+#' @param seed (integer) Random seed used for doublet simulation and UMAP.
+#' @param threads (integer) Number of threads for parallel computation. Passed
+#'   to `project_doublets()` and `score_doublets()`. Defaults to
+#'   [get_threads()].
 #' @param verbose (logical) Print progress messages. Default is FALSE.
 #' @param ... Additional arguments passed to methods.
 #'
-#' @return MarchRDataset or MarchRProject with a \code{$doublet_data} slot added to each processed dataset.
+#' @return The modified MarchRDataset or MarchRProject with a
+#'   \code{$doublet_data} slot added to each processed dataset.
 #'   \code{$doublet_data} is a named list containing:
 #'   \describe{
 #'     \item{scores}{data.frame (rownames = cell IDs) with columns \code{doublet_score} and \code{doublet_enrichment}}
@@ -63,10 +68,14 @@
 #' @details
 #' The function performs the following steps:
 #' \enumerate{
-#'   \item Simulates \code{n_doublets} per \code{n_trial} given input ATAC `features x cell` matrix
-#'   \item Perform IterativeLSI with \code{n_iterations} to produce reduced `n_dimensions x cell` matrix
-#'   \item Project the simulated doublets onto the 
-#'   \item Score the simulated doublets based on KNN-cluster identification
+#'   \item Simulate \code{n_doublets} for each of \code{n_trials} from the
+#'     input ATAC `(features x cells)` matrix.
+#'   \item Fit IterativeLSI to produce real-cell embeddings with shape
+#'     `(cells x retained dimensions)`.
+#'   \item Project the simulated doublets into the fitted LSI space and,
+#'     when requested, into the fitted UMAP space.
+#'   \item Calculate KNN-based doublet enrichment and adjusted-binomial scores
+#'     for every observed cell.
 #' }
 #' @seealso `IterativeLSI()` `uwot::umap()` `BPCells::knn_hnsw()` `BPCells::knn_annoy()`
 #' @export
@@ -93,6 +102,7 @@ add_doublet_scores <- function(
   UseMethod("add_doublet_scores")
 }
 
+#' @rdname add_doublet_scores
 #' @export
 add_doublet_scores.MarchRDataset <- function(
   x,
@@ -112,7 +122,8 @@ add_doublet_scores.MarchRDataset <- function(
   force = FALSE,
   seed = 1,
   threads = get_threads(),
-  verbose=FALSE
+  verbose = FALSE,
+  ...
 ) {
   assert_is_character(assay_name)
   assay_name <- select_assay_name(x, assay_name)
@@ -173,6 +184,7 @@ add_doublet_scores.MarchRDataset <- function(
   return(x)
 }
 
+#' @rdname add_doublet_scores
 #' @export
 add_doublet_scores.MarchRProject <- function(
   x,
@@ -194,7 +206,8 @@ add_doublet_scores.MarchRProject <- function(
   force = FALSE,
   seed = 1,
   threads = get_threads(),
-  verbose=FALSE
+  verbose = FALSE,
+  ...
 ) {
   assert_is_character(assay_name)
   assert_is_character(dataset_names)
@@ -368,6 +381,7 @@ simulate_doublets.default <- function(
 
   left  <- sample_bernoulli(.repeating_col_select(mat_u32, idx1_all), sample_ratio, seed = seed)
   right <- sample_bernoulli(.repeating_col_select(mat_u32, idx2_all), sample_ratio, seed = seed + 1L)
+  colnames(right) <- colnames(left)
   left + right
 }
 

@@ -80,8 +80,8 @@ test_that(".halo_labels adds geom_text layers to a plot", {
     label = c("A", "B", "C")
   )
   p2 <- MarchR:::.halo_labels(p, df_means, label_size = 3)
-  # 16 halo layers + 1 foreground = 17 new layers on top of original 1
-  expect_equal(length(p2$layers), 1 + 17)
+  # The 16 offsets are combined into one halo layer, followed by foreground.
+  expect_equal(length(p2$layers), 3)
 })
 
 test_that("plot_embedding.default works with discrete vector", {
@@ -132,17 +132,20 @@ test_that("plot_embedding.default adds halo labels for discrete data", {
   emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
   clusters <- sample(c("A", "B"), 100, replace = TRUE)
   p <- plot_embedding(clusters, emb, label_means = TRUE)
-  # geom_point (1) + 16 halo + 1 foreground = 18
-  expect_equal(length(p$layers), 18)
+  # geom_point + combined halo + foreground label
+  expect_equal(length(p$layers), 3)
 })
 
-test_that("plot_embedding.default label_as_factors prefixes with numbers", {
+test_that("plot_embedding.default label_as_factors numbers legend levels", {
   set.seed(1)
   emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
   clusters <- sample(c("ClusterA", "ClusterB"), 100, replace = TRUE)
   p <- plot_embedding(clusters, emb, label_as_factors = TRUE, label_means = TRUE)
-  last_layer_data <- p$layers[[length(p$layers)]]$data
-  expect_true(all(grepl("^\\d+-", last_layer_data$label)))
+  expect_true(all(grepl("^\\d+-", levels(p$data$color))))
+  expect_equal(
+    p$layers[[length(p$layers)]]$data$label,
+    as.character(seq_along(levels(p$data$color)))
+  )
 })
 
 test_that("plot_embedding.default randomizes point order by default", {
@@ -170,7 +173,7 @@ test_that("plot_embedding.MarchRProject works with cell_metadata discrete", {
       proj$datasets[[ds_name]], values = cls, col_name = "Clusters", overwrite = TRUE
     )
   }
-  p <- plot_embedding(proj, name = "Clusters")
+  p <- plot_embedding(proj, col_name = "Clusters")
   expect_s3_class(p, "gg")
 })
 
@@ -187,7 +190,7 @@ test_that("plot_embedding.MarchRProject works with matrix source", {
       proj$datasets[[ds_name]], values = vals2, col_name = "UMAP_2", overwrite = TRUE
     )
   }
-  plots <- plot_embedding(proj, color_by = "RNA", name = c("gene_1", "gene_2"),
+  plots <- plot_embedding(proj, color_by = "RNA", col_name = c("gene_1", "gene_2"),
                           plot_as = "points")
   expect_type(plots, "list")
   expect_length(plots, 2)
@@ -274,38 +277,38 @@ test_that("plot_doublet_scores uses plot_embedding for enrichment/score panels",
   expect_equal(p$theme$legend.position, "bottom")
 })
 
-test_that(".resolve_embedding auto-detects UMAP columns", {
+test_that(".fetch_embedding auto-detects UMAP columns", {
   meta <- data.frame(
     cell_name = paste0("c", 1:5),
     UMAP_1 = rnorm(5), UMAP_2 = rnorm(5)
   )
-  emb <- MarchR:::.resolve_embedding(meta)
+  emb <- MarchR:::.fetch_embedding(meta)
   expect_equal(ncol(emb), 2)
   expect_equal(colnames(emb), c("UMAP_1", "UMAP_2"))
 })
 
-test_that(".resolve_embedding selects TSNE when specified", {
+test_that(".fetch_embedding selects TSNE when specified", {
   meta <- data.frame(
     cell_name = paste0("c", 1:5),
     UMAP_1 = rnorm(5), UMAP_2 = rnorm(5),
     TSNE_1 = rnorm(5), TSNE_2 = rnorm(5)
   )
-  emb <- MarchR:::.resolve_embedding(meta, "TSNE")
+  emb <- MarchR:::.fetch_embedding(meta, "TSNE")
   expect_equal(colnames(emb), c("TSNE_1", "TSNE_2"))
 })
 
-test_that(".resolve_embedding errors when multiple embeddings and none specified", {
+test_that(".fetch_embedding errors when multiple embeddings and none specified", {
   meta <- data.frame(
     cell_name = paste0("c", 1:5),
     UMAP_1 = rnorm(5), UMAP_2 = rnorm(5),
     TSNE_1 = rnorm(5), TSNE_2 = rnorm(5)
   )
-  expect_error(MarchR:::.resolve_embedding(meta), "Multiple embeddings")
+  expect_error(MarchR:::.fetch_embedding(meta), "Multiple embeddings")
 })
 
-test_that(".resolve_embedding errors when no embeddings found", {
+test_that(".fetch_embedding errors when no embeddings found", {
   meta <- data.frame(cell_name = paste0("c", 1:5), nFrags = 1:5)
-  expect_error(MarchR:::.resolve_embedding(meta), "No embedding columns found")
+  expect_error(MarchR:::.fetch_embedding(meta), "No embedding columns found")
 })
 
 test_that("plot_embedding highlight_cells greys out non-highlighted (discrete)", {

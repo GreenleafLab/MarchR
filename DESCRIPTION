@@ -38,7 +38,7 @@ Imports:
     uwot,
     vctrs
 Remotes:
-    github::bnprks/BPCells/r@016296413cd7a5725c8b35816df02365d7def853
+    github::bnprks/BPCells/r
 Depends:
     R (>= 4.0.0),
     BPCells

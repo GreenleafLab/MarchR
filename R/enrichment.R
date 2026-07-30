@@ -61,7 +61,7 @@ add_background_peaks.MarchRProject <- function(
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
     rlang::abort("Project has no peak set. Run add_reproducible_peak_set() first.")
   }
-  if (is.null(proj$peak_set$gc)) {
+  if (!"gc" %in% colnames(proj$peak_set) || is.null(proj$peak_set[["gc"]])) {
     rlang::abort("peak_set$gc not set. Run add_peak_gc() first.")
   }
   if (!is.null(proj$background_peaks) && !overwrite) {

@@ -184,7 +184,7 @@ run_fragment_qc <- function(
 #'   with TSS enrichment below this threshold will be removed. Default is 10.
 #'   \strong{Note:} TSS enrichment is computed by \code{BPCells::qc_scATAC}, which uses a
 #'   narrower flanking window than ArchR's \code{TSSEnrichment}. Scores from the two tools
-#'   may not be \emph{not} directly comparable.
+#'   may not be directly comparable.
 #' @param ... Additional arguments passed to methods.
 #'
 #' @return The input object with the specified fragments filtered and QC metrics stored.
