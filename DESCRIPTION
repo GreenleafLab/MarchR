@@ -15,17 +15,30 @@ Roxygen: list(markdown = TRUE)
 RoxygenNote: 7.3.3
 VignetteBuilder: knitr
 Imports:
-    methods,
     assertthat,
+    BiocGenerics,
+    circlize,
+    ComplexHeatmap,
     ggplot2,
+    igraph,
     magrittr,
+    MASS,
     Matrix,
+    methods,
+    patchwork,
     purrr,
+    Rcpp (>= 1.0.13),
+    RcppAnnoy,
+    RcppHNSW,
     rlang,
     scales,
-    Rcpp (>= 1.0.13)
+    Seurat,
+    stringr,
+    tibble,
+    uwot,
+    vctrs
 Remotes:
-    github::bnprks/BPCells/r
+    github::bnprks/BPCells/r@016296413cd7a5725c8b35816df02365d7def853
 Depends:
     R (>= 4.0.0),
     BPCells
@@ -34,14 +47,8 @@ Suggests:
     withr,
     harmony,
     ggrepel,
-    MASS,
-    uwot,
     Rtsne,
-    ComplexHeatmap,
-    circlize,
-    patchwork,
     scattermore,
-    Seurat,
     BSgenome,
     Biostrings,
     motifmatchr,

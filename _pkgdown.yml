@@ -63,8 +63,6 @@ navbar:
       menu:
       - text: Hematopoiesis
         href: articles/marchr_hematopoiesis.html
-      - text: "Multiome (ATAC + RNA)"
-        href: articles/marchr_multiome.html
 repo:
   url:
     home: https://github.com/GreenleafLab/MarchR
@@ -74,7 +72,6 @@ articles:
 - title: Tutorials
   contents:
   - marchr_hematopoiesis
-  - marchr_multiome
 reference:
 - title: All Functions
 - subtitle: Package Overview

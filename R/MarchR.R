@@ -2,6 +2,7 @@
 #' @name MarchR
 #' @docType package
 #' @useDynLib MarchR, .registration = TRUE
+#' @import BPCells
 #' @importFrom Rcpp evalCpp
 #' @importFrom Matrix t
 #' @exportPattern "^[[:alpha:]]+"

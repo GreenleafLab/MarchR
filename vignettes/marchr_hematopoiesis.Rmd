@@ -91,7 +91,8 @@ workflow using MarchR, with some slight additions. The dataset contains three sc
 
 ## Setup
 
-Firstly, load the required ArchR and plotting libraries following the installation instructions in the README.
+First, load MarchR and the plotting libraries. These packages are installed
+with MarchR when you follow the README installation instructions.
 
 ```{r message=FALSE}
 library(MarchR)
@@ -106,10 +107,9 @@ function reads by default.
 set_threads(1)
 ```
 
-Optional packages used below (`uwot`, `RcppHNSW`, `irlba`, `Seurat`,
-`SummarizedExperiment`, `motifmatchr`, `chromVARmotifs`,
-`BSgenome.Hsapiens.UCSC.hg19`, `ComplexHeatmap`) are each guarded with
-`requireNamespace()` and skipped cleanly if missing.
+The tutorial's UMAP, nearest-neighbor, clustering, and heatmap dependencies
+are required MarchR dependencies. The optional motif and genome packages used
+by other MarchR workflows are not needed for this tutorial.
 
 ```{r}
 cache_dir <- file.path(path.expand("~"), ".cache", "marchr_hematopoiesis")
@@ -299,6 +299,11 @@ for (sample_name in names(input_files)) {
       proj,
       dataset_name = sample_name
     ))
+  }, error = function(e) {
+    message(
+      "Skipping doublet plot for ", sample_name, ": ",
+      conditionMessage(e)
+    )
   })
 }
 ```
@@ -394,7 +399,7 @@ ht <- plot_marker_heatmap(
   transpose = TRUE,
   label_markers = marker_genes
 )
-ComplexHeatmap::draw(ht, heatmap_legend_side = "bot")
+ComplexHeatmap::draw(ht, heatmap_legend_side = "bottom")
 ```
 
 ## Imputation with MAGIC

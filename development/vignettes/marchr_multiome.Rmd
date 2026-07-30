@@ -12,6 +12,9 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
+<!-- Work in progress: kept outside vignettes/ so package and pkgdown builds
+do not discover this document. -->
+
 ```{r setup, include=FALSE}
 knitr::opts_chunk$set(collapse = FALSE)
 

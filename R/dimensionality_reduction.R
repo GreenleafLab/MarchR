@@ -654,7 +654,7 @@ extract_metadata_column <- function(x, column) {
 #' @returns
 #' A list with the following items:
 #' - `cell_embeddings`: The projected data as a matrix of shape `(cells, n_dimensions)`
-#' - `LSI()` An object of class `c("LSI", "DimReduction")` with the following attributes:
+#' - `dim_reduction`: An object of class `c("LSI", "DimReduction")` with the following attributes:
 #'   - `fitted_params`: A named list of the parameters used for LSI, including the following:
 #'     - `scale_factor`: The scale factor used for tf-idf normalization
 #'     - `feature_means`: The means of the features used for normalization
@@ -934,13 +934,14 @@ LSI.MarchRProject <- function(
 
 #' @rdname LSI
 #' @return
-#' `project()` IterableMatrix of the projected data of shape  `(n_dimensions, ncol(mat))`.
+#' `project()` A matrix of projected data with shape
+#' `(ncol(mat), n_dimensions)`.
 #' @inheritParams project
 #' @examples
 #' #######################################################################
 #' ## project(<LSI>) example
 #' #######################################################################
-#' dim(project(lsi_result, mat))
+#' dim(project(lsi_result$dim_reduction, mat))
 #'
 #' @export
 project.LSI <- function(x, mat, threads = get_threads(), ...) {
