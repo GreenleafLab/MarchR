@@ -902,19 +902,6 @@ filter_doublets.MarchRProject <- function(
 }
 
 ########################################################################
-# Doublet MarchRProject Storage
-########################################################################
-
-#' All doublet inference artifacts are stored together in \code{$doublet_data} on each MarchRDataset.
-#' This slot is a named list containing: \code{scores} (per-cell scores data.frame), \code{cell_umap}
-#' (cell UMAP embedding), \code{sim_umap} (simulated doublet UMAP embedding), and \code{lsi_cells}
-#' (LSI cell embedding matrix for downstream iteration).
-#' The simulated doublet UMAP (\code{sim_umap}) cannot be stored in \code{cell_metadata} because its
-#' row count differs from the number of real cells (n_doublets x n_trials rows).
-#' Convenience accessors \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
-#' operate on \code{$doublet_data$sim_umap}. The entire slot is freed by \code{proj$doublet_data <- NULL}.
-
-########################################################################
 # add_doublet_umap() method definition
 ########################################################################
 #' Store a simulated doublet UMAP coordinates on a dataset

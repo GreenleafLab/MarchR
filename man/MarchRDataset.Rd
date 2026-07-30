@@ -44,7 +44,7 @@ dataset
 }
 \seealso{
 Other core classes: 
-\code{\link{Genome}()},
+\code{\link{Genome}},
 \code{\link{MarchRProject}()}
 }
 \concept{core classes}

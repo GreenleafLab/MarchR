@@ -4,15 +4,7 @@
 \alias{add_doublet_umap}
 \alias{add_doublet_umap.MarchRDataset}
 \alias{add_doublet_umap.MarchRProject}
-\title{All doublet inference artifacts are stored together in \code{$doublet_data} on each MarchRDataset.
-This slot is a named list containing: \code{scores} (per-cell scores data.frame), \code{cell_umap}
-(cell UMAP embedding), \code{sim_umap} (simulated doublet UMAP embedding), and \code{lsi_cells}
-(LSI cell embedding matrix for downstream iteration).
-The simulated doublet UMAP (\code{sim_umap}) cannot be stored in \code{cell_metadata} because its
-row count differs from the number of real cells (n_doublets x n_trials rows).
-Convenience accessors \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
-operate on \code{$doublet_data$sim_umap}. The entire slot is freed by \code{proj$doublet_data <- NULL}.
-Store a simulated doublet UMAP coordinates on a dataset}
+\title{Store a simulated doublet UMAP coordinates on a dataset}
 \usage{
 add_doublet_umap(proj, umap_doublets, ...)
 
@@ -40,13 +32,5 @@ add_doublet_umap(proj, umap_doublets, ...)
 MarchRProject or MarchRDataset modified to include UMAP doublet embedding matrix
 }
 \description{
-All doublet inference artifacts are stored together in \code{$doublet_data} on each MarchRDataset.
-This slot is a named list containing: \code{scores} (per-cell scores data.frame), \code{cell_umap}
-(cell UMAP embedding), \code{sim_umap} (simulated doublet UMAP embedding), and \code{lsi_cells}
-(LSI cell embedding matrix for downstream iteration).
-The simulated doublet UMAP (\code{sim_umap}) cannot be stored in \code{cell_metadata} because its
-row count differs from the number of real cells (n_doublets x n_trials rows).
-Convenience accessors \code{get_doublet_umap()}, \code{add_doublet_umap()}, and \code{remove_doublet_umap()}
-operate on \code{$doublet_data$sim_umap}. The entire slot is freed by \code{proj$doublet_data <- NULL}.
 Store a simulated doublet UMAP coordinates on a dataset
 }

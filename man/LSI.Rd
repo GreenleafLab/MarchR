@@ -104,11 +104,9 @@ A list with the following items:
 \verb{(ncol(mat), n_dimensions)}.
 }
 \description{
-Given a \verb{(features x cells)} counts matrix, perform LSI, which sequentially
-executes TF-IDF normalization and SVD to create a latent-space
-representation of shape \verb{(cells, retained dimensions)}.
-Returns both the fitted-cell embeddings and a reusable \code{DimReduction}
-object for projecting new matrices with the same features.
+Given a \verb{(features x cells)} counts matrix, perform LSI, which sequentially executes TF-IDF normalization and SVD to create a latent-space representation
+of shape \verb{(cells, retained dimensions)}.
+Returns both the fitted-cell embeddings and a reusable \code{DimReduction} object for projecting new matrices with the same features.
 }
 \details{
 Compute LSI through first doing a specified tf-idf transform, z-score normalization, then PCA.

@@ -184,12 +184,9 @@ reduction in \code{dim_reductions} and cell embeddings stored as assays.
 \code{project()} Matrix of the projected data of shape \verb{(cells, n_dimensions)}.
 }
 \description{
-Given a \verb{(features x cells)} counts matrix, perform IterativeLSI to create
-cell embeddings with shape \verb{(cells, retained dimensions)}. This uses the
-method described in
-\href{https://doi.org/10.1038/s41588-021-00790-6}{ArchR} (Granja et al. 2021).
-The returned fitted \code{dim_reduction} component can project matrices with the
-same features into the fitted latent space.
+Given a \verb{(features x cells)} counts matrix, perform IterativeLSI to create cell embeddings with shape \verb{(cells, retained dimensions)}.
+This uses the method described in \href{https://doi.org/10.1038/s41588-021-00790-6}{ArchR} (Granja et al. 2021).
+The returned fitted \code{dim_reduction} component can project matrices with the same features into the fitted latent space.
 }
 \details{
 The Iterative LSI method is as follows:

@@ -79,7 +79,7 @@ project
 \code{\link[=insert_dataset]{insert_dataset()}}, \code{\link[=save_project]{save_project()}}, \code{\link[=load_project]{load_project()}}
 
 Other core classes: 
-\code{\link{Genome}()},
+\code{\link{Genome}},
 \code{\link{MarchRDataset}()}
 }
 \concept{core classes}
