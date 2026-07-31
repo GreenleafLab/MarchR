@@ -239,8 +239,8 @@ new_ondisk_ref <- function(kind, path, relative) {
 #' @param copy (logical) Copy matrices/fragments that live outside \code{path} into it
 #'   so the directory is self-contained; otherwise reference them in place. Default: \code{TRUE}.
 #' @param overwrite (logical) Allow overwriting into a directory that already holds a saved project. Default: \code{FALSE}.
-#' @param ...
-#' @return
+#' @param ... Additional arguments passed to methods.
+#' @return (invisibly) The input \code{MarchRProject} with its \code{dir} field set to \code{path}.
 #' @export
 save_project <- function(project, ...) UseMethod("save_project")
 

@@ -63,11 +63,6 @@ navbar:
       menu:
       - text: Hematopoiesis
         href: articles/marchr_hematopoiesis.html
-      - text: "Multiome (ATAC + RNA)"
-        href: articles/marchr_multiome.html
-      # Re-enable once the advanced tutorial is built:
-      # - text: "Hematopoiesis: advanced features"
-      #   href: articles/marchr_hematopoiesis_advanced.html
 repo:
   url:
     home: https://github.com/GreenleafLab/MarchR
@@ -77,13 +72,14 @@ articles:
 - title: Tutorials
   contents:
   - marchr_hematopoiesis
-  - marchr_multiome
-  - marchr_hematopoiesis_advanced
 reference:
 - title: All Functions
 - subtitle: Package Overview
   contents:
   - MarchR
+  - MarchRProject
+  - MarchRDataset
+  - Genome
 - subtitle: Project & Dataset Management
   contents:
   - create_example_project
@@ -98,6 +94,7 @@ reference:
   - get_assay_names
   - get_feature_names
   - get_values
+  - import_feature_matrix_10x
 - subtitle: Fragment Operations
   contents: 
   - add_fragments
@@ -133,6 +130,7 @@ reference:
   - LSI
   - IterativeLSI
   - marchRproject-dimreduction-methods
+  - add_combined_dims
 - subtitle: Integration
   contents:
   - run_harmony
@@ -209,6 +207,13 @@ reference:
   - plot_var_deviations
   - add_kmer_bias
   - get_kmer_bias
+- subtitle: Peak-to-Gene & Co-accessibility
+  contents:
+  - add_co_accessibility
+  - get_co_accessibility
+  - add_peak2gene_links
+  - get_peak2gene_links
+  - make_knn_pseudobulks
 - subtitle: Doublet Detection
   contents:
   - add_doublet_scores
@@ -226,6 +231,7 @@ reference:
   - add_marker_features
   - MarkerResult
   - plot_marker_heatmap
+  - plot_markers
 - subtitle: Imputation
   contents:
   - add_impute_weights
@@ -256,6 +262,7 @@ reference:
   - get_trajectory
   - plot_trajectory
   - plot_trajectory_heatmap
+  - plot_trajectory_profile
 - subtitle: Utilities
   contents:
   - strip_cell_prefix

@@ -627,9 +627,9 @@ extract_metadata_column <- function(x, column) {
 
 #' Perform latent semantic indexing (LSI) on a matrix.
 #'
-#' Given a `(features x cells)` counts matrix, perform LSI, which sequentially executes tf-idf normalization and PCA to create a latent space representation
-#' of the matrix of shape `(n_dimensions, ncol(mat))`.
-#' Returns a DimReduction object, which allows for projection of new matrices with the same features into the same latent space.
+#' Given a `(features x cells)` counts matrix, perform LSI, which sequentially executes TF-IDF normalization and SVD to create a latent-space representation
+#' of shape `(cells, retained dimensions)`.
+#' Returns both the fitted-cell embeddings and a reusable `DimReduction` object for projecting new matrices with the same features.
 #' @rdname LSI
 #' @param x (IterableMatrix; `MarchR::MarchRDataset`, or `MarchR::MarchRProject`) Input to apply LSI to.
 #'
@@ -647,14 +647,14 @@ extract_metadata_column <- function(x, column) {
 #'   - `4` or `"logtf-idf"`: Log(term frequency) multiplied by inverse document frequency
 #' @param binarize (logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.
 #' @param depth (numeric vector or NULL) Per-cell fragment counts for depth correlation filtering.
-#'   MarchRProject methods extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.
+#'   The MarchRProject method extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.
 #' @param outlier_quantiles (numeric vector or NULL) Quantile bounds for filtering extreme cells
 #'   before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.
 #' @param threads (integer) Number of threads to use.
 #' @returns
 #' A list with the following items:
 #' - `cell_embeddings`: The projected data as a matrix of shape `(cells, n_dimensions)`
-#' - `LSI()` An object of class `c("LSI", "DimReduction")` with the following attributes:
+#' - `dim_reduction`: An object of class `c("LSI", "DimReduction")` with the following attributes:
 #'   - `fitted_params`: A named list of the parameters used for LSI, including the following:
 #'     - `scale_factor`: The scale factor used for tf-idf normalization
 #'     - `feature_means`: The means of the features used for normalization
@@ -934,13 +934,14 @@ LSI.MarchRProject <- function(
 
 #' @rdname LSI
 #' @return
-#' `project()` IterableMatrix of the projected data of shape  `(n_dimensions, ncol(mat))`.
+#' `project()` A matrix of projected data with shape
+#' `(ncol(mat), n_dimensions)`.
 #' @inheritParams project
 #' @examples
 #' #######################################################################
 #' ## project(<LSI>) example
 #' #######################################################################
-#' dim(project(lsi_result, mat))
+#' dim(project(lsi_result$dim_reduction, mat))
 #'
 #' @export
 project.LSI <- function(x, mat, threads = get_threads(), ...) {
@@ -998,9 +999,9 @@ project_test <- function(mat, ...) {
 
 #' Run Iterative LSI on a matrix.
 #'
-#' Given a `(features x cells)` counts matrix, perform IterativeLSI to create a latent space representation of the matrix of shape `(n_dimensions, ncol(mat))`.
-#' This uses the method described in [ArchR](https://doi.org/10.1038/s41588-021-00790-6) (Granja et al; 2019).
-#' See details for more specific information.  Returns a DimReduction object, which allows for projection of matrices with the same features into the same latent space.
+#' Given a `(features x cells)` counts matrix, perform IterativeLSI to create cell embeddings with shape `(cells, retained dimensions)`.
+#' This uses the method described in [ArchR](https://doi.org/10.1038/s41588-021-00790-6) (Granja et al. 2021).
+#' The returned fitted `dim_reduction` component can project matrices with the same features into the fitted latent space.
 #' @rdname IterativeLSI
 #' @param mat (IterableMatrix) Counts matrix of shape `(features x cells)`.
 #' @param n_iterations (int) The number of LSI iterations to perform.
@@ -1015,6 +1016,8 @@ project_test <- function(mat, ...) {
 #' @param total_features (numeric) Cap on the feature pool used for the iterations 2+ pseudobulk
 #'   re-selection, keeping the `total_features` most accessible features by `feature_means` before
 #'   pseudobulking. Default `Inf` uses every feature (no cap).
+#' @param binarize (logical) If `TRUE` (the default), binarize the input
+#'   accessibility matrix before running each LSI iteration.
 #' @param scale_dims (logical) Whether to apply row-wise z-score scaling to
 #'   the LSI embedding. When \code{TRUE} (default, matching ArchR), each cell's
 #'   coordinates are z-scored across dimensions so no single PC dominates
@@ -1034,10 +1037,20 @@ project_test <- function(mat, ...) {
 #'   clusters are merged via hierarchical clustering on centroids. Default is
 #'   \code{6L}, matching ArchR's \code{clusterParams$maxClusters}. Set to
 #'   \code{NULL} to disable.
+#' @param depth (numeric vector or NULL) Per-cell fragment counts used for
+#'   depth-correlation filtering after transformation with
+#'   `log10(depth + 1)`. The MarchRProject method uses `nFrags` from fragment
+#'   QC when available. If `NULL`, matrix column sums are used.
+#' @param outlier_quantiles (numeric vector or NULL) Lower and upper
+#'   column-sum quantiles used to exclude extreme cells while fitting each SVD.
+#'   Excluded cells are projected back into the fitted space. Default
+#'   `c(0.02, 0.98)`; set to `NULL` to disable.
 #' @param threads (integer) Number of threads to use.  Also gets passed down into `feature_selection_method` and `cluster_method`
+#' @param verbose (logical) Print progress messages.
+#' @param ... Additional arguments passed to methods.
 #' @return
-#' `IterativeLSI()` A named list with two elements:
-#' - `cell_embeddings`: Matrix `(cells, n_dimensions)` containing the final iteration embeddings.
+#' For a matrix input, `IterativeLSI()` returns a named list with two elements:
+#' - `cell_embeddings`: Matrix `(cells, retained dimensions)` containing the final iteration embeddings.
 #' - `dim_reduction`: DimReduction object of class `c("IterativeLSI", "DimReduction")` whose `fitted_params` include:
 #'    - `lsi_method`: The method used for LSI
 #'    - `feature_selection_method`: The method used for selecting features
@@ -1050,6 +1063,9 @@ project_test <- function(mat, ...) {
 #'        - `feature_loadings`: SVD component `u` with dimension `(n_dimensions, n_variable_features)`
 #'        - `pcs_to_keep`: The PCs that were kept after filtering by correlation to sequencing depth
 #'        - `clusters`: The clusters for the iteration.  This is blank for the first iteration
+#'
+#' For a MarchRProject input, the modified project is returned with the fitted
+#' reduction in `dim_reductions` and cell embeddings stored as assays.
 #' @details
 #' The Iterative LSI method is as follows:
 #' - First iteration:
@@ -1057,13 +1073,13 @@ project_test <- function(mat, ...) {
 #'      \code{\link{select_features_top}} (accessibility-based), `"var"` uses
 #'      `feature_selection_method`
 #'    - Perform LSI on the selected features
-#'    - If `n_iterations` is 1, return the projected data from the first PCA projection
+#'    - If `n_iterations` is 1, return the projected data from the first LSI fit
 #'    - Else, cluster the LSI results using `cluster_method`
 #' - For each subsequent iteration:
 #'    - Pseudobulk the clusters from the previous iteration, log-normalize the
 #'      pseudo-bulk matrix, then select features using `feature_selection_method`
 #'    - Perform LSI on the selected features
-#'    - If this is the final iteration, return the projected data from this PCA projection
+#'    - If this is the final iteration, return the projected data from this LSI fit
 #'    - Else, cluster the LSI results using `cluster_method`
 #'
 #' Remaining differences compared to the ArchR implementation:
@@ -1083,13 +1099,11 @@ project_test <- function(mat, ...) {
 #' - ArchR filters out PCs with a correlation to sequencing depth greater
 #'   than 0.75. \code{corr_cutoff} defaults to 0.75 in
 #'   \code{IterativeLSI()}.
-#' - ArchR filters out outliers dependent on number of accessible regions of
-#'   cells, by the bottom and top quantiles. This is not implemented in
-#'   \code{IterativeLSI()}, but can be done as a preprocessing step.
-#' - ArchR computes depth correlation using \code{log10(nFrags + 1)} from
-#'   cell metadata, whereas MarchR currently uses the raw column sums of the
-#'   input matrix. For binarized tile matrices these are highly correlated
-#'   but not identical.
+#' - MarchR excludes cells at the requested `outlier_quantiles` while fitting
+#'   each SVD, then projects those cells back into the fitted latent space.
+#' - For MarchRProject inputs with fragment QC, depth correlation uses
+#'   `log10(nFrags + 1)`, matching ArchR. For direct matrix inputs without a
+#'   supplied `depth`, MarchR instead uses raw matrix column sums.
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
 #' `BPCells::cluster_cells_graph()` `select_features_top()` `select_features_variance()`
@@ -1107,11 +1121,12 @@ project_test <- function(mat, ...) {
 #' ########################################################################
 #' ## IterativeLSI() example
 #' ########################################################################
-#' dim_reduction <- IterativeLSI(mat, n_dimensions = 5)
-#' dim_reduction
+#' lsi_result <- IterativeLSI(mat, n_dimensions = 5)
+#' lsi_result$cell_embeddings
+#' lsi_result$dim_reduction
 #'
 #' ## Can customize parameters using partialization
-#' dim_reduction <- IterativeLSI(
+#' lsi_result <- IterativeLSI(
 #'   mat,
 #'   n_dimensions = 10,
 #'   feature_selection_method = select_features_variance(

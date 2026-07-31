@@ -119,7 +119,9 @@ test_that("add_module_score.MarchRDataset adds metadata columns", {
     dataset,
     features = features,
     assay_name = "GeneScoreMatrix",
-    name = "Module"
+    name = "Module",
+    n_bins = 1L,
+    n_background = 1L
   )
 
   meta <- get_cell_metadata(result)
@@ -139,7 +141,9 @@ test_that("add_module_score.MarchRDataset scores have expected properties", {
     dataset,
     features = features,
     assay_name = "GeneScoreMatrix",
-    name = "Test"
+    name = "Test",
+    n_bins = 1L,
+    n_background = 1L
   )
 
   meta <- get_cell_metadata(result)
@@ -162,7 +166,9 @@ test_that("add_module_score.MarchRDataset numbers unnamed modules", {
     dataset,
     features = features,
     assay_name = "GeneScoreMatrix",
-    name = "Module"
+    name = "Module",
+    n_bins = 1L,
+    n_background = 1L
   )
 
   meta <- get_cell_metadata(result)
@@ -193,6 +199,8 @@ test_that("add_module_score.MarchRDataset warns and skips missing features", {
     dataset,
     features = features,
     assay_name = "GeneScoreMatrix",
+    n_bins = 1L,
+    n_background = 1L,
     verbose = TRUE
   )
 
@@ -220,6 +228,20 @@ test_that("add_module_score.MarchRDataset errors on invalid features input", {
   )
 })
 
+test_that("add_module_score.MarchRDataset validates background bin size", {
+  proj <- create_module_score_test_project()
+  dataset <- proj$datasets[["demo"]]
+
+  expect_error(
+    add_module_score(
+      dataset,
+      features = list(ModA = "GENE_A"),
+      assay_name = "GeneScoreMatrix"
+    ),
+    "n_background.*exceeds"
+  )
+})
+
 test_that("add_module_score.MarchRDataset respects overwrite", {
   proj <- create_module_score_test_project()
   dataset <- proj$datasets[["demo"]]
@@ -229,12 +251,20 @@ test_that("add_module_score.MarchRDataset respects overwrite", {
   result <- add_module_score(
     dataset,
     features = features,
-    assay_name = "GeneScoreMatrix"
+    assay_name = "GeneScoreMatrix",
+    n_bins = 1L,
+    n_background = 1L
   )
 
   # Should error without overwrite
   expect_error(
-    add_module_score(result, features = features, assay_name = "GeneScoreMatrix"),
+    add_module_score(
+      result,
+      features = features,
+      assay_name = "GeneScoreMatrix",
+      n_bins = 1L,
+      n_background = 1L
+    ),
     regex = "."
   )
 
@@ -243,6 +273,8 @@ test_that("add_module_score.MarchRDataset respects overwrite", {
     result,
     features = features,
     assay_name = "GeneScoreMatrix",
+    n_bins = 1L,
+    n_background = 1L,
     overwrite = TRUE
   )
   expect_true("Module.ModA" %in% colnames(get_cell_metadata(result2)))
@@ -258,12 +290,16 @@ test_that("add_module_score.MarchRDataset is reproducible with seed", {
     dataset,
     features = features,
     assay_name = "GeneScoreMatrix",
+    n_bins = 1L,
+    n_background = 1L,
     seed = 42
   )
   result2 <- add_module_score(
     dataset,
     features = features,
     assay_name = "GeneScoreMatrix",
+    n_bins = 1L,
+    n_background = 1L,
     seed = 42
   )
 
@@ -285,7 +321,9 @@ test_that("add_module_score.MarchRProject adds metadata to all datasets", {
   result <- add_module_score(
     proj,
     features = features,
-    assay_name = "GeneScoreMatrix"
+    assay_name = "GeneScoreMatrix",
+    n_bins = 1L,
+    n_background = 1L
   )
 
   meta <- get_cell_metadata(result, dataset_name = "demo", add_dataset_column = FALSE)
@@ -331,7 +369,9 @@ test_that("add_module_score.MarchRProject works with multi-dataset project", {
   result <- add_module_score(
     proj,
     features = features,
-    assay_name = "GeneScoreMatrix"
+    assay_name = "GeneScoreMatrix",
+    n_bins = 1L,
+    n_background = 1L
   )
 
   meta_ds1 <- get_cell_metadata(result, dataset_name = "ds1", add_dataset_column = FALSE)
@@ -358,6 +398,8 @@ test_that("end-to-end: gene scores -> module scores -> cell metadata", {
     features = features,
     assay_name = "GeneScoreMatrix",
     name = "Score",
+    n_bins = 1L,
+    n_background = 1L,
     verbose = TRUE
   )
 

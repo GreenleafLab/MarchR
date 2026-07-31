@@ -46,7 +46,7 @@ fewer than this many fragments will be removed. Default is 1000.}
 with TSS enrichment below this threshold will be removed. Default is 10.
 \strong{Note:} TSS enrichment is computed by \code{BPCells::qc_scATAC}, which uses a
 narrower flanking window than ArchR's \code{TSSEnrichment}. Scores from the two tools
-may not be \emph{not} directly comparable.}
+may not be directly comparable.}
 
 \item{dataset_name}{(character) For MarchRProject only. The name of the dataset containing
 the fragments. If not provided, will use smart selection when only one dataset is present.}

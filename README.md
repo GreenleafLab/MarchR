@@ -10,38 +10,70 @@ MarchR is an R package for analyzing large-scale multi-omics datasets with disk-
 
 ### Installation
 
-#### System requirements
+#### Requirements
 
 - R >= 4.0.0
 - A C++20-capable compiler (MarchR compiles C++ via Rcpp). On Linux use
   GCC >= 10 or Clang >= 11; on macOS install the Xcode command-line tools.
+- The HDF5 C library, required by [BPCells](https://github.com/bnprks/BPCells):
+  ```sh
+  # Debian/Ubuntu
+  sudo apt install libhdf5-dev
 
-#### Required dependencies
+  # macOS
+  brew install hdf5
+  ```
 
-Installing MarchR from GitHub will install required dependencies:
+
+#### Install MarchR
+
+Once the system requirements are available, install MarchR from R:
+
 ```r
-# install.packages("remotes")
-remotes::install_github("GreenleafLab/MarchR")
+install.packages(
+  c("BiocManager", "remotes"),
+  repos = "https://cloud.r-project.org"
+)
+options(repos = BiocManager::repositories())
+
+# Installs MarchR, BPCells, and the packages required by the tutorial.
+remotes::install_github("GreenleafLab/MarchR", upgrade = "never")
+
+library(MarchR)
+packageVersion("MarchR")
 ```
 
-#### Optional dependencies (feature-gated)
+The required tutorial stack includes `uwot`, `RcppHNSW`, `RcppAnnoy`,
+`igraph`, `Seurat`, `MASS`, `patchwork`, `circlize`, and
+`ComplexHeatmap`. Installation may take several minutes when packages need to
+be compiled.
 
-Many MarchR features are optional and their packages are only loaded on demand.
-Install just the groups/packages you need.
+
+Depending on your Linux/Ubuntu installation, you may not have certain required libraries. Run the following:
+```
+sudo apt update
+sudo apt install -y \
+  r-base r-base-dev build-essential git \
+  libhdf5-dev libcurl4-openssl-dev libssl-dev libxml2-dev \
+  libfontconfig1-dev libfreetype6-dev libharfbuzz-dev libfribidi-dev \
+  libpng-dev libtiff-dev libjpeg-dev
+```
+
+Afterward, run the R installation commands above.
+
+#### Optional dependencies
+
+The packages below support analyses outside the hematopoiesis tutorial and are loaded only when those features are used. Install the groups you need.
 
 From CRAN:
 
 ```r
 install.packages(c(
   "harmony",      # batch correction / integration
-  "uwot",         # UMAP embeddings
   "Rtsne",        # t-SNE embeddings
-  "circlize",     # heatmap color scales
-  "patchwork",    # multi-panel plot composition
   "scattermore",  # fast embedding scatter plots
   "ggrepel",      # non-overlapping plot labels
-  "Seurat",       # scRNA integration
-  "MASS", "dplyr", "tidyr"
+  "dplyr", "tidyr"
 ))
 ```
 
@@ -50,7 +82,6 @@ From Bioconductor:
 ```r
 # install.packages("BiocManager")
 BiocManager::install(c(
-  "ComplexHeatmap",              # marker / enrichment heatmaps
   "chromVAR", "motifmatchr",     # TF motif deviations & matching
   "TFBSTools", "JASPAR2020",     # motif databases
   "BSgenome", "Biostrings",      # genome sequence access
@@ -76,43 +107,11 @@ remotes::install_github("GreenleafLab/chromVARmotifs")
 #### Development setup
 
 To work on MarchR from a local clone, `package_setup_script.R` bootstraps a
-development environment (dev tools + BPCells, then `devtools::load_all()`):
+development environment. Install the system requirements for your platform,
+clone the repository, and from its root run:
 
 ```r
 source("package_setup_script.R")
-```
-
-### Quick Start
-
-```r
-library(MarchR)
-
-# Create a project with genome annotations
-proj <- MarchRProject() %>%
-  set_gene_annotations() %>%
-  set_blacklist() %>%
-  set_chrom_sizes()
-
-# Add matrices and fragments
-rna_mat <- get_demo_mat(filter_qc = FALSE, subset = FALSE)
-frags <- get_demo_frags(filter_qc = FALSE, subset = FALSE)
-proj <- proj %>%
-  add_matrix(rna_mat, dataset_name = "pbmc", mat_name = "RNA") %>%
-  add_fragments(frags, dataset_name = "pbmc", frags_name = "ATAC")
-
-# Fragment QC plots
-proj <- qc_fragments(proj) %>%
-  align_cells()
-plot_tss_scatter(proj) + plot_fragment_length(proj)
-
-# Dimensionality reduction and clustering
-proj <- LSI(proj, dataset_name = "pbmc", assay_name = "RNA") %>%
-  add_umap() %>%
-  add_clusters()
-
-# Visualize clusters and project structure
-plot_embedding(proj, col_name = "clusters", size=1)
-print(proj)
 ```
 
 ### Core Architecture
@@ -125,9 +124,20 @@ MarchR is built around three main classes:
 
 ### Documentation
 
-- [Getting Started Tutorial](articles/marchr_hematopoiesis.html) - Hematopoiesis scATAC-seq workflow
-- [Function Reference](reference/index.html)
+- [Getting Started Tutorial](vignettes/marchr_hematopoiesis.Rmd) -
+  Hematopoiesis scATAC-seq workflow
+- [Function documentation](man/)
 - [GitHub Repository](https://github.com/GreenleafLab/MarchR)
+
+Until the pkgdown site is published, developers can build and preview the rendered tutorial and function reference locally:
+
+```r
+install.packages("pkgdown")
+pkgdown::build_site()
+pkgdown::preview_site()
+```
+
+The first tutorial build downloads the hematopoiesis fragment files and runs the complete analysis.
 
 ### Citation
 

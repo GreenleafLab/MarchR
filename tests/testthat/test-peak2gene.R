@@ -212,7 +212,7 @@ test_that("add_peak2gene_links skips prediction filtering when predictedScore is
   expect_false("predictedScore" %in% colnames(get_cell_metadata(proj)))
 
   proj <- add_peak2gene_links(proj, embedding_name = "IterativeLSI",
-                              use_matrix = "GeneScoreMatrix",
+                              use_matrix = "GeneIntegrationMatrix",
                               k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
   expect_s3_class(proj$peak2gene_links, "data.frame")
   expect_gt(nrow(proj$peak2gene_links), 0L)

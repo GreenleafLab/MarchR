@@ -64,7 +64,7 @@ the corr_cutoff, it will be excluded from the final PCA matrix.}
 \item{binarize}{(logical) If TRUE, binarize the input matrix before running LSI. Default is FALSE.}
 
 \item{depth}{(numeric vector or NULL) Per-cell fragment counts for depth correlation filtering.
-MarchRProject methods extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.}
+The MarchRProject method extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.}
 
 \item{outlier_quantiles}{(numeric vector or NULL) Quantile bounds for filtering extreme cells
 before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
@@ -86,7 +86,7 @@ If not provided, overwrites the original assay with the results.}
 A list with the following items:
 \itemize{
 \item \code{cell_embeddings}: The projected data as a matrix of shape \verb{(cells, n_dimensions)}
-\item \code{LSI()} An object of class \code{c("LSI", "DimReduction")} with the following attributes:
+\item \code{dim_reduction}: An object of class \code{c("LSI", "DimReduction")} with the following attributes:
 \itemize{
 \item \code{fitted_params}: A named list of the parameters used for LSI, including the following:
 \itemize{
@@ -100,12 +100,13 @@ A list with the following items:
 }
 }
 
-\code{project()} IterableMatrix of the projected data of shape  \verb{(n_dimensions, ncol(mat))}.
+\code{project()} A matrix of projected data with shape
+\verb{(ncol(mat), n_dimensions)}.
 }
 \description{
-Given a \verb{(features x cells)} counts matrix, perform LSI, which sequentially executes tf-idf normalization and PCA to create a latent space representation
-of the matrix of shape \verb{(n_dimensions, ncol(mat))}.
-Returns a DimReduction object, which allows for projection of new matrices with the same features into the same latent space.
+Given a \verb{(features x cells)} counts matrix, perform LSI, which sequentially executes TF-IDF normalization and SVD to create a latent-space representation
+of shape \verb{(cells, retained dimensions)}.
+Returns both the fitted-cell embeddings and a reusable \code{DimReduction} object for projecting new matrices with the same features.
 }
 \details{
 Compute LSI through first doing a specified tf-idf transform, z-score normalization, then PCA.
@@ -133,7 +134,7 @@ lsi_result
 #######################################################################
 ## project(<LSI>) example
 #######################################################################
-dim(project(lsi_result, mat))
+dim(project(lsi_result$dim_reduction, mat))
 
 }
 \seealso{

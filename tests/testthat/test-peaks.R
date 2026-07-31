@@ -84,7 +84,11 @@ create_peaks_test_project <- function(
   }
 
   # Add chromosome sizes to genome
-  proj$genome$chromosome_size <- c(chr1 = 10000L, chr2 = 20000L)
+  proj$genome$chromosome_size <- tibble::tibble(
+    chr = c("chr1", "chr2"),
+    start = c(0L, 0L),
+    end = c(10000L, 20000L)
+  )
 
   # Add gene annotations for peak annotation tests
   proj$genome$annotations[["genes"]] <- tibble::tibble(

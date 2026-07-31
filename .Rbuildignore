@@ -9,6 +9,7 @@
 ^.*\.code-workspace$
 ^\.vscode$
 ^\.github$
+^\.workflow$
 ^\.quarto$
 ^\.cache$
 ^\.clangd$
@@ -18,6 +19,7 @@
 ^\.agents$
 ^\.worktrees$
 ^validation$
+^development$
 ^__MACOSX$
 ^renv$
 ^renv\.lock$
