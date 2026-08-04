@@ -625,6 +625,17 @@ extract_metadata_column <- function(x, column) {
 # LSI Implementation
 ########################################################################
 
+# Resolve the bundle of preset-controlled defaults. Explicit args passed to
+# IterativeLSI take precedence over these (see .default resolution).
+.resolve_lsi_preset <- function(preset) {
+  switch(
+    preset,
+    marchr = list(total_features = Inf, sample_cells_pre = Inf),
+    archr = list(total_features = 500000, sample_cells_pre = 10000),
+    rlang::abort(sprintf("Unknown LSI preset '%s'.", preset))
+  )
+}
+
 #' Perform latent semantic indexing (LSI) on a matrix.
 #'
 #' Given a `(features x cells)` counts matrix, perform LSI, which sequentially executes TF-IDF normalization and SVD to create a latent-space representation
@@ -650,6 +661,8 @@ extract_metadata_column <- function(x, column) {
 #'   The MarchRProject method extracts \code{nFrags} from fragment QC. Default NULL uses raw column sums.
 #' @param outlier_quantiles (numeric vector or NULL) Quantile bounds for filtering extreme cells
 #'   before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.
+#' @param drop_zero_cells (logical) Drop cells with 0 counts in the selected features (warns)
+#'   before LSI; FALSE retains them with depth floored to 1. Default TRUE.
 #' @param threads (integer) Number of threads to use.
 #' @returns
 #' A list with the following items:
@@ -698,6 +711,7 @@ LSI <- function(
   binarize = FALSE,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   threads = get_threads(),
   verbose = FALSE,
   ...
@@ -719,6 +733,7 @@ LSI.default <- function(
   binarize = FALSE,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   threads = get_threads(),
   verbose = FALSE
 ) {
@@ -740,15 +755,28 @@ LSI.default <- function(
   }
   original_x <- if (!is.null(outlier_quantiles)) x else NULL
 
-  mat_stats <- matrix_stats(
-    x,
-    row_stats = c("mean"),
-    col_stats = c("mean"),
-    threads = threads
-  )
+  mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean", threads = threads)
   read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
 
   # Filter outlier cells before SVD
+  zero_cells <- which(read_depth == 0)
+  if (length(zero_cells) > 0) {
+    if (drop_zero_cells) {
+      rlang::warn(sprintf(
+        "Dropping %d of %d cells with 0 counts in the selected features before LSI.",
+        length(zero_cells), ncol(x)
+      ))
+      x <- x[, -zero_cells]
+      if (!is.null(original_x)) original_x <- x
+      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean",
+                                threads = threads)
+      read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+    } else {
+      read_depth[zero_cells] <- 1
+    }
+  }
+
+  # Outlier cells: held out of the SVD and reprojected afterward.
   outlier_cells <- character(0)
   if (!is.null(outlier_quantiles)) {
     q_bounds <- quantile(read_depth, probs = outlier_quantiles)
@@ -762,16 +790,16 @@ LSI.default <- function(
       }
       outlier_cells <- colnames(x)[outlier_idx]
       x <- x[, -outlier_idx]
-      # Recompute stats on the filtered matrix for downstream TF-IDF
       mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean",
                                 threads = threads)
       read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
-      zero_feats <- mat_stats$row_stats["mean", ] == 0
-      if (any(zero_feats)) {
-        x <- x[!zero_feats, ]
-        mat_stats$row_stats <- mat_stats$row_stats[, !zero_feats, drop = FALSE]
-      }
     }
+  }
+
+  zero_feats <- mat_stats$row_stats["mean", ] == 0
+  if (any(zero_feats)) {
+    x <- x[!zero_feats, ]
+    mat_stats$row_stats <- mat_stats$row_stats[, !zero_feats, drop = FALSE]
   }
 
   # Normalization
@@ -838,7 +866,8 @@ LSI.default <- function(
   if (length(outlier_cells) > 0) {
     if (verbose) log_progress("Re-projecting outlier cells into LSI space")
     outlier_proj <- project.LSI(dim_reduction, original_x[, outlier_cells],
-                                threads = threads)
+                                threads = threads,
+                                drop_zero_cells = drop_zero_cells)
     pca_res <- rbind(pca_res, outlier_proj)
     # Restore original cell order
     all_cells <- colnames(original_x)
@@ -874,6 +903,7 @@ LSI.MarchRProject <- function(
   lsi_method = 2,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = get_threads(),
   verbose = FALSE
@@ -908,6 +938,7 @@ LSI.MarchRProject <- function(
     lsi_method = lsi_method,
     depth = depth,
     outlier_quantiles = outlier_quantiles,
+    drop_zero_cells = drop_zero_cells,
     threads = threads,
     verbose = verbose
   )
@@ -944,7 +975,7 @@ LSI.MarchRProject <- function(
 #' dim(project(lsi_result$dim_reduction, mat))
 #'
 #' @export
-project.LSI <- function(x, mat, threads = get_threads(), ...) {
+project.LSI <- function(x, mat, threads = get_threads(), drop_zero_cells = TRUE, ...) {
   assert_is_mat(mat)
 
   fitted_params <- x$fitted_params
@@ -956,14 +987,16 @@ project.LSI <- function(x, mat, threads = get_threads(), ...) {
   # Filter zero-count cells before tf-idf normalization (matches ArchR keep0lsi=FALSE default).
   # Simulated doublets can have zero column sums after feature subsetting, causing division by
   # zero (0 * Inf = NaN) in tf-idf, which propagates as NA through the projection.
-  col_sums <- matrix_stats(mat, col_stats = "mean", threads = threads)$col_stats["mean", ] * nrow(mat)
-  zero_cols <- which(col_sums == 0)
-  if (length(zero_cols) > 0) {
-    warning(sprintf(
-      "Filtering %d of %d cells used for LSI projection since 0 reads were found in the selected features.",
-      length(zero_cols), ncol(mat)
-    ))
-    mat <- mat[, -zero_cols]
+  if (drop_zero_cells) {
+    col_sums <- matrix_stats(mat, col_stats = "mean", threads = threads)$col_stats["mean", ] * nrow(mat)
+    zero_cols <- which(col_sums == 0)
+    if (length(zero_cols) > 0) {
+      warning(sprintf(
+        "Filtering %d of %d cells used for LSI projection since 0 reads were found in the selected features.",
+        length(zero_cols), ncol(mat)
+      ))
+      mat <- mat[, -zero_cols]
+    }
   }
   mat <- normalize_tfidf(
     mat,
@@ -1004,6 +1037,8 @@ project_test <- function(mat, ...) {
 #' The returned fitted `dim_reduction` component can project matrices with the same features into the fitted latent space.
 #' @rdname IterativeLSI
 #' @param mat (IterableMatrix) Counts matrix of shape `(features x cells)`.
+#' @param preset (character) "marchr" (default, current behavior) or "archr" (addIterativeLSI
+#'   parity). Sets defaults for `total_features`; explicit args override. Default "marchr".
 #' @param n_iterations (int) The number of LSI iterations to perform.
 #' @param first_selection (character) Feature selection strategy for the first iteration:
 #'   `"top"` (default) selects the top `num_feats` features by total accessibility, removing
@@ -1013,9 +1048,10 @@ project_test <- function(mat, ...) {
 #' @param feature_selection_method (function) Method to use for selecting features in iterations 2+.
 #'   In iteration 1, this is only used when `first_selection = "var"`.
 #'   Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
-#' @param total_features (numeric) Cap on the feature pool used for the iterations 2+ pseudobulk
-#'   re-selection, keeping the `total_features` most accessible features by `feature_means` before
-#'   pseudobulking. Default `Inf` uses every feature (no cap).
+#' @param total_features (numeric or NULL) Cap on the feature pool used for the iterations 2+
+#'   pseudobulk re-selection, keeping the `total_features` most accessible features by
+#'   `feature_means` before pseudobulking. Default `NULL` resolves from `preset` (`Inf` for
+#'   "marchr", uses every feature; `500000` for "archr").
 #' @param binarize (logical) If `TRUE` (the default), binarize the input
 #'   accessibility matrix before running each LSI iteration.
 #' @param scale_dims (logical) Whether to apply row-wise z-score scaling to
@@ -1045,6 +1081,7 @@ project_test <- function(mat, ...) {
 #'   column-sum quantiles used to exclude extreme cells while fitting each SVD.
 #'   Excluded cells are projected back into the fitted space. Default
 #'   `c(0.02, 0.98)`; set to `NULL` to disable.
+#' @param drop_zero_cells (logical) Passed to `LSI()`; drop 0-count cells before LSI. Default TRUE.
 #' @param threads (integer) Number of threads to use.  Also gets passed down into `feature_selection_method` and `cluster_method`
 #' @param verbose (logical) Print progress messages.
 #' @param ... Additional arguments passed to methods.
@@ -1104,6 +1141,9 @@ project_test <- function(mat, ...) {
 #' - For MarchRProject inputs with fragment QC, depth correlation uses
 #'   `log10(nFrags + 1)`, matching ArchR. For direct matrix inputs without a
 #'   supplied `depth`, MarchR instead uses raw matrix column sums.
+#' - `preset = "archr"` reproduces ArchR's \code{addIterativeLSI} first-iteration removal
+#'   basis and the \code{totalFeatures} pseudobulk pool cap by resolving `total_features`
+#'   to `500000` (any explicit `total_features` argument still overrides the preset).
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
 #' `BPCells::cluster_cells_graph()` `select_features_top()` `select_features_variance()`
@@ -1367,10 +1407,11 @@ NULL
 #' @noRd
 IterativeLSI <- function(
   x,
+  preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
-  total_features = Inf,
+  total_features = NULL,
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1385,6 +1426,7 @@ IterativeLSI <- function(
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   threads = get_threads(),
   verbose = FALSE,
   ...
@@ -1396,10 +1438,11 @@ IterativeLSI <- function(
 #' @export
 IterativeLSI.default <- function(
   x,
+  preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
-  total_features = Inf,
+  total_features = NULL,
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1414,6 +1457,7 @@ IterativeLSI.default <- function(
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   threads = get_threads(),
   verbose = FALSE
 ) {
@@ -1422,10 +1466,13 @@ IterativeLSI.default <- function(
   assert_greater_than_zero(n_iterations)
   assert_is_wholenumber(n_iterations)
   assert_is_wholenumber(threads)
-  assert_greater_than_zero(total_features)
   assert_for(verbose, "logical")
   assert_for(scale_dims, "logical")
   first_selection <- match.arg(first_selection)
+  preset <- match.arg(preset)
+  resolved <- .resolve_lsi_preset(preset)
+  if (is.null(total_features)) total_features <- resolved$total_features
+  assert_greater_than_zero(total_features)
 
   pseudobulk_mode_option <- getOption("marchr.iterative_lsi_pseudobulk", NULL)
   legacy_fused_option <- isTRUE(getOption("marchr.fused_pseudobulk", FALSE))
@@ -1474,6 +1521,7 @@ IterativeLSI.default <- function(
       lsi_method = lsi_method,
       depth = depth,
       outlier_quantiles = outlier_quantiles,
+      drop_zero_cells = drop_zero_cells,
       threads = threads
     ),
     cluster_method = cluster_method,
@@ -1523,7 +1571,10 @@ IterativeLSI.default <- function(
       log_progress("Selecting features")
     }
     if (i == 1 && first_selection == "top") {
-      var_feature_table <- select_features_top(x)
+      var_feature_table <- select_features_top(
+        x,
+        n_total = if (is.finite(total_features)) total_features else NULL
+      )
     } else if (i == 1) {
       var_feature_table <- feature_selection_method(x)
     } else if (pseudobulk_mode == "row_fused") {
@@ -1587,6 +1638,7 @@ IterativeLSI.default <- function(
       lsi_method = lsi_method,
       depth = depth,
       outlier_quantiles = outlier_quantiles,
+      drop_zero_cells = drop_zero_cells,
       threads = threads,
       verbose = verbose
     )
@@ -1766,10 +1818,11 @@ IterativeLSI.MarchRProject <- function(
   dataset_names = character(0),
   output_assay_name = "IterativeLSI",
   dim_reduction_name = "IterativeLSI",
+  preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
-  total_features = Inf,
+  total_features = NULL,
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1784,6 +1837,7 @@ IterativeLSI.MarchRProject <- function(
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = get_threads(),
   verbose = FALSE
@@ -1813,6 +1867,7 @@ IterativeLSI.MarchRProject <- function(
 
   iterative_results <- IterativeLSI.default(
     input_mat,
+    preset = preset,
     n_iterations = n_iterations,
     first_selection = first_selection,
     feature_selection_method = feature_selection_method,
@@ -1827,6 +1882,7 @@ IterativeLSI.MarchRProject <- function(
     max_clusters = max_clusters,
     depth = depth,
     outlier_quantiles = outlier_quantiles,
+    drop_zero_cells = drop_zero_cells,
     threads = threads,
     verbose = verbose
   )

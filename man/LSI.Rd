@@ -16,6 +16,7 @@
   binarize = FALSE,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   threads = get_threads(),
   verbose = FALSE
 )
@@ -32,12 +33,13 @@
   lsi_method = 2,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = get_threads(),
   verbose = FALSE
 )
 
-\method{project}{LSI}(x, mat, threads = get_threads(), ...)
+\method{project}{LSI}(x, mat, threads = get_threads(), drop_zero_cells = TRUE, ...)
 }
 \arguments{
 \item{x}{(IterableMatrix; \code{MarchR::MarchRDataset}, or \code{MarchR::MarchRProject}) Input to apply LSI to.
@@ -68,6 +70,9 @@ The MarchRProject method extracts \code{nFrags} from fragment QC. Default NULL u
 
 \item{outlier_quantiles}{(numeric vector or NULL) Quantile bounds for filtering extreme cells
 before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
+
+\item{drop_zero_cells}{(logical) Drop cells with 0 counts in the selected features (warns)
+before LSI; FALSE retains them with depth floored to 1. Default TRUE.}
 
 \item{threads}{(integer) Number of threads to use.}
 

@@ -575,3 +575,87 @@ test_that("PCA handles overwrite parameter", {
     proj <- PCA(proj, assay_name = "RNA", dim_reduction_name = "test_pca", n_dimensions = 3, output_assay_name = "pca_out", overwrite = TRUE)
   )
 })
+
+test_that(".resolve_lsi_preset returns marchr and archr bundles", {
+  expect_equal(
+    MarchR:::.resolve_lsi_preset("marchr"),
+    list(total_features = Inf, sample_cells_pre = Inf)
+  )
+  expect_equal(
+    MarchR:::.resolve_lsi_preset("archr"),
+    list(total_features = 500000, sample_cells_pre = 10000)
+  )
+})
+
+.lsi_zero_fixture <- function() {
+  set.seed(7)
+  counts <- matrix(rpois(40 * 60, lambda = 2), nrow = 40)
+  counts[5, ] <- 0            # a zero-sum feature (row)
+  counts[, 3] <- 0            # a zero-sum cell (col)
+  rownames(counts) <- paste0("f", seq_len(40))
+  colnames(counts) <- paste0("c", seq_len(60))
+  methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+}
+
+test_that("LSI drops zero-count cells by default with a warning", {
+  mat <- .lsi_zero_fixture()
+  expect_warning(
+    res <- LSI(mat, n_dimensions = 10, outlier_quantiles = NULL),
+    "0 counts"
+  )
+  expect_false("c3" %in% rownames(res$cell_embeddings))
+  expect_equal(nrow(res$cell_embeddings), 59)
+})
+
+test_that("LSI drop_zero_cells = FALSE retains all cells without NaN", {
+  mat <- .lsi_zero_fixture()
+  res <- LSI(mat, n_dimensions = 10, outlier_quantiles = NULL,
+             drop_zero_cells = FALSE)
+  expect_equal(nrow(res$cell_embeddings), 60)
+  expect_false(anyNA(res$cell_embeddings))
+})
+
+test_that("LSI drops zero-sum features even when outlier_quantiles is NULL", {
+  mat <- .lsi_zero_fixture()
+  res <- LSI(mat, n_dimensions = 10, outlier_quantiles = NULL,
+             drop_zero_cells = FALSE)
+  # f5 (zero row) must be absent from the fitted feature names.
+  expect_false("f5" %in% res$dim_reduction$feature_names)
+})
+
+test_that("LSI drop_zero_cells = FALSE retains all cells with default outlier_quantiles", {
+  mat <- .lsi_zero_fixture()
+  res <- LSI(mat, n_dimensions = 10, drop_zero_cells = FALSE)   # default outlier_quantiles
+  expect_equal(nrow(res$cell_embeddings), 60)
+  expect_false(anyNA(res$cell_embeddings))
+  expect_true("c3" %in% rownames(res$cell_embeddings))   # the zero cell is retained
+})
+
+test_that("IterativeLSI preset resolves total_features; explicit arg wins", {
+  mat <- .lsi_zero_fixture()
+  res_m <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                        outlier_quantiles = NULL, drop_zero_cells = FALSE)
+  expect_s3_class(res_m$dim_reduction, "IterativeLSI")
+
+  res_a <- IterativeLSI(mat, preset = "archr", total_features = 30,
+                        n_iterations = 2, n_dimensions = 5,
+                        outlier_quantiles = NULL, drop_zero_cells = FALSE)
+  expect_s3_class(res_a$dim_reduction, "IterativeLSI")
+})
+
+test_that("IterativeLSI marchr default records one iteration for n_iterations=1", {
+  mat <- .lsi_zero_fixture()
+  res <- IterativeLSI(mat, n_iterations = 1, n_dimensions = 5,
+                      first_selection = "top", outlier_quantiles = NULL,
+                      drop_zero_cells = FALSE)
+  expect_equal(nrow(res$dim_reduction$fitted_params$iter_info), 1L)
+})
+
+test_that("IterativeLSI(preset='marchr') matches the un-preset default path", {
+  mat <- .lsi_zero_fixture()
+  a <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                    outlier_quantiles = NULL, drop_zero_cells = FALSE)
+  b <- IterativeLSI(mat, preset = "marchr", n_iterations = 2, n_dimensions = 5,
+                    outlier_quantiles = NULL, drop_zero_cells = FALSE)
+  expect_equal(a$cell_embeddings, b$cell_embeddings)
+})

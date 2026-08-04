@@ -9,10 +9,11 @@
 \usage{
 \method{IterativeLSI}{default}(
   x,
+  preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
-  total_features = Inf,
+  total_features = NULL,
   scale_factor = 10000,
   lsi_method = 2,
   binarize = TRUE,
@@ -25,6 +26,7 @@
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   threads = get_threads(),
   verbose = FALSE
 )
@@ -43,10 +45,11 @@
   dataset_names = character(0),
   output_assay_name = "IterativeLSI",
   dim_reduction_name = "IterativeLSI",
+  preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
-  total_features = Inf,
+  total_features = NULL,
   scale_factor = 10000,
   lsi_method = 2,
   binarize = TRUE,
@@ -59,6 +62,7 @@
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = get_threads(),
   verbose = FALSE
@@ -70,6 +74,9 @@
 If Matrix-like, counts matrix with dimensions \verb{(features x cells)}.
 
 If \code{MarchRDataset} or \code{MarchRProject}, objects with a matrix assay.}
+
+\item{preset}{(character) "marchr" (default, current behavior) or "archr" (addIterativeLSI
+parity). Sets defaults for \code{total_features}; explicit args override. Default "marchr".}
 
 \item{n_iterations}{(int) The number of LSI iterations to perform.}
 
@@ -83,9 +90,10 @@ for RNA data.}
 In iteration 1, this is only used when \code{first_selection = "var"}.
 Current builtin options are \code{select_features_variance}, \code{select_features_dispersion}, \code{select_features_mean}, \code{select_features_binned_dispersion}}
 
-\item{total_features}{(numeric) Cap on the feature pool used for the iterations 2+ pseudobulk
-re-selection, keeping the \code{total_features} most accessible features by \code{feature_means} before
-pseudobulking. Default \code{Inf} uses every feature (no cap).}
+\item{total_features}{(numeric or NULL) Cap on the feature pool used for the iterations 2+
+pseudobulk re-selection, keeping the \code{total_features} most accessible features by
+\code{feature_means} before pseudobulking. Default \code{NULL} resolves from \code{preset} (\code{Inf} for
+"marchr", uses every feature; \code{500000} for "archr").}
 
 \item{scale_factor}{(numeric) Scaling factor to multiply matrix by during tf-idf normalization.}
 
@@ -135,6 +143,8 @@ QC when available. If \code{NULL}, matrix column sums are used.}
 column-sum quantiles used to exclude extreme cells while fitting each SVD.
 Excluded cells are projected back into the fitted space. Default
 \code{c(0.02, 0.98)}; set to \code{NULL} to disable.}
+
+\item{drop_zero_cells}{(logical) Passed to \code{LSI()}; drop 0-count cells before LSI. Default TRUE.}
 
 \item{threads}{(integer) Number of threads to use.  Also gets passed down into \code{feature_selection_method} and \code{cluster_method}}
 
@@ -233,6 +243,9 @@ each SVD, then projects those cells back into the fitted latent space.
 \item For MarchRProject inputs with fragment QC, depth correlation uses
 \code{log10(nFrags + 1)}, matching ArchR. For direct matrix inputs without a
 supplied \code{depth}, MarchR instead uses raw matrix column sums.
+\item \code{preset = "archr"} reproduces ArchR's \code{addIterativeLSI} first-iteration removal
+basis and the \code{totalFeatures} pseudobulk pool cap by resolving \code{total_features}
+to \code{500000} (any explicit \code{total_features} argument still overrides the preset).
 }
 }
 \examples{

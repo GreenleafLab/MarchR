@@ -392,11 +392,14 @@ select_features_binned_dispersion.default <- function(
 #'   outlier features. Features above this quantile by mean accessibility are excluded
 #'   before selecting the top \code{num_feats}. Default \code{0.995} removes the top
 #'   0.5%%, matching ArchR's \code{filterQuantile}.
+#' @param n_total (numeric or NULL) Feature-set size for the removal count. NULL uses
+#'   the matrix row count. Default NULL.
 #' @export
 select_features_top <- function(
   mat,
   num_feats = 25000,
   filter_quantile = 0.995,
+  n_total = NULL,
   threads = get_threads(),
   ...
 ) {
@@ -411,6 +414,7 @@ select_features_top.default <- function(
   mat,
   num_feats = 25000,
   filter_quantile = 0.995,
+  n_total = NULL,
   threads = get_threads(),
   ...
 ) {
@@ -437,7 +441,11 @@ select_features_top.default <- function(
 
   # Remove the top (1 - filter_quantile) fraction of features to exclude
   # universally open tiles that would dominate TF-IDF normalization
-  n_remove <- ceiling((1 - filter_quantile) * nrow(mat))
+  n_remove <- if (is.null(n_total)) {
+    ceiling((1 - filter_quantile) * nrow(mat))
+  } else {
+    floor((1 - filter_quantile) * n_total)
+  }
   is_outlier <- rank_desc <= n_remove
 
   # Select the next num_feats features after removing outliers
