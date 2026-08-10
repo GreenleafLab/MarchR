@@ -1591,6 +1591,7 @@ IterativeLSI.default <- function(
     ),
     cluster_method = cluster_method,
     feature_selection_method = feature_selection_method,
+    binarize = binarize,
     feature_means = matrix_stats(
       x,
       row_stats = "mean",
@@ -1600,6 +1601,7 @@ IterativeLSI.default <- function(
     iter_info = tibble::tibble(
       iteration = integer(),
       feature_names = list(),
+      feature_means = list(),
       feature_loadings = list(),
       pcs_to_keep = list(),
       clusters = list()
@@ -1714,15 +1716,21 @@ IterativeLSI.default <- function(
     )
     lsi_dimred <- lsi_res_obj$dim_reduction
     lsi_embeddings <- lsi_res_obj$cell_embeddings
-    # Pseudobulk/clustering inputs for this iteration follow the LSI embedding's
-    # cells, which may differ from iter_cells when drop_zero_cells removes some.
+    # Record the iteration feature state
+    iteration_features <- lsi_dimred$feature_names
+    iteration_means <- lsi_dimred$fitted_params$feature_means
+    names(iteration_means) <- iteration_features
+    iteration_loadings <- lsi_dimred$fitted_params$feature_loadings
+    rownames(iteration_loadings) <- iteration_features
+    
     embedding_cells <- rownames(lsi_embeddings)
     iter_x <- x[, embedding_cells]
     fitted_params$iter_info <- tibble::add_row(
       fitted_params$iter_info,
       iteration = i,
-      feature_names = list(variable_features),
-      feature_loadings = list(lsi_dimred$fitted_params$feature_loadings),
+      feature_names = list(iteration_features),
+      feature_means = list(iteration_means),
+      feature_loadings = list(iteration_loadings),
       pcs_to_keep = list(lsi_dimred$fitted_params$pcs_to_keep)
     )
     # only cluster + pseudobulk if this isn't the last iteration
@@ -1824,17 +1832,29 @@ project.IterativeLSI <- function(
   assert_true(iteration <= x$fitted_params$iterations)
   iter_info <- fitted_params$iter_info[iteration, ]
 
-  # Do a check to make sure that the fitted features all exist in input matrix
-  if (!is.null(rownames(mat)) && !is.null(x$feature_names)) {
-    assert_true(all(x$feature_names %in% rownames(mat)))
+  # Match the exact post-filter feature rows used by this iteration's SVD.
+  selected_features <- iter_info$feature_names[[1]]
+  if (!is.character(selected_features)) {
+    selected_features <- x$feature_names[selected_features]
   }
-  # Subset to variable features
-  if (is.character(iter_info$feature_names[[1]])) {
-    mat_indices <- which(rownames(mat) %in% iter_info$feature_names[[1]])
-  } else {
-    mat_indices <- iter_info$feature_names[[1]]
+  if (is.null(rownames(mat))) {
+    rlang::abort(
+      "`mat` must have feature row names so projection can preserve fitted feature order."
+    )
+  }
+  mat_indices <- match(selected_features, rownames(mat))
+  if (anyNA(mat_indices)) {
+    missing_features <- selected_features[is.na(mat_indices)]
+    rlang::abort(sprintf(
+      "Projection matrix is missing %d fitted feature(s): %s",
+      length(missing_features), pretty_print_vector(missing_features)
+    ))
   }
   mat <- mat[mat_indices, ]
+
+  if (isTRUE(fitted_params$binarize)) {
+    mat <- binarize(mat)
+  }
   # Filter zero-count cells before tf-idf normalization (matches ArchR keep0lsi=FALSE default).
   col_sums <- matrix_stats(mat, col_stats = "mean", threads = threads)$col_stats["mean", ] * nrow(mat)
   zero_cols <- which(col_sums == 0)
@@ -1849,9 +1869,55 @@ project.IterativeLSI <- function(
   # since we don't hold the LSI object, copy the internal logic from `project.LSI()`
   lsi_attr <- attr(x$fitted_params$lsi_method, "args")
 
+  feature_loadings <- iter_info$feature_loadings[[1]]
+  if (nrow(feature_loadings) != length(selected_features)) {
+    rlang::abort(sprintf(
+      paste0(
+        "The fitted iteration records %d features but has %d loading rows. ",
+        "This reduction predates exact post-filter feature tracking and cannot be ",
+        "projected reliably; refit IterativeLSI()."
+      ),
+      length(selected_features), nrow(feature_loadings)
+    ))
+  }
+  if (!is.null(rownames(feature_loadings)) &&
+      !identical(rownames(feature_loadings), selected_features)) {
+    loading_indices <- match(selected_features, rownames(feature_loadings))
+    if (anyNA(loading_indices)) {
+      rlang::abort(
+        "The fitted loading rows are not aligned to the iteration's feature names."
+      )
+    }
+    feature_loadings <- feature_loadings[loading_indices, , drop = FALSE]
+  }
+
+  # New reductions store the exact means used by normalize_tfidf() at each iteration.
+  feature_means <- NULL
+  if ("feature_means" %in% colnames(fitted_params$iter_info)) {
+    feature_means <- iter_info$feature_means[[1]]
+  }
+  if (is.null(feature_means)) {
+    global_means <- fitted_params$feature_means
+    if (is.null(names(global_means)) && length(global_means) == length(x$feature_names)) {
+      names(global_means) <- x$feature_names
+    }
+    feature_means <- global_means[match(selected_features, names(global_means))]
+  }
+  if (!is.null(names(feature_means)) && !identical(names(feature_means), selected_features)) {
+    feature_means <- feature_means[match(selected_features, names(feature_means))]
+  }
+  if (length(feature_means) != length(selected_features) || anyNA(feature_means)) {
+    rlang::abort(
+      paste0(
+        "The fitted reduction does not contain feature means aligned to this ",
+        "iteration. Refit IterativeLSI() before projecting new data."
+      )
+    )
+  }
+
   mat <- normalize_tfidf(
     x = mat,
-    feature_means = fitted_params$feature_means,
+    feature_means = unname(feature_means),
     scale_factor = lsi_attr$scale_factor,
     lsi_method = lsi_attr$lsi_method,
     threads = threads
@@ -1866,7 +1932,6 @@ project.IterativeLSI <- function(
   )
   on.exit(unlink(temp_mat_dir, recursive = TRUE, expand = FALSE), add = TRUE)
 
-  feature_loadings <- iter_info$feature_loadings[[1]]
   res <- t(mat) %*% feature_loadings
   if (length(iter_info$pcs_to_keep[[1]]) != ncol(res)) {
     res <- res[, iter_info$pcs_to_keep[[1]], drop = FALSE]

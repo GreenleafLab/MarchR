@@ -135,6 +135,93 @@ new_ondisk_ref <- function(kind, path, relative) {
   grepl("^(/|~|[A-Za-z]:[\\\\/]|\\\\\\\\)", p)
 }
 
+# Persist project-level embedding model archives.
+.persist_embedding_models <- function(project, shell, root, copy, overwrite) {
+  if (is.null(project$embeddings)) project$embeddings <- list()
+  if (is.null(shell$embeddings)) shell$embeddings <- list()
+  kept <- character()
+  external <- character()
+
+  for (embedding_name in names(project$embeddings)) {
+    if (grepl("[/\\\\]", embedding_name)) {
+      rlang::abort("Embedding registry names cannot contain path separators.")
+    }
+    record <- project$embeddings[[embedding_name]]
+    src <- record$model_path
+    if (is.null(src) || length(src) != 1L || !nzchar(src)) {
+      rlang::abort(sprintf(
+        "Embedding model '%s' does not contain a valid model_path.", embedding_name
+      ))
+    }
+    if (!.is_absolute_path(src)) src <- file.path(project$dir, src)
+    if (!file.exists(src)) {
+      rlang::abort(sprintf(
+        "Embedding model archive is missing for '%s': %s", embedding_name, src
+      ))
+    }
+
+    src <- normalizePath(src, mustWork = TRUE)
+    rel_target <- file.path("embeddings", embedding_name, "uwot-model.tar")
+    target <- normalizePath(file.path(root, rel_target), mustWork = FALSE)
+    if (copy) {
+      if (!identical(src, target)) {
+        dir.create(dirname(target), recursive = TRUE, showWarnings = FALSE)
+        if (file.exists(target)) {
+          if (!overwrite) {
+            rlang::abort(sprintf(
+              "Embedding model destination already exists: %s", target
+            ))
+          }
+          unlink(target)
+        }
+        copied <- file.copy(src, target, overwrite = overwrite)
+        if (!isTRUE(copied)) {
+          rlang::abort(sprintf("Failed to copy embedding model to '%s'.", target))
+        }
+      }
+      project$embeddings[[embedding_name]]$model_path <- target
+      shell$embeddings[[embedding_name]]$model_path <- rel_target
+      kept <- c(kept, dirname(target))
+    } else {
+      rel <- .path_relative_to(src, root)
+      if (is.null(rel)) {
+        shell$embeddings[[embedding_name]]$model_path <- src
+        external <- c(external, src)
+      } else {
+        shell$embeddings[[embedding_name]]$model_path <- rel
+        kept <- c(kept, dirname(src))
+      }
+      project$embeddings[[embedding_name]]$model_path <- src
+    }
+  }
+
+  list(project = project, shell = shell, kept = kept, external = external)
+}
+
+.rebase_embedding_models <- function(shell, root) {
+  if (is.null(shell$embeddings)) shell$embeddings <- list()
+  missing <- character()
+  for (embedding_name in names(shell$embeddings)) {
+    p <- shell$embeddings[[embedding_name]]$model_path
+    if (is.null(p) || !nzchar(p)) next
+    if (!.is_absolute_path(p)) p <- file.path(root, p)
+    p <- normalizePath(p, mustWork = FALSE)
+    shell$embeddings[[embedding_name]]$model_path <- p
+    if (!file.exists(p)) missing <- c(missing, p)
+  }
+  list(shell = shell, missing = missing)
+}
+
+.prune_embedding_models <- function(root, kept) {
+  embedding_root <- file.path(root, "embeddings")
+  if (!dir.exists(embedding_root)) return(invisible(NULL))
+  kept <- normalizePath(kept, mustWork = FALSE)
+  for (d in list.dirs(embedding_root, recursive = FALSE, full.names = TRUE)) {
+    if (!(normalizePath(d, mustWork = FALSE) %in% kept)) unlink(d, recursive = TRUE)
+  }
+  invisible(NULL)
+}
+
 # Copy an on-disk aggregate matrix directory (referenced by a plain path
 # attribute on co_accessibility/peak2gene_links, not a live BPCells handle)
 # into `<root>/<rel_subdir>` and return what the attr should hold afterwards:
@@ -269,6 +356,13 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
   external <- character(0)
   kept <- character(0)
 
+  embedding_res <- .persist_embedding_models(
+    project, shell, root, copy = copy, overwrite = overwrite
+  )
+  project <- embedding_res$project
+  shell <- embedding_res$shell
+  external <- c(external, embedding_res$external)
+
   for (ds_name in names(project$datasets)) {
     for (mat_name in names(project$datasets[[ds_name]]$matrices)) {
       target <- file.path(root, "datasets", ds_name, "matrices", mat_name)
@@ -306,6 +400,7 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
   extra_acc$kept <- c(extra_acc$kept, agg_res$kept)
 
   if (had_prior_save) .prune_extra(file.path(root, "extra"), extra_acc$kept)
+  if (had_prior_save) .prune_embedding_models(root, embedding_res$kept)
 
   if (.has_iterable(shell)) {
     rlang::abort(paste(
@@ -349,6 +444,11 @@ load_project <- function(path) {
 
   shell <- readRDS(rds_path)
 
+  # Backward-compatible initialization for projects saved before these
+  # project-level registries existed.
+  if (is.null(shell$dim_reductions)) shell$dim_reductions <- list()
+  if (is.null(shell$embeddings)) shell$embeddings <- list()
+
   root <- normalizePath(path, mustWork = FALSE)
 
   # Reopen every persisted iterable (datasets matrices/fragments plus any extra
@@ -369,6 +469,15 @@ load_project <- function(path) {
   # paths against the load root so they survive a directory rename.
   shell <- .rebase_linkage_aggregates(shell, root)
 
+  embedding_res <- .rebase_embedding_models(shell, root)
+  shell <- embedding_res$shell
+  if (length(embedding_res$missing) > 0) {
+    rlang::abort(c(
+      "Cannot load project; referenced embedding model archives are missing:",
+      embedding_res$missing
+    ))
+  }
+
   shell$dir <- root
-  shell
+  validate_MarchRProject(shell)
 }
