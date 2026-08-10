@@ -10,6 +10,7 @@ MarchRProject(
   datasets = list(),
   feature_metadata = list(),
   dim_reductions = list(),
+  embeddings = list(),
   marker_results = list(),
   group_coverages = list(),
   peak_set = NULL,
@@ -33,6 +34,10 @@ MarchRProject(
 \item{feature_metadata}{A named list of per-assay feature metadata.}
 
 \item{dim_reductions}{A named list of fitted dimensional-reduction objects.}
+
+\item{embeddings}{A named project-level registry of fitted embedding models.
+Coordinate columns remain in each dataset's cell metadata; transform models
+and their cell-feature alignment records are stored here.}
 
 \item{marker_results}{A named list of marker-analysis results.}
 

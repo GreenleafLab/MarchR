@@ -58,6 +58,10 @@ add_umap <- function(x, ...) {
 #' @param verbose (logical) Whether to print progress messages.
 #' @param umap_params (list) Additional parameters passed to \code{uwot::umap()}.
 #'   These override any other arguments when there is a conflict.
+#' @param return_model (logical) For matrix inputs, return the fitted uwot
+#'   transform model and effective parameters with the coordinates. For
+#'   MarchRProject inputs, persist and register the model in the project.
+#'   Defaults to \code{FALSE} for matrices and \code{TRUE} for projects.
 #' @return A matrix of UMAP coordinates (cells x \code{n_components}) with
 #'   rownames as cell names and colnames as \code{UMAP_1}, \code{UMAP_2}, etc.
 #' @export
@@ -71,6 +75,7 @@ add_umap.default <- function(
   threads = get_threads(),
   verbose = FALSE,
   umap_params = list(),
+  return_model = FALSE,
   ...
 ) {
   assert_has_package("uwot")
@@ -118,6 +123,10 @@ add_umap.default <- function(
     verbose = verbose
   )
   umap_args <- modifyList(umap_defaults, umap_params)
+  if (return_model) {
+    umap_args$X <- x
+    umap_args$ret_model <- TRUE
+  }
   umap_result <- do.call(uwot::umap, umap_args)
 
   # uwot returns either a bare matrix or a list with $embedding depending on ret_model
@@ -129,6 +138,15 @@ add_umap.default <- function(
 
   rownames(umap_coords) <- rownames(x)
   colnames(umap_coords) <- paste0("UMAP_", seq_len(ncol(umap_coords)))
+
+  if (return_model) {
+    effective_params <- umap_args[setdiff(names(umap_args), c("X", "ret_model"))]
+    return(list(
+      coordinates = umap_coords,
+      model = umap_result,
+      params = effective_params
+    ))
+  }
 
   return(umap_coords)
 }
@@ -269,8 +287,11 @@ add_umap.MarchRDataset <- function(
 #' The MarchRProject method extracts the joint embedding across all selected
 #' datasets, computes UMAP on the concatenated embedding (so coordinates are
 #' comparable across datasets), then distributes results back to each dataset
-#' as cell metadata columns. When \code{store_as_matrix = TRUE}, the
-#' coordinates are additionally stored as matrix assays.
+#' as cell metadata columns. By default, the exact transformable uwot model is
+#' persisted in the project directory and registered at project level.
+#' Set \code{return_model = FALSE} to store coordinates without the transform.
+#' When \code{store_as_matrix = TRUE}, the coordinates are additionally stored
+#' as matrix assays.
 #' @export
 add_umap.MarchRProject <- function(
   x,
@@ -287,6 +308,7 @@ add_umap.MarchRProject <- function(
   threads = get_threads(),
   verbose = FALSE,
   umap_params = list(),
+  return_model = TRUE,
   ...
 ) {
   assert_for(x, "MarchRProject")
@@ -294,20 +316,31 @@ add_umap.MarchRProject <- function(
   assert_len(output_assay_name, 1)
   assert_is_character(dataset_names)
   assert_is_character(embedding_name)
+  assert_for(return_model, "logical")
+  assert_len(return_model, 1)
 
-  # Matrices and fragments must share the same cell set before computing embeddings
-  alignment <- validate_cell_alignment(x)
+  if (return_model && grepl("[/\\\\]", output_assay_name)) {
+    rlang::abort("Embedding names cannot contain path separators.")
+  }
+  if (is.null(x$embeddings)) x$embeddings <- list()
+  if (!overwrite && output_assay_name %in% names(x$embeddings)) {
+    rlang::abort(sprintf(
+      "Embedding model '%s' already exists. Use overwrite = TRUE to overwrite.",
+      output_assay_name
+    ))
+  }
+
+  # Validate the selected reference data before fitting a joint embedding.
+  dataset_names <- select_dataset_names(x, dataset_names)
+  alignment <- validate_cell_alignment(x)[dataset_names]
   if (!all(unlist(alignment))) {
     rlang::abort(
-      "All datasets must have aligned cells before computing UMAP. Run align_cells() first."
+      "Selected datasets must have aligned cells before computing UMAP. Run align_cells() first."
     )
   }
 
   # Auto-select if only one embedding exists, error if ambiguous
   embedding_name <- select_embedding_name(x, embedding_name)
-
-  # Select datasets
-  dataset_names <- select_dataset_names(x, dataset_names)
 
   # Ensure all datasets have the requested embedding before computing
   for (dset in dataset_names) {
@@ -333,11 +366,38 @@ add_umap.MarchRProject <- function(
     }
   }
 
-  # Pull the shared embedding across datasets; BPCells returns features x cells
+  # Pull the shared embedding across datasets in an explicit feature order.
   if (verbose) {
     log_progress(sprintf("Extracting embedding '%s'", embedding_name))
   }
-  embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
+  embedding_matrices <- lapply(dataset_names, function(dset) {
+    as.matrix(x$datasets[[dset]]$matrices[[embedding_name]])
+  })
+  canonical_features <- rownames(embedding_matrices[[1]])
+  if (is.null(canonical_features)) {
+    rlang::abort("Embedding assays must have feature names before computing UMAP.")
+  }
+  for (i in seq_along(embedding_matrices)) {
+    current_features <- rownames(embedding_matrices[[i]])
+    if (!setequal(current_features, canonical_features)) {
+      rlang::abort(sprintf(
+        paste0(
+          "Embedding assay '%s' has a different feature set in dataset '%s'. ",
+          "Run align_assays() first."
+        ),
+        embedding_name, dataset_names[[i]]
+      ))
+    }
+    embedding_matrices[[i]] <- embedding_matrices[[i]][
+      canonical_features, , drop = FALSE
+    ]
+  }
+  embedding <- do.call(rbind, lapply(embedding_matrices, t))
+  if (anyDuplicated(rownames(embedding))) {
+    rlang::abort(
+      "Cell names must be globally unique across selected datasets before computing UMAP."
+    )
+  }
 
   # Compute UMAP on the concatenated embedding so coordinates are comparable across datasets
   if (verbose) {
@@ -346,7 +406,7 @@ add_umap.MarchRProject <- function(
       nrow(embedding), ncol(embedding)
     ))
   }
-  umap_coords <- add_umap.default(
+  umap_result <- add_umap.default(
     embedding,
     n_neighbors = n_neighbors,
     min_dist = min_dist,
@@ -355,11 +415,49 @@ add_umap.MarchRProject <- function(
     seed = seed,
     threads = threads,
     verbose = verbose,
-    umap_params = umap_params
+    umap_params = umap_params,
+    return_model = return_model
   )
+  umap_coords <- if (return_model) umap_result$coordinates else umap_result
 
   # Name metadata columns by output_assay_name so distinct embeddings don't collide
   colnames(umap_coords) <- paste0(output_assay_name, "_", seq_len(ncol(umap_coords)))
+
+  existing_metadata <- unique(unlist(lapply(
+    x$datasets[dataset_names],
+    function(dset) colnames(dset$cell_metadata)
+  )))
+  existing_columns <- intersect(colnames(umap_coords), existing_metadata)
+  if (!overwrite && length(existing_columns) > 0) {
+    rlang::abort(sprintf(
+      "Cell metadata column(s) already exist: %s. Use overwrite = TRUE to overwrite.",
+      paste(existing_columns, collapse = ", ")
+    ))
+  }
+
+  if (return_model) {
+    # Store the exact transform model next to the project.
+    existing_record <- x$embeddings[[output_assay_name]] %||% NULL
+    model_file <- existing_record$model_path %||% file.path(
+      x$dir, "embeddings", output_assay_name, "uwot-model.tar"
+    )
+    if (!.is_absolute_path(model_file)) {
+      model_file <- file.path(x$dir, model_file)
+    }
+    if (!overwrite && file.exists(model_file)) {
+      model_dir <- tempfile(
+        pattern = paste0(output_assay_name, "-"),
+        tmpdir = file.path(x$dir, "embeddings")
+      )
+      model_file <- file.path(model_dir, "uwot-model.tar")
+    }
+    dir.create(dirname(model_file), recursive = TRUE, showWarnings = FALSE)
+    if (overwrite && file.exists(model_file)) {
+      unlink(model_file)
+    }
+    uwot::save_uwot(umap_result$model, model_file, unload = TRUE)
+    model_file <- normalizePath(model_file, mustWork = TRUE)
+  }
 
   # Distribute the joint UMAP coordinates back to each dataset's cell metadata
   for (i in seq_len(ncol(umap_coords))) {
@@ -383,6 +481,25 @@ add_umap.MarchRProject <- function(
       output_assay_name = output_assay_name,
       overwrite = overwrite
     )
+  }
+
+  if (return_model) {
+    x$embeddings[[output_assay_name]] <- structure(
+      list(
+        method = "umap",
+        model_path = model_file,
+        input_assay = embedding_name,
+        dataset_names = dataset_names,
+        cell_names = rownames(embedding),
+        feature_names = colnames(embedding),
+        coordinate_columns = colnames(umap_coords),
+        params = umap_result$params,
+        uwot_version = as.character(utils::packageVersion("uwot"))
+      ),
+      class = "MarchREmbedding"
+    )
+  } else if (overwrite && output_assay_name %in% names(x$embeddings)) {
+    x$embeddings[[output_assay_name]] <- NULL
   }
 
   if (verbose) {

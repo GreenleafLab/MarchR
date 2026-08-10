@@ -15,7 +15,9 @@ create_embedding_test_project <- function(
   seed = 12345
 ) {
   set.seed(seed)
-  proj <- MarchRProject()
+  project_dir <- tempfile("marchr-embedding-project-")
+  dir.create(project_dir)
+  proj <- MarchRProject(dir = project_dir)
 
   mat1 <- matrix(runif(nrow * ncol1), nrow = nrow) %>%
     as("dgCMatrix") %>%
@@ -146,6 +148,26 @@ test_that("add_umap.default accepts umap_params overrides", {
   expect_equal(nrow(umap_coords), 40)
 })
 
+test_that("add_umap.default returns a transform model when requested", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  result <- add_umap(
+    embedding,
+    n_neighbors = 10L,
+    seed = 1L,
+    return_model = TRUE
+  )
+
+  expect_named(result, c("coordinates", "model", "params"))
+  expect_equal(dim(result$coordinates), c(40L, 2L))
+  expect_true(is.list(result$model))
+  expect_false(is.null(result$model$nn_index))
+  uwot::unload_uwot(result$model)
+})
+
 ########################################################################
 # add_umap.MarchRDataset tests
 ########################################################################
@@ -259,6 +281,66 @@ test_that("add_umap.MarchRProject stores in cell_metadata by default", {
   # Should NOT be in matrices by default
   expect_false("UMAP" %in% names(proj$datasets[["dataset1"]]$matrices))
   expect_false("UMAP" %in% names(proj$datasets[["dataset2"]]$matrices))
+
+  # Coordinates are cell-aligned metadata; the joint transform belongs to the
+  # project-level registry and records its exact cell-feature alignment.
+  expect_s3_class(proj$embeddings$UMAP, "MarchREmbedding")
+  expect_true(file.exists(proj$embeddings$UMAP$model_path))
+  expect_equal(proj$embeddings$UMAP$dataset_names, c("dataset1", "dataset2"))
+  expect_equal(proj$embeddings$UMAP$feature_names, paste0("dim_", 1:5))
+  expect_equal(length(proj$embeddings$UMAP$cell_names), 48L)
+})
+
+test_that("add_umap.MarchRProject can skip transform-model persistence", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+
+  proj <- add_umap(
+    proj,
+    embedding_name = "test_pca",
+    output_assay_name = "UMAP_no_model",
+    return_model = FALSE,
+    seed = 1L
+  )
+
+  expect_true(
+    "UMAP_no_model_1" %in%
+      colnames(proj$datasets[["dataset1"]]$cell_metadata)
+  )
+  expect_false("UMAP_no_model" %in% names(proj$embeddings))
+})
+
+test_that("project UMAP model survives save, relocation, and load", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+  proj <- add_umap(
+    proj, embedding_name = "test_pca", output_assay_name = "UMAP",
+    n_neighbors = 10L, seed = 1L
+  )
+
+  save_dir <- tempfile("marchr-saved-embedding-")
+  save_project(proj, path = save_dir)
+  shell <- readRDS(file.path(save_dir, "project.rds"))
+  expect_equal(
+    shell$embeddings$UMAP$model_path,
+    file.path("embeddings", "UMAP", "uwot-model.tar")
+  )
+
+  moved_dir <- paste0(save_dir, "-moved")
+  expect_true(file.rename(save_dir, moved_dir))
+  loaded <- load_project(moved_dir)
+  expect_true(file.exists(loaded$embeddings$UMAP$model_path))
+
+  model <- uwot::load_uwot(loaded$embeddings$UMAP$model_path)
+  on.exit(uwot::unload_uwot(model), add = TRUE)
+  input <- .project_embedding_matrix(
+    loaded, "test_pca", loaded$embeddings$UMAP$dataset_names,
+    loaded$embeddings$UMAP$feature_names
+  )
+  transformed <- uwot::umap_transform(
+    input[1:3, , drop = FALSE], model, n_threads = 1L, verbose = FALSE
+  )
+  expect_equal(dim(transformed), c(3L, 2L))
 })
 
 test_that("add_umap.MarchRProject names metadata columns by output_assay_name", {

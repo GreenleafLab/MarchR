@@ -242,6 +242,7 @@ new_MarchRProject <- function(
   datasets = list(),
   feature_metadata = list(),
   dim_reductions = list(),
+  embeddings = list(),
   marker_results = list(),
   group_coverages = list(),
   peak_set = NULL,
@@ -259,6 +260,7 @@ new_MarchRProject <- function(
     datasets = datasets,
     feature_metadata = feature_metadata,
     dim_reductions = dim_reductions,
+    embeddings = embeddings,
     marker_results = marker_results,
     group_coverages = group_coverages,
     peak_set = peak_set,
@@ -288,6 +290,13 @@ validate_MarchRProject <- function(x) {
   # Initialize dim_reductions if it doesn't exist (for backward compatibility)
   if ("dim_reductions" %in% names(x)) {
     assertthat::assert_that(inherits(x$dim_reductions, "list"))
+  }
+
+  if ("embeddings" %in% names(x)) {
+    assertthat::assert_that(
+      inherits(x$embeddings, "list"),
+      msg = "embeddings must be a list"
+    )
   }
 
   # Check group_coverages
@@ -368,6 +377,7 @@ validate_MarchRProject <- function(x) {
 #' @param datasets A named list of [MarchRDataset()] objects.
 #' @param feature_metadata A named list of per-assay feature metadata.
 #' @param dim_reductions A named list of fitted dimensional-reduction objects.
+#' @param embeddings A named project-level registry of fitted embedding models.
 #' @param marker_results A named list of marker-analysis results.
 #' @param group_coverages A named list of pseudobulk group coverages.
 #' @param peak_set A peak-set data frame or `NULL`.
@@ -397,6 +407,7 @@ MarchRProject <- function(
   datasets = list(),
   feature_metadata = list(),
   dim_reductions = list(),
+  embeddings = list(),
   marker_results = list(),
   group_coverages = list(),
   peak_set = NULL,
@@ -414,6 +425,7 @@ MarchRProject <- function(
     datasets = datasets,
     feature_metadata = feature_metadata,
     dim_reductions = dim_reductions,
+    embeddings = embeddings,
     marker_results = marker_results,
     group_coverages = group_coverages,
     peak_set = peak_set,
