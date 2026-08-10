@@ -45,6 +45,7 @@ select_features_top(
   mat,
   num_feats = 25000,
   filter_quantile = 0.995,
+  n_total = NULL,
   threads = get_threads(),
   ...
 )
@@ -66,6 +67,9 @@ For example, pass \code{normalize_log()} or \code{normalize_tfidf()}.}
 outlier features. Features above this quantile by mean accessibility are excluded
 before selecting the top \code{num_feats}. Default \code{0.995} removes the top
 0.5\%\%, matching ArchR's \code{filterQuantile}.}
+
+\item{n_total}{(numeric or NULL) Feature-set size for the removal count. NULL uses
+the matrix row count. Default NULL.}
 }
 \value{
 Return a dataframe with the following columns:

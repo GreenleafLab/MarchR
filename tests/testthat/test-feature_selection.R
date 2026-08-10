@@ -105,3 +105,23 @@ test_that("Feature selection by bin variance works", {
   expect_equal(nrow(res_t), 10)
   expect_equal(ncol(res_t), 500)
 })
+
+test_that("select_features_top n_total controls the removal count basis", {
+  # 1000 features x 6 cells; row means strictly decreasing so ranking is unambiguous.
+  counts <- matrix(rep(seq(1000, 1, by = -1), times = 6), nrow = 1000)
+  rownames(counts) <- paste0("f", seq_len(1000))
+  colnames(counts) <- paste0("c", seq_len(6))
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+
+  # n_total = NULL -> ceiling(0.005 * 1000) = 6 removed (floating-point double
+  # imprecision in 1 - 0.995 pushes 0.005 * 1000 just above 5)
+  res_nrow <- select_features_top(mat, num_feats = 10, filter_quantile = 0.995)
+  sel_nrow <- res_nrow$feature[res_nrow$highly_variable]
+  expect_equal(sel_nrow, paste0("f", 7:16))
+
+  # n_total = 2000 -> floor(0.005 * 2000) = 10 removed
+  res_fixed <- select_features_top(mat, num_feats = 10, filter_quantile = 0.995,
+                                   n_total = 2000)
+  sel_fixed <- res_fixed$feature[res_fixed$highly_variable]
+  expect_equal(sel_fixed, paste0("f", 11:20))
+})
