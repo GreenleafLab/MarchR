@@ -575,3 +575,230 @@ test_that("PCA handles overwrite parameter", {
     proj <- PCA(proj, assay_name = "RNA", dim_reduction_name = "test_pca", n_dimensions = 3, output_assay_name = "pca_out", overwrite = TRUE)
   )
 })
+
+test_that(".resolve_lsi_preset returns marchr and archr bundles", {
+  expect_equal(
+    MarchR:::.resolve_lsi_preset("marchr"),
+    list(total_features = Inf, sample_cells_pre = Inf)
+  )
+  expect_equal(
+    MarchR:::.resolve_lsi_preset("archr"),
+    list(total_features = 500000, sample_cells_pre = 10000)
+  )
+})
+
+.lsi_zero_fixture <- function() {
+  set.seed(7)
+  counts <- matrix(rpois(40 * 60, lambda = 2), nrow = 40)
+  counts[5, ] <- 0            # a zero-sum feature (row)
+  counts[, 3] <- 0            # a zero-sum cell (col)
+  rownames(counts) <- paste0("f", seq_len(40))
+  colnames(counts) <- paste0("c", seq_len(60))
+  methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+}
+
+test_that("LSI drops zero-count cells by default with a warning", {
+  mat <- .lsi_zero_fixture()
+  expect_warning(
+    res <- LSI(mat, n_dimensions = 10, outlier_quantiles = NULL),
+    "0 counts"
+  )
+  expect_false("c3" %in% rownames(res$cell_embeddings))
+  expect_equal(nrow(res$cell_embeddings), 59)
+})
+
+test_that("LSI drop_zero_cells = FALSE retains all cells without NaN", {
+  mat <- .lsi_zero_fixture()
+  res <- LSI(mat, n_dimensions = 10, outlier_quantiles = NULL,
+             drop_zero_cells = FALSE)
+  expect_equal(nrow(res$cell_embeddings), 60)
+  expect_false(anyNA(res$cell_embeddings))
+})
+
+test_that("LSI drops zero-sum features even when outlier_quantiles is NULL", {
+  mat <- .lsi_zero_fixture()
+  res <- LSI(mat, n_dimensions = 10, outlier_quantiles = NULL,
+             drop_zero_cells = FALSE)
+  # f5 (zero row) must be absent from the fitted feature names.
+  expect_false("f5" %in% res$dim_reduction$feature_names)
+})
+
+test_that("LSI drop_zero_cells = FALSE retains all cells with default outlier_quantiles", {
+  mat <- .lsi_zero_fixture()
+  res <- LSI(mat, n_dimensions = 10, drop_zero_cells = FALSE)   # default outlier_quantiles
+  expect_equal(nrow(res$cell_embeddings), 60)
+  expect_false(anyNA(res$cell_embeddings))
+  expect_true("c3" %in% rownames(res$cell_embeddings))   # the zero cell is retained
+})
+
+test_that("IterativeLSI preset resolves total_features; explicit arg wins", {
+  mat <- .lsi_zero_fixture()
+  res_m <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                        outlier_quantiles = NULL, drop_zero_cells = FALSE)
+  expect_s3_class(res_m$dim_reduction, "IterativeLSI")
+
+  res_a <- IterativeLSI(mat, preset = "archr", total_features = 30,
+                        n_iterations = 2, n_dimensions = 5,
+                        outlier_quantiles = NULL, drop_zero_cells = FALSE)
+  expect_s3_class(res_a$dim_reduction, "IterativeLSI")
+})
+
+test_that("IterativeLSI marchr default records one iteration for n_iterations=1", {
+  mat <- .lsi_zero_fixture()
+  res <- IterativeLSI(mat, n_iterations = 1, n_dimensions = 5,
+                      first_selection = "top", outlier_quantiles = NULL,
+                      drop_zero_cells = FALSE)
+  expect_equal(nrow(res$dim_reduction$fitted_params$iter_info), 1L)
+})
+
+test_that("IterativeLSI(preset='marchr') matches the un-preset default path", {
+  mat <- .lsi_zero_fixture()
+  a <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                    outlier_quantiles = NULL, drop_zero_cells = FALSE)
+  b <- IterativeLSI(mat, preset = "marchr", n_iterations = 2, n_dimensions = 5,
+                    outlier_quantiles = NULL, drop_zero_cells = FALSE)
+  expect_equal(a$cell_embeddings, b$cell_embeddings)
+})
+
+test_that(".draw_lsi_subsample is deterministic and respects size", {
+  cells <- paste0("c", seq_len(100))
+  s1 <- MarchR:::.draw_lsi_subsample(cells, n = 20, sample_group = NULL, seed = 1)
+  s2 <- MarchR:::.draw_lsi_subsample(cells, n = 20, sample_group = NULL, seed = 1)
+  expect_identical(s1, s2)
+  expect_length(s1, 20)
+  expect_true(all(s1 %in% cells))
+})
+
+test_that(".draw_lsi_subsample returns all cells when n disables sampling", {
+  cells <- paste0("c", seq_len(50))
+  expect_identical(
+    MarchR:::.draw_lsi_subsample(cells, n = Inf, sample_group = NULL, seed = 1),
+    cells
+  )
+  expect_identical(
+    MarchR:::.draw_lsi_subsample(cells, n = 200, sample_group = NULL, seed = 1),
+    cells
+  )
+})
+
+test_that(".draw_lsi_subsample stratifies proportionally by group", {
+  cells <- paste0("c", seq_len(100))
+  grp <- rep(c("A", "B"), times = c(80, 20))   # 80/20 split
+  s <- MarchR:::.draw_lsi_subsample(cells, n = 50, sample_group = grp, seed = 1)
+  tab <- table(grp[match(s, cells)])
+  expect_true(tab[["A"]] >= 39 && tab[["A"]] <= 41)
+  expect_true(tab[["B"]] >= 9 && tab[["B"]] <= 11)
+})
+
+test_that(".draw_lsi_subsample does not mutate the caller's RNG state", {
+  cells <- paste0("c", seq_len(100))
+  set.seed(123); before <- .Random.seed
+  invisible(MarchR:::.draw_lsi_subsample(cells, n = 10, sample_group = NULL, seed = 5))
+  expect_identical(.Random.seed, before)
+})
+
+test_that("IterativeLSI subsampling embeds all cells and disables cleanly", {
+  set.seed(11)
+  counts <- matrix(rpois(60 * 400, lambda = 2), nrow = 60)
+  rownames(counts) <- paste0("f", seq_len(60))
+  colnames(counts) <- paste0("c", seq_len(400))
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+
+  res <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 10,
+                      sample_cells_pre = 100, outlier_quantiles = NULL,
+                      drop_zero_cells = FALSE)
+  expect_equal(nrow(res$cell_embeddings), 400)
+
+  set.seed(1); a <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 10,
+                                 sample_cells_pre = 10000, outlier_quantiles = NULL,
+                                 drop_zero_cells = FALSE)
+  set.seed(1); b <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 10,
+                                 sample_cells_pre = Inf, outlier_quantiles = NULL,
+                                 drop_zero_cells = FALSE)
+  expect_equal(a$cell_embeddings, b$cell_embeddings)
+})
+
+test_that("IterativeLSI subsampling is reproducible for a fixed seed", {
+  set.seed(11)
+  counts <- matrix(rpois(60 * 400, lambda = 2), nrow = 60)
+  rownames(counts) <- paste0("f", seq_len(60))
+  colnames(counts) <- paste0("c", seq_len(400))
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  r1 <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 10,
+                     sample_cells_pre = 100, seed = 42, outlier_quantiles = NULL,
+                     drop_zero_cells = FALSE)
+  r2 <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 10,
+                     sample_cells_pre = 100, seed = 42, outlier_quantiles = NULL,
+                     drop_zero_cells = FALSE)
+  expect_equal(
+    r1$dim_reduction$fitted_params$iter_info$feature_names,
+    r2$dim_reduction$fitted_params$iter_info$feature_names
+  )
+})
+
+test_that("IterativeLSI subsampling works with row_fused pseudobulk mode", {
+  withr::local_options(list(marchr.iterative_lsi_pseudobulk = "row_fused"))
+  set.seed(11)
+  counts <- matrix(rpois(60 * 400, lambda = 2), nrow = 60)
+  rownames(counts) <- paste0("f", seq_len(60))
+  colnames(counts) <- paste0("c", seq_len(400))
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  res <- IterativeLSI(mat, n_iterations = 3, n_dimensions = 10,
+                      sample_cells_pre = 100, outlier_quantiles = NULL,
+                      drop_zero_cells = FALSE)
+  expect_equal(nrow(res$cell_embeddings), 400)
+})
+
+test_that("IterativeLSI validates sample_cells_pre and seed", {
+  counts <- matrix(rpois(20 * 30, lambda = 2), nrow = 20)
+  rownames(counts) <- paste0("f", seq_len(20))
+  colnames(counts) <- paste0("c", seq_len(30))
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  expect_error(
+    IterativeLSI(mat, n_iterations = 2, n_dimensions = 5, sample_cells_pre = 0),
+    "positive"
+  )
+  expect_error(
+    IterativeLSI(mat, n_iterations = 2, n_dimensions = 5, sample_cells_pre = -5),
+    "positive"
+  )
+  expect_error(
+    IterativeLSI(mat, n_iterations = 2, n_dimensions = 5, sample_cells_pre = NA_real_),
+    "positive"
+  )
+  expect_error(
+    IterativeLSI(mat, n_iterations = 2, n_dimensions = 5, seed = NA_real_),
+    "`seed`"
+  )
+  expect_error(
+    IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                sample_group = rep("A", ncol(mat) - 1)),
+    "sample_group"
+  )
+})
+
+test_that("IterativeLSI.MarchRProject threads subsampling and covers all cells", {
+  skip_if_not_installed("RcppHNSW")
+  # Two datasets so sample_group is auto-populated from per-cell dataset membership
+  proj <- create_test_project(nrow = 50, ncol1 = 80, ncol2 = 60)
+
+  res <- IterativeLSI(
+    proj,
+    n_dimensions = 5,
+    n_iterations = 2,
+    first_selection = "var",
+    binarize = FALSE,
+    feature_selection_method = select_features_variance(num_feats = 0.5),
+    cluster_method = cluster_cells_graph(knn_method = knn_annoy),
+    sample_cells_pre = 50,
+    seed = 1
+  )
+
+  dr <- get_dim_reduction(res, "IterativeLSI")
+  expect_true(nrow(dr$fitted_params$iter_info) >= 1L)
+
+  mat1 <- res[["IterativeLSI", "dataset1"]]
+  mat2 <- res[["IterativeLSI", "dataset2"]]
+  expect_equal(ncol(mat1), 80)
+  expect_equal(ncol(mat2), 60)
+})
