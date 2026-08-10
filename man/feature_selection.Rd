@@ -68,8 +68,8 @@ outlier features. Features above this quantile by mean accessibility are exclude
 before selecting the top \code{num_feats}. Default \code{0.995} removes the top
 0.5\%\%, matching ArchR's \code{filterQuantile}.}
 
-\item{n_total}{(numeric or NULL) Feature-universe size for the removal count. NULL uses
-the matrix row count; a finite value uses a fixed basis. Default NULL.}
+\item{n_total}{(numeric or NULL) Feature-set size for the removal count. NULL uses
+the matrix row count. Default NULL.}
 }
 \value{
 Return a dataframe with the following columns:

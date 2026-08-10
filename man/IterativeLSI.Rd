@@ -26,6 +26,9 @@
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  sample_cells_pre = NULL,
+  sample_group = NULL,
+  seed = 1,
   drop_zero_cells = TRUE,
   threads = get_threads(),
   verbose = FALSE
@@ -62,6 +65,9 @@
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  sample_cells_pre = NULL,
+  sample_group = NULL,
+  seed = 1,
   drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = get_threads(),
@@ -144,6 +150,16 @@ column-sum quantiles used to exclude extreme cells while fitting each SVD.
 Excluded cells are projected back into the fitted space. Default
 \code{c(0.02, 0.98)}; set to \code{NULL} to disable.}
 
+\item{sample_cells_pre}{(numeric) Pre-iteration subsample size; Inf disables (full cells).
+NULL resolves from the preset (marchr Inf, archr 10000). Default NULL.}
+
+\item{sample_group}{(vector or NULL) Optional per-cell grouping for stratified subsampling,
+in matrix-column order; the project method fills it from per-cell dataset membership. NULL
+uses uniform sampling. Default NULL.}
+
+\item{seed}{(numeric) Seed for the subsample draw, confined so it does not affect downstream
+RNG. Default 1.}
+
 \item{drop_zero_cells}{(logical) Passed to \code{LSI()}; drop 0-count cells before LSI. Default TRUE.}
 
 \item{threads}{(integer) Number of threads to use.  Also gets passed down into \code{feature_selection_method} and \code{cluster_method}}
@@ -223,9 +239,12 @@ pseudo-bulk matrix, then select features using \code{feature_selection_method}
 Remaining differences compared to the ArchR implementation:
 \itemize{
 \item ArchR calculates LSI during non-terminal iterations using a default
-subset of 10000 cells. ArchR does this to prevent a memory bottleneck,
-which BPCells does not encounter even with a non-subsetted matrix.
-Therefore, IterativeLSI runs LSI on the entire matrix for each iteration.
+subset of 10000 cells to prevent a memory bottleneck, which BPCells does
+not encounter even with a non-subsetted matrix. When \code{sample_cells_pre}
+is finite, non-terminal iterations fit LSI on a subsample of that many
+cells (drawn per iteration) and the final iteration fits on all cells;
+when \code{sample_cells_pre = Inf} (the marchr default) every iteration uses
+all cells.
 \item ArchR defaults to using Seurat clustering, which utilizes the Louvain
 algorithm (See \code{Seurat::FindClusters()}). In contrast,
 \code{IterativeLSI()} utilizes Leiden, which should provide similar

@@ -636,6 +636,42 @@ extract_metadata_column <- function(x, column) {
   )
 }
 
+# Draw a reproducible subsample of cell names for pre-iteration LSI.
+.draw_lsi_subsample <- function(cell_names, n, sample_group = NULL, seed) {
+  if (!is.finite(n) || n >= length(cell_names)) {
+    return(cell_names)
+  }
+  old_seed <- if (exists(".Random.seed", globalenv(), inherits = FALSE)) {
+    get(".Random.seed", globalenv(), inherits = FALSE)
+  } else {
+    NULL
+  }
+  on.exit({
+    if (is.null(old_seed)) {
+      suppressWarnings(rm(".Random.seed", envir = globalenv(), inherits = FALSE))
+    } else {
+      assign(".Random.seed", old_seed, envir = globalenv(), inherits = FALSE)
+    }
+  }, add = TRUE)
+  set.seed(seed)
+
+  if (is.null(sample_group)) {
+    return(sort(sample(cell_names, n)))
+  }
+
+  # Allocate ceiling(n * group_fraction) per group.
+  idx_by_group <- split(seq_along(cell_names), sample_group)
+  total <- length(cell_names)
+  picked <- integer(0)
+  for (g in names(idx_by_group)) {
+    gi <- idx_by_group[[g]]
+    take <- min(length(gi), ceiling(n * length(gi) / total))
+    picked <- c(picked, if (take >= length(gi)) gi else sample(gi, take))
+  }
+  if (length(picked) > n) picked <- sample(picked, n)
+  sort(cell_names[picked])
+}
+
 #' Perform latent semantic indexing (LSI) on a matrix.
 #'
 #' Given a `(features x cells)` counts matrix, perform LSI, which sequentially executes TF-IDF normalization and SVD to create a latent-space representation
@@ -1081,6 +1117,12 @@ project_test <- function(mat, ...) {
 #'   column-sum quantiles used to exclude extreme cells while fitting each SVD.
 #'   Excluded cells are projected back into the fitted space. Default
 #'   `c(0.02, 0.98)`; set to `NULL` to disable.
+#' @param sample_cells_pre (numeric) Pre-iteration subsample size; Inf disables (full cells).
+#'   NULL resolves from the preset ("marchr" is Inf, "archr" is 10000). Default NULL.
+#' @param sample_group (vector or NULL) Optional per-cell grouping for subsampling,
+#'   in matrix-column order; the project method fills it from per-cell dataset membership. NULL
+#'   uses uniform sampling. Default NULL.
+#' @param seed (numeric) Seed for the subsample draw (only for this subsample). Default 1.
 #' @param drop_zero_cells (logical) Passed to `LSI()`; drop 0-count cells before LSI. Default TRUE.
 #' @param threads (integer) Number of threads to use.  Also gets passed down into `feature_selection_method` and `cluster_method`
 #' @param verbose (logical) Print progress messages.
@@ -1121,9 +1163,12 @@ project_test <- function(mat, ...) {
 #'
 #' Remaining differences compared to the ArchR implementation:
 #' - ArchR calculates LSI during non-terminal iterations using a default
-#'   subset of 10000 cells. ArchR does this to prevent a memory bottleneck,
-#'   which BPCells does not encounter even with a non-subsetted matrix.
-#'   Therefore, IterativeLSI runs LSI on the entire matrix for each iteration.
+#'   subset of 10000 cells to prevent a memory bottleneck, which BPCells does
+#'   not encounter even with a non-subsetted matrix. When `sample_cells_pre`
+#'   is finite, non-terminal iterations fit LSI on a subsample of that many
+#'   cells (drawn per iteration) and the final iteration fits on all cells;
+#'   when `sample_cells_pre = Inf` (the MarchR default) every iteration uses
+#'   all cells.
 #' - ArchR defaults to using Seurat clustering, which utilizes the Louvain
 #'   algorithm (See \code{Seurat::FindClusters()}). In contrast,
 #'   \code{IterativeLSI()} utilizes Leiden, which should provide similar
@@ -1426,6 +1471,9 @@ IterativeLSI <- function(
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  sample_cells_pre = NULL,
+  sample_group = NULL,
+  seed = 1,
   drop_zero_cells = TRUE,
   threads = get_threads(),
   verbose = FALSE,
@@ -1457,6 +1505,9 @@ IterativeLSI.default <- function(
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  sample_cells_pre = NULL,
+  sample_group = NULL,
+  seed = 1,
   drop_zero_cells = TRUE,
   threads = get_threads(),
   verbose = FALSE
@@ -1472,6 +1523,20 @@ IterativeLSI.default <- function(
   preset <- match.arg(preset)
   resolved <- .resolve_lsi_preset(preset)
   if (is.null(total_features)) total_features <- resolved$total_features
+  if (is.null(sample_cells_pre)) sample_cells_pre <- resolved$sample_cells_pre
+  if (!is.numeric(sample_cells_pre) || length(sample_cells_pre) != 1L ||
+        is.na(sample_cells_pre) || sample_cells_pre <= 0) {
+    rlang::abort("`sample_cells_pre` must be a single positive number (Inf to disable).")
+  }
+  if (!is.numeric(seed) || length(seed) != 1L || is.na(seed)) {
+    rlang::abort("`seed` must be a single number.")
+  }
+  if (!is.null(sample_group) && length(sample_group) != ncol(x)) {
+    rlang::abort(sprintf(
+      "`sample_group` length (%d) must equal the number of cells (%d).",
+      length(sample_group), ncol(x)
+    ))
+  }
   assert_greater_than_zero(total_features)
 
   pseudobulk_mode_option <- getOption("marchr.iterative_lsi_pseudobulk", NULL)
@@ -1578,7 +1643,7 @@ IterativeLSI.default <- function(
     } else if (i == 1) {
       var_feature_table <- feature_selection_method(x)
     } else if (pseudobulk_mode == "row_fused") {
-      fused_input <- if (cap_pool) x[feature_pool, ] else x
+      fused_input <- if (cap_pool) iter_x[feature_pool, ] else iter_x
       var_feature_table <- .fused_pseudobulk_var_features(
         fused_input, clustering_res,
         scale_factor = scale_factor,
@@ -1630,8 +1695,13 @@ IterativeLSI.default <- function(
       log_progress("Running LSI")
     }
 
+    iter_cells <- if (i < n_iterations) {
+      .draw_lsi_subsample(colnames(x), sample_cells_pre, sample_group, seed + i)
+    } else {
+      colnames(x)
+    }
     lsi_res_obj <- LSI(
-      x = x[mat_indices, ],
+      x = x[mat_indices, iter_cells],
       n_dimensions = n_dimensions,
       corr_cutoff = corr_cutoff,
       scale_factor = scale_factor,
@@ -1644,6 +1714,10 @@ IterativeLSI.default <- function(
     )
     lsi_dimred <- lsi_res_obj$dim_reduction
     lsi_embeddings <- lsi_res_obj$cell_embeddings
+    # Pseudobulk/clustering inputs for this iteration follow the LSI embedding's
+    # cells, which may differ from iter_cells when drop_zero_cells removes some.
+    embedding_cells <- rownames(lsi_embeddings)
+    iter_x <- x[, embedding_cells]
     fitted_params$iter_info <- tibble::add_row(
       fitted_params$iter_info,
       iteration = i,
@@ -1678,7 +1752,7 @@ IterativeLSI.default <- function(
         log_progress("Streaming pseudobulk matrix to temporary storage")
       }
       pseudobulk_info <- .write_streamed_pseudobulk(
-        x,
+        iter_x,
         clustering_res,
         feature_indices = if (cap_pool) feature_pool else NULL,
         integer_sums = binarize,
@@ -1692,7 +1766,7 @@ IterativeLSI.default <- function(
       if (verbose) {
         log_progress("Pseudobulking matrix")
       }
-      pseudobulk_input <- if (cap_pool) x[feature_pool, ] else x
+      pseudobulk_input <- if (cap_pool) iter_x[feature_pool, ] else iter_x
       pseudobulk_res <- pseudobulk_matrix(pseudobulk_input, clustering_res, threads = threads) %>%
         as("IterableMatrix")
       rownames(pseudobulk_res)
@@ -1837,6 +1911,9 @@ IterativeLSI.MarchRProject <- function(
   max_clusters = 6L,
   depth = NULL,
   outlier_quantiles = c(0.02, 0.98),
+  sample_cells_pre = NULL,
+  sample_group = NULL,
+  seed = 1,
   drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = get_threads(),
@@ -1865,6 +1942,18 @@ IterativeLSI.MarchRProject <- function(
   # Get matrices from all specified datasets
   input_mat <- x[[assay_name, dataset_names]]
 
+  # Stratify pre-iteration subsampling by dataset of origin when not supplied
+  if (is.null(sample_group)) {
+    cell_dataset <- unlist(lapply(dataset_names, function(dname) {
+      cells <- colnames(x[[assay_name, dname]])
+      stats::setNames(rep(dname, length(cells)), cells)
+    }))
+    sample_group <- unname(cell_dataset[colnames(input_mat)])
+    if (anyNA(sample_group) || length(sample_group) != ncol(input_mat)) {
+      sample_group <- NULL
+    }
+  }
+
   iterative_results <- IterativeLSI.default(
     input_mat,
     preset = preset,
@@ -1882,6 +1971,9 @@ IterativeLSI.MarchRProject <- function(
     max_clusters = max_clusters,
     depth = depth,
     outlier_quantiles = outlier_quantiles,
+    sample_cells_pre = sample_cells_pre,
+    sample_group = sample_group,
+    seed = seed,
     drop_zero_cells = drop_zero_cells,
     threads = threads,
     verbose = verbose
