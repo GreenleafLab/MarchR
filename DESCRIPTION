@@ -47,6 +47,7 @@ Suggests:
     withr,
     harmony,
     ggrepel,
+    ggseqlogo,
     Rtsne,
     scattermore,
     BSgenome,

@@ -1982,3 +1982,352 @@ plot_var_deviations <- function(var_deviations, n = 25L) {
     ) +
     theme_archr()
 }
+
+########################################################################
+# Internal: motif profile coercion
+########################################################################
+
+#' Validate the shape and alphabet of a motif profile matrix
+#'
+#' @param m (matrix) Candidate profile matrix.
+#' @return The matrix with rows reordered to A, C, G, T.
+#' @keywords internal
+#' @noRd
+.validate_motif_matrix <- function(m) {
+  if (!is.matrix(m) || !is.numeric(m)) {
+    rlang::abort("Motif profile must be a numeric matrix.")
+  }
+  if (nrow(m) != 4L) {
+    rlang::abort(sprintf("Motif matrix must have 4 rows, got %d.", nrow(m)))
+  }
+  if (ncol(m) == 0L) {
+    rlang::abort("Motif matrix must have at least one column.")
+  }
+  if (is.null(rownames(m))) {
+    rlang::abort("Motif matrix must have rownames giving the DNA alphabet.")
+  }
+  if (!setequal(rownames(m), c("A", "C", "G", "T"))) {
+    rlang::abort(sprintf(
+      "Motif matrix rownames must be A, C, G, T; got %s.",
+      paste(rownames(m), collapse = ", ")
+    ))
+  }
+  m[c("A", "C", "G", "T"), , drop = FALSE]
+}
+
+#' Scale motif matrix columns to sum to 1
+#'
+#' @param m (matrix) Non-negative 4 x N matrix.
+#' @return The matrix with every column summing to 1.
+#' @keywords internal
+#' @noRd
+.normalize_ppm_columns <- function(m) {
+  sums <- colSums(m)
+  if (any(!is.finite(sums)) || any(sums <= 0)) {
+    rlang::abort("Motif matrix has a zero or non-finite column sum.")
+  }
+  sweep(m, 2, sums, "/")
+}
+
+#' Coerce a motif profile to a position probability matrix
+#'
+#' Profiles arrive in three different scales and each needs its own conversion:
+#' `PFMatrix` holds counts, `ICMatrix` holds information content, and
+#' `PWMatrix` holds log2 odds relative to a background.
+#'
+#' @param x (matrix, PFMatrix, PWMatrix, or ICMatrix) Motif profile.
+#' @return A 4 x N numeric matrix with rownames A, C, G, T whose columns sum
+#'   to 1.
+#' @keywords internal
+#' @noRd
+.pwm_to_ppm <- function(x) {
+  # PWMatrix extends PFMatrix, so it must be tested first.
+  if (methods::is(x, "PWMatrix")) {
+    return(.log_odds_to_ppm(x))
+  }
+  # A PFMatrix holds counts and an ICMatrix holds information content. An ICM
+  # column is its PPM column scaled by that position's information content, so
+  # a column renormalize recovers the PPM in both cases.
+  if (methods::is(x, "PFMatrix") || methods::is(x, "ICMatrix")) {
+    return(.counts_to_ppm(x@profileMatrix))
+  }
+  if (is.matrix(x)) {
+    return(.counts_to_ppm(x))
+  }
+  rlang::abort(sprintf(
+    "Cannot convert an object of class '%s' to a motif probability matrix.",
+    paste(class(x), collapse = "/")
+  ))
+}
+
+#' Normalize a non-negative motif matrix to a PPM
+#'
+#' @param x (matrix) Counts, probabilities, or information content.
+#' @return A 4 x N PPM.
+#' @keywords internal
+#' @noRd
+.counts_to_ppm <- function(x) {
+  m <- .validate_motif_matrix(x)
+  if (any(m < 0, na.rm = TRUE)) {
+    rlang::abort(c(
+      "Motif matrix contains negative values.",
+      i = paste(
+        "Supply counts or probabilities. Log-odds cannot be inverted without",
+        "background frequencies; pass a PWMatrix instead."
+      )
+    ))
+  }
+  .normalize_ppm_columns(m)
+}
+
+#' Convert a PWMatrix of log2 odds to a PPM
+#'
+#' @param x (PWMatrix) Profile holding `log2(p / bg)`.
+#' @return A 4 x N PPM.
+#' @keywords internal
+#' @noRd
+.log_odds_to_ppm <- function(x) {
+  m <- .validate_motif_matrix(x@profileMatrix)
+  bg <- x@bg
+  if (is.null(names(bg)) || !setequal(names(bg), c("A", "C", "G", "T"))) {
+    rlang::abort("PWMatrix `bg` must be named with A, C, G, T.")
+  }
+  # Leave log space before normalizing: dividing log-odds by a column sum
+  # flips signs wherever that sum is negative.
+  ppm <- 2^m * bg[rownames(m)]
+  .normalize_ppm_columns(ppm)
+}
+
+#' Reverse complement a position probability matrix
+#'
+#' @param ppm (matrix) 4 x N PPM with rownames A, C, G, T.
+#' @return The reverse-complemented PPM, same shape and rownames.
+#' @keywords internal
+#' @noRd
+.reverse_complement_ppm <- function(ppm) {
+  # Complementing swaps A/T and C/G; the reverse flips position order.
+  rc <- ppm[c("T", "G", "C", "A"), rev(seq_len(ncol(ppm))), drop = FALSE]
+  rownames(rc) <- c("A", "C", "G", "T")
+  rc
+}
+
+########################################################################
+# Internal: motif name resolution
+########################################################################
+
+#' Build a named list of position probability matrices
+#'
+#' @param x (list) Motif profiles: matrices, `PFMatrix`, `PWMatrix`, or
+#'   `ICMatrix` objects.
+#' @param motifs (character or NULL) Case-insensitive partial-match subset.
+#' @param reverse_complement (logical) Reverse complement every entry.
+#' @return A named list of 4 x N PPMs.
+#' @keywords internal
+#' @noRd
+.motif_ppm_list <- function(x, motifs = NULL, reverse_complement = FALSE) {
+  x <- as.list(x)
+  if (length(x) == 0L) {
+    rlang::abort("No motif profiles to plot.")
+  }
+
+  names(x) <- .resolve_motif_names(x)
+
+  if (!is.null(motifs)) {
+    assert_is_character(motifs)
+    idx <- unique(unlist(lapply(motifs, function(pattern) {
+      hit <- grep(pattern, names(x), ignore.case = TRUE)
+      if (length(hit) == 0L) {
+        rlang::abort(sprintf(
+          "Motif '%s' not found. Available: %s",
+          pattern, paste(names(x), collapse = ", ")
+        ))
+      }
+      hit
+    })))
+    x <- x[idx]
+  }
+
+  out <- lapply(x, .pwm_to_ppm)
+  if (isTRUE(reverse_complement)) {
+    out <- lapply(out, .reverse_complement_ppm)
+  }
+  out
+}
+
+#' Resolve display names for a list of motif profiles
+#'
+#' Unnamed entries fall back to the profile object's own `name` slot
+#'
+#' @param x (list) Motif profiles.
+#' @return (character) Unique names, one per element.
+#' @keywords internal
+#' @noRd
+.resolve_motif_names <- function(x) {
+  nms <- names(x)
+  if (is.null(nms)) nms <- rep(NA_character_, length(x))
+
+  needs_name <- is.na(nms) | !nzchar(nms)
+  if (any(needs_name)) {
+    fallback <- vapply(which(needs_name), function(i) {
+      slot_name <- tryCatch(x[[i]]@name, error = function(e) NULL)
+      if (!is.null(slot_name) && length(slot_name) == 1L && nzchar(slot_name)) {
+        as.character(slot_name)
+      } else {
+        as.character(i)
+      }
+    }, character(1))
+    nms[needs_name] <- fallback
+  }
+
+  dups <- nms %in% nms[duplicated(nms)]
+  if (any(dups)) {
+    nms[dups] <- paste0(
+      nms[dups], "_", stats::ave(nms[dups], nms[dups], FUN = seq_along)
+    )
+  }
+  nms
+}
+
+########################################################################
+# plot_motif_logo() method definition
+########################################################################
+
+#' Plot a motif as a sequence logo
+#'
+#' @param x (MarchRProject, PWMatrixList, PFMatrixList, list, PWMatrix,
+#'   PFMatrix, ICMatrix, or matrix) Motif source.
+#' @param motifs (character or NULL) Case-insensitive partial-match motif names
+#'   to plot. `NULL` (default) plots all. Must be `NULL` for single-motif and
+#'   plain-matrix input.
+#' @param name (character) Peak annotation name. `MarchRProject` method only;
+#'   auto-selected when exactly one annotation carries motif profiles.
+#' @param method (character) Letter height scale. `"bits"` (information
+#'   content, default) or `"probability"`.
+#' @param reverse_complement (logical) Plot the reverse complement. Default
+#'   `FALSE`.
+#' @param ncol (integer or NULL) Facet columns for multi-motif plots. `NULL`
+#'   (default) lets the facet engine choose.
+#' @param base_size (numeric) Base font size. Default 10.
+#' @param ... Currently unused.
+#'
+#' @return A `ggplot` object.
+#'
+#' @details
+#' Renders the motif profiles retained by `add_motif_annotations()`, which
+#' correspond to ArchR's `peakAnnotation[[name]]$motifs`. ArchR stores those
+#' profiles but ships no logo plotting function.
+#'
+#' Profiles reach this function in three scales and each is converted
+#' differently: counts (`PFMatrix`) and information content (`ICMatrix`) are
+#' column-normalized directly, while log2 odds (`PWMatrix`, the scale used by
+#' the `"cisbp"`, `"encode"`, and `"homer"` motif sets) are first mapped back to
+#' probabilities with `2^x * bg`. A plain numeric matrix must already be
+#' non-negative; log-odds supplied as a bare matrix are rejected rather than
+#' guessed at, because inverting them requires background frequencies.
+#'
+#' Requires the optional `ggseqlogo` package.
+#'
+#' @seealso `get_motifs()`, `add_motif_annotations()`
+#'
+#' @name plot_motif_logo
+NULL
+
+#' @export
+#' @noRd
+plot_motif_logo <- function(x, ...) {
+  UseMethod("plot_motif_logo")
+}
+
+#' Render a named list of PPMs as a sequence logo
+#'
+#' @param ppms (list) Named list of 4 x N PPMs.
+#' @param method (character) `"bits"` or `"probability"`.
+#' @param ncol (integer or NULL) Facet columns.
+#' @param base_size (numeric) Base font size.
+#' @param faceted (logical) When FALSE, render the single entry without a facet
+#'   strip.
+#' @return A `ggplot` object.
+#' @keywords internal
+#' @noRd
+.render_motif_logo <- function(ppms, method, ncol, base_size, faceted) {
+  if (!requireNamespace("ggseqlogo", quietly = TRUE)) {
+    rlang::abort(c(
+      "Package 'ggseqlogo' is required for plot_motif_logo().",
+      i = 'Install: install.packages("ggseqlogo")'
+    ))
+  }
+  # ggseqlogo only facets list input, so a bare matrix yields a strip-free
+  # panel while a named list yields one facet per name.
+  data <- if (faceted) ppms else ppms[[1]]
+  gg <- ggseqlogo::ggseqlogo(
+    data, method = method, facet = "wrap", ncol = ncol
+  )
+  # ggseqlogo() applies theme_logo() internally at a fixed base_size of 12.
+  gg + ggseqlogo::theme_logo(base_size = base_size)
+}
+
+#' @rdname plot_motif_logo
+#' @export
+plot_motif_logo.matrix <- function(x, motifs = NULL,
+                                   method = c("bits", "probability"),
+                                   reverse_complement = FALSE,
+                                   ncol = NULL, base_size = 10, ...) {
+  method <- match.arg(method)
+  if (!is.null(motifs)) {
+    rlang::abort("`motifs` must be NULL when plotting a single motif.")
+  }
+  ppm <- .pwm_to_ppm(x)
+  if (isTRUE(reverse_complement)) ppm <- .reverse_complement_ppm(ppm)
+  .render_motif_logo(list(ppm), method, ncol, base_size, faceted = FALSE)
+}
+
+#' @rdname plot_motif_logo
+#' @export
+plot_motif_logo.PWMatrix <- plot_motif_logo.matrix
+
+#' @rdname plot_motif_logo
+#' @export
+plot_motif_logo.PFMatrix <- plot_motif_logo.matrix
+
+#' @rdname plot_motif_logo
+#' @export
+plot_motif_logo.ICMatrix <- plot_motif_logo.matrix
+
+#' @rdname plot_motif_logo
+#' @export
+plot_motif_logo.list <- function(x, motifs = NULL,
+                                 method = c("bits", "probability"),
+                                 reverse_complement = FALSE,
+                                 ncol = NULL, base_size = 10, ...) {
+  method <- match.arg(method)
+  ppms <- .motif_ppm_list(
+    x, motifs = motifs, reverse_complement = reverse_complement
+  )
+  .render_motif_logo(ppms, method, ncol, base_size, faceted = TRUE)
+}
+
+#' @rdname plot_motif_logo
+#' @export
+plot_motif_logo.PWMatrixList <- plot_motif_logo.list
+
+#' @rdname plot_motif_logo
+#' @export
+plot_motif_logo.PFMatrixList <- plot_motif_logo.list
+
+#' @rdname plot_motif_logo
+#' @export
+plot_motif_logo.MarchRProject <- function(x, motifs = NULL,
+                                          name = character(0),
+                                          method = c("bits", "probability"),
+                                          reverse_complement = FALSE,
+                                          ncol = NULL, base_size = 10, ...) {
+  assert_for(x, "MarchRProject")
+  method <- match.arg(method)
+  anno_name <- select_motif_annotation_name(x, name)
+  ppms <- .motif_ppm_list(
+    get_motifs(x, anno_name),
+    motifs = motifs,
+    reverse_complement = reverse_complement
+  )
+  .render_motif_logo(ppms, method, ncol, base_size, faceted = TRUE)
+}

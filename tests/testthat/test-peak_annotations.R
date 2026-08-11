@@ -487,3 +487,125 @@ test_that("add_motif_annotations errors on duplicate name without force", {
     "already exists"
   )
 })
+
+########################################################################
+# Motif profile retention
+########################################################################
+
+test_that("add_motif_annotations retains motif profiles aligned with positions", {
+  skip_if_not_installed("motifmatchr")
+  skip_if_not_installed("TFBSTools")
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg19")
+
+  proj <- create_test_project_with_peaks()
+  bsg <- BSgenome.Hsapiens.UCSC.hg19::BSgenome.Hsapiens.UCSC.hg19
+  pwms <- TFBSTools::PFMatrixList(
+    MOTIF_A = TFBSTools::PFMatrix(
+      ID = "MA9001", name = "MOTIF_A",
+      profileMatrix = matrix(
+        c(40, 10, 10, 10,
+          10, 40, 10, 10,
+          10, 10, 40, 10,
+          10, 10, 10, 40),
+        nrow = 4L, byrow = TRUE,
+        dimnames = list(c("A", "C", "G", "T"), NULL)
+      )
+    )
+  )
+
+  proj <- add_motif_annotations(
+    proj, motif_pwms = pwms, anno_name = "Motif",
+    bsgenome = bsg, verbose = FALSE
+  )
+
+  anno <- get_peak_annotation(proj, "Motif")
+  expect_false(is.null(anno$pwms))
+  expect_equal(names(anno$pwms), names(anno$positions))
+  expect_equal(names(anno$pwms), colnames(anno$matches))
+})
+
+test_that("get_motifs returns the stored profiles", {
+  proj <- create_test_project_with_peaks()
+  proj$peak_annotations$Motif <- list(
+    name = "Motif", type = "motif",
+    pwms = list(GATA1_1 = matrix(0), TAL1_2 = matrix(0))
+  )
+  expect_equal(names(get_motifs(proj, "Motif")), c("GATA1_1", "TAL1_2"))
+})
+
+test_that("get_motifs anno is case-insensitive partial match", {
+  proj <- create_test_project_with_peaks()
+  proj$peak_annotations$Motif <- list(
+    name = "Motif", type = "motif",
+    pwms = list(CEBPA_1 = matrix(0), CEBPB_2 = matrix(0), GATA1_3 = matrix(0))
+  )
+  expect_equal(length(get_motifs(proj, "Motif", anno = "CEBP")), 2)
+  expect_equal(names(get_motifs(proj, "Motif", anno = "gata")), "GATA1_3")
+})
+
+test_that("get_motifs errors on unknown anno entry", {
+  proj <- create_test_project_with_peaks()
+  proj$peak_annotations$Motif <- list(
+    name = "Motif", type = "motif", pwms = list(GATA1_1 = matrix(0))
+  )
+  expect_error(get_motifs(proj, "Motif", anno = "ghost"), "not found")
+})
+
+test_that("get_motifs errors when the annotation carries no profiles", {
+  proj <- create_test_project_with_peaks()
+  proj$peak_annotations$Old <- list(name = "Old", type = "motif", pwms = NULL)
+  expect_error(get_motifs(proj, "Old"), "add_motif_annotations")
+})
+
+test_that("select_motif_annotation_name auto-selects, disambiguates, and errors", {
+  proj <- create_test_project_with_peaks()
+  proj$peak_annotations$NoPwms  <- list(name = "NoPwms", type = "regions")
+  proj$peak_annotations$HasPwms <- list(
+    name = "HasPwms", type = "motif", pwms = list(A = matrix(0))
+  )
+  expect_equal(select_motif_annotation_name(proj, character(0)), "HasPwms")
+
+  proj$peak_annotations$Second <- list(
+    name = "Second", type = "motif", pwms = list(A = matrix(0))
+  )
+  expect_error(select_motif_annotation_name(proj, character(0)), "HasPwms, Second")
+  expect_equal(select_motif_annotation_name(proj, "Second"), "Second")
+  expect_error(select_motif_annotation_name(proj, "Ghost"), "Ghost")
+})
+
+test_that("select_motif_annotation_name errors when none carry profiles", {
+  proj <- create_test_project_with_peaks()
+  expect_error(
+    select_motif_annotation_name(proj, character(0)),
+    "add_motif_annotations"
+  )
+})
+
+test_that("save_project round trip preserves motif profiles", {
+  skip_if_not_installed("TFBSTools")
+  proj <- create_test_project_with_peaks()
+  pwm <- TFBSTools::toPWM(TFBSTools::PFMatrix(
+    ID = "MA9002", name = "ROUNDTRIP",
+    profileMatrix = matrix(
+      c(40, 10, 10, 10,
+        10, 40, 10, 10,
+        10, 10, 40, 10,
+        10, 10, 10, 40),
+      nrow = 4L, byrow = TRUE,
+      dimnames = list(c("A", "C", "G", "T"), NULL)
+    )
+  ))
+  proj$peak_annotations$Motif <- list(
+    name = "Motif", type = "motif",
+    pwms = TFBSTools::PWMatrixList(ROUNDTRIP = pwm)
+  )
+
+  dir <- file.path(tempdir(), "motif_pwm_roundtrip")
+  on.exit(unlink(dir, recursive = TRUE), add = TRUE)
+  save_project(proj, dir, copy = TRUE)
+  reloaded <- load_project(dir)
+
+  got <- get_motifs(reloaded, "Motif")
+  expect_equal(names(got), "ROUNDTRIP")
+  expect_equal(got[["ROUNDTRIP"]]@profileMatrix, pwm@profileMatrix)
+})
