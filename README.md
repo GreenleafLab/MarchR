@@ -125,9 +125,9 @@ MarchR is built around three main classes:
 
 ### Documentation
 
-- [Getting Started Tutorial](vignettes/marchr_hematopoiesis.Rmd) -
+- [Getting Started Tutorial](vignettes/marchr_hematopoiesis.html) -
   Hematopoiesis scATAC-seq workflow
-- [Function documentation](man/)
+- [Function documentation](man/) (**WIP**)
 - [GitHub Repository](https://github.com/GreenleafLab/MarchR)
 
 Until the pkgdown site is published, developers can build and preview the rendered tutorial and function reference locally:
