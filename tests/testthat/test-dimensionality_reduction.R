@@ -736,8 +736,7 @@ test_that("IterativeLSI subsampling is reproducible for a fixed seed", {
   )
 })
 
-test_that("IterativeLSI subsampling works with row_fused pseudobulk mode", {
-  withr::local_options(list(marchr.iterative_lsi_pseudobulk = "row_fused"))
+test_that("IterativeLSI subsampling works across three iterations", {
   set.seed(11)
   counts <- matrix(rpois(60 * 400, lambda = 2), nrow = 60)
   rownames(counts) <- paste0("f", seq_len(60))
@@ -801,4 +800,42 @@ test_that("IterativeLSI.MarchRProject threads subsampling and covers all cells",
   mat2 <- res[["IterativeLSI", "dataset2"]]
   expect_equal(ncol(mat1), 80)
   expect_equal(ncol(mat2), 60)
+})
+
+test_that("IterativeLSI caps the pseudobulk feature pool at total_features", {
+  skip_if_not_installed("RcppHNSW")
+  set.seed(2026)
+  counts <- matrix(
+    rbinom(80L * 100L, size = 2L, prob = 0.15),
+    nrow = 80L,
+    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
+  )
+  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  fixed_clusters <- function(x, ...) {
+    factor(rep(c("A", "B"), length.out = nrow(x)))
+  }
+
+  selector_dims <- list()
+  recording_selector <- function(mat, ...) {
+    selector_dims[[length(selector_dims) + 1L]] <<- dim(mat)
+    select_features_variance(mat, num_feats = 20L, ...)
+  }
+
+  set.seed(99)
+  res <- IterativeLSI(
+    x,
+    n_iterations = 3L,
+    n_dimensions = 5L,
+    first_selection = "top",
+    feature_selection_method = recording_selector,
+    total_features = 40L,
+    cluster_method = fixed_clusters,
+    outlier_quantiles = NULL,
+    threads = 1L
+  )
+
+  expect_equal(nrow(res$dim_reduction$fitted_params$iter_info), 3L)
+  # Iterations 2 and 3 select from the pseudobulk; iteration 1 uses `first_selection`.
+  expect_length(selector_dims, 2L)
+  expect_true(all(vapply(selector_dims, function(d) d[[1L]] == 40L, logical(1))))
 })
