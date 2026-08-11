@@ -816,6 +816,30 @@ test_that("add_peak_matrix accepts custom peak_set", {
   }
 })
 
+test_that("add_peak_matrix rows are a permutation of peak_set rows, not a copy", {
+  proj <- create_peaks_test_project()
+
+  # Score order, as add_reproducible_peak_set() returns it.
+  scored_peaks <- tibble::tibble(
+    chr   = c("chr2", "chr1", "chr2", "chr1"),
+    start = c(400L, 600L, 200L, 100L),
+    end   = c(600L, 800L, 400L, 300L)
+  )
+
+  result <- add_peak_matrix(
+    proj,
+    peak_set = scored_peaks,
+    exclude_chr = character(0),
+    blacklist = FALSE,
+    verbose = FALSE
+  )
+  mat <- result$datasets[[1]]$matrices[["PeakMatrix"]]
+  keys <- MarchR:::.peak_set_keys(scored_peaks)
+
+  expect_setequal(rownames(mat), keys)
+  expect_false(identical(rownames(mat), keys))
+})
+
 test_that("add_peak_matrix errors without peak set", {
   proj <- create_peaks_test_project()
 

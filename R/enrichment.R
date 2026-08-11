@@ -69,12 +69,13 @@ add_background_peaks.MarchRProject <- function(
     return(proj)
   }
 
-  peak_mat <- .resolve_peak_matrix(proj)
+  peak_mat  <- .resolve_peak_matrix(proj)
+  peak_keys <- .assert_peak_rows_match(proj$peak_set, peak_mat)
   # BPCells matrix_stats doesn't expose "sum"; recover via mean * ncol.
-  row_sums <- BPCells::matrix_stats(peak_mat, row_stats = "mean")$row_stats["mean", ] *
-              ncol(peak_mat)
-  gc       <- proj$peak_set$gc
-  len      <- proj$peak_set$end - proj$peak_set$start
+  row_means <- BPCells::matrix_stats(peak_mat, row_stats = "mean")$row_stats["mean", ]
+  row_sums  <- row_means[peak_keys] * ncol(peak_mat)
+  gc        <- proj$peak_set$gc
+  len       <- proj$peak_set$end - proj$peak_set$start
 
   bgd <- if (method == "chromVAR") {
     .background_peaks_chromvar(row_sums, gc, proj$peak_set,

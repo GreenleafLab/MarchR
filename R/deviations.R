@@ -69,6 +69,12 @@ add_deviations_matrix.MarchRProject <- function(
   if (is.null(bgd)) {
     rlang::abort("background_peaks not computed. Run add_background_peaks() first.")
   }
+  if (!identical(rownames(matches), .peak_set_keys(proj$peak_set))) {
+    rlang::abort(c(
+      sprintf("Peak annotation '%s' does not match the current peak set.", peak_annotation),
+      i = "Re-run add_peak_annotations() or add_motif_annotations() after changing the peak set."
+    ))
+  }
   if (is.null(matrix_name)) matrix_name <- peak_annotation
   dev_name <- paste0(matrix_name, "Deviations")
   z_name   <- paste0(matrix_name, "ZScore")
@@ -95,13 +101,20 @@ add_deviations_matrix.MarchRProject <- function(
       ))
     }
 
+    # PeakMatrix rows are genomically sorted while peak_set (and therefore the
+    # match matrix and background indices) are score-sorted, so everything below
+    # is gathered onto the matrix row order before any positional arithmetic.
+    peak_keys <- .assert_peak_rows_match(proj$peak_set, peak_mat)
+    row_map   <- match(rownames(peak_mat), peak_keys)
+
     # Reuse rowSums cached by add_background_peaks() when available to skip a full
     # streaming pass; otherwise compute row and column means in a single matrix_stats
     # call so both reductions share one streaming pass over PeakMatrix.
     # BPCells matrix_stats doesn't expose "sum"; recover via mean * ncol / nrow.
     cached <- attr(bgd, "rowData")
-    if (!is.null(cached$rowSums) && length(cached$rowSums) == nrow(peak_mat)) {
-      peak_sums  <- cached$rowSums
+    if (!is.null(cached$rowSums) &&
+        all(rownames(peak_mat) %in% names(cached$rowSums))) {
+      peak_sums  <- cached$rowSums[rownames(peak_mat)]
       cell_depth <- BPCells::matrix_stats(peak_mat, col_stats = "mean")$col_stats["mean", ] *
                       nrow(peak_mat)
     } else {
@@ -118,8 +131,9 @@ add_deviations_matrix.MarchRProject <- function(
 
     # Observed motif x cell counts. The motif x cell result is dense and at
     # tutorial scale (~1k motifs x 100k cells x float64 ~ 800 MB) it fits in RAM.
-    observed <- as.matrix(BPCells::t(matches) %*% peak_mat)
-    motif_exp_per_peak <- as.numeric(BPCells::t(matches) %*% expectation)
+    matches_aligned    <- matches[row_map, , drop = FALSE]
+    observed           <- as.matrix(BPCells::t(matches_aligned) %*% peak_mat)
+    motif_exp_per_peak <- as.numeric(BPCells::t(matches_aligned) %*% expectation)
     expected <- outer(motif_exp_per_peak, cell_depth)
     obs_dev  <- (observed - expected) / expected
 
@@ -134,7 +148,9 @@ add_deviations_matrix.MarchRProject <- function(
     m2_acc   <- matrix(0, nrow = ncol(matches), ncol = ncol(peak_mat))
 
     for (k in seq_len(ncol(bgd))) {
-      M_k <- .permute_matches(matches, bgd[, k])
+      # Permute in peak_set space, where bgd's indices live, then gather onto the
+      # matrix row order.
+      M_k <- .permute_matches(matches, bgd[, k])[row_map, , drop = FALSE]
       obs_k <- as.matrix(BPCells::t(M_k) %*% peak_mat)
       motif_exp_k <- as.numeric(BPCells::t(M_k) %*% expectation)
       exp_k <- outer(motif_exp_k, cell_depth)

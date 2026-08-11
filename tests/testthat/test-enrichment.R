@@ -14,7 +14,7 @@ test_that("add_background_peaks bpcells path produces peak x n_iter integer matr
 
   fake_counts <- matrix(rpois(nrow(proj$peak_set) * 5, lambda = 3),
                         nrow = nrow(proj$peak_set))
-  rownames(fake_counts) <- paste0("peak", seq_len(nrow(proj$peak_set)))
+  rownames(fake_counts) <- MarchR:::.peak_set_keys(proj$peak_set)
   colnames(fake_counts) <- paste0("cell", seq_len(5))
   proj$datasets[[1]]$matrices[["PeakMatrix"]] <-
     BPCells::write_matrix_memory(as(fake_counts, "IterableMatrix"))
@@ -47,7 +47,7 @@ test_that("add_background_peaks respects seed for bpcells path", {
 
   fake_counts <- matrix(rpois(nrow(proj$peak_set) * 5, lambda = 3),
                         nrow = nrow(proj$peak_set))
-  rownames(fake_counts) <- paste0("peak", seq_len(nrow(proj$peak_set)))
+  rownames(fake_counts) <- MarchR:::.peak_set_keys(proj$peak_set)
   colnames(fake_counts) <- paste0("cell", seq_len(5))
   proj$datasets[[1]]$matrices[["PeakMatrix"]] <-
     BPCells::write_matrix_memory(as(fake_counts, "IterableMatrix"))
@@ -58,6 +58,21 @@ test_that("add_background_peaks respects seed for bpcells path", {
                                   seed = 42L, verbose = FALSE)
   expect_identical(get_background_peaks(proj_a),
                    get_background_peaks(proj_b))
+})
+
+test_that("add_background_peaks pairs each peak's depth with its own gc", {
+  proj <- create_test_project_shuffled_peaks()
+  proj$peak_set$gc <- round(seq(0.30, 0.75, length.out = nrow(proj$peak_set)), 3)
+
+  proj <- add_background_peaks(proj, method = "bpcells", n_iterations = 3L,
+                                seed = 1L, verbose = FALSE)
+
+  pm       <- proj$datasets[["dataset_1"]]$matrices[["PeakMatrix"]]
+  depth    <- Matrix::rowSums(as.matrix(pm))
+  expected <- depth[MarchR:::.peak_set_keys(proj$peak_set)]
+
+  expect_equal(attr(get_background_peaks(proj), "rowData")$rowSums,
+               expected, ignore_attr = TRUE)
 })
 
 test_that("get_background_peaks returns NULL for unset slot", {

@@ -33,10 +33,8 @@ to \code{dim_reduction_name}.}
 \item{iteration}{(numeric; optional) Reduction iteration whose features set the
 simulated depth. Defaults to the final iteration.}
 
-\item{umap_params}{(list) Arguments for \code{uwot::umap()} only when
-reconstructing a legacy embedding that has no stored transform model.
-Should match those originally passed to \code{\link{add_umap}}. Default:
-\code{list()}.}
+\item{umap_params}{(list) Arguments for \code{uwot::umap()} when rebuilding the model.
+Should match those passed to \code{\link{add_umap}}. Default: \code{list()}.}
 
 \item{n_check_cells}{(numeric) Real cells re-transformed to validate the model.
 Default: 5000.}
@@ -64,9 +62,7 @@ through a fitted reduction, placing bulk samples alongside single cells in LSI a
 UMAP space.
 }
 \details{
-Bulk counts are treated as a multinomial over the reduction's features,
-sampled at five depth ratios of the mean single-cell depth so a wrong depth
-assumption degrades gracefully.
+Bulk counts are treated as a multinomial over the reduction's features.
 New projects use the exact transform model persisted by \code{add_umap()}.
 Projects created before transform-model persistence fall back to rebuilding
 a model pinned to their stored coordinates, with a warning.

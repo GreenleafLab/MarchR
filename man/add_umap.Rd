@@ -136,9 +136,8 @@ The MarchRProject method extracts the joint embedding across all selected
 datasets, computes UMAP on the concatenated embedding (so coordinates are
 comparable across datasets), then distributes results back to each dataset
 as cell metadata columns. By default, the exact transformable uwot model is
-persisted in the project directory and registered at project level, together
-with its dataset, cell, and input-feature order. Set
-\code{return_model = FALSE} to store coordinates without the transform.
+persisted in the project directory and registered at project level.
+Set \code{return_model = FALSE} to store coordinates without the transform.
 When \code{store_as_matrix = TRUE}, the coordinates are additionally stored
 as matrix assays.
 }

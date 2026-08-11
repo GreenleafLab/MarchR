@@ -28,7 +28,7 @@ test_that("add_deviations_matrix produces motif x cell BPCells matrices", {
   n_cells <- 8L
   fake_counts <- matrix(rpois(n_peaks * n_cells, lambda = 5),
                         nrow = n_peaks, ncol = n_cells)
-  rownames(fake_counts) <- paste0("peak", seq_len(n_peaks))
+  rownames(fake_counts) <- MarchR:::.peak_set_keys(proj$peak_set)
   colnames(fake_counts) <- paste0("cell", seq_len(n_cells))
   proj$datasets[[1]]$matrices[["PeakMatrix"]] <-
     BPCells::write_matrix_memory(as(fake_counts, "IterableMatrix"))
@@ -69,7 +69,7 @@ test_that("add_deviations_matrix matches reference computation on tiny case", {
   n_cells <- 5L
   fake_counts <- matrix(rpois(n_peaks * n_cells, lambda = 5),
                         nrow = n_peaks, ncol = n_cells)
-  rownames(fake_counts) <- paste0("peak", seq_len(n_peaks))
+  rownames(fake_counts) <- MarchR:::.peak_set_keys(proj$peak_set)
   colnames(fake_counts) <- paste0("cell", seq_len(n_cells))
   proj$datasets[[1]]$matrices[["PeakMatrix"]] <-
     BPCells::write_matrix_memory(as(fake_counts, "IterableMatrix"))
@@ -122,6 +122,55 @@ test_that("add_deviations_matrix matches reference computation on tiny case", {
   expect_equal(marchr_z,   unname(as.matrix(ref_z)),   tolerance = 1e-6, ignore_attr = TRUE)
 })
 
+test_that("add_deviations_matrix aligns match rows with PeakMatrix rows", {
+  proj <- create_test_project_shuffled_peaks()
+  proj$peak_set$gc <- round(seq(0.30, 0.75, length.out = nrow(proj$peak_set)), 3)
+
+  gr <- GenomicRanges::GRangesList(
+    A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1002500)),
+    B = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2002500))
+  )
+  proj <- add_peak_annotations(proj, gr, name = "OrderRef", verbose = FALSE)
+  proj <- add_background_peaks(proj, method = "bpcells", n_iterations = 3L,
+                                seed = 1L, verbose = FALSE)
+  proj <- add_deviations_matrix(proj, peak_annotation = "OrderRef",
+                                 matrix_name = "OrderRef", verbose = FALSE)
+
+  # Reference computation with matches re-indexed onto the matrix row order.
+  C <- as.matrix(proj$datasets[["dataset_1"]]$matrices[["PeakMatrix"]])
+  B <- get_background_peaks(proj)
+  M_peakset <- as.matrix(get_matches(proj, "OrderRef"))
+  row_map   <- match(rownames(C), rownames(M_peakset))
+  M         <- M_peakset[row_map, , drop = FALSE]
+
+  peak_sums   <- rowSums(C)
+  cell_depth  <- colSums(C)
+  expectation <- peak_sums / sum(peak_sums)
+
+  dev_of <- function(mat) {
+    obs <- t(mat) %*% C
+    exp <- outer(as.numeric(t(mat) %*% expectation), cell_depth)
+    (obs - exp) / exp
+  }
+  obs_dev <- dev_of(M)
+
+  mean_acc <- matrix(0, nrow = ncol(M), ncol = ncol(C))
+  m2_acc   <- matrix(0, nrow = ncol(M), ncol = ncol(C))
+  for (k in seq_len(ncol(B))) {
+    dev_k    <- dev_of(M_peakset[B[, k], , drop = FALSE][row_map, , drop = FALSE])
+    delta    <- dev_k - mean_acc
+    mean_acc <- mean_acc + delta / k
+    m2_acc   <- m2_acc + delta * (dev_k - mean_acc)
+  }
+  ref_dev <- obs_dev - mean_acc
+  ref_z   <- ref_dev / sqrt(m2_acc / (ncol(B) - 1))
+
+  expect_equal(as.matrix(proj$datasets[["dataset_1"]]$matrices[["OrderRefDeviations"]]),
+               unname(as.matrix(ref_dev)), tolerance = 1e-6, ignore_attr = TRUE)
+  expect_equal(as.matrix(proj$datasets[["dataset_1"]]$matrices[["OrderRefZScore"]]),
+               unname(as.matrix(ref_z)), tolerance = 1e-6, ignore_attr = TRUE)
+})
+
 test_that("get_var_deviations returns ranked tibble", {
   proj <- create_test_project_with_peaks()
   set.seed(1)
@@ -132,7 +181,7 @@ test_that("get_var_deviations returns ranked tibble", {
   n_cells <- 10L
   fake_counts <- matrix(rpois(n_peaks * n_cells, lambda = 5),
                         nrow = n_peaks, ncol = n_cells)
-  rownames(fake_counts) <- paste0("peak", seq_len(n_peaks))
+  rownames(fake_counts) <- MarchR:::.peak_set_keys(proj$peak_set)
   colnames(fake_counts) <- paste0("cell", seq_len(n_cells))
   proj$datasets[[1]]$matrices[["PeakMatrix"]] <-
     BPCells::write_matrix_memory(as(fake_counts, "IterableMatrix"))
