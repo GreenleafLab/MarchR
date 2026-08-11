@@ -77,9 +77,19 @@ per-motif \code{GRangesList} of hits, then builds a sparse \code{Matrix::dgCMatr
 of size n_peaks x n_motifs. Motifs with zero peak overlaps are dropped
 (matches ArchR's behavior).
 
-Equivalent to ArchR's \code{addMotifAnnotations()} (AnnotationPeaks.R:355).
+The stored annotation also carries \code{pwms}, the motif profiles filtered to
+the motifs that survive that overlap check, in the same order as
+\code{positions} and the columns of \code{matches}. Profiles keep whichever scale
+their source uses: \code{motif_set = "JASPAR2020"} yields counts (\code{PFMatrix}),
+while \code{"cisbp"}, \code{"encode"}, and \code{"homer"} yield log2 odds (\code{PWMatrix}).
+Because scanning runs against the peak set, stored positions only ever fall
+inside called peaks.
+
+Equivalent to ArchR's \code{addMotifAnnotations()} (AnnotationPeaks.R:355), whose
+\code{peakAnnotation[[annoName]]$motifs} corresponds to \code{pwms} here.
 }
 \seealso{
 \code{add_peak_annotations()} for region-based annotations,
-\code{get_matches()} and \code{get_positions()} for accessors.
+\code{get_matches()}, \code{get_positions()}, and \code{get_motifs()} for accessors,
+\code{plot_motif_logo()} to render a stored profile.
 }

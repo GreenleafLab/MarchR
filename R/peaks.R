@@ -1252,10 +1252,20 @@ add_peak_annotations.MarchRProject <- function(
 #' of size n_peaks x n_motifs. Motifs with zero peak overlaps are dropped
 #' (matches ArchR's behavior).
 #'
-#' Equivalent to ArchR's `addMotifAnnotations()` (AnnotationPeaks.R:355).
+#' The stored annotation also carries `pwms`, the motif profiles filtered to
+#' the motifs that survive that overlap check, in the same order as
+#' `positions` and the columns of `matches`. Profiles keep whichever scale
+#' their source uses: `motif_set = "JASPAR2020"` yields counts (`PFMatrix`),
+#' while `"cisbp"`, `"encode"`, and `"homer"` yield log2 odds (`PWMatrix`).
+#' Because scanning runs against the peak set, stored positions only ever fall
+#' inside called peaks.
+#'
+#' Equivalent to ArchR's `addMotifAnnotations()` (AnnotationPeaks.R:355), whose
+#' `peakAnnotation[[annoName]]$motifs` corresponds to `pwms` here.
 #'
 #' @seealso `add_peak_annotations()` for region-based annotations,
-#'   `get_matches()` and `get_positions()` for accessors.
+#'   `get_matches()`, `get_positions()`, and `get_motifs()` for accessors,
+#'   `plot_motif_logo()` to render a stored profile.
 #'
 #' @name add_motif_annotations
 NULL
@@ -1449,6 +1459,7 @@ add_motif_annotations.MarchRProject <- function(
     matches       = m,
     positions     = motif_positions,
     motif_summary = motif_summary,
+    pwms          = pwms_kept,
     pwm_source    = pwm_source
   )
 
@@ -1556,4 +1567,87 @@ get_positions.MarchRProject <- function(proj, name, anno = NULL, ...) {
     ))
   }
   pos[idx]
+}
+
+#' Retrieve per-annotation motif profiles
+#'
+#' @param proj (MarchRProject)
+#' @param name (character) Annotation name.
+#' @param anno (character or NULL) Optional partial / case-insensitive match
+#'   pattern, applied exactly as in `get_positions()`. If NULL (default),
+#'   returns every stored profile.
+#' @param ... Currently unused.
+#' @return A `PWMatrixList`, `PFMatrixList`, or plain list of profile matrices,
+#'   in the same order as `get_positions()` and the columns of `get_matches()`.
+#' @details Corresponds to ArchR's `peakAnnotation[[name]]$motifs`.
+#' @name get_motifs
+NULL
+
+#' @export
+#' @noRd
+get_motifs <- function(proj, name, anno = NULL, ...) {
+  UseMethod("get_motifs")
+}
+
+#' @rdname get_motifs
+#' @export
+get_motifs.MarchRProject <- function(proj, name, anno = NULL, ...) {
+  pwms <- get_peak_annotation(proj, name)$pwms
+  if (is.null(pwms)) {
+    rlang::abort(c(
+      sprintf("Peak annotation '%s' does not carry motif profiles.", name),
+      i = "Re-run add_motif_annotations() to store them."
+    ))
+  }
+  if (is.null(anno)) {
+    return(pwms)
+  }
+  idx <- grep(anno, names(pwms), ignore.case = TRUE)
+  if (length(idx) == 0L) {
+    rlang::abort(sprintf(
+      "Annotation entry '%s' not found within '%s'. Available: %s",
+      anno, name, paste(names(pwms), collapse = ", ")
+    ))
+  }
+  pwms[idx]
+}
+
+#' Resolve a peak annotation name that carries motif profiles
+#'
+#' @param proj (MarchRProject) Project with stored annotations.
+#' @param name (character) Annotation name, or `character(0)` to auto-select.
+#' @return (character) A single annotation name.
+#' @keywords internal
+#' @noRd
+select_motif_annotation_name <- function(proj, name = character(0)) {
+  assert_for(proj, "MarchRProject")
+  assert_is_character(name)
+
+  if (length(name) > 0) {
+    assert_len(name, 1)
+    if (!name %in% names(proj$peak_annotations)) {
+      rlang::abort(sprintf(
+        "Peak annotation '%s' not found. Available: %s",
+        name, paste(names(proj$peak_annotations), collapse = ", ")
+      ))
+    }
+    return(name)
+  }
+
+  candidates <- names(proj$peak_annotations)[
+    vapply(proj$peak_annotations, function(a) !is.null(a$pwms), logical(1))
+  ]
+  if (length(candidates) == 0L) {
+    rlang::abort(c(
+      "No peak annotation carries motif profiles.",
+      i = "Run add_motif_annotations() to create one."
+    ))
+  }
+  if (length(candidates) > 1L) {
+    rlang::abort(sprintf(
+      "Multiple annotations carry motif profiles; specify `name`. Available: %s",
+      paste(candidates, collapse = ", ")
+    ))
+  }
+  candidates
 }

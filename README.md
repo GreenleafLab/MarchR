@@ -73,6 +73,7 @@ install.packages(c(
   "Rtsne",        # t-SNE embeddings
   "scattermore",  # fast embedding scatter plots
   "ggrepel",      # non-overlapping plot labels
+  "ggseqlogo",    # motif sequence logos (plot_motif_logo)
   "dplyr", "tidyr"
 ))
 ```
