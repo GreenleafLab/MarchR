@@ -346,7 +346,7 @@ proj <- add_clusters(
   col_name = "atac_clusters",
   overwrite = TRUE,
   verbose = TRUE,
-  cluster_graph_method = cluster_graph_seurat(resolution = 0.8),
+  cluster_graph_method = cluster_graph_leiden(resolution = 0.8),
   knn_method = knn_annoy(k = 20)
 )
 ```

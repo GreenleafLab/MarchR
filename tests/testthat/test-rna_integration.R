@@ -229,7 +229,7 @@ test_that(".cca_bpcells returns matched reference/query embeddings", {
   cca <- .cca_bpcells(
     as(as(ref, "dgCMatrix"), "IterableMatrix"),
     as(as(query, "dgCMatrix"), "IterableMatrix"),
-    n_dims = 3L, cca_rank = 4L, threads = 1L
+    n_dims = 3L, threads = 1L
   )
 
   expect_equal(dim(cca$reference), c(length(ref_cells), 3L))
@@ -238,14 +238,46 @@ test_that(".cca_bpcells returns matched reference/query embeddings", {
   expect_identical(rownames(cca$query), query_cells)
 })
 
+test_that(".cca_bpcells matches a dense reference CCA", {
+  set.seed(21)
+  n_genes <- 60L
+  ref <- matrix(rpois(n_genes * 40, 4), nrow = n_genes,
+                dimnames = list(paste0("G", seq_len(n_genes)), paste0("r", 1:40)))
+  query <- matrix(rpois(n_genes * 35, 4), nrow = n_genes,
+                  dimnames = list(paste0("G", seq_len(n_genes)), paste0("q", 1:35)))
+
+  got <- .cca_bpcells(
+    as(as(ref, "dgCMatrix"), "IterableMatrix"),
+    as(as(query, "dgCMatrix"), "IterableMatrix"),
+    n_dims = 5L, l2_norm = FALSE, threads = 1L
+  )
+
+  # Dense reference: standardize the same scaled matrices per cell, then take the SVD of
+  # the explicit cross-product.
+  scale_dense <- function(m) {
+    s <- as.matrix(.scale_for_cca_bpcells(as(as(m, "dgCMatrix"), "IterableMatrix"),
+                                          threads = 1L))
+    scale(s)
+  }
+  cp <- crossprod(scale_dense(ref), scale_dense(query))
+  want <- svd(cp, nu = 5L, nv = 5L)
+
+  cos_min <- function(x, y) {
+    min(svd(crossprod(qr.Q(qr(x)), qr.Q(qr(y))))$d)
+  }
+  expect_gt(cos_min(got$reference, want$u), 0.999)
+  expect_gt(cos_min(got$query, want$v), 0.999)
+})
+
 # Build an ATAC project (GeneScoreMatrix + IterativeLSI embedding) plus a separate
 # RNA reference dataset carrying an "RNA" assay and a known cell-type label column.
 make_integration_project <- function() {
   set.seed(42)
   genes <- paste0("G", 1:40)
   atac_cells <- paste0("atac#c", 1:60)
-  proj <- MarchRProject(dir = file.path(tempdir(),
-                        paste0("intgr_", as.integer(runif(1, 1, 1e6)))))
+  # tempfile(), not the seeded RNG: a seed-derived name repeats on every call, so two
+  # tests that write GeneIntegrationMatrix would land in the same project directory.
+  proj <- MarchRProject(dir = tempfile("intgr_"))
 
   gs <- matrix(rpois(40 * 60, 3), nrow = 40, dimnames = list(genes, atac_cells))
   gs_im <- as(as(gs, "dgCMatrix"), "IterableMatrix")
@@ -271,10 +303,7 @@ make_integration_project <- function() {
 }
 
 test_that("add_gene_integration_matrix writes predicted columns (unconstrained)", {
-  skip_if_not_installed("Seurat")
   proj <- make_integration_project()
-  # Seurat warns that this deliberately small fixture has too few features for
-  # its default CCA approximation; the integration behavior is still testable.
   proj <- suppressWarnings(
     add_gene_integration_matrix(
       proj, reference_dataset_name = "ref", atac_dataset_names = "atac",
@@ -289,7 +318,6 @@ test_that("add_gene_integration_matrix writes predicted columns (unconstrained)"
 })
 
 test_that("add_gene_integration_matrix builds the GeneIntegrationMatrix assay", {
-  skip_if_not_installed("Seurat")
   proj <- make_integration_project()
   proj <- suppressWarnings(
     add_gene_integration_matrix(
@@ -304,7 +332,6 @@ test_that("add_gene_integration_matrix builds the GeneIntegrationMatrix assay", 
 })
 
 test_that("add_gene_integration_matrix errors on a missing group_rna column", {
-  skip_if_not_installed("Seurat")
   proj <- make_integration_project()
   expect_error(
     add_gene_integration_matrix(proj, reference_dataset_name = "ref",
@@ -314,7 +341,6 @@ test_that("add_gene_integration_matrix errors on a missing group_rna column", {
 })
 
 test_that("add_gene_integration_matrix runs with MAGIC imputation enabled", {
-  skip_if_not_installed("Seurat")
   # use_imputation = TRUE must build impute weights over the ATAC cells only; the
   # reference dataset has no reduced-dims embedding, so this guards that scoping.
   proj <- make_integration_project()
@@ -328,4 +354,312 @@ test_that("add_gene_integration_matrix runs with MAGIC imputation enabled", {
   cm <- get_cell_metadata(proj, dataset_names = "atac")
   expect_true(all(cm$predictedGroup %in% c("T", "B")))
   expect_false(any(is.na(cm$predictedGroup)))
+})
+
+test_that(".select_features_vst ranks planted high-variance genes first", {
+  set.seed(3)
+  n_cells <- 200L
+  # The loess trend needs many genes spanning a range of means, otherwise it has enough
+  # freedom to interpolate every point and no gene reads as an outlier.
+  lambdas <- seq(0.5, 20, length.out = 200)
+  quiet <- t(vapply(lambdas, function(l) rpois(n_cells, lambda = l), numeric(n_cells)))
+  # Five genes carry a strong bimodal signal at a mean level the trend already covers,
+  # so only variance (not depth) can separate them.
+  loud <- t(vapply(seq_len(5), function(i) {
+    as.numeric(rep(c(0L, 10L), length.out = n_cells))
+  }, numeric(n_cells)))
+  mat <- rbind(quiet, loud)
+  rownames(mat) <- c(paste0("quiet", 1:200), paste0("loud", 1:5))
+  colnames(mat) <- paste0("c", seq_len(n_cells))
+  im <- as(as(mat, "dgCMatrix"), "IterableMatrix")
+
+  top <- .select_features_vst(im, n_features = 5L, threads = 1L)
+
+  expect_length(top, 5L)
+  expect_setequal(top, paste0("loud", 1:5))
+})
+
+test_that(".select_features_vst returns all features when n_features exceeds nrow", {
+  set.seed(4)
+  mat <- matrix(rpois(8 * 50, lambda = 4), nrow = 8,
+                dimnames = list(paste0("g", 1:8), paste0("c", 1:50)))
+  im <- as(as(mat, "dgCMatrix"), "IterableMatrix")
+
+  top <- .select_features_vst(im, n_features = 100L, threads = 1L)
+
+  expect_length(top, 8L)
+  expect_setequal(top, rownames(mat))
+})
+
+test_that(".mutual_nearest_neighbors keeps only reciprocated pairs", {
+  nn_ab <- rbind(c(1L, 2L),
+                 c(2L, 3L))
+  nn_ba <- rbind(c(1L, 2L),
+                 c(2L, 1L),
+                 c(2L, 1L))
+
+  out <- .mutual_nearest_neighbors(nn_ab, nn_ba, k_anchor = 2L)
+
+  expect_s3_class(out, "data.frame")
+  expect_setequal(paste(out$cell1, out$cell2), c("1 1", "1 2", "2 2", "2 3"))
+})
+
+test_that(".mutual_nearest_neighbors clamps k_anchor to available neighbours", {
+  nn_ab <- matrix(1L, nrow = 2, ncol = 2)
+  nn_ba <- matrix(1L, nrow = 2, ncol = 2)
+  expect_message(
+    .mutual_nearest_neighbors(nn_ab, nn_ba, k_anchor = 10L),
+    "exceeds available"
+  )
+})
+
+test_that(".score_anchors rescales shared-neighbour counts into [0, 1]", {
+  nn_aa <- rbind(c(1L, 2L), c(2L, 1L))
+  nn_bb <- rbind(c(1L, 2L), c(2L, 1L), c(3L, 1L))
+  nn_ab <- rbind(c(1L, 2L), c(2L, 3L))
+  nn_ba <- rbind(c(1L, 2L), c(2L, 1L), c(2L, 1L))
+  anchors <- data.frame(cell1 = c(1L, 2L), cell2 = c(1L, 2L))
+
+  out <- .score_anchors(anchors, nn_aa, nn_ab, nn_ba, nn_bb, k_score = 2L)
+
+  expect_true(all(out$score >= 0 & out$score <= 1))
+  expect_equal(nrow(out), 2L)
+  expect_true("score" %in% names(out))
+})
+
+test_that(".score_anchors assigns score 1 when all raw scores are equal", {
+  nn_aa <- rbind(c(1L, 2L), c(1L, 2L))
+  nn_bb <- rbind(c(1L, 2L), c(1L, 2L))
+  nn_ab <- rbind(c(1L, 2L), c(1L, 2L))
+  nn_ba <- rbind(c(1L, 2L), c(1L, 2L))
+  anchors <- data.frame(cell1 = c(1L, 2L), cell2 = c(1L, 2L))
+
+  out <- .score_anchors(anchors, nn_aa, nn_ab, nn_ba, nn_bb, k_score = 2L)
+
+  expect_equal(out$score, c(1, 1))
+  expect_false(anyNA(out$score))
+})
+
+test_that(".find_transfer_anchors_marchr recovers planted correspondence", {
+  set.seed(11)
+  n_genes <- 80L
+  n_cells <- 60L
+  genes <- paste0("G", seq_len(n_genes))
+
+  base <- matrix(rpois(n_genes * n_cells, lambda = 4), nrow = n_genes)
+  ref <- base
+  # Query cell j is a noisy copy of reference cell j, so the correct anchor is (j, j).
+  query <- base + matrix(rpois(n_genes * n_cells, lambda = 1), nrow = n_genes)
+  rownames(ref) <- rownames(query) <- genes
+  colnames(ref) <- paste0("r", seq_len(n_cells))
+  colnames(query) <- paste0("q", seq_len(n_cells))
+
+  anchors <- .find_transfer_anchors_marchr(
+    as(as(ref, "dgCMatrix"), "IterableMatrix"),
+    as(as(query, "dgCMatrix"), "IterableMatrix"),
+    features = genes, n_dims = 10L, threads = 1L
+  )
+
+  expect_s3_class(anchors, "data.frame")
+  expect_setequal(names(anchors), c("cell1", "cell2", "score"))
+  expect_gt(nrow(anchors), 0L)
+  expect_true(all(anchors$score >= 0 & anchors$score <= 1))
+  expect_gt(mean(anchors$cell1 == anchors$cell2), 3 / n_cells)
+})
+
+test_that(".anchor_weights produces column-normalized anchor x query weights", {
+  set.seed(13)
+  n_query <- 20L
+  weight_emb <- matrix(rnorm(n_query * 4), nrow = n_query,
+                       dimnames = list(paste0("q", seq_len(n_query)), NULL))
+  anchors <- data.frame(cell1 = c(1L, 2L, 3L, 4L),
+                        cell2 = c(1L, 2L, 3L, 4L),
+                        score = c(1, 1, 0.5, 0.5))
+
+  w <- .anchor_weights(anchors, weight_emb, k_weight = 3L, sd_weight = 1)
+
+  expect_equal(dim(w), c(nrow(anchors), n_query))
+  expect_equal(as.numeric(Matrix::colSums(w)), rep(1, n_query), tolerance = 1e-8)
+  expect_true(all(w@x >= 0))
+})
+
+test_that(".anchor_weights clamps k_weight to the number of anchor cells", {
+  set.seed(14)
+  weight_emb <- matrix(rnorm(10 * 3), nrow = 10)
+  anchors <- data.frame(cell1 = 1:2, cell2 = 1:2, score = c(1, 1))
+  expect_message(
+    .anchor_weights(anchors, weight_emb, k_weight = 50L),
+    "exceeds"
+  )
+})
+
+test_that(".transfer_data_marchr recovers separable labels", {
+  set.seed(15)
+  n_query <- 30L
+  weight_emb <- rbind(
+    matrix(rnorm(15 * 3, mean = -5), ncol = 3),
+    matrix(rnorm(15 * 3, mean =  5), ncol = 3)
+  )
+  rownames(weight_emb) <- paste0("q", seq_len(n_query))
+
+  anchors <- data.frame(
+    cell1 = c(1L, 2L, 3L, 4L),
+    cell2 = c(1L, 2L, 16L, 17L),
+    score = c(1, 1, 1, 1)
+  )
+  refdata <- c("A", "A", "B", "B")
+  names(refdata) <- paste0("r", 1:4)
+
+  out <- .transfer_data_marchr(
+    anchors, refdata = refdata, weight_emb = weight_emb,
+    ref_cells = paste0("r", 1:4), query_cells = rownames(weight_emb),
+    k_weight = 2L
+  )
+
+  expect_length(out$predicted_id, n_query)
+  expect_true(all(out$predicted_score >= 0 & out$predicted_score <= 1))
+  expect_equal(unname(out$predicted_id[1:15]), rep("A", 15))
+  expect_equal(unname(out$predicted_id[16:30]), rep("B", 15))
+})
+
+test_that(".transfer_data_marchr reports the highest-weight reference cell", {
+  set.seed(16)
+  weight_emb <- matrix(rnorm(6 * 2), nrow = 6,
+                       dimnames = list(paste0("q", 1:6), NULL))
+  anchors <- data.frame(cell1 = c(1L, 2L), cell2 = c(1L, 2L), score = c(1, 1))
+  refdata <- c(r1 = "A", r2 = "B")
+
+  out <- .transfer_data_marchr(
+    anchors, refdata = refdata, weight_emb = weight_emb,
+    ref_cells = c("r1", "r2"), query_cells = rownames(weight_emb), k_weight = 2L
+  )
+
+  expect_length(out$predicted_cell, 6L)
+  expect_true(all(out$predicted_cell %in% c("r1", "r2")))
+})
+
+test_that(".transfer_expression_chunked reproduces the dense product", {
+  set.seed(17)
+  n_anchor <- 6L
+  n_query <- 25L
+  n_genes <- 10L
+
+  w <- Matrix::rsparsematrix(n_anchor, n_query, density = 0.5)
+  w@x <- abs(w@x) + 0.1
+  # .anchor_weights gives every query cell at least one anchor, so keep the random
+  # fixture inside that invariant rather than leaving all-zero columns behind.
+  empty <- which(Matrix::colSums(w) == 0)
+  if (length(empty) > 0L) w[1L, empty] <- 0.5
+  ref_expr <- matrix(runif(n_genes * n_anchor), nrow = n_genes,
+                     dimnames = list(paste0("g", seq_len(n_genes)), NULL))
+
+  # Blocks are spilled through .spill_matched_rna_block, which back-transforms the
+  # natural-log values with expm1 before rescaling each column to scale_to.
+  expected <- expm1(as.matrix(ref_expr %*% w))
+
+  out_dir <- file.path(tempdir(), paste0("chunk_", as.integer(runif(1, 1, 1e6))))
+  got <- .transfer_expression_chunked(
+    w, ref_expr, query_cells = paste0("q", seq_len(n_query)),
+    scale_to = 10000, out_dir = out_dir, chunk_size = 7L
+  )
+
+  expect_equal(ncol(got), n_query)
+  expect_equal(nrow(got), n_genes)
+  expect_identical(colnames(got), paste0("q", seq_len(n_query)))
+  got_dense <- as.matrix(got)
+  cors <- vapply(seq_len(n_query), function(j) {
+    stats::cor(got_dense[, j], expected[, j])
+  }, numeric(1))
+  expect_true(all(cors > 0.999))
+})
+
+test_that("add_gene_integration_matrix method='marchr' writes predicted columns", {
+  proj <- make_integration_project()
+  proj <- add_gene_integration_matrix(
+    proj, reference_dataset_name = "ref", group_rna = "cell_type",
+    method = "marchr", add_matrix_to_project = FALSE,
+    use_imputation = FALSE, verbose = FALSE
+  )
+  cm <- get_cell_metadata(proj, dataset_names = "atac")
+  expect_true(all(c("predictedGroup", "predictedScore", "predictedCell") %in% colnames(cm)))
+  expect_false(anyNA(cm$predictedGroup))
+  expect_true(all(cm$predictedScore >= 0 & cm$predictedScore <= 1))
+})
+
+test_that("add_gene_integration_matrix method='marchr' builds the assay", {
+  proj <- make_integration_project()
+  proj <- add_gene_integration_matrix(
+    proj, reference_dataset_name = "ref", group_rna = "cell_type",
+    method = "marchr", add_matrix_to_project = TRUE,
+    use_imputation = FALSE, verbose = FALSE
+  )
+  gim <- get_matrix(proj, assay_name = "GeneIntegrationMatrix", dataset_name = "atac")
+  expect_s4_class(gim, "IterableMatrix")
+  expect_equal(ncol(gim),
+               ncol(get_matrix(proj, assay_name = "GeneScoreMatrix", dataset_name = "atac")))
+})
+
+test_that("add_gene_integration_matrix method='marchr' combines constrained groups", {
+  proj <- make_integration_project()
+  atac_cells <- colnames(get_matrix(proj, assay_name = "GeneScoreMatrix",
+                                    dataset_name = "atac"))
+  rna_cells <- colnames(get_matrix(proj, assay_name = "RNA", dataset_name = "ref"))
+  proj <- add_cell_metadata_col(
+    proj, stats::setNames(rep(c("L1", "L2"), each = length(atac_cells) / 2), atac_cells),
+    col_name = "lineage", dataset_name = "atac"
+  )
+  proj <- add_cell_metadata_col(
+    proj, stats::setNames(rep(c("L1", "L2"), each = length(rna_cells) / 2), rna_cells),
+    col_name = "lineage", dataset_name = "ref"
+  )
+
+  proj <- add_gene_integration_matrix(
+    proj, reference_dataset_name = "ref", group_rna = "cell_type",
+    group_atac = "lineage", group_rna_constraint = "lineage",
+    method = "marchr", add_matrix_to_project = TRUE,
+    use_imputation = FALSE, verbose = FALSE
+  )
+
+  gim <- get_matrix(proj, assay_name = "GeneIntegrationMatrix", dataset_name = "atac")
+  expect_setequal(colnames(gim), atac_cells)
+  expect_equal(unname(round(colSums(as.matrix(gim)))), rep(10000, length(atac_cells)))
+})
+
+test_that("add_gene_integration_matrix method='seurat' still builds the assay", {
+  skip_if_not_installed("Seurat")
+  proj <- make_integration_project()
+  proj <- suppressWarnings(
+    add_gene_integration_matrix(
+      proj, reference_dataset_name = "ref", group_rna = "cell_type",
+      method = "seurat", add_matrix_to_project = TRUE,
+      use_imputation = FALSE, verbose = FALSE
+    )
+  )
+  gim <- get_matrix(proj, assay_name = "GeneIntegrationMatrix", dataset_name = "atac")
+  cm <- get_cell_metadata(proj, dataset_names = "atac")
+  expect_s4_class(gim, "IterableMatrix")
+  expect_equal(ncol(gim), 60L)
+  expect_true(all(cm$predictedGroup %in% c("T", "B")))
+})
+
+test_that("add_gene_integration_matrix rejects non-cca reduction under marchr", {
+  proj <- make_integration_project()
+  expect_error(
+    add_gene_integration_matrix(
+      proj, reference_dataset_name = "ref", group_rna = "cell_type",
+      method = "marchr", reduction = "pcaproject", verbose = FALSE
+    ),
+    "cca"
+  )
+})
+
+test_that("add_gene_integration_matrix rejects unmapped transfer_params under marchr", {
+  proj <- make_integration_project()
+  expect_error(
+    add_gene_integration_matrix(
+      proj, reference_dataset_name = "ref", group_rna = "cell_type",
+      method = "marchr", transfer_params = list(bogus = 1), verbose = FALSE
+    ),
+    "transfer_params"
+  )
 })

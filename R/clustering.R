@@ -12,10 +12,14 @@
 #' @param ... Additional arguments passed to specific methods.
 #'
 #' @details
-#' Defaults match ArchR's \code{addClusters()}: SNN graph with k=20
-#' (\code{FindNeighbors}), Seurat clustering at resolution 0.8
-#' (\code{FindClusters}), outlier reassignment (\code{nOutlier = 5}),
-#' and max-cluster merging (\code{maxClusters = 25}).
+#' Defaults follow ArchR's \code{addClusters()}: SNN graph with k=20
+#' (\code{FindNeighbors}), resolution 0.8, outlier reassignment
+#' (\code{nOutlier = 5}), and max-cluster merging (\code{maxClusters = 25}).
+#'
+#' ArchR clusters with \code{Seurat::FindClusters()}, whereas MarchR defaults to \code{cluster_graph_leiden()}, so that clustering
+#' works without the optional Seurat package. Leiden and Seurat's Louvain both
+#' optimize modularity and the resolution parameter is on a comparable scale, but
+#' labels are not identical. Pass \code{cluster_graph_method = cluster_graph_seurat(resolution = 0.8)} to reproduce ArchR exactly.
 #'
 #' Depth-correlated dimensions are already filtered during
 #' \code{IterativeLSI()} / \code{LSI()} via \code{corr_cutoff}.
@@ -38,7 +42,9 @@ add_clusters <- function(x, ...) {
 #' @param knn_to_graph_method (function) Graph construction. Default
 #'   \code{knn_to_snn_graph}.
 #' @param cluster_graph_method (function) Graph clustering. Default
-#'   \code{cluster_graph_seurat(resolution = 0.8)}.
+#'   \code{cluster_graph_leiden(resolution = 0.8)}. Pass
+#'   \code{cluster_graph_seurat(resolution = 0.8)} to use Seurat instead, which
+#'   requires the optional Seurat package.
 #' @param n_outlier (integer) Minimum cluster size; smaller clusters are
 #'   reassigned via KNN. Default 5.
 #' @param max_clusters (integer) Maximum clusters; excess merged via
@@ -53,7 +59,7 @@ add_clusters.default <- function(
   x,
   knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_seurat(),
+  cluster_graph_method = cluster_graph_leiden(resolution = 0.8),
   n_outlier = 5L,
   max_clusters = 25L,
   prefix = "C",
@@ -167,7 +173,7 @@ add_clusters.MarchRProject <- function(
   col_name = "clusters",
   knn_method = knn_hnsw(k = 20L),
   knn_to_graph_method = knn_to_snn_graph,
-  cluster_graph_method = cluster_graph_seurat(),
+  cluster_graph_method = cluster_graph_leiden(resolution = 0.8),
   n_outlier = 5L,
   max_clusters = 25L,
   prefix = "C",
