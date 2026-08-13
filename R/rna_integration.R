@@ -415,14 +415,17 @@ add_gene_integration_matrix.MarchRProject <- function(
 }
 
 .scale_for_cca_bpcells <- function(mat, scale_factor = 1e4, scale_max = 10,
-                                   threads = get_threads()) {
+                                   library_normalize = TRUE, threads = get_threads()) {
   if (!is(mat, "IterableMatrix") && canCoerce(mat, "IterableMatrix")) {
     mat <- as(mat, "IterableMatrix")
   }
-  mat <- normalize_log(mat, scale_factor = scale_factor, threads = threads)
+  mat <- if (isTRUE(library_normalize)) {
+    normalize_log(mat, scale_factor = scale_factor, threads = threads)
+  } else {
+    log1p(mat)
+  }
   mat <- .row_standardize_bpcells(mat, threads = threads)
-  mat <- .clamp_bpcells(mat, upper = scale_max)
-  .row_standardize_bpcells(mat, threads = threads)
+  .clamp_bpcells(mat, upper = scale_max)
 }
 
 .row_standardize_bpcells <- function(mat, threads = get_threads()) {
@@ -465,6 +468,8 @@ add_gene_integration_matrix.MarchRProject <- function(
 # The reference-by-query cross-product is never formed. Centering leaves both matrices
 # dense, so a matrix-free operator beats handing BPCells the lazy product by ~70x.
 .cca_bpcells <- function(reference, query, n_dims, scale_factor = 1e4, scale_max = 10,
+                         library_normalize_reference = TRUE,
+                         library_normalize_query = TRUE,
                          l2_norm = TRUE, threads = get_threads()) {
   if (!identical(rownames(reference), rownames(query))) {
     rlang::abort(
@@ -479,12 +484,16 @@ add_gene_integration_matrix.MarchRProject <- function(
 
   ref_scaled <- .standardize_cols_bpcells(
     .scale_for_cca_bpcells(reference, scale_factor = scale_factor,
-                           scale_max = scale_max, threads = threads),
+                           scale_max = scale_max,
+                           library_normalize = library_normalize_reference,
+                           threads = threads),
     threads = threads
   )
   query_scaled <- .standardize_cols_bpcells(
     .scale_for_cca_bpcells(query, scale_factor = scale_factor,
-                           scale_max = scale_max, threads = threads),
+                           scale_max = scale_max,
+                           library_normalize = library_normalize_query,
+                           threads = threads),
     threads = threads
   )
 
@@ -618,7 +627,9 @@ add_gene_integration_matrix.MarchRProject <- function(
                                           knn_method = knn_hnsw,
                                           threads = get_threads()) {
   cca <- .cca_bpcells(ref_mat[features, ], query_mat[features, ],
-                      n_dims = n_dims, threads = threads)
+                      n_dims = n_dims,
+                      library_normalize_query = FALSE,
+                      threads = threads)
   a <- cca$reference
   b <- cca$query
 

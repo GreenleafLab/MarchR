@@ -92,13 +92,10 @@ Defaults follow ArchR's \code{addClusters()}: SNN graph with k=20
 (\code{FindNeighbors}), resolution 0.8, outlier reassignment
 (\code{nOutlier = 5}), and max-cluster merging (\code{maxClusters = 25}).
 
-One deliberate divergence: ArchR clusters with \code{Seurat::FindClusters()},
-whereas the default here is \code{cluster_graph_leiden()}, so that clustering
+ArchR clusters with \code{Seurat::FindClusters()}, whereas MarchR defaults to \code{cluster_graph_leiden()}, so that clustering
 works without the optional Seurat package. Leiden and Seurat's Louvain both
 optimize modularity and the resolution parameter is on a comparable scale, but
-labels are not identical. Pass
-\code{cluster_graph_method = cluster_graph_seurat(resolution = 0.8)} to
-reproduce ArchR exactly.
+labels are not identical. Pass \code{cluster_graph_method = cluster_graph_seurat(resolution = 0.8)} to reproduce ArchR exactly.
 
 Depth-correlated dimensions are already filtered during
 \code{IterativeLSI()} / \code{LSI()} via \code{corr_cutoff}.
