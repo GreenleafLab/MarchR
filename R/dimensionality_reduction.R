@@ -863,7 +863,12 @@ LSI.default <- function(
     log_progress("Calculating SVD")
   }
   svd_attr <- svds(mat, k = n_dimensions, threads = threads)
-  pca_res <- svd_attr$v %*% diag(svd_attr$d)
+  singular_values <- svd_attr$d
+  pca_res <- svd_attr$v
+  svd_attr$v <- NULL
+  for (j in seq_along(singular_values)) {
+    pca_res[, j] <- pca_res[, j] * singular_values[j]
+  }
   rownames(pca_res) <- colnames(mat)
 
   # Filter out PCs that are highly correlated with sequencing depth
@@ -904,15 +909,19 @@ LSI.default <- function(
     outlier_proj <- project.LSI(dim_reduction, original_x[, outlier_cells],
                                 threads = threads,
                                 drop_zero_cells = drop_zero_cells)
-    pca_res <- rbind(pca_res, outlier_proj)
-    # Restore original cell order
     all_cells <- colnames(original_x)
-    cell_order <- match(all_cells, rownames(pca_res))
     assertthat::assert_that(
-      !anyNA(cell_order),
+      !anyNA(match(all_cells, c(rownames(pca_res), rownames(outlier_proj)))),
       msg = "Outlier re-projection lost cells - all original cells must be present"
     )
-    pca_res <- pca_res[cell_order, , drop = FALSE]
+    ordered_res <- matrix(
+      NA_real_,
+      nrow = length(all_cells), ncol = ncol(pca_res),
+      dimnames = list(all_cells, colnames(pca_res))
+    )
+    ordered_res[rownames(pca_res), ] <- pca_res
+    ordered_res[rownames(outlier_proj), ] <- outlier_proj
+    pca_res <- ordered_res
   }
 
   return(list(
@@ -1443,6 +1452,7 @@ IterativeLSI.default <- function(
     )
     lsi_dimred <- lsi_res_obj$dim_reduction
     lsi_embeddings <- lsi_res_obj$cell_embeddings
+    lsi_res_obj <- NULL
     # Record the iteration feature state
     iteration_features <- lsi_dimred$feature_names
     iteration_means <- lsi_dimred$fitted_params$feature_means
@@ -1471,6 +1481,9 @@ IterativeLSI.default <- function(
     }
     # Scale dimensions before clustering to equalize PC contributions
     cluster_input <- if (scale_dims) .scale_dims(lsi_embeddings) else lsi_embeddings
+    if (scale_dims) {
+      lsi_embeddings <- NULL
+    }
     clustering_res <- cluster_input %>%
       partial_apply(
         cluster_method,
