@@ -125,3 +125,45 @@ test_that("select_features_top n_total controls the removal count basis", {
   sel_fixed <- res_fixed$feature[res_fixed$highly_variable]
   expect_equal(sel_fixed, paste0("f", 11:20))
 })
+
+test_that("select_features_top reuses precomputed means", {
+  counts <- matrix(
+    rep(seq(1000, 1, by = -1), times = 6),
+    nrow = 1000,
+    dimnames = list(paste0("f", seq_len(1000)), paste0("c", seq_len(6)))
+  )
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  means <- BPCells::matrix_stats(
+    mat, row_stats = "mean", threads = 1L
+  )$row_stats["mean", ]
+
+  computed <- select_features_top(mat, num_feats = 25L, threads = 1L)
+  reused <- select_features_top(
+    mat, num_feats = 25L, feature_means = means, threads = 1L
+  )
+  shuffled <- select_features_top(
+    mat,
+    num_feats = 25L,
+    feature_means = means[rev(seq_along(means))],
+    threads = 1L
+  )
+
+  expect_identical(reused, computed)
+  expect_identical(shuffled, computed)
+})
+
+test_that("select_features_top validates precomputed means", {
+  mat <- generate_sparse_matrix(20, 10) %>% as("IterableMatrix")
+
+  expect_error(
+    select_features_top(mat, feature_means = seq_len(19)),
+    "length 20"
+  )
+  expect_error(
+    select_features_top(
+      mat,
+      feature_means = stats::setNames(seq_len(20), paste0("missing", seq_len(20)))
+    ),
+    "must contain every feature"
+  )
+})

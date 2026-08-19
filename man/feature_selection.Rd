@@ -46,6 +46,7 @@ select_features_top(
   num_feats = 25000,
   filter_quantile = 0.995,
   n_total = NULL,
+  feature_means = NULL,
   threads = get_threads(),
   ...
 )
@@ -70,6 +71,11 @@ before selecting the top \code{num_feats}. Default \code{0.995} removes the top
 
 \item{n_total}{(numeric or NULL) Feature-set size for the removal count. NULL uses
 the matrix row count. Default NULL.}
+
+\item{feature_means}{(numeric or NULL) Optional precomputed row means for
+\code{select_features_top()}. Named values are aligned to \code{rownames(mat)};
+unnamed values must already be in matrix-row order. When \code{NULL} (default),
+the means are computed from \code{mat}.}
 }
 \value{
 Return a dataframe with the following columns:

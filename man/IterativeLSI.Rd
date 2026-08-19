@@ -14,6 +14,7 @@
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   total_features = NULL,
+  pseudobulk_format = c("iterable", "dense"),
   scale_factor = 10000,
   lsi_method = 2,
   binarize = TRUE,
@@ -53,6 +54,7 @@
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   total_features = NULL,
+  pseudobulk_format = c("iterable", "dense"),
   scale_factor = 10000,
   lsi_method = 2,
   binarize = TRUE,
@@ -98,8 +100,15 @@ Current builtin options are \code{select_features_variance}, \code{select_featur
 
 \item{total_features}{(numeric or NULL) Cap on the feature pool used for the iterations 2+
 pseudobulk re-selection, keeping the \code{total_features} most accessible features by
-\code{feature_means} before pseudobulking. Default \code{NULL} resolves from \code{preset} (\code{Inf} for
-"marchr", uses every feature; \code{500000} for "archr").}
+\code{feature_means} before pseudobulking. Default \code{NULL} resolves from \code{preset}:
+\code{Inf} for \code{"marchr"} and \code{500000} for \code{"archr"}.}
+
+\item{pseudobulk_format}{(character) Materialization used for the bounded
+inter-iteration pseudobulk. \code{"iterable"} (default) converts BPCells'
+\code{pseudobulk_matrix()} result to an \code{IterableMatrix}; \code{"dense"} uses the
+dense result directly before normalization and variance selection. This
+is primarily an implementation/benchmark switch; both formats are
+expected to select the same features.}
 
 \item{scale_factor}{(numeric) Scaling factor to multiply matrix by during tf-idf normalization.}
 
@@ -265,6 +274,9 @@ supplied \code{depth}, MarchR instead uses raw matrix column sums.
 \item \code{preset = "archr"} reproduces ArchR's \code{addIterativeLSI} first-iteration removal
 basis and the \code{totalFeatures} pseudobulk pool cap by resolving \code{total_features}
 to \code{500000} (any explicit \code{total_features} argument still overrides the preset).
+\item \code{preset = "marchr"} retains MarchR's unbounded inter-iteration pseudobulk
+pool (\code{total_features = Inf}), existing first-iteration removal basis, and
+full-cell LSI fits.
 }
 }
 \examples{

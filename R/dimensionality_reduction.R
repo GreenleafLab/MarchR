@@ -636,6 +636,14 @@ extract_metadata_column <- function(x, column) {
   )
 }
 
+.materialize_lsi_pseudobulk <- function(x, groups, format, threads) {
+  result <- pseudobulk_matrix(x, groups, threads = threads)
+  if (format == "iterable") {
+    result <- methods::as(result, "IterableMatrix")
+  }
+  result
+}
+
 # Draw a reproducible subsample of cell names for pre-iteration LSI.
 .draw_lsi_subsample <- function(cell_names, n, sample_group = NULL, seed) {
   if (!is.finite(n) || n >= length(cell_names)) {
@@ -1095,8 +1103,14 @@ project_test <- function(mat, ...) {
 #'   Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
 #' @param total_features (numeric or NULL) Cap on the feature pool used for the iterations 2+
 #'   pseudobulk re-selection, keeping the `total_features` most accessible features by
-#'   `feature_means` before pseudobulking. Default `NULL` resolves from `preset` (`Inf` for
-#'   "marchr", uses every feature; `500000` for "archr").
+#'   `feature_means` before pseudobulking. Default `NULL` resolves from `preset`:
+#'   `Inf` for `"marchr"` and `500000` for `"archr"`.
+#' @param pseudobulk_format (character) Materialization used for the bounded
+#'   inter-iteration pseudobulk. `"iterable"` (default) converts BPCells'
+#'   `pseudobulk_matrix()` result to an `IterableMatrix`; `"dense"` uses the
+#'   dense result directly before normalization and variance selection. This
+#'   is primarily an implementation/benchmark switch; both formats are
+#'   expected to select the same features.
 #' @param binarize (logical) If `TRUE` (the default), binarize the input
 #'   accessibility matrix before running each LSI iteration.
 #' @param scale_dims (logical) Whether to apply row-wise z-score scaling to
@@ -1198,6 +1212,9 @@ project_test <- function(mat, ...) {
 #' - `preset = "archr"` reproduces ArchR's \code{addIterativeLSI} first-iteration removal
 #'   basis and the \code{totalFeatures} pseudobulk pool cap by resolving `total_features`
 #'   to `500000` (any explicit `total_features` argument still overrides the preset).
+#' - `preset = "marchr"` retains MarchR's unbounded inter-iteration pseudobulk
+#'   pool (`total_features = Inf`), existing first-iteration removal basis, and
+#'   full-cell LSI fits.
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
 #' `BPCells::cluster_cells_graph()` `select_features_top()` `select_features_variance()`
@@ -1246,6 +1263,7 @@ IterativeLSI <- function(
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   total_features = NULL,
+  pseudobulk_format = c("iterable", "dense"),
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1280,6 +1298,7 @@ IterativeLSI.default <- function(
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   total_features = NULL,
+  pseudobulk_format = c("iterable", "dense"),
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1310,6 +1329,7 @@ IterativeLSI.default <- function(
   assert_for(scale_dims, "logical")
   first_selection <- match.arg(first_selection)
   preset <- match.arg(preset)
+  pseudobulk_format <- match.arg(pseudobulk_format)
   resolved <- .resolve_lsi_preset(preset)
   if (is.null(total_features)) total_features <- resolved$total_features
   if (is.null(sample_cells_pre)) sample_cells_pre <- resolved$sample_cells_pre
@@ -1347,6 +1367,8 @@ IterativeLSI.default <- function(
     cluster_method = cluster_method,
     feature_selection_method = feature_selection_method,
     binarize = binarize,
+    total_features = total_features,
+    pseudobulk_format = pseudobulk_format,
     feature_means = matrix_stats(
       x,
       row_stats = "mean",
@@ -1395,7 +1417,15 @@ IterativeLSI.default <- function(
     if (i == 1 && first_selection == "top") {
       var_feature_table <- select_features_top(
         x,
-        n_total = if (is.finite(total_features)) total_features else NULL
+        feature_means = fitted_params$feature_means,
+        # Only the ArchR preset uses total_features as its iteration-one
+        # removal-count basis. MarchR retains its full feature-count basis.
+        n_total = if (preset == "archr" && is.finite(total_features)) {
+          total_features
+        } else {
+          NULL
+        },
+        threads = threads
       )
     } else if (i == 1) {
       var_feature_table <- feature_selection_method(x)
@@ -1493,14 +1523,19 @@ IterativeLSI.default <- function(
     clustering_res <- .merge_clusters(
       cluster_input, clustering_res, max_clusters, verbose = verbose
     )
+    cluster_input <- NULL
     fitted_params$iter_info$clusters[[i]] <- clustering_res
     # Pseudobulk and pass onto the next iteration.
     if (verbose) {
       log_progress("Pseudobulking matrix")
     }
     pseudobulk_input <- if (cap_pool) iter_x[feature_pool, ] else iter_x
-    pseudobulk_res <- pseudobulk_matrix(pseudobulk_input, clustering_res, threads = threads) %>%
-      as("IterableMatrix")
+    pseudobulk_res <- .materialize_lsi_pseudobulk(
+      pseudobulk_input,
+      clustering_res,
+      format = pseudobulk_format,
+      threads = threads
+    )
   }
   if (verbose) {
     log_progress("Finished running Iterative LSI")
@@ -1684,6 +1719,7 @@ IterativeLSI.MarchRProject <- function(
   first_selection = c("top", "var"),
   feature_selection_method = select_features_variance,
   total_features = NULL,
+  pseudobulk_format = c("iterable", "dense"),
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1748,6 +1784,7 @@ IterativeLSI.MarchRProject <- function(
     first_selection = first_selection,
     feature_selection_method = feature_selection_method,
     total_features = total_features,
+    pseudobulk_format = pseudobulk_format,
     scale_factor = scale_factor,
     lsi_method = lsi_method,
     binarize = binarize,
