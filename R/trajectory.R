@@ -234,7 +234,7 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
     stats::smooth.spline(
       x = initial_time,
       y = mat_filter[names(initial_time), j],
-      df = spline_dof, spar = spar
+      df = dof, spar = spar
     )[[2]]
   }))
 

@@ -152,6 +152,37 @@ create_test_project_with_peaks <- function(...) {
   proj
 }
 
+#' Test fixture: peak_set in score order with a PeakMatrix in genomic order.
+#' add_reproducible_peak_set() returns peaks ranked by groupScoreQuantile while
+#' add_peak_matrix() sorts rows into the fragment file's chromosome order, so the
+#' two are permutations of each other. Per-peak depth is deliberately bimodal
+#' (chr1 shallow, chr2 deep) so that pairing the two by position rather than by
+#' peak key changes the numbers.
+create_test_project_shuffled_peaks <- function(n_cells = 6L, seed = 7L) {
+  proj <- create_test_project(cells = n_cells)
+
+  genomic <- tibble::tibble(
+    chr   = c(rep("chr1", 5), rep("chr2", 5)),
+    start = as.integer(c(seq(1000000L, 1004000L, by = 1000L),
+                         seq(2000000L, 2004000L, by = 1000L))),
+    end   = as.integer(c(seq(1000500L, 1004500L, by = 1000L),
+                         seq(2000500L, 2004500L, by = 1000L)))
+  )
+  score_order <- c(7L, 2L, 9L, 4L, 1L, 10L, 3L, 6L, 8L, 5L)
+  proj$peak_set <- genomic[score_order, ]
+
+  counts <- withr::with_seed(seed, {
+    matrix(rpois(nrow(genomic) * n_cells, lambda = rep(c(2, 40), each = 5)),
+           nrow = nrow(genomic), ncol = n_cells)
+  })
+  rownames(counts) <- MarchR:::.peak_set_keys(genomic)
+  colnames(counts) <- paste0("cell_1_", seq_len(n_cells))
+  proj$datasets[["dataset_1"]]$matrices[["PeakMatrix"]] <-
+    BPCells::write_matrix_memory(as(counts, "IterableMatrix"), compress = FALSE)
+
+  proj
+}
+
 #' Test fixture: a project with a supervised trajectory structure.
 #' ~120 cells across 3 ordered clusters (C1<C2<C3) plus an off-trajectory
 #' cluster (C0). Reduced dims and UMAP follow a 1-D latent t; GeneScoreMatrix

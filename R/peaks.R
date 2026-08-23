@@ -884,6 +884,23 @@ add_peak_matrix.MarchRProject <- function(
   paste0(peak_set$chr, ":", fmt(peak_set$start), "-", fmt(peak_set$end))
 }
 
+# A PeakMatrix's rows are sorted into the fragment file's chromosome order, so
+# they are a permutation of peak_set's rows rather than a copy. Callers pairing
+# the two must align on peak keys; returns those keys in peak_set row order.
+.assert_peak_rows_match <- function(peak_set, peak_mat, what = "PeakMatrix") {
+  keys <- .peak_set_keys(peak_set)
+  rn   <- rownames(peak_mat)
+  if (is.null(rn) || length(rn) != length(keys) || !setequal(rn, keys)) {
+    rlang::abort(c(
+      sprintf("%s rows do not describe the same peaks as the project peak set.", what),
+      i = sprintf("%d peaks in peak_set, %d rows in %s.",
+                  length(keys), length(rn), what),
+      i = sprintf("Rebuild %s after changing the peak set.", what)
+    ))
+  }
+  invisible(keys)
+}
+
 # Coerce GRanges / GRangesList / list / named BED-path vector to a named GRangesList.
 .coerce_to_grangeslist <- function(regions) {
   if (inherits(regions, "GRangesList")) {

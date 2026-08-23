@@ -10,6 +10,7 @@ add_gene_integration_matrix(proj, ...)
 \method{add_gene_integration_matrix}{MarchRProject}(
   proj,
   reference_dataset_name,
+  method = c("marchr", "seurat"),
   atac_dataset_names = character(0),
   use_matrix = "GeneScoreMatrix",
   rna_assay_name = "RNA",
@@ -52,6 +53,9 @@ scRNA reference dataset.}
 \item{reference_dataset_name}{(character) Name of the dataset carrying the
 scRNA reference assay and cell-type labels.}
 
+\item{method}{(character) \code{"marchr"} (default, native BPCells anchor transfer) or
+\code{"seurat"} (requires Seurat). Default \code{"marchr"}.}
+
 \item{atac_dataset_names}{(character) ATAC datasets to integrate. Defaults to
 every non-reference dataset that carries \code{use_matrix}.}
 
@@ -62,7 +66,8 @@ every non-reference dataset that carries \code{use_matrix}.}
 \item{reduced_dims}{(character) Reduced-dimension embedding used to weight
 label transfer and imputation. Default \code{"IterativeLSI"}.}
 
-\item{reduction}{(character) Seurat anchor reduction. Default \code{"cca"}.}
+\item{reduction}{(character) Anchor reduction. Only \code{"cca"} is available under
+\code{method = "marchr"}. Default \code{"cca"}.}
 
 \item{group_rna}{(character) Reference metadata column holding the labels to transfer.}
 
@@ -72,10 +77,12 @@ label transfer and imputation. Default \code{"IterativeLSI"}.}
 Constraints pairing ATAC groups to reference groups.}
 
 \item{sample_cells_atac, sample_cells_rna}{(integer) Block / sampling caps for
-ATAC and RNA cells. Default 10000 each.}
+ATAC and RNA cells. Default 10000 each. \code{sample_cells_atac} applies to
+\code{method = "seurat"} only.}
 
 \item{embedding_atac, embedding_rna}{(matrix; optional) Embeddings used for
-density-aware blocking and sampling.}
+density-aware blocking and sampling. \code{embedding_atac} applies to
+\code{method = "seurat"} only.}
 
 \item{dims_to_use}{(integer) Embedding dimensions to use. Default \code{1:30}.}
 
@@ -89,7 +96,8 @@ depth above this value. Default 0.75.}
 \item{use_imputation}{(logical) Smooth gene scores via MAGIC before
 integration. Default TRUE.}
 
-\item{transfer_params}{(list) Extra arguments forwarded to label transfer.}
+\item{transfer_params}{(list) Extra arguments forwarded to label transfer.
+\code{method = "marchr"} accepts \code{k.weight} and \code{sd.weight} only.}
 
 \item{add_matrix_to_project}{(logical) Build the imputed \code{GeneIntegrationMatrix}
 expression assay and attach it to each ATAC dataset. When FALSE, only the
@@ -120,6 +128,16 @@ Aligns ATAC cells to an scRNA-seq reference via CCA, transferring reference
 cell-type labels and (optionally) imputing a per-cell gene expression matrix.
 }
 \details{
-\strong{ArchR correspondence}: corresponds to ArchR's \code{addGeneIntegrationMatrix()},
-using Seurat label transfer and BPCells disk-backed matrices.
+\strong{ArchR correspondence}: corresponds to ArchR's \code{addGeneIntegrationMatrix()}.
+ArchR wraps \code{Seurat::FindTransferAnchors()} / \code{TransferData()}; \code{method = "seurat"}
+reproduces that path, and \code{method = "marchr"} reimplements it on BPCells primitives.
+
+The native path differs from Seurat in three documented ways. Anchors are found once per
+constrained group over all cells rather than per sampled block, because the block loop
+existed only to bound Seurat's dense cell-by-cell cross-product. When every anchor
+receives an identical support score, all scores are set to 1 rather than propagating the
+\code{NaN} that Seurat's percentile rescaling produces. Only \code{reduction = "cca"} is
+implemented; \code{"pcaproject"} and \code{"rpca"} require \code{method = "seurat"}.
+
+\code{sample_cells_atac} and \code{embedding_atac} are ignored when \code{method = "marchr"}.
 }
