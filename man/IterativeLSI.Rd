@@ -12,6 +12,7 @@
   preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
+  filter_top_features = 2500L,
   feature_selection_method = select_features_variance,
   total_features = NULL,
   pseudobulk_format = c("iterable", "dense"),
@@ -52,6 +53,7 @@
   preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
+  filter_top_features = 2500L,
   feature_selection_method = select_features_variance,
   total_features = NULL,
   pseudobulk_format = c("iterable", "dense"),
@@ -89,19 +91,24 @@ parity). Sets defaults for \code{total_features}; explicit args override. Defaul
 \item{n_iterations}{(int) The number of LSI iterations to perform.}
 
 \item{first_selection}{(character) Feature selection strategy for the first iteration:
-\code{"top"} (default) selects the top \code{num_feats} features by total accessibility, removing
-the top 0.5\\% universal-open outliers. Recommended for ATAC data (TileMatrix/PeakMatrix).
+\code{"top"} (default) selects the top \code{num_feats} features by total accessibility after
+removing \code{filter_top_features} of the most accessible features. Recommended for
+ATAC data (TileMatrix/PeakMatrix).
 \code{"var"} uses \code{feature_selection_method} for iteration 1 as well, which may be preferable
 for RNA data.}
+
+\item{filter_top_features}{(integer) Exact number of the most accessible features
+excluded before the first LSI when \code{first_selection = "top"}. Default \code{2500L}.}
 
 \item{feature_selection_method}{(function) Method to use for selecting features in iterations 2+.
 In iteration 1, this is only used when \code{first_selection = "var"}.
 Current builtin options are \code{select_features_variance}, \code{select_features_dispersion}, \code{select_features_mean}, \code{select_features_binned_dispersion}}
 
-\item{total_features}{(numeric or NULL) Cap on the feature pool used for the iterations 2+
-pseudobulk re-selection, keeping the \code{total_features} most accessible features by
-\code{feature_means} before pseudobulking. Default \code{NULL} resolves from \code{preset}:
-\code{Inf} for \code{"marchr"} and \code{500000} for \code{"archr"}.}
+\item{total_features}{(numeric or NULL) Cap on the feature pool used for iterations 2+
+pseudobulk re-selection. Finite values retain the \code{total_features} most accessible
+features by \code{feature_means} before pseudobulking. This does not control initial
+top-feature removal. Default \code{NULL} resolves from \code{preset}: \code{Inf} for \code{"marchr"}
+and \code{500000} for \code{"archr"}.}
 
 \item{pseudobulk_format}{(character) Materialization used for the bounded
 inter-iteration pseudobulk. \code{"iterable"} (default) converts BPCells'
@@ -271,12 +278,12 @@ each SVD, then projects those cells back into the fitted latent space.
 \item For MarchRProject inputs with fragment QC, depth correlation uses
 \code{log10(nFrags + 1)}, matching ArchR. For direct matrix inputs without a
 supplied \code{depth}, MarchR instead uses raw matrix column sums.
-\item \code{preset = "archr"} reproduces ArchR's \code{addIterativeLSI} first-iteration removal
-basis and the \code{totalFeatures} pseudobulk pool cap by resolving \code{total_features}
-to \code{500000} (any explicit \code{total_features} argument still overrides the preset).
-\item \code{preset = "marchr"} retains MarchR's unbounded inter-iteration pseudobulk
-pool (\code{total_features = Inf}), existing first-iteration removal basis, and
-full-cell LSI fits.
+\item With \code{first_selection = "top"}, both presets rank all eligible features. By default,
+\code{filter_top_features = 2500L} removes the 2,500 most accessible and selects the
+next 25,000, independently of the inter-iteration pseudobulk pool.
+\item \code{preset = "archr"} caps the inter-iteration pseudobulk pool at 500,000 features.
+\code{preset = "marchr"} retains MarchR's unbounded inter-iteration pseudobulk pool
+(\code{total_features = Inf}) and full-cell LSI fits.
 }
 }
 \examples{

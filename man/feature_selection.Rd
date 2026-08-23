@@ -46,6 +46,7 @@ select_features_top(
   num_feats = 25000,
   filter_quantile = 0.995,
   n_total = NULL,
+  filter_top_features = NULL,
   feature_means = NULL,
   threads = get_threads(),
   ...
@@ -70,7 +71,12 @@ before selecting the top \code{num_feats}. Default \code{0.995} removes the top
 0.5\%\%, matching ArchR's \code{filterQuantile}.}
 
 \item{n_total}{(numeric or NULL) Feature-set size for the removal count. NULL uses
-the matrix row count. Default NULL.}
+the matrix row count. If there are no more than \code{2.25 * num_feats} nonzero
+features, removal is skipped, matching ArchR's small-matrix fallback. Default NULL.}
+
+\item{filter_top_features}{(integer or NULL) Exact number of the most accessible
+features to remove before selecting \code{num_feats}. When non-NULL, this takes
+precedence over the \code{filter_quantile} and \code{n_total} calculation. Default NULL.}
 
 \item{feature_means}{(numeric or NULL) Optional precomputed row means for
 \code{select_features_top()}. Named values are aligned to \code{rownames(mat)};
@@ -101,9 +107,9 @@ an output dataframe is returned, indicating which features are highly variable, 
 \section{Functions}{
 \itemize{
 \item \code{select_features_top()}: Select features by total accessibility (rowMeans),
-removing the top \code{(1 - filter_quantile)} fraction of universal-open outlier
-features. Best for ATAC data (TileMatrix/PeakMatrix) where raw accessibility is a
-robust proxy for informativeness. Matches ArchR's \code{firstSelection = "top"}.
+optionally removing the most accessible universal-open outlier features first.
+Best for ATAC data (TileMatrix/PeakMatrix) where raw accessibility is a robust
+proxy for informativeness. Matches ArchR's \code{firstSelection = "top"}.
 
 }}
 \examples{

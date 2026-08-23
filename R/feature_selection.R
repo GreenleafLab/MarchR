@@ -389,21 +389,26 @@ select_features_binned_dispersion.default <- function(
 ########################################################################
 
 #' @describeIn feature_selection Select features by total accessibility (rowMeans),
-#'   removing the top \code{(1 - filter_quantile)} fraction of universal-open outlier
-#'   features. Best for ATAC data (TileMatrix/PeakMatrix) where raw accessibility is a
-#'   robust proxy for informativeness. Matches ArchR's \code{firstSelection = "top"}.
+#'   optionally removing the most accessible universal-open outlier features first.
+#'   Best for ATAC data (TileMatrix/PeakMatrix) where raw accessibility is a robust
+#'   proxy for informativeness. Matches ArchR's \code{firstSelection = "top"}.
 #' @param filter_quantile (numeric) Quantile threshold for removing universal-open
 #'   outlier features. Features above this quantile by mean accessibility are excluded
 #'   before selecting the top \code{num_feats}. Default \code{0.995} removes the top
 #'   0.5%%, matching ArchR's \code{filterQuantile}.
 #' @param n_total (numeric or NULL) Feature-set size for the removal count. NULL uses
-#'   the matrix row count. Default NULL.
+#'   the matrix row count. If there are no more than `2.25 * num_feats` nonzero
+#'   features, removal is skipped, matching ArchR's small-matrix fallback. Default NULL.
+#' @param filter_top_features (integer or NULL) Exact number of the most accessible
+#'   features to remove before selecting `num_feats`. When non-NULL, this takes
+#'   precedence over the `filter_quantile` and `n_total` calculation. Default NULL.
 #' @export
 select_features_top <- function(
   mat,
   num_feats = 25000,
   filter_quantile = 0.995,
   n_total = NULL,
+  filter_top_features = NULL,
   feature_means = NULL,
   threads = get_threads(),
   ...
@@ -420,6 +425,7 @@ select_features_top.default <- function(
   num_feats = 25000,
   filter_quantile = 0.995,
   n_total = NULL,
+  filter_top_features = NULL,
   feature_means = NULL,
   threads = get_threads(),
   ...
@@ -427,6 +433,10 @@ select_features_top.default <- function(
   assert_greater_than_zero(num_feats)
   assert_len(num_feats, 1)
   assert_is_wholenumber(threads)
+  if (!is.null(filter_top_features)) {
+    assert_greater_than_zero(filter_top_features)
+    assert_is_wholenumber(filter_top_features)
+  }
   if (rlang::is_missing(mat)) {
     return(create_partial())
   }
@@ -459,9 +469,13 @@ select_features_top.default <- function(
   # Rank features by mean accessibility (descending)
   rank_desc <- rank(-feature_means, ties.method = "first")
 
-  # Remove the top (1 - filter_quantile) fraction of features to exclude
-  # universally open tiles that would dominate TF-IDF normalization
-  n_remove <- if (is.null(n_total)) {
+  # Exclude universally open tiles that would dominate TF-IDF normalization.
+  # An explicit count takes precedence over the legacy quantile calculation.
+  n_remove <- if (sum(feature_means > 0) <= 2.25 * num_feats) {
+    0L
+  } else if (!is.null(filter_top_features)) {
+    as.integer(filter_top_features)
+  } else if (is.null(n_total)) {
     ceiling((1 - filter_quantile) * nrow(mat))
   } else {
     floor((1 - filter_quantile) * n_total)

@@ -637,6 +637,10 @@ test_that("IterativeLSI preset resolves total_features; explicit arg wins", {
                         outlier_quantiles = NULL, drop_zero_cells = FALSE)
   expect_s3_class(res_m$dim_reduction, "IterativeLSI")
   expect_equal(res_m$dim_reduction$fitted_params$total_features, Inf)
+  expect_identical(
+    res_m$dim_reduction$fitted_params$filter_top_features,
+    2500L
+  )
   expect_identical(res_m$dim_reduction$fitted_params$pseudobulk_format, "iterable")
 
   res_a <- IterativeLSI(mat, preset = "archr", total_features = 30,
@@ -645,6 +649,10 @@ test_that("IterativeLSI preset resolves total_features; explicit arg wins", {
                         outlier_quantiles = NULL, drop_zero_cells = FALSE)
   expect_s3_class(res_a$dim_reduction, "IterativeLSI")
   expect_equal(res_a$dim_reduction$fitted_params$total_features, 30)
+  expect_identical(
+    res_a$dim_reduction$fitted_params$filter_top_features,
+    2500L
+  )
   expect_identical(res_a$dim_reduction$fitted_params$pseudobulk_format, "iterable")
 })
 
@@ -717,17 +725,29 @@ test_that("IterativeLSI marchr default records one iteration for n_iterations=1"
   expect_equal(nrow(res$dim_reduction$fitted_params$iter_info), 1L)
 })
 
-test_that("IterativeLSI reuses its global means for initial top selection", {
+test_that("IterativeLSI reuses global means and directly controls top removal", {
   mat <- .lsi_zero_fixture()
   observed_means <- NULL
+  observed_n_total <- NULL
+  observed_filter_top_features <- NULL
   original_select_features_top <- select_features_top
   testthat::local_mocked_bindings(
-    select_features_top = function(mat, ..., feature_means = NULL) {
+    select_features_top = function(
+      mat,
+      ...,
+      feature_means = NULL,
+      n_total = NULL,
+      filter_top_features = NULL
+    ) {
       observed_means <<- feature_means
+      observed_n_total <<- n_total
+      observed_filter_top_features <<- filter_top_features
       original_select_features_top(
         mat,
         ...,
-        feature_means = feature_means
+        feature_means = feature_means,
+        n_total = n_total,
+        filter_top_features = filter_top_features
       )
     },
     .package = "MarchR"
@@ -747,12 +767,17 @@ test_that("IterativeLSI reuses its global means for initial top selection", {
     observed_means,
     marchr_res$dim_reduction$fitted_params$feature_means
   )
+  expect_null(observed_n_total)
+  expect_identical(observed_filter_top_features, 2500L)
 
   observed_means <- NULL
+  observed_n_total <- NULL
+  observed_filter_top_features <- NULL
   archr_res <- IterativeLSI(
     mat,
     preset = "archr",
     total_features = 30L,
+    filter_top_features = 7L,
     n_iterations = 1L,
     n_dimensions = 5L,
     first_selection = "top",
@@ -764,6 +789,12 @@ test_that("IterativeLSI reuses its global means for initial top selection", {
   expect_identical(
     observed_means,
     archr_res$dim_reduction$fitted_params$feature_means
+  )
+  expect_null(observed_n_total)
+  expect_identical(observed_filter_top_features, 7L)
+  expect_identical(
+    archr_res$dim_reduction$fitted_params$filter_top_features,
+    7L
   )
 })
 
@@ -864,11 +895,21 @@ test_that("IterativeLSI subsampling works across three iterations", {
   expect_equal(nrow(res$cell_embeddings), 400)
 })
 
-test_that("IterativeLSI validates sample_cells_pre and seed", {
+test_that("IterativeLSI validates top removal, sample_cells_pre, and seed", {
   counts <- matrix(rpois(20 * 30, lambda = 2), nrow = 20)
   rownames(counts) <- paste0("f", seq_len(20))
   colnames(counts) <- paste0("c", seq_len(30))
   mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  expect_error(
+    IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                 filter_top_features = -1),
+    "greater than zero"
+  )
+  expect_error(
+    IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                 filter_top_features = 1.5),
+    "whole number"
+  )
   expect_error(
     IterativeLSI(mat, n_iterations = 2, n_dimensions = 5, sample_cells_pre = 0),
     "positive"

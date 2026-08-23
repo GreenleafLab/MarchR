@@ -126,6 +126,66 @@ test_that("select_features_top n_total controls the removal count basis", {
   expect_equal(sel_fixed, paste0("f", 11:20))
 })
 
+test_that("select_features_top accepts an exact removal count", {
+  counts <- matrix(rep(seq(1000, 1, by = -1), times = 6), nrow = 1000)
+  rownames(counts) <- paste0("f", seq_len(1000))
+  colnames(counts) <- paste0("c", seq_len(6))
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+
+  exact <- select_features_top(
+    mat,
+    num_feats = 10,
+    filter_quantile = 0.5,
+    n_total = 1000,
+    filter_top_features = 4
+  )
+
+  expect_equal(exact$feature[exact$highly_variable], paste0("f", 5:14))
+  expect_error(
+    select_features_top(mat, filter_top_features = 0),
+    "greater than zero"
+  )
+  expect_error(
+    select_features_top(mat, filter_top_features = 1.5),
+    "whole number"
+  )
+})
+
+test_that("select_features_top skips removal when too few features are nonzero", {
+  counts <- matrix(rep(seq(40, 1, by = -1), times = 6), nrow = 40)
+  rownames(counts) <- paste0("f", seq_len(40))
+  colnames(counts) <- paste0("c", seq_len(6))
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+
+  res <- select_features_top(
+    mat,
+    num_feats = 20,
+    filter_quantile = 0.995,
+    n_total = 500000
+  )
+
+  expect_equal(res$feature[res$highly_variable], paste0("f", 1:20))
+})
+
+test_that("filter reference scales removal before selecting 25000", {
+  counts <- matrix(seq(60000, 1, by = -1), ncol = 1)
+  rownames(counts) <- paste0("f", seq_len(60000))
+  colnames(counts) <- "c1"
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+
+  res <- select_features_top(mat, n_total = 500000)
+  selected <- which(res$highly_variable)
+
+  expect_length(selected, 25000)
+  expect_identical(range(selected), c(2501L, 27500L))
+
+  res_larger <- select_features_top(mat, n_total = 1000000)
+  selected_larger <- which(res_larger$highly_variable)
+
+  expect_length(selected_larger, 25000)
+  expect_identical(range(selected_larger), c(5001L, 30000L))
+})
+
 test_that("select_features_top reuses precomputed means", {
   counts <- matrix(
     rep(seq(1000, 1, by = -1), times = 6),

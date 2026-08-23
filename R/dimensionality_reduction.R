@@ -1094,17 +1094,20 @@ project_test <- function(mat, ...) {
 #'   parity). Sets defaults for `total_features`; explicit args override. Default "marchr".
 #' @param n_iterations (int) The number of LSI iterations to perform.
 #' @param first_selection (character) Feature selection strategy for the first iteration:
-#'   `"top"` (default) selects the top `num_feats` features by total accessibility, removing
-#'   the top 0.5\% universal-open outliers. Recommended for ATAC data (TileMatrix/PeakMatrix).
+#'   `"top"` (default) selects the top `num_feats` features by total accessibility after
+#'   removing `filter_top_features` of the most accessible features. Recommended for
+#'   ATAC data (TileMatrix/PeakMatrix).
 #'   `"var"` uses `feature_selection_method` for iteration 1 as well, which may be preferable
 #'   for RNA data.
+#' @param filter_top_features (integer) The number of the most accessible features
+#'   excluded before the first LSI when `first_selection = "top"`. Default `2500L`.
 #' @param feature_selection_method (function) Method to use for selecting features in iterations 2+.
 #'   In iteration 1, this is only used when `first_selection = "var"`.
 #'   Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
-#' @param total_features (numeric or NULL) Cap on the feature pool used for the iterations 2+
-#'   pseudobulk re-selection, keeping the `total_features` most accessible features by
-#'   `feature_means` before pseudobulking. Default `NULL` resolves from `preset`:
-#'   `Inf` for `"marchr"` and `500000` for `"archr"`.
+#' @param total_features (numeric or NULL) Cap on the feature pool used for iterations 2+
+#'   pseudobulk re-selection. Finite values retain the `total_features` most accessible
+#'   features by `feature_means` before pseudobulking. Default `NULL` resolves from `preset`: `Inf` for `"marchr"`
+#'   and `500000` for `"archr"`.
 #' @param pseudobulk_format (character) Materialization used for the bounded
 #'   inter-iteration pseudobulk. `"iterable"` (default) converts BPCells'
 #'   `pseudobulk_matrix()` result to an `IterableMatrix`; `"dense"` uses the
@@ -1209,12 +1212,12 @@ project_test <- function(mat, ...) {
 #' - For MarchRProject inputs with fragment QC, depth correlation uses
 #'   `log10(nFrags + 1)`, matching ArchR. For direct matrix inputs without a
 #'   supplied `depth`, MarchR instead uses raw matrix column sums.
-#' - `preset = "archr"` reproduces ArchR's \code{addIterativeLSI} first-iteration removal
-#'   basis and the \code{totalFeatures} pseudobulk pool cap by resolving `total_features`
-#'   to `500000` (any explicit `total_features` argument still overrides the preset).
-#' - `preset = "marchr"` retains MarchR's unbounded inter-iteration pseudobulk
-#'   pool (`total_features = Inf`), existing first-iteration removal basis, and
-#'   full-cell LSI fits.
+#' - With `first_selection = "top"`, both presets rank all eligible features. By default,
+#'   `filter_top_features = 2500L` removes the 2,500 most accessible and selects the
+#'   next 25,000, independently of the inter-iteration pseudobulk pool.
+#' - `preset = "archr"` caps the inter-iteration pseudobulk pool at 500,000 features.
+#'   `preset = "marchr"` retains MarchR's unbounded inter-iteration pseudobulk pool
+#'   (`total_features = Inf`) and full-cell LSI fits.
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
 #' `BPCells::cluster_cells_graph()` `select_features_top()` `select_features_variance()`
@@ -1261,6 +1264,7 @@ IterativeLSI <- function(
   preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
+  filter_top_features = 2500L,
   feature_selection_method = select_features_variance,
   total_features = NULL,
   pseudobulk_format = c("iterable", "dense"),
@@ -1296,6 +1300,7 @@ IterativeLSI.default <- function(
   preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
+  filter_top_features = 2500L,
   feature_selection_method = select_features_variance,
   total_features = NULL,
   pseudobulk_format = c("iterable", "dense"),
@@ -1327,6 +1332,8 @@ IterativeLSI.default <- function(
   assert_is_wholenumber(threads)
   assert_for(verbose, "logical")
   assert_for(scale_dims, "logical")
+  assert_greater_than_zero(filter_top_features)
+  assert_is_wholenumber(filter_top_features)
   first_selection <- match.arg(first_selection)
   preset <- match.arg(preset)
   pseudobulk_format <- match.arg(pseudobulk_format)
@@ -1368,6 +1375,7 @@ IterativeLSI.default <- function(
     feature_selection_method = feature_selection_method,
     binarize = binarize,
     total_features = total_features,
+    filter_top_features = filter_top_features,
     pseudobulk_format = pseudobulk_format,
     feature_means = matrix_stats(
       x,
@@ -1418,13 +1426,7 @@ IterativeLSI.default <- function(
       var_feature_table <- select_features_top(
         x,
         feature_means = fitted_params$feature_means,
-        # Only the ArchR preset uses total_features as its iteration-one
-        # removal-count basis. MarchR retains its full feature-count basis.
-        n_total = if (preset == "archr" && is.finite(total_features)) {
-          total_features
-        } else {
-          NULL
-        },
+        filter_top_features = filter_top_features,
         threads = threads
       )
     } else if (i == 1) {
@@ -1717,6 +1719,7 @@ IterativeLSI.MarchRProject <- function(
   preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
+  filter_top_features = 2500L,
   feature_selection_method = select_features_variance,
   total_features = NULL,
   pseudobulk_format = c("iterable", "dense"),
@@ -1782,6 +1785,7 @@ IterativeLSI.MarchRProject <- function(
     preset = preset,
     n_iterations = n_iterations,
     first_selection = first_selection,
+    filter_top_features = filter_top_features,
     feature_selection_method = feature_selection_method,
     total_features = total_features,
     pseudobulk_format = pseudobulk_format,
