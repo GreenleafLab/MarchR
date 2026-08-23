@@ -59,6 +59,10 @@
 #' @seealso `normalize_tfidf()` `normalize_log()`
 #' @name feature_selection
 #' @aliases select_features_variance select_features_dispersion select_features_mean select_features_binned_dispersion select_features_top
+#' @param feature_means (numeric or NULL) Optional precomputed row means for
+#'   `select_features_top()`. Named values are aligned to `rownames(mat)`;
+#'   unnamed values must already be in matrix-row order. When `NULL` (default),
+#'   the means are computed from `mat`.
 NULL
 
 #' @export
@@ -385,21 +389,27 @@ select_features_binned_dispersion.default <- function(
 ########################################################################
 
 #' @describeIn feature_selection Select features by total accessibility (rowMeans),
-#'   removing the top \code{(1 - filter_quantile)} fraction of universal-open outlier
-#'   features. Best for ATAC data (TileMatrix/PeakMatrix) where raw accessibility is a
-#'   robust proxy for informativeness. Matches ArchR's \code{firstSelection = "top"}.
+#'   optionally removing the most accessible universal-open outlier features first.
+#'   Best for ATAC data (TileMatrix/PeakMatrix) where raw accessibility is a robust
+#'   proxy for informativeness. Matches ArchR's \code{firstSelection = "top"}.
 #' @param filter_quantile (numeric) Quantile threshold for removing universal-open
 #'   outlier features. Features above this quantile by mean accessibility are excluded
 #'   before selecting the top \code{num_feats}. Default \code{0.995} removes the top
 #'   0.5%%, matching ArchR's \code{filterQuantile}.
 #' @param n_total (numeric or NULL) Feature-set size for the removal count. NULL uses
-#'   the matrix row count. Default NULL.
+#'   the matrix row count. If there are no more than `2.25 * num_feats` nonzero
+#'   features, removal is skipped, matching ArchR's small-matrix fallback. Default NULL.
+#' @param filter_top_features (integer or NULL) Exact number of the most accessible
+#'   features to remove before selecting `num_feats`. When non-NULL, this takes
+#'   precedence over the `filter_quantile` and `n_total` calculation. Default NULL.
 #' @export
 select_features_top <- function(
   mat,
   num_feats = 25000,
   filter_quantile = 0.995,
   n_total = NULL,
+  filter_top_features = NULL,
+  feature_means = NULL,
   threads = get_threads(),
   ...
 ) {
@@ -415,12 +425,18 @@ select_features_top.default <- function(
   num_feats = 25000,
   filter_quantile = 0.995,
   n_total = NULL,
+  filter_top_features = NULL,
+  feature_means = NULL,
   threads = get_threads(),
   ...
 ) {
   assert_greater_than_zero(num_feats)
   assert_len(num_feats, 1)
   assert_is_wholenumber(threads)
+  if (!is.null(filter_top_features)) {
+    assert_greater_than_zero(filter_top_features)
+    assert_is_wholenumber(filter_top_features)
+  }
   if (rlang::is_missing(mat)) {
     return(create_partial())
   }
@@ -432,16 +448,34 @@ select_features_top.default <- function(
   }
   num_feats <- min(max(num_feats, 0), nrow(mat))
 
-  feature_means <- matrix_stats(
-    mat, row_stats = "mean", threads = threads
-  )$row_stats["mean", ]
+  if (is.null(feature_means)) {
+    feature_means <- matrix_stats(
+      mat, row_stats = "mean", threads = threads
+    )$row_stats["mean", ]
+  } else {
+    assert_is_numeric(feature_means)
+    assert_len(feature_means, nrow(mat))
+    if (!is.null(names(feature_means)) && !is.null(rownames(mat)) &&
+          !identical(names(feature_means), rownames(mat))) {
+      if (!all(rownames(mat) %in% names(feature_means))) {
+        rlang::abort(
+          "Named `feature_means` must contain every feature in `rownames(mat)`."
+        )
+      }
+      feature_means <- feature_means[rownames(mat)]
+    }
+  }
 
   # Rank features by mean accessibility (descending)
   rank_desc <- rank(-feature_means, ties.method = "first")
 
-  # Remove the top (1 - filter_quantile) fraction of features to exclude
-  # universally open tiles that would dominate TF-IDF normalization
-  n_remove <- if (is.null(n_total)) {
+  # Exclude universally open tiles that would dominate TF-IDF normalization.
+  # An explicit count takes precedence over the legacy quantile calculation.
+  n_remove <- if (sum(feature_means > 0) <= 2.25 * num_feats) {
+    0L
+  } else if (!is.null(filter_top_features)) {
+    as.integer(filter_top_features)
+  } else if (is.null(n_total)) {
     ceiling((1 - filter_quantile) * nrow(mat))
   } else {
     floor((1 - filter_quantile) * n_total)

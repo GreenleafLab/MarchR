@@ -636,6 +636,14 @@ extract_metadata_column <- function(x, column) {
   )
 }
 
+.materialize_lsi_pseudobulk <- function(x, groups, format, threads) {
+  result <- pseudobulk_matrix(x, groups, threads = threads)
+  if (format == "iterable") {
+    result <- methods::as(result, "IterableMatrix")
+  }
+  result
+}
+
 # Draw a reproducible subsample of cell names for pre-iteration LSI.
 .draw_lsi_subsample <- function(cell_names, n, sample_group = NULL, seed) {
   if (!is.finite(n) || n >= length(cell_names)) {
@@ -863,7 +871,12 @@ LSI.default <- function(
     log_progress("Calculating SVD")
   }
   svd_attr <- svds(mat, k = n_dimensions, threads = threads)
-  pca_res <- svd_attr$v %*% diag(svd_attr$d)
+  singular_values <- svd_attr$d
+  pca_res <- svd_attr$v
+  svd_attr$v <- NULL
+  for (j in seq_along(singular_values)) {
+    pca_res[, j] <- pca_res[, j] * singular_values[j]
+  }
   rownames(pca_res) <- colnames(mat)
 
   # Filter out PCs that are highly correlated with sequencing depth
@@ -904,15 +917,19 @@ LSI.default <- function(
     outlier_proj <- project.LSI(dim_reduction, original_x[, outlier_cells],
                                 threads = threads,
                                 drop_zero_cells = drop_zero_cells)
-    pca_res <- rbind(pca_res, outlier_proj)
-    # Restore original cell order
     all_cells <- colnames(original_x)
-    cell_order <- match(all_cells, rownames(pca_res))
     assertthat::assert_that(
-      !anyNA(cell_order),
+      !anyNA(match(all_cells, c(rownames(pca_res), rownames(outlier_proj)))),
       msg = "Outlier re-projection lost cells - all original cells must be present"
     )
-    pca_res <- pca_res[cell_order, , drop = FALSE]
+    ordered_res <- matrix(
+      NA_real_,
+      nrow = length(all_cells), ncol = ncol(pca_res),
+      dimnames = list(all_cells, colnames(pca_res))
+    )
+    ordered_res[rownames(pca_res), ] <- pca_res
+    ordered_res[rownames(outlier_proj), ] <- outlier_proj
+    pca_res <- ordered_res
   }
 
   return(list(
@@ -1077,17 +1094,26 @@ project_test <- function(mat, ...) {
 #'   parity). Sets defaults for `total_features`; explicit args override. Default "marchr".
 #' @param n_iterations (int) The number of LSI iterations to perform.
 #' @param first_selection (character) Feature selection strategy for the first iteration:
-#'   `"top"` (default) selects the top `num_feats` features by total accessibility, removing
-#'   the top 0.5\% universal-open outliers. Recommended for ATAC data (TileMatrix/PeakMatrix).
+#'   `"top"` (default) selects the top `num_feats` features by total accessibility after
+#'   removing `filter_top_features` of the most accessible features. Recommended for
+#'   ATAC data (TileMatrix/PeakMatrix).
 #'   `"var"` uses `feature_selection_method` for iteration 1 as well, which may be preferable
 #'   for RNA data.
+#' @param filter_top_features (integer) The number of the most accessible features
+#'   excluded before the first LSI when `first_selection = "top"`. Default `2500L`.
 #' @param feature_selection_method (function) Method to use for selecting features in iterations 2+.
 #'   In iteration 1, this is only used when `first_selection = "var"`.
 #'   Current builtin options are `select_features_variance`, `select_features_dispersion`, `select_features_mean`, `select_features_binned_dispersion`
-#' @param total_features (numeric or NULL) Cap on the feature pool used for the iterations 2+
-#'   pseudobulk re-selection, keeping the `total_features` most accessible features by
-#'   `feature_means` before pseudobulking. Default `NULL` resolves from `preset` (`Inf` for
-#'   "marchr", uses every feature; `500000` for "archr").
+#' @param total_features (numeric or NULL) Cap on the feature pool used for iterations 2+
+#'   pseudobulk re-selection. Finite values retain the `total_features` most accessible
+#'   features by `feature_means` before pseudobulking. Default `NULL` resolves from `preset`: `Inf` for `"marchr"`
+#'   and `500000` for `"archr"`.
+#' @param pseudobulk_format (character) Materialization used for the bounded
+#'   inter-iteration pseudobulk. `"iterable"` (default) converts BPCells'
+#'   `pseudobulk_matrix()` result to an `IterableMatrix`; `"dense"` uses the
+#'   dense result directly before normalization and variance selection. This
+#'   is primarily an implementation/benchmark switch; both formats are
+#'   expected to select the same features.
 #' @param binarize (logical) If `TRUE` (the default), binarize the input
 #'   accessibility matrix before running each LSI iteration.
 #' @param scale_dims (logical) Whether to apply row-wise z-score scaling to
@@ -1186,9 +1212,12 @@ project_test <- function(mat, ...) {
 #' - For MarchRProject inputs with fragment QC, depth correlation uses
 #'   `log10(nFrags + 1)`, matching ArchR. For direct matrix inputs without a
 #'   supplied `depth`, MarchR instead uses raw matrix column sums.
-#' - `preset = "archr"` reproduces ArchR's \code{addIterativeLSI} first-iteration removal
-#'   basis and the \code{totalFeatures} pseudobulk pool cap by resolving `total_features`
-#'   to `500000` (any explicit `total_features` argument still overrides the preset).
+#' - With `first_selection = "top"`, both presets rank all eligible features. By default,
+#'   `filter_top_features = 2500L` removes the 2,500 most accessible and selects the
+#'   next 25,000, independently of the inter-iteration pseudobulk pool.
+#' - `preset = "archr"` caps the inter-iteration pseudobulk pool at 500,000 features.
+#'   `preset = "marchr"` retains MarchR's unbounded inter-iteration pseudobulk pool
+#'   (`total_features = Inf`) and full-cell LSI fits.
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
 #' `BPCells::cluster_cells_graph()` `select_features_top()` `select_features_variance()`
@@ -1228,226 +1257,6 @@ project_test <- function(mat, ...) {
 #' @name IterativeLSI
 NULL
 
-#' Fused pseudobulk + variance feature selection for IterativeLSI
-#'
-#' Reproduces the output of
-#' `select_features_variance(pseudobulk_matrix(x, clustering_res), normalize_method = normalize_log(scale_factor))`
-#' without ever holding the full `(features x clusters)` pseudobulk as one dense matrix.
-#' Per-cluster sequencing depth is computed from a single direct pass over `x`, then the
-#' pseudobulk is built and log-normalized one row block at a time so only one block is
-#' dense in memory at once; each block's per-feature variance is folded into the running
-#' score vector before the block is discarded.
-#' @param x (IterableMatrix) Counts matrix with dimensions `(features x cells)`.
-#' @param clustering_res (factor/character) Cluster assignment per cell, length `ncol(x)`.
-#' @param num_feats (numeric) Number of features to mark as highly_variable. Default `25000L`.
-#' @param scale_factor (numeric) Scale factor applied during log-normalization. Default `1e4`.
-#' @param threads (integer) Number of threads to use for the direct-pass matrix stats.
-#' @param block_size (integer) Number of feature rows processed per block. Default `2e5`.
-#' @return Tibble with columns `feature`, `score`, `highly_variable`, matching
-#'   `select_features_variance()`'s output shape.
-#' @keywords internal
-#' @noRd
-.fused_pseudobulk_var_features <- function(
-  x,
-  clustering_res,
-  num_feats = 25000L,
-  scale_factor = 1e4,
-  threads = get_threads(),
-  block_size = 2e5
-) {
-  cell_groups <- droplevels(as.factor(clustering_res))
-  n_clusters <- nlevels(cell_groups)
-  n_feats <- nrow(x)
-  if (num_feats < 1 && num_feats > 0) {
-    num_feats <- floor(n_feats * num_feats)
-  }
-  num_feats <- min(max(num_feats, 0), n_feats)
-
-  membership <- Matrix::sparseMatrix(
-    i = seq_along(cell_groups),
-    j = as.integer(cell_groups),
-    x = 1,
-    dims = c(ncol(x), n_clusters)
-  )
-
-  # Per-cluster sequencing depth from one direct pass over x: this is the sum of
-  # per-cell total counts within each cluster, equal to what normalize_log would
-  # compute from the full pseudobulk's column means, without building it.
-  cell_depth <- matrix_stats(x, col_stats = "mean", threads = threads)$col_stats["mean", ] *
-    n_feats
-  cluster_depth <- as.numeric(tapply(cell_depth, cell_groups, sum))
-
-  score <- numeric(n_feats)
-  block_starts <- seq(1, n_feats, by = block_size)
-  for (block_start in block_starts) {
-    block_end <- min(block_start + block_size - 1, n_feats)
-    idx <- block_start:block_end
-    pseudobulk_block <- as.matrix(x[idx, ] %*% membership)
-    normalized_block <- log1p(sweep(pseudobulk_block, 2, cluster_depth, "/") * scale_factor)
-    block_means <- rowMeans(normalized_block)
-    score[idx] <- rowSums((normalized_block - block_means)^2) / (n_clusters - 1)
-  }
-
-  features_df <- tibble::tibble(
-    feature = rownames(x),
-    score = score
-  ) %>%
-    dplyr::mutate(
-      highly_variable = dplyr::row_number(dplyr::desc(score)) <= num_feats
-    )
-  return(features_df)
-}
-
-#' Persist a streamed IterativeLSI pseudobulk matrix
-#'
-#' Uses BPCells' native pseudobulk kernel on chunks aligned with the input storage
-#' order. Column-major inputs are split by cluster and row-major inputs by feature
-#' rows, so each source storage unit is consumed once while the dense working
-#' result remains bounded. Persisted chunks are combined lazily for downstream
-#' feature selection.
-#' @param x (`IterableMatrix`) Counts matrix with dimensions `(features x cells)`.
-#' @param groups Cluster assignment per cell.
-#' @param feature_indices Optional rows of `x` to include.
-#' @param integer_sums Whether sums are provably safe to store as `uint32_t`.
-#' @param temp_parent Parent directory for temporary BPCells storage.
-#' @param threads Number of threads for the native pseudobulk kernel.
-#' @param row_block_size Maximum feature rows per row-major chunk.
-#' @return A list containing the disk-backed chunked `matrix` and its owning
-#'   `path` vector.
-#' @keywords internal
-#' @noRd
-.write_streamed_pseudobulk <- function(
-  x,
-  groups,
-  feature_indices = NULL,
-  integer_sums = FALSE,
-  temp_parent = tempdir(),
-  threads = get_threads(),
-  row_block_size = 2e5
-) {
-  if (!methods::is(x, "IterableMatrix")) {
-    rlang::abort("`x` must be a BPCells IterableMatrix.")
-  }
-  if (length(groups) != ncol(x)) {
-    rlang::abort("`groups` must have one cluster assignment per column of `x`.")
-  }
-  if (anyNA(groups)) {
-    rlang::abort("`groups` cannot contain missing cluster assignments.")
-  }
-  if (!is.logical(integer_sums) || length(integer_sums) != 1L || is.na(integer_sums)) {
-    rlang::abort("`integer_sums` must be TRUE or FALSE.")
-  }
-  if (!is.character(temp_parent) || length(temp_parent) != 1L || is.na(temp_parent) ||
-    !dir.exists(temp_parent)) {
-    rlang::abort("`temp_parent` must be an existing directory.")
-  }
-  if (!is.numeric(threads) || length(threads) != 1L || is.na(threads) ||
-    threads < 0 || threads != floor(threads)) {
-    rlang::abort("`threads` must be a non-negative whole number.")
-  }
-  if (!is.numeric(row_block_size) || length(row_block_size) != 1L ||
-    is.na(row_block_size) || !is.finite(row_block_size) ||
-    row_block_size < 1 || row_block_size != floor(row_block_size)) {
-    rlang::abort("`row_block_size` must be a positive whole number.")
-  }
-
-  groups <- droplevels(as.factor(groups))
-  if (nlevels(groups) == 0L) {
-    rlang::abort("`groups` must contain at least one cluster.")
-  }
-  if (integer_sums && ncol(x) > 2^32 - 1) {
-    rlang::abort("Binarized pseudobulk sums exceed BPCells' uint32 range.")
-  }
-
-  if (!is.null(feature_indices)) {
-    if (!is.numeric(feature_indices) || anyNA(feature_indices) ||
-      any(feature_indices < 1) || any(feature_indices > nrow(x)) ||
-      any(feature_indices != floor(feature_indices)) || anyDuplicated(feature_indices)) {
-      rlang::abort("`feature_indices` must contain unique valid row indices of `x`.")
-    }
-    x <- x[as.integer(feature_indices), ]
-  }
-
-  product_type <- if (integer_sums) "uint32_t" else "double"
-  group_ids <- as.integer(groups)
-  pseudobulk_dirs <- character()
-  write_succeeded <- FALSE
-  on.exit({
-    if (!write_succeeded) {
-      unlink(pseudobulk_dirs, recursive = TRUE, expand = FALSE)
-    }
-  }, add = TRUE)
-
-  persist_chunk <- function(chunk, label) {
-    chunk_dir <- tempfile(
-      sprintf("marchr-iterative-lsi-pseudobulk-%s-", label),
-      tmpdir = temp_parent
-    )
-    # Register ownership before writing so a partial directory is removed if the
-    # writer or a later chunk fails.
-    pseudobulk_dirs <<- c(pseudobulk_dirs, chunk_dir)
-    chunk <- methods::as(chunk, "IterableMatrix")
-    chunk <- convert_matrix_type(chunk, product_type)
-    persisted <- write_matrix_dir(
-      chunk,
-      chunk_dir,
-      compress = integer_sums
-    )
-    if (!identical(matrix_type(persisted), product_type)) {
-      rlang::abort("Persisted pseudobulk chunk has an unexpected numeric storage type.")
-    }
-    persisted
-  }
-
-  if (storage_order(x) == "col") {
-    chunks <- lapply(seq_len(nlevels(groups)), function(group_index) {
-      cell_indices <- which(group_ids == group_index)
-      group_name <- levels(groups)[group_index]
-      chunk <- pseudobulk_matrix(
-        x[, cell_indices],
-        factor(rep.int(group_name, length(cell_indices)), levels = group_name),
-        method = "sum",
-        threads = as.integer(threads)
-      )
-      dimnames(chunk) <- list(rownames(x), group_name)
-      persist_chunk(chunk, sprintf("cluster-%d", group_index))
-    })
-    pseudobulk <- Reduce(cbind, chunks)
-  } else {
-    block_starts <- seq.int(1L, nrow(x), by = as.integer(row_block_size))
-    chunks <- lapply(seq_along(block_starts), function(block_index) {
-      block_start <- block_starts[block_index]
-      block_end <- min(block_start + row_block_size - 1, nrow(x))
-      feature_indices <- seq.int(block_start, block_end)
-      chunk <- pseudobulk_matrix(
-        x[feature_indices, ],
-        groups,
-        method = "sum",
-        threads = as.integer(threads)
-      )
-      dimnames(chunk) <- list(rownames(x)[feature_indices], levels(groups))
-      persist_chunk(chunk, sprintf("rows-%d", block_index))
-    })
-    pseudobulk <- Reduce(rbind, chunks)
-  }
-
-  if (!methods::is(pseudobulk, "IterableMatrix")) {
-    rlang::abort("Streamed pseudobulk did not produce an IterableMatrix.")
-  }
-  if (!identical(dim(pseudobulk), c(nrow(x), nlevels(groups)))) {
-    rlang::abort("Streamed pseudobulk produced unexpected dimensions.")
-  }
-  if (!identical(matrix_type(pseudobulk), product_type)) {
-    rlang::abort("Persisted pseudobulk has an unexpected numeric storage type.")
-  }
-  if (!identical(dimnames(pseudobulk), list(rownames(x), levels(groups)))) {
-    rlang::abort("Streamed pseudobulk did not preserve feature and cluster names.")
-  }
-  write_succeeded <- TRUE
-
-  list(matrix = pseudobulk, path = pseudobulk_dirs)
-}
-
 #' @export
 #' @noRd
 IterativeLSI <- function(
@@ -1455,8 +1264,10 @@ IterativeLSI <- function(
   preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
+  filter_top_features = 2500L,
   feature_selection_method = select_features_variance,
   total_features = NULL,
+  pseudobulk_format = c("iterable", "dense"),
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1489,8 +1300,10 @@ IterativeLSI.default <- function(
   preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
+  filter_top_features = 2500L,
   feature_selection_method = select_features_variance,
   total_features = NULL,
+  pseudobulk_format = c("iterable", "dense"),
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -1519,8 +1332,11 @@ IterativeLSI.default <- function(
   assert_is_wholenumber(threads)
   assert_for(verbose, "logical")
   assert_for(scale_dims, "logical")
+  assert_greater_than_zero(filter_top_features)
+  assert_is_wholenumber(filter_top_features)
   first_selection <- match.arg(first_selection)
   preset <- match.arg(preset)
+  pseudobulk_format <- match.arg(pseudobulk_format)
   resolved <- .resolve_lsi_preset(preset)
   if (is.null(total_features)) total_features <- resolved$total_features
   if (is.null(sample_cells_pre)) sample_cells_pre <- resolved$sample_cells_pre
@@ -1538,40 +1354,6 @@ IterativeLSI.default <- function(
     ))
   }
   assert_greater_than_zero(total_features)
-
-  pseudobulk_mode_option <- getOption("marchr.iterative_lsi_pseudobulk", NULL)
-  legacy_fused_option <- isTRUE(getOption("marchr.fused_pseudobulk", FALSE))
-  if (is.null(pseudobulk_mode_option)) {
-    pseudobulk_mode <- if (
-      legacy_fused_option && identical(feature_selection_method, select_features_variance)
-    ) {
-      "row_fused"
-    } else {
-      "dense"
-    }
-  } else {
-    if (!is.character(pseudobulk_mode_option) || length(pseudobulk_mode_option) != 1L) {
-      rlang::abort("Option `marchr.iterative_lsi_pseudobulk` must be a single string.")
-    }
-    pseudobulk_mode <- match.arg(
-      pseudobulk_mode_option,
-      c("streamed", "dense", "row_fused")
-    )
-    if (
-      pseudobulk_mode == "row_fused" &&
-        !identical(feature_selection_method, select_features_variance)
-    ) {
-      rlang::abort(
-        "The `row_fused` pseudobulk mode only supports `select_features_variance`."
-      )
-    }
-  }
-  pseudobulk_temp_dirs <- character()
-  on.exit({
-    if (length(pseudobulk_temp_dirs) > 0L) {
-      unlink(unique(pseudobulk_temp_dirs), recursive = TRUE, expand = FALSE)
-    }
-  }, add = TRUE)
 
   # Binarize for both LSI and feature selection
   if (binarize) {
@@ -1592,6 +1374,9 @@ IterativeLSI.default <- function(
     cluster_method = cluster_method,
     feature_selection_method = feature_selection_method,
     binarize = binarize,
+    total_features = total_features,
+    filter_top_features = filter_top_features,
+    pseudobulk_format = pseudobulk_format,
     feature_means = matrix_stats(
       x,
       row_stats = "mean",
@@ -1640,17 +1425,12 @@ IterativeLSI.default <- function(
     if (i == 1 && first_selection == "top") {
       var_feature_table <- select_features_top(
         x,
-        n_total = if (is.finite(total_features)) total_features else NULL
+        feature_means = fitted_params$feature_means,
+        filter_top_features = filter_top_features,
+        threads = threads
       )
     } else if (i == 1) {
       var_feature_table <- feature_selection_method(x)
-    } else if (pseudobulk_mode == "row_fused") {
-      fused_input <- if (cap_pool) iter_x[feature_pool, ] else iter_x
-      var_feature_table <- .fused_pseudobulk_var_features(
-        fused_input, clustering_res,
-        scale_factor = scale_factor,
-        threads = threads
-      )
     } else {
       # Subsequent iterations: log-normalize pseudo-bulk before feature selection
       var_feature_table <- feature_selection_method(
@@ -1659,18 +1439,6 @@ IterativeLSI.default <- function(
           scale_factor = scale_factor
         )
       )
-    }
-    if (i > 1L && pseudobulk_mode == "streamed") {
-      previous_pseudobulk_dir <- pseudobulk_dir
-      pseudobulk_res <- NULL
-      pseudobulk_info <- NULL
-      unlink(previous_pseudobulk_dir, recursive = TRUE, expand = FALSE)
-      if (!any(dir.exists(previous_pseudobulk_dir))) {
-        pseudobulk_temp_dirs <- setdiff(
-          pseudobulk_temp_dirs,
-          previous_pseudobulk_dir
-        )
-      }
     }
     variable_features <- var_feature_table %>%
       dplyr::filter(highly_variable) %>%
@@ -1716,6 +1484,7 @@ IterativeLSI.default <- function(
     )
     lsi_dimred <- lsi_res_obj$dim_reduction
     lsi_embeddings <- lsi_res_obj$cell_embeddings
+    lsi_res_obj <- NULL
     # Record the iteration feature state
     iteration_features <- lsi_dimred$feature_names
     iteration_means <- lsi_dimred$fitted_params$feature_means
@@ -1744,6 +1513,9 @@ IterativeLSI.default <- function(
     }
     # Scale dimensions before clustering to equalize PC contributions
     cluster_input <- if (scale_dims) .scale_dims(lsi_embeddings) else lsi_embeddings
+    if (scale_dims) {
+      lsi_embeddings <- NULL
+    }
     clustering_res <- cluster_input %>%
       partial_apply(
         cluster_method,
@@ -1753,32 +1525,19 @@ IterativeLSI.default <- function(
     clustering_res <- .merge_clusters(
       cluster_input, clustering_res, max_clusters, verbose = verbose
     )
+    cluster_input <- NULL
     fitted_params$iter_info$clusters[[i]] <- clustering_res
     # Pseudobulk and pass onto the next iteration.
-    if (pseudobulk_mode == "streamed") {
-      if (verbose) {
-        log_progress("Streaming pseudobulk matrix to temporary storage")
-      }
-      pseudobulk_info <- .write_streamed_pseudobulk(
-        iter_x,
-        clustering_res,
-        feature_indices = if (cap_pool) feature_pool else NULL,
-        integer_sums = binarize,
-        temp_parent = getOption("marchr.iterative_lsi_tempdir", tempdir()),
-        threads = threads
-      )
-      pseudobulk_temp_dirs <- c(pseudobulk_temp_dirs, pseudobulk_info$path)
-      pseudobulk_res <- pseudobulk_info$matrix
-      pseudobulk_dir <- pseudobulk_info$path
-    } else if (pseudobulk_mode == "dense") {
-      if (verbose) {
-        log_progress("Pseudobulking matrix")
-      }
-      pseudobulk_input <- if (cap_pool) iter_x[feature_pool, ] else iter_x
-      pseudobulk_res <- pseudobulk_matrix(pseudobulk_input, clustering_res, threads = threads) %>%
-        as("IterableMatrix")
-      rownames(pseudobulk_res)
+    if (verbose) {
+      log_progress("Pseudobulking matrix")
     }
+    pseudobulk_input <- if (cap_pool) iter_x[feature_pool, ] else iter_x
+    pseudobulk_res <- .materialize_lsi_pseudobulk(
+      pseudobulk_input,
+      clustering_res,
+      format = pseudobulk_format,
+      threads = threads
+    )
   }
   if (verbose) {
     log_progress("Finished running Iterative LSI")
@@ -1960,8 +1719,10 @@ IterativeLSI.MarchRProject <- function(
   preset = c("marchr", "archr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
+  filter_top_features = 2500L,
   feature_selection_method = select_features_variance,
   total_features = NULL,
+  pseudobulk_format = c("iterable", "dense"),
   scale_factor = 1e4,
   lsi_method = 2,
   binarize = TRUE,
@@ -2024,8 +1785,10 @@ IterativeLSI.MarchRProject <- function(
     preset = preset,
     n_iterations = n_iterations,
     first_selection = first_selection,
+    filter_top_features = filter_top_features,
     feature_selection_method = feature_selection_method,
     total_features = total_features,
+    pseudobulk_format = pseudobulk_format,
     scale_factor = scale_factor,
     lsi_method = lsi_method,
     binarize = binarize,
