@@ -663,3 +663,18 @@ test_that("add_gene_integration_matrix rejects unmapped transfer_params under ma
     "transfer_params"
   )
 })
+
+test_that(".anchor_weights caps connections per query cell at k_weight", {
+  set.seed(5)
+  n_query <- 40L
+  weight_emb <- matrix(rnorm(n_query * 4), nrow = n_query,
+                       dimnames = list(paste0("q", seq_len(n_query)), NULL))
+  # Twelve anchors spread over four anchor cells, so each neighbour backs three anchors.
+  # Fanning out uncapped would give k * 3 connections per query cell.
+  anchors <- data.frame(cell1 = 1:12, cell2 = rep(1:4, each = 3), score = 1)
+
+  w <- .anchor_weights(anchors, weight_emb, k_weight = 4L)
+
+  expect_lte(max(Matrix::colSums(w > 0)), 4L)
+  expect_equal(as.numeric(Matrix::colSums(w)), rep(1, n_query), tolerance = 1e-8)
+})

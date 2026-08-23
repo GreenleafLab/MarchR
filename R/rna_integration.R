@@ -36,6 +36,9 @@
 #'   depth above this value. Default 0.75.
 #' @param scale_dims (logical; optional) Whether to z-score embedding dimensions.
 #' @param n_genes (integer) Variable features for anchor finding. Default 2000.
+#' @param knn_method (function) KNN backend for anchor finding and weighting. Default
+#'   \code{knn_hnsw}. Pass \code{knn_annoy(n_trees = 50)} to match Seurat's backend.
+#'   Applies to \code{method = "marchr"} only.
 #' @param use_imputation (logical) Smooth gene scores via MAGIC before
 #'   integration. Default TRUE.
 #' @param transfer_params (list) Extra arguments forwarded to label transfer.
@@ -100,6 +103,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   corr_cutoff           = 0.75,
   scale_dims            = NULL,
   n_genes               = 2000L,
+  knn_method            = knn_hnsw,
   use_imputation        = TRUE,
   transfer_params       = list(),
   add_matrix_to_project = TRUE,
@@ -228,6 +232,7 @@ add_gene_integration_matrix.MarchRProject <- function(
       group_rna        = group_rna,
       weight_emb       = weight_emb,
       n_genes          = n_genes,
+      knn_method       = knn_method,
       use_imputation   = use_imputation,
       transfer_params  = transfer_params,
       build_matrix     = add_matrix_to_project,
@@ -415,15 +420,18 @@ add_gene_integration_matrix.MarchRProject <- function(
 }
 
 .scale_for_cca_bpcells <- function(mat, scale_factor = 1e4, scale_max = 10,
-                                   library_normalize = TRUE, threads = get_threads()) {
+                                   normalization = c("library", "log1p", "none"),
+                                   threads = get_threads()) {
+  normalization <- match.arg(normalization)
   if (!is(mat, "IterableMatrix") && canCoerce(mat, "IterableMatrix")) {
     mat <- as(mat, "IterableMatrix")
   }
-  mat <- if (isTRUE(library_normalize)) {
-    normalize_log(mat, scale_factor = scale_factor, threads = threads)
-  } else {
-    log1p(mat)
-  }
+  mat <- switch(
+    normalization,
+    library = normalize_log(mat, scale_factor = scale_factor, threads = threads),
+    log1p   = log1p(mat),
+    none    = mat
+  )
   mat <- .row_standardize_bpcells(mat, threads = threads)
   .clamp_bpcells(mat, upper = scale_max)
 }
@@ -468,8 +476,8 @@ add_gene_integration_matrix.MarchRProject <- function(
 # The reference-by-query cross-product is never formed. Centering leaves both matrices
 # dense, so a matrix-free operator beats handing BPCells the lazy product by ~70x.
 .cca_bpcells <- function(reference, query, n_dims, scale_factor = 1e4, scale_max = 10,
-                         library_normalize_reference = TRUE,
-                         library_normalize_query = TRUE,
+                         normalization_reference = "library",
+                         normalization_query = "library",
                          l2_norm = TRUE, threads = get_threads()) {
   if (!identical(rownames(reference), rownames(query))) {
     rlang::abort(
@@ -485,14 +493,14 @@ add_gene_integration_matrix.MarchRProject <- function(
   ref_scaled <- .standardize_cols_bpcells(
     .scale_for_cca_bpcells(reference, scale_factor = scale_factor,
                            scale_max = scale_max,
-                           library_normalize = library_normalize_reference,
+                           normalization = normalization_reference,
                            threads = threads),
     threads = threads
   )
   query_scaled <- .standardize_cols_bpcells(
     .scale_for_cca_bpcells(query, scale_factor = scale_factor,
                            scale_max = scale_max,
-                           library_normalize = library_normalize_query,
+                           normalization = normalization_query,
                            threads = threads),
     threads = threads
   )
@@ -624,21 +632,25 @@ add_gene_integration_matrix.MarchRProject <- function(
 
 .find_transfer_anchors_marchr <- function(ref_mat, query_mat, features,
                                           n_dims = 30L, k_anchor = 5L, k_score = 30L,
+                                          normalization_reference = "library",
                                           knn_method = knn_hnsw,
                                           threads = get_threads()) {
   cca <- .cca_bpcells(ref_mat[features, ], query_mat[features, ],
                       n_dims = n_dims,
-                      library_normalize_query = FALSE,
+                      normalization_reference = normalization_reference,
+                      normalization_query = "log1p",
                       threads = threads)
   a <- cca$reference
   b <- cca$query
 
   k <- min(max(as.integer(k_anchor), as.integer(k_score)), nrow(a), nrow(b))
+  knn_k <- partial_apply(knn_method, k = k, .overwrite = TRUE,
+                         .missing_args_error = FALSE)
   suppressMessages({
-    nn_aa <- knn_method(a, k = k)$idx
-    nn_bb <- knn_method(b, k = k)$idx
-    nn_ab <- knn_method(b, query = a, k = k)$idx
-    nn_ba <- knn_method(a, query = b, k = k)$idx
+    nn_aa <- knn_k(a)$idx
+    nn_bb <- knn_k(b)$idx
+    nn_ab <- knn_k(b, query = a)$idx
+    nn_ba <- knn_k(a, query = b)$idx
   })
 
   anchors <- .mutual_nearest_neighbors(nn_ab, nn_ba, k_anchor = k_anchor)
@@ -664,7 +676,10 @@ add_gene_integration_matrix.MarchRProject <- function(
   n_query <- nrow(weight_emb)
 
   nn <- suppressMessages(
-    knn_method(weight_emb[anchor_cells, , drop = FALSE], query = weight_emb, k = k)
+    partial_apply(knn_method, k = k, .overwrite = TRUE,
+                  .missing_args_error = FALSE)(
+      weight_emb[anchor_cells, , drop = FALSE], query = weight_emb
+    )
   )
   sim <- 1 - nn$dist / nn$dist[, k]
   sim[!is.finite(sim)] <- 0
@@ -675,9 +690,17 @@ add_gene_integration_matrix.MarchRProject <- function(
   hits <- anchor_by_cell[as.character(hit_cells)]
   n_hit <- lengths(hits)
 
+  rank_of <- rep(rep(seq_len(k), each = n_query), n_hit)
   anchor_row <- unlist(hits, use.names = FALSE)
   query_col <- rep(rep(seq_len(n_query), times = k), n_hit)
   similarity <- rep(as.vector(sim), n_hit)
+
+  ord <- order(query_col, rank_of)
+  within <- sequence(rle(query_col[ord])$lengths)
+  keep <- ord[within <= k]
+  anchor_row <- anchor_row[keep]
+  query_col <- query_col[keep]
+  similarity <- similarity[keep]
 
   x <- 1 - exp(-similarity * anchors$score[anchor_row] / (2 / sd_weight)^2)
   w <- Matrix::sparseMatrix(i = anchor_row, j = query_col, x = x,
@@ -835,7 +858,7 @@ add_gene_integration_matrix.MarchRProject <- function(
 }
 
 .run_integration_marchr <- function(gene_score, rna_mat, groups, feature_set, ref_meta,
-                                    group_rna, weight_emb, n_genes, use_imputation,
+                                    group_rna, weight_emb, n_genes, knn_method, use_imputation,
                                     transfer_params, build_matrix, scale_to, staging_dir,
                                     sample_cells_rna, embedding_rna,
                                     seed, threads, verbose) {
@@ -855,6 +878,10 @@ add_gene_integration_matrix.MarchRProject <- function(
 
     ref_block <- rna_mat[feature_set, rna_cells]
     features <- .select_features_vst(ref_block, n_features = n_genes, threads = threads)
+    # Depth normalization uses total counts across every shared gene, so it must happen
+    # before subsetting to the variable features; those features carry a share of each
+    # cell's counts that varies by an order of magnitude between cells.
+    ref_norm <- normalize_log(ref_block, threads = threads)
 
     we <- weight_emb[atac_cells, , drop = FALSE]
     query_block <- gene_score[features, atac_cells]
@@ -864,7 +891,9 @@ add_gene_integration_matrix.MarchRProject <- function(
     }
 
     anchors <- .find_transfer_anchors_marchr(
-      ref_block[features, ], query_block, features = features, threads = threads
+      ref_norm[features, ], query_block, features = features,
+      normalization_reference = "none",
+      knn_method = knn_method, threads = threads
     )
     transferred <- .transfer_data_marchr(
       anchors,
@@ -873,8 +902,10 @@ add_gene_integration_matrix.MarchRProject <- function(
       ref_cells = rna_cells,
       query_cells = atac_cells,
       k_weight = k_weight,
-      sd_weight = sd_weight
+      sd_weight = sd_weight,
+      knn_method = knn_method
     )
+
 
     matched <- NULL
     if (isTRUE(build_matrix)) {
