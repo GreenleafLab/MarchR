@@ -162,35 +162,16 @@ add_reproducible_peak_set.MarchRProject <- function(
     frags_name <- select_fragment_name(proj, frags_name = frags_name)
   }
 
-  # Merge fragments across datasets (lazy)
-  all_frags <- lapply(dataset_names, function(ds) {
-    if (frags_name %in% get_fragment_names(proj, ds)) {
-      get_fragments(proj, dataset_name = ds, frags_name)
-    }
-  })
-  all_frags <- Filter(Negate(is.null), all_frags)
-  if (length(all_frags) == 0) {
-    rlang::abort("No fragments found in any dataset.")
-  }
-  merged_frags <- if (length(all_frags) == 1) {
-    all_frags[[1]]
-  } else {
-    do.call(c, all_frags)
-  }
-
-  # Apply blacklist filtering
-  bl <- resolve_blacklist(proj, blacklist)
-  if (!is.null(bl)) {
-    merged_frags <- select_regions(merged_frags, bl, invert_selection = TRUE)
-  } else if (isTRUE(blacklist) && verbose) {
-    message("No blacklist found in project genome. Skipping blacklist filtering.")
-  }
-
-  # Exclude chromosomes
-  if (length(exclude_chr) > 0) {
-    keep_chr <- setdiff(chrNames(merged_frags), exclude_chr)
-    merged_frags <- select_chromosomes(merged_frags, keep_chr)
-  }
+  # Merge fragments across datasets, drop blacklist regions and excluded
+  # chromosomes (all lazy)
+  merged_frags <- .resolve_project_fragments(
+    proj = proj,
+    dataset_names = dataset_names,
+    frags_name = frags_name,
+    blacklist = blacklist,
+    exclude_chr = exclude_chr,
+    verbose = verbose
+  )
 
   # Resolve effective genome size for MACS
   if (is.null(effective_genome_size)) {
@@ -234,7 +215,7 @@ add_reproducible_peak_set.MarchRProject <- function(
   # Build reproducible peak set
   if (verbose) message("Filtering for reproducible peaks...")
 
-  peak_set <- .build_reproducible_peak_set(
+  reproducible <- .build_reproducible_peak_set(
     all_peaks = all_peaks,
     group_coverages = group_cov,
     reproducibility = reproducibility,
@@ -243,6 +224,7 @@ add_reproducible_peak_set.MarchRProject <- function(
     min_cells = min_cells,
     verbose = verbose
   )
+  peak_set <- reproducible$union
 
   if (nrow(peak_set) == 0) {
     rlang::abort(
@@ -264,6 +246,9 @@ add_reproducible_peak_set.MarchRProject <- function(
   }
 
   proj$peak_set <- peak_set
+  # Per-group sets are kept alongside the union so downstream consumers that need
+  # one peak set per cell type do not have to re-call peaks.
+  proj$group_peak_sets <- reproducible$by_group
   return(proj)
 }
 
@@ -643,7 +628,7 @@ add_peak_matrix.MarchRProject <- function(
   }
 
   if (length(group_peaks_list) == 0) {
-    return(tibble::tibble())
+    return(list(union = tibble::tibble(), by_group = list()))
   }
 
   # Step 7: Merge across all groups by groupScoreQuantile
@@ -653,13 +638,25 @@ add_peak_matrix.MarchRProject <- function(
   ]
   union_peaks <- .safe_merge_peaks(union_peaks)
 
-  # Return clean columns
-  keep_cols <- intersect(
-    c("chr", "start", "end", "peak_score", "group_name",
-      "groupScoreQuantile", "replicateScoreQuantile", "reproducibility"),
-    names(union_peaks)
+  # summit_pos is retained so narrowPeak export can write an exact summit offset.
+  # It is not simply extend_summits for peaks clamped at a chromosome start.
+  keep_cols <- function(peaks) {
+    intersect(
+      c("chr", "start", "end", "summit_pos", "peak_score", "group_name",
+        "groupScoreQuantile", "replicateScoreQuantile", "reproducibility"),
+      names(peaks)
+    )
+  }
+
+  list(
+    union = union_peaks[, keep_cols(union_peaks), drop = FALSE],
+    by_group = lapply(
+      purrr::set_names(group_peaks_list, vapply(
+        group_peaks_list, function(p) as.character(p$group_name[[1]]), character(1)
+      )),
+      function(p) p[, keep_cols(p), drop = FALSE]
+    )
   )
-  union_peaks[, keep_cols, drop = FALSE]
 }
 
 

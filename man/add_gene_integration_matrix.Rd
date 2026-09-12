@@ -29,6 +29,7 @@ add_gene_integration_matrix(proj, ...)
   corr_cutoff = 0.75,
   scale_dims = NULL,
   n_genes = 2000L,
+  knn_method = knn_hnsw,
   use_imputation = TRUE,
   transfer_params = list(),
   add_matrix_to_project = TRUE,
@@ -92,6 +93,10 @@ depth above this value. Default 0.75.}
 \item{scale_dims}{(logical; optional) Whether to z-score embedding dimensions.}
 
 \item{n_genes}{(integer) Variable features for anchor finding. Default 2000.}
+
+\item{knn_method}{(function) KNN backend for anchor finding and weighting. Default
+\code{knn_hnsw}. Pass \code{knn_annoy(n_trees = 50)} to match Seurat's backend.
+Applies to \code{method = "marchr"} only.}
 
 \item{use_imputation}{(logical) Smooth gene scores via MAGIC before
 integration. Default TRUE.}
