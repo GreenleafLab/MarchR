@@ -194,6 +194,47 @@ pseudobulk_test_chrom_sizes <- function() {
   tibble::tibble(chr = "chr1", start = 0L, end = 1000L)
 }
 
+test_that("write_pseudobulk_chrom_sizes writes a 2-column headerless file", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(proj, group_by = NULL, verbose = FALSE)
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_chrom_sizes(pb, out, pseudobulk_test_chrom_sizes())
+
+  path <- file.path(out, "chrom.sizes")
+  expect_true(file.exists(path))
+
+  sizes <- utils::read.table(path, sep = "\t")
+  expect_equal(ncol(sizes), 2L)
+  expect_equal(sizes$V1, "chr1")
+  expect_equal(sizes$V2, 1000L)
+  expect_equal(pb$params$chrom_sizes_path, path)
+})
+
+test_that("write_pseudobulk_chrom_sizes warns when a fragment chromosome is missing", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(proj, group_by = NULL, verbose = FALSE)
+  out <- withr::local_tempdir()
+
+  expect_warning(
+    write_pseudobulk_chrom_sizes(
+      pb, out, tibble::tibble(chr = "chr9", start = 0L, end = 1000L)
+    ),
+    "chr1"
+  )
+})
+
+test_that("write_pseudobulk_fragments omits the 10x count column by default", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(proj, group_by = NULL, verbose = FALSE)
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_fragments(pb, out, verbose = FALSE)
+  line <- readLines(gzfile(pb$manifest$fragments_path[[1]]), n = 1L)
+
+  expect_length(strsplit(line, "\t")[[1]], 4L)
+})
+
 test_that("write_pseudobulk_bigwig degrades gracefully without the converter", {
   proj <- create_test_project(include_fragments = TRUE)
   pb <- pseudobulk_fragments(

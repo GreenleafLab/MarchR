@@ -4,15 +4,15 @@
 \alias{write_pseudobulk_fragments}
 \title{Write one fragment file per pseudobulk group}
 \usage{
-write_pseudobulk_fragments(pb, dir, append_5th_column = TRUE, verbose = TRUE)
+write_pseudobulk_fragments(pb, dir, append_5th_column = FALSE, verbose = TRUE)
 }
 \arguments{
 \item{pb}{(MarchRPseudobulk) Output of \code{pseudobulk_fragments()}.}
 
 \item{dir}{(character) Output directory. Files land in \verb{<dir>/fragments/}.}
 
-\item{append_5th_column}{(logical) Write the 10x duplicate-count column. Default
-\code{TRUE}.}
+\item{append_5th_column}{(logical) Write a 5th column. BPCells fills it with a
+literal \code{0}, not a duplicate count. Default \code{FALSE}.}
 
 \item{verbose}{(logical) Print progress. Default \code{TRUE}.}
 }
@@ -33,6 +33,7 @@ put two independent corrections on the same coordinate.
 Other pseudobulk: 
 \code{\link{pseudobulk_fragments}()},
 \code{\link{write_pseudobulk_bigwig}()},
+\code{\link{write_pseudobulk_chrom_sizes}()},
 \code{\link{write_pseudobulk_coverage}()},
 \code{\link{write_pseudobulk_manifest}()},
 \code{\link{write_pseudobulk_peaks}()}

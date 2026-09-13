@@ -315,8 +315,8 @@ print.MarchRPseudobulk <- function(x, ...) {
 #'
 #' @param pb (MarchRPseudobulk) Output of \code{pseudobulk_fragments()}.
 #' @param dir (character) Output directory. Files land in `<dir>/fragments/`.
-#' @param append_5th_column (logical) Write the 10x duplicate-count column. Default
-#'   `TRUE`.
+#' @param append_5th_column (logical) Write a 5th column. BPCells fills it with a
+#'   literal `0`, not a duplicate count. Default `FALSE`.
 #' @param verbose (logical) Print progress. Default `TRUE`.
 #'
 #' @return `pb` with a `fragments_path` column added to its manifest.
@@ -331,7 +331,7 @@ print.MarchRPseudobulk <- function(x, ...) {
 write_pseudobulk_fragments <- function(
   pb,
   dir,
-  append_5th_column = TRUE,
+  append_5th_column = FALSE,
   verbose = TRUE
 ) {
   assert_for(pb, "MarchRPseudobulk")
@@ -435,6 +435,51 @@ write_pseudobulk_coverage <- function(
 
 
 ########################################################################
+# write_pseudobulk_chrom_sizes()
+########################################################################
+
+#' Write a chrom.sizes file for the pseudobulk export
+#'
+#' Serializes chromosome sizes as the 2-column, headerless TSV that genome tools and
+#' sequence-to-signal models expect.
+#'
+#' @param pb (MarchRPseudobulk) Output of \code{pseudobulk_fragments()}.
+#' @param dir (character) Output directory. The file lands at `<dir>/chrom.sizes`.
+#' @param chrom_sizes (data.frame or GRanges) Chromosome sizes with `chr` and `end`,
+#'   e.g. \code{get_chrom_sizes(proj)}.
+#'
+#' @return `pb` with `params$chrom_sizes_path` set.
+#'
+#' @details Warns when the exported fragments carry a chromosome absent from
+#'   `chrom_sizes`. Tools that take both files together fail on that mismatch, and the
+#'   failure surfaces far from its cause.
+#'
+#' @family pseudobulk
+#' @export
+write_pseudobulk_chrom_sizes <- function(pb, dir, chrom_sizes) {
+  assert_for(pb, "MarchRPseudobulk")
+  path <- file.path(.pseudobulk_subdir(dir), "chrom.sizes")
+  sizes <- normalize_ranges(chrom_sizes)
+
+  missing <- setdiff(chrNames(pb$fragments_all), sizes$chr)
+  if (length(missing) > 0) {
+    rlang::warn(sprintf(
+      "Exported fragments use %d chromosome(s) absent from chrom_sizes: %s",
+      length(missing), pretty_print_vector(missing)
+    ))
+  }
+
+  utils::write.table(
+    data.frame(chr = sizes$chr, size = sizes$end), path,
+    sep = "\t", quote = FALSE, row.names = FALSE, col.names = FALSE
+  )
+
+  pb$params$chrom_sizes_path <- path
+  pb
+}
+
+
+########################################################################
 # write_pseudobulk_bigwig()
 ########################################################################
 
@@ -489,14 +534,8 @@ write_pseudobulk_bigwig <- function(
     )))
   }
 
-  out_dir <- .pseudobulk_subdir(dir, "coverage")
-  sizes_path <- file.path(out_dir, "chrom.sizes")
-  sizes <- normalize_ranges(chrom_sizes)
-  utils::write.table(
-    data.frame(chr = sizes$chr, size = sizes$end),
-    sizes_path,
-    sep = "\t", quote = FALSE, row.names = FALSE, col.names = FALSE
-  )
+  pb <- write_pseudobulk_chrom_sizes(pb, dir, chrom_sizes)
+  sizes_path <- pb$params$chrom_sizes_path
 
   paths <- stats::setNames(
     vapply(seq_len(nrow(pb$manifest)), function(i) {

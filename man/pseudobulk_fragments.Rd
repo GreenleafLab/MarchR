@@ -98,6 +98,7 @@ pb <- pb \%>\%
 
 Other pseudobulk: 
 \code{\link{write_pseudobulk_bigwig}()},
+\code{\link{write_pseudobulk_chrom_sizes}()},
 \code{\link{write_pseudobulk_coverage}()},
 \code{\link{write_pseudobulk_fragments}()},
 \code{\link{write_pseudobulk_manifest}()},

@@ -59,6 +59,7 @@ the fragments once per group.
 Other pseudobulk: 
 \code{\link{pseudobulk_fragments}()},
 \code{\link{write_pseudobulk_bigwig}()},
+\code{\link{write_pseudobulk_chrom_sizes}()},
 \code{\link{write_pseudobulk_fragments}()},
 \code{\link{write_pseudobulk_manifest}()},
 \code{\link{write_pseudobulk_peaks}()}

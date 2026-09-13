@@ -26,6 +26,7 @@ is still written and a message names the install needed for JSON.
 Other pseudobulk: 
 \code{\link{pseudobulk_fragments}()},
 \code{\link{write_pseudobulk_bigwig}()},
+\code{\link{write_pseudobulk_chrom_sizes}()},
 \code{\link{write_pseudobulk_coverage}()},
 \code{\link{write_pseudobulk_fragments}()},
 \code{\link{write_pseudobulk_peaks}()}

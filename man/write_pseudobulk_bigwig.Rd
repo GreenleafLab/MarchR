@@ -44,6 +44,7 @@ the bedGraphs in place, and returns, so the rest of the export still completes.
 \seealso{
 Other pseudobulk: 
 \code{\link{pseudobulk_fragments}()},
+\code{\link{write_pseudobulk_chrom_sizes}()},
 \code{\link{write_pseudobulk_coverage}()},
 \code{\link{write_pseudobulk_fragments}()},
 \code{\link{write_pseudobulk_manifest}()},
