@@ -132,6 +132,7 @@ test_that("plot_browser_track renders a co-accessibility loop track", {
   ) %>% as("IterableFragments")
   proj <- add_fragments(proj, frags, "fragments", dataset_name = ds_name,
                         prefix_cells = FALSE)
+  proj <- align_cells(proj)
   proj <- add_cell_metadata_col(
     proj, setNames(rep(c("C1", "C2"), length.out = length(cell_ids)), cell_ids),
     "clusters"
