@@ -97,7 +97,7 @@ ATAC data (TileMatrix/PeakMatrix).
 \code{"var"} uses \code{feature_selection_method} for iteration 1 as well, which may be preferable
 for RNA data.}
 
-\item{filter_top_features}{(integer) Exact number of the most accessible features
+\item{filter_top_features}{(integer) The number of the most accessible features
 excluded before the first LSI when \code{first_selection = "top"}. Default \code{2500L}.}
 
 \item{feature_selection_method}{(function) Method to use for selecting features in iterations 2+.
@@ -106,8 +106,7 @@ Current builtin options are \code{select_features_variance}, \code{select_featur
 
 \item{total_features}{(numeric or NULL) Cap on the feature pool used for iterations 2+
 pseudobulk re-selection. Finite values retain the \code{total_features} most accessible
-features by \code{feature_means} before pseudobulking. This does not control initial
-top-feature removal. Default \code{NULL} resolves from \code{preset}: \code{Inf} for \code{"marchr"}
+features by \code{feature_means} before pseudobulking. Default \code{NULL} resolves from \code{preset}: \code{Inf} for \code{"marchr"}
 and \code{500000} for \code{"archr"}.}
 
 \item{pseudobulk_format}{(character) Materialization used for the bounded

@@ -25,7 +25,6 @@ average of its neighborhood.
 For each replicate and block, the function subsets \code{mat} to the block's
 cells and multiplies by the sparse diffusion weights:
 \code{imputed_block = t(W \%*\% t(mat[, block_cells]))}.
-
 Each replicate must cover all input cells exactly once. Replicate outputs
 are aligned by cell name before averaging, regardless of block order.
 
