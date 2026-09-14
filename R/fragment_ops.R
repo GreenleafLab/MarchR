@@ -40,6 +40,60 @@ resolve_blacklist <- function(source, blacklist, keep_chr = NULL) {
   bl
 }
 
+#' Concatenate and filter a project's fragments
+#'
+#' Merges fragments across datasets, then drops blacklist regions and unwanted
+#' chromosomes. Shared by peak calling and pseudobulk export so both operate on an
+#' identical cell and region universe.
+#'
+#' @param proj (MarchRProject) Project to pull fragments from.
+#' @param dataset_names (character) Datasets to include; must already be resolved.
+#' @param frags_name (character) Fragment slot name; must already be resolved.
+#' @param blacklist (logical, data.frame, or GRanges) Passed to
+#'   \code{resolve_blacklist()}. \code{TRUE} pulls the project genome's blacklist.
+#' @param exclude_chr (character) Chromosome names to drop.
+#' @param verbose (logical) Print progress.
+#' @return A lazy \code{IterableFragments} spanning all requested datasets.
+#' @keywords internal
+#' @noRd
+.resolve_project_fragments <- function(
+  proj,
+  dataset_names,
+  frags_name,
+  blacklist = TRUE,
+  exclude_chr = character(0),
+  verbose = TRUE
+) {
+  all_frags <- lapply(dataset_names, function(ds) {
+    if (frags_name %in% get_fragment_names(proj, ds)) {
+      get_fragments(proj, dataset_name = ds, frags_name)
+    }
+  })
+  all_frags <- Filter(Negate(is.null), all_frags)
+  if (length(all_frags) == 0) {
+    rlang::abort("No fragments found in any dataset.")
+  }
+  merged_frags <- if (length(all_frags) == 1) {
+    all_frags[[1]]
+  } else {
+    do.call(c, all_frags)
+  }
+
+  bl <- resolve_blacklist(proj, blacklist)
+  if (!is.null(bl)) {
+    merged_frags <- select_regions(merged_frags, bl, invert_selection = TRUE)
+  } else if (isTRUE(blacklist) && verbose) {
+    message("No blacklist found in project genome. Skipping blacklist filtering.")
+  }
+
+  if (length(exclude_chr) > 0) {
+    keep_chr <- setdiff(chrNames(merged_frags), exclude_chr)
+    merged_frags <- select_chromosomes(merged_frags, keep_chr)
+  }
+
+  merged_frags
+}
+
 #' Resolve chromosome sizes from a source object
 #'
 #' @param source (Genome, MarchRProject, or NULL) Source to retrieve chrom

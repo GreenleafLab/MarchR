@@ -418,7 +418,7 @@ test_that(".build_reproducible_peak_set filters by reproducibility", {
   )
 
   # Only the reproducible peak (chr1:100-600) should survive
-  expect_true(nrow(result) >= 1)
+  expect_true(nrow(result$union) >= 1)
   # The non-reproducible peak should be filtered out
   expect_false(any(result$start == 5000L))
 })
@@ -452,7 +452,7 @@ test_that(".build_reproducible_peak_set respects max_peaks", {
     verbose = FALSE
   )
 
-  expect_true(nrow(result) <= 10)
+  expect_true(nrow(result$union) <= 10)
 })
 
 test_that(".build_reproducible_peak_set skips groups below min_cells", {
@@ -480,7 +480,7 @@ test_that(".build_reproducible_peak_set skips groups below min_cells", {
     verbose = FALSE
   )
 
-  expect_equal(nrow(result), 0)
+  expect_equal(nrow(result$union), 0)
 })
 
 test_that(".build_reproducible_peak_set returns expected columns", {
@@ -510,10 +510,70 @@ test_that(".build_reproducible_peak_set returns expected columns", {
     verbose = FALSE
   )
 
-  expect_true(all(c("chr", "start", "end") %in% names(result)))
-  expect_true("group_name" %in% names(result))
-  expect_true("reproducibility" %in% names(result))
-  expect_true("groupScoreQuantile" %in% names(result))
+  expect_true(all(c("chr", "start", "end") %in% names(result$union)))
+  expect_true("group_name" %in% names(result$union))
+  expect_true("reproducibility" %in% names(result$union))
+  expect_true("groupScoreQuantile" %in% names(result$union))
+})
+
+test_that(".build_reproducible_peak_set returns per-group sets beside the union", {
+  all_peaks <- tibble::tibble(
+    chr = "chr1",
+    start = c(100L, 100L, 2000L, 2000L),
+    end = c(600L, 600L, 2500L, 2500L),
+    log10_pvalue = c(10, 8, 9, 7),
+    summit_pos = c(350L, 350L, 2250L, 2250L),
+    group_name = c("C1", "C1", "C2", "C2"),
+    replicate = c("C1_Rep1", "C1_Rep2", "C2_Rep1", "C2_Rep2")
+  )
+
+  group_cov <- list(
+    C1 = list(Rep1 = paste0("cell_", 1:50), Rep2 = paste0("cell_", 51:100)),
+    C2 = list(Rep1 = paste0("cell_", 101:150), Rep2 = paste0("cell_", 151:200))
+  )
+
+  result <- MarchR:::.build_reproducible_peak_set(
+    all_peaks = all_peaks,
+    group_coverages = group_cov,
+    reproducibility = 1L,
+    max_peaks = 150000L,
+    peaks_per_cell = 500L,
+    min_cells = 1L,
+    verbose = FALSE
+  )
+
+  expect_setequal(names(result$by_group), c("C1", "C2"))
+  expect_true(all(result$by_group$C1$group_name == "C1"))
+  expect_true(all(result$by_group$C2$group_name == "C2"))
+})
+
+test_that(".build_reproducible_peak_set retains summit_pos for narrowPeak export", {
+  all_peaks <- tibble::tibble(
+    chr = "chr1",
+    start = c(100L, 100L),
+    end = c(600L, 600L),
+    log10_pvalue = c(10, 8),
+    summit_pos = c(350L, 350L),
+    group_name = "C1",
+    replicate = c("C1_Rep1", "C1_Rep2")
+  )
+
+  group_cov <- list(
+    C1 = list(Rep1 = paste0("cell_", 1:50), Rep2 = paste0("cell_", 51:100))
+  )
+
+  result <- MarchR:::.build_reproducible_peak_set(
+    all_peaks = all_peaks,
+    group_coverages = group_cov,
+    reproducibility = 1L,
+    max_peaks = 150000L,
+    peaks_per_cell = 500L,
+    min_cells = 1L,
+    verbose = FALSE
+  )
+
+  expect_true("summit_pos" %in% names(result$union))
+  expect_equal(result$union$summit_pos, 350L)
 })
 
 
