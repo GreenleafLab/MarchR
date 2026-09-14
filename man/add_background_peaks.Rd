@@ -15,6 +15,7 @@
   knn_ef = 200L,
   overwrite = FALSE,
   verbose = TRUE,
+  dataset_names = NULL,
   ...
 )
 }
@@ -43,6 +44,11 @@ used when \code{method = "bpcells"}).}
 
 \item{verbose}{(logical) Default TRUE.}
 
+\item{dataset_names}{(character or NULL) Reference datasets whose PeakMatrix
+counts are pooled for background matching and deviation expectations.
+NULL (default) uses all datasets with a PeakMatrix. An explicit selection
+fixes the reference population even when other datasets are added.}
+
 \item{...}{Unused.}
 }
 \value{
@@ -57,4 +63,7 @@ background peak indices matched to that peak's bias profile
 }
 \details{
 Equivalent to ArchR's \code{addBgdPeaks()} (MatrixDeviations.R:714).
+Background consumers validate reference cells, peak keys, GC, and streamed
+peak totals before reuse. After these inputs change, or for backgrounds saved
+without reference provenance, rerun with \code{overwrite = TRUE}.
 }

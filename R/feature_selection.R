@@ -397,11 +397,14 @@ select_features_binned_dispersion.default <- function(
 #'   before selecting the top \code{num_feats}. Default \code{0.995} removes the top
 #'   0.5%%, matching ArchR's \code{filterQuantile}.
 #' @param n_total (numeric or NULL) Feature-set size for the removal count. NULL uses
-#'   the matrix row count. If there are no more than `2.25 * num_feats` nonzero
-#'   features, removal is skipped, matching ArchR's small-matrix fallback. Default NULL.
+#'   the matrix row count. Default NULL.
 #' @param filter_top_features (integer or NULL) Exact number of the most accessible
 #'   features to remove before selecting `num_feats`. When non-NULL, this takes
 #'   precedence over the `filter_quantile` and `n_total` calculation. Default NULL.
+#' @details Top-accessibility filtering is skipped when the number of nonzero
+#'   features is at most 2.25 times the requested feature count. Zero-count
+#'   features are never selected, and removal cannot exhaust the attainable
+#'   requested feature set.
 #' @export
 select_features_top <- function(
   mat,
@@ -446,7 +449,15 @@ select_features_top.default <- function(
   if (num_feats < 1 && num_feats > 0) {
     num_feats <- floor(nrow(mat) * num_feats)
   }
-  num_feats <- min(max(num_feats, 0), nrow(mat))
+
+  if (length(filter_quantile) != 1L || !is.numeric(filter_quantile) ||
+      !is.finite(filter_quantile) || filter_quantile < 0 || filter_quantile > 1) {
+    rlang::abort("filter_quantile must be a finite number between 0 and 1.")
+  }
+  if (!is.null(n_total) && (length(n_total) != 1L || !is.numeric(n_total) ||
+      !is.finite(n_total) || n_total < 0)) {
+    rlang::abort("n_total must be NULL or a finite non-negative number.")
+  }
 
   if (is.null(feature_means)) {
     feature_means <- matrix_stats(
@@ -465,13 +476,18 @@ select_features_top.default <- function(
       feature_means <- feature_means[rownames(mat)]
     }
   }
+  n_nonzero <- sum(is.finite(feature_means) & feature_means > 0)
+  if (n_nonzero == 0L) {
+    rlang::abort("No nonzero features available for top-accessibility selection.")
+  }
+  target <- min(num_feats, n_nonzero)
 
   # Rank features by mean accessibility (descending)
   rank_desc <- rank(-feature_means, ties.method = "first")
 
   # Exclude universally open tiles that would dominate TF-IDF normalization.
   # An explicit count takes precedence over the legacy quantile calculation.
-  n_remove <- if (sum(feature_means > 0) <= 2.25 * num_feats) {
+  n_remove <- if (n_nonzero <= 2.25 * num_feats) {
     0L
   } else if (!is.null(filter_top_features)) {
     as.integer(filter_top_features)
@@ -480,11 +496,12 @@ select_features_top.default <- function(
   } else {
     floor((1 - filter_quantile) * n_total)
   }
+  n_remove <- min(n_remove, max(0, n_nonzero - target))
   is_outlier <- rank_desc <= n_remove
 
   # Select the next num_feats features after removing outliers
   adjusted_rank <- rank_desc - n_remove
-  is_selected <- !is_outlier & adjusted_rank >= 1 & adjusted_rank <= num_feats
+  is_selected <- !is_outlier & adjusted_rank >= 1 & adjusted_rank <= target
 
   features_df <- tibble::tibble(
     feature = rownames(mat),

@@ -15,7 +15,9 @@
 
 \item{how}{(character) Method to align cells. One of \code{intersect} or \code{zero_fill}.
 \code{intersect} will keep only cells that are present in all matrices and fragments.
-\code{zero_fill} will fill in missing cells with zeros.}
+\code{zero_fill} will fill in missing cells with zeros.
+Missing metadata entries are filled with NA. Fragment objects retain only
+observed fragments, with empty cells included in their cell-name index.}
 
 \item{datasets}{(character vector) A vector of dataset names to align.}
 

@@ -94,6 +94,8 @@ create_test_dataset <- function(
     }
     frags <- dplyr::bind_rows(cell_acc) %>% as("IterableFragments")
     dataset <- add_fragments(dataset, frags, "fragments")
+    # Fragment construction sorts cell IDs lexically (e.g. cell_10 < cell_2).
+    dataset <- align_cells(dataset)
   }
   return(dataset)
 }
