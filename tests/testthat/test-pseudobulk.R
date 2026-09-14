@@ -1,0 +1,459 @@
+# Copyright 2026 MarchR contributors
+#
+# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
+# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
+# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
+# option. This file may not be copied, modified, or distributed
+# except according to those terms.
+
+########################################################################
+# .aggregate_by_groups()
+########################################################################
+
+test_that(".aggregate_by_groups on a full partition matches the BPCells kernel", {
+  proj <- create_test_project()
+  mat <- proj[["ATAC", by_dataset = FALSE]]
+  groups <- stats::setNames(
+    rep(c("A", "B"), length.out = ncol(mat)),
+    colnames(mat)
+  )
+
+  expected <- BPCells::pseudobulk_matrix(mat, groups[colnames(mat)], method = "sum")
+  actual <- MarchR:::.aggregate_by_groups(mat, groups)
+
+  expect_equal(actual, expected)
+})
+
+test_that(".aggregate_by_groups drops cells with no group assignment", {
+  proj <- create_test_project()
+  mat <- proj[["ATAC", by_dataset = FALSE]]
+  groups <- stats::setNames(
+    rep(c("A", "B"), length.out = ncol(mat)),
+    colnames(mat)
+  )
+  groups[c(1L, 2L)] <- NA
+
+  assigned <- names(groups)[!is.na(groups)]
+  expected <- BPCells::pseudobulk_matrix(
+    mat[, assigned], groups[assigned], method = "sum"
+  )
+  actual <- MarchR:::.aggregate_by_groups(mat, groups)
+
+  expect_equal(actual, expected)
+})
+
+test_that(".aggregate_by_groups sums overlapping groups given as a list", {
+  proj <- create_test_project()
+  mat <- proj[["ATAC", by_dataset = FALSE]]
+  cells <- colnames(mat)
+  groups <- list(G1 = cells[1:6], G2 = cells[4:10])
+
+  dense <- as.matrix(as(mat, "dgCMatrix"))
+  expected <- cbind(
+    G1 = rowSums(dense[, groups$G1, drop = FALSE]),
+    G2 = rowSums(dense[, groups$G2, drop = FALSE])
+  )
+
+  actual <- MarchR:::.aggregate_by_groups(mat, groups)
+
+  expect_equal(as.matrix(as(actual, "dgCMatrix")), expected)
+})
+
+test_that(".aggregate_by_groups rejects non-sum methods for overlapping groups", {
+  proj <- create_test_project()
+  mat <- proj[["ATAC", by_dataset = FALSE]]
+  cells <- colnames(mat)
+  groups <- list(G1 = cells[1:6], G2 = cells[4:10])
+
+  expect_error(
+    MarchR:::.aggregate_by_groups(mat, groups, method = "mean"),
+    "sum"
+  )
+})
+
+
+########################################################################
+# pseudobulk_fragments()
+########################################################################
+
+# Named cell -> group vector splitting the fixture's 16 cells into two groups.
+pseudobulk_test_groups <- function(proj) {
+  cells <- unlist(cell_names(proj), use.names = FALSE)
+  stats::setNames(rep(c("A", "B"), length.out = length(cells)), cells)
+}
+
+test_that("pseudobulk_fragments returns one lazy fragment object per group", {
+  proj <- create_test_project(include_fragments = TRUE)
+  groups <- pseudobulk_test_groups(proj)
+
+  pb <- pseudobulk_fragments(proj, group_by = groups, verbose = FALSE)
+
+  expect_s3_class(pb, "MarchRPseudobulk")
+  expect_setequal(names(pb$fragments), c("A", "B"))
+  expect_true(all(vapply(
+    pb$fragments, function(f) methods::is(f, "IterableFragments"), logical(1)
+  )))
+  expect_setequal(
+    cellNames(pb$fragments$A),
+    names(groups)[groups == "A"]
+  )
+})
+
+test_that("pseudobulk_fragments collapses to a single bulk when group_by is NULL", {
+  proj <- create_test_project(include_fragments = TRUE)
+  all_cells <- unlist(cell_names(proj), use.names = FALSE)
+
+  pb <- pseudobulk_fragments(proj, group_by = NULL, verbose = FALSE)
+
+  expect_equal(names(pb$fragments), "all")
+  expect_equal(nrow(pb$manifest), 1L)
+  expect_equal(pb$manifest$n_cells, length(all_cells))
+  expect_setequal(cellNames(pb$fragments$all), all_cells)
+})
+
+test_that("pseudobulk_fragments partitions fragments without loss or overlap", {
+  proj <- create_test_project(include_fragments = TRUE)
+  groups <- pseudobulk_test_groups(proj)
+
+  pb <- pseudobulk_fragments(proj, group_by = groups, verbose = FALSE)
+
+  total <- sum(vapply(pb$fragments, function(f) nrow(as.data.frame(f)), integer(1)))
+  all_frags <- .resolve_project_fragments(
+    proj, names(proj$datasets), "fragments",
+    blacklist = FALSE, exclude_chr = "chrM", verbose = FALSE
+  )
+  expect_equal(total, nrow(as.data.frame(all_frags)))
+  expect_length(intersect(cellNames(pb$fragments$A), cellNames(pb$fragments$B)), 0L)
+})
+
+
+########################################################################
+# write_pseudobulk_fragments()
+########################################################################
+
+test_that("write_pseudobulk_fragments round-trips each group's fragments", {
+  proj <- create_test_project(include_fragments = TRUE)
+  groups <- pseudobulk_test_groups(proj)
+  pb <- pseudobulk_fragments(proj, group_by = groups, verbose = FALSE)
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_fragments(pb, out, verbose = FALSE)
+
+  path <- pb$manifest$fragments_path[pb$manifest$group == "A"]
+  expect_true(file.exists(path))
+
+  sorted_key <- function(d) sort(paste(d$chr, d$start, d$end, d$cell_id))
+  written <- as.data.frame(open_fragments_10x(path, comment = ""))
+  expect_equal(sorted_key(written), sorted_key(as.data.frame(pb$fragments$A)))
+})
+
+
+########################################################################
+# write_pseudobulk_coverage()
+########################################################################
+
+test_that("write_pseudobulk_coverage writes per-group base-resolution insertions", {
+  proj <- create_test_project(include_fragments = TRUE)
+  groups <- pseudobulk_test_groups(proj)
+  pb <- pseudobulk_fragments(proj, group_by = groups, verbose = FALSE)
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_coverage(pb, out, verbose = FALSE)
+
+  expect_setequal(basename(pb$manifest$coverage_path), c("A.bedGraph", "B.bedGraph"))
+
+  path <- pb$manifest$coverage_path[pb$manifest$group == "A"]
+  bg <- utils::read.table(path, col.names = c("chr", "start", "end", "score"))
+
+  # insertion_mode = "both" records one insertion at each fragment end
+  expect_equal(sum(bg$score), 2 * nrow(as.data.frame(pb$fragments$A)))
+})
+
+test_that("write_pseudobulk_coverage keeps groups separate", {
+  proj <- create_test_project(include_fragments = TRUE)
+  groups <- pseudobulk_test_groups(proj)
+  pb <- pseudobulk_fragments(proj, group_by = groups, verbose = FALSE)
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_coverage(pb, out, verbose = FALSE)
+
+  total <- sum(vapply(pb$manifest$coverage_path, function(p) {
+    sum(utils::read.table(p, col.names = c("chr", "start", "end", "score"))$score)
+  }, numeric(1)))
+
+  all_frags <- sum(vapply(pb$fragments, function(f) nrow(as.data.frame(f)), integer(1)))
+  expect_equal(total, 2 * all_frags)
+})
+
+
+########################################################################
+# write_pseudobulk_bigwig()
+########################################################################
+
+pseudobulk_test_chrom_sizes <- function() {
+  tibble::tibble(chr = "chr1", start = 0L, end = 1000L)
+}
+
+test_that("write_pseudobulk_chrom_sizes writes a 2-column headerless file", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(proj, group_by = NULL, verbose = FALSE)
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_chrom_sizes(pb, out, pseudobulk_test_chrom_sizes())
+
+  path <- file.path(out, "chrom.sizes")
+  expect_true(file.exists(path))
+
+  sizes <- utils::read.table(path, sep = "\t")
+  expect_equal(ncol(sizes), 2L)
+  expect_equal(sizes$V1, "chr1")
+  expect_equal(sizes$V2, 1000L)
+  expect_equal(pb$params$chrom_sizes_path, path)
+})
+
+test_that("write_pseudobulk_chrom_sizes warns when a fragment chromosome is missing", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(proj, group_by = NULL, verbose = FALSE)
+  out <- withr::local_tempdir()
+
+  expect_warning(
+    write_pseudobulk_chrom_sizes(
+      pb, out, tibble::tibble(chr = "chr9", start = 0L, end = 1000L)
+    ),
+    "chr1"
+  )
+})
+
+test_that("write_pseudobulk_fragments omits the 10x count column by default", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(proj, group_by = NULL, verbose = FALSE)
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_fragments(pb, out, verbose = FALSE)
+  line <- readLines(gzfile(pb$manifest$fragments_path[[1]]), n = 1L)
+
+  expect_length(strsplit(line, "\t")[[1]], 4L)
+})
+
+test_that("write_pseudobulk_bigwig degrades gracefully without the converter", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(
+    proj, group_by = pseudobulk_test_groups(proj), verbose = FALSE
+  )
+  out <- withr::local_tempdir()
+  pb <- write_pseudobulk_coverage(pb, out, verbose = FALSE)
+
+  expect_warning(
+    pb <- write_pseudobulk_bigwig(
+      pb, out,
+      chrom_sizes = pseudobulk_test_chrom_sizes(),
+      executable = "definitely-not-a-real-binary",
+      verbose = FALSE
+    ),
+    "not found on PATH"
+  )
+
+  # bedGraphs must survive so the export as a whole is still usable
+  expect_true(all(file.exists(pb$manifest$coverage_path)))
+  expect_true(all(is.na(pb$manifest$bigwig_path)))
+})
+
+test_that("write_pseudobulk_bigwig requires coverage to have been written", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(
+    proj, group_by = pseudobulk_test_groups(proj), verbose = FALSE
+  )
+  out <- withr::local_tempdir()
+
+  expect_error(
+    write_pseudobulk_bigwig(
+      pb, out, chrom_sizes = pseudobulk_test_chrom_sizes(), verbose = FALSE
+    ),
+    "write_pseudobulk_coverage"
+  )
+})
+
+test_that("write_pseudobulk_bigwig converts bedGraphs when the converter exists", {
+  skip_if_not(nzchar(Sys.which("bedGraphToBigWig")), "bedGraphToBigWig not installed")
+
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(
+    proj, group_by = pseudobulk_test_groups(proj), verbose = FALSE
+  )
+  out <- withr::local_tempdir()
+  pb <- write_pseudobulk_coverage(pb, out, verbose = FALSE)
+  pb <- write_pseudobulk_bigwig(
+    pb, out, chrom_sizes = pseudobulk_test_chrom_sizes(), verbose = FALSE
+  )
+
+  expect_true(all(file.exists(pb$manifest$bigwig_path)))
+})
+
+
+########################################################################
+# write_pseudobulk_peaks()
+########################################################################
+
+# Peak set including a summit clamped at a chromosome start, where the summit
+# offset is NOT extend_summits.
+pseudobulk_test_peaks <- function(group_name, summits = c(1000L, 100L)) {
+  tibble::tibble(
+    chr = "chr1",
+    start = pmax(summits - 250L, 0L),
+    end = summits + 251L,
+    summit_pos = summits,
+    peak_score = c(12.5, 8.25),
+    group_name = group_name,
+    reproducibility = 2L
+  )
+}
+
+pseudobulk_with_peaks <- function() {
+  proj <- create_test_project(include_fragments = TRUE)
+  proj$peak_set <- pseudobulk_test_peaks("A")
+  proj$group_peak_sets <- list(
+    A = pseudobulk_test_peaks("A"),
+    B = pseudobulk_test_peaks("B")
+  )
+  pseudobulk_fragments(
+    proj, group_by = pseudobulk_test_groups(proj), verbose = FALSE
+  )
+}
+
+test_that("write_pseudobulk_peaks writes 10-column narrowPeak per group", {
+  pb <- pseudobulk_with_peaks()
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_peaks(pb, out, scope = "group", verbose = FALSE)
+
+  path <- pb$manifest$peaks_path[pb$manifest$group == "A"]
+  expect_true(file.exists(path))
+
+  bed <- utils::read.table(path, sep = "\t")
+  expect_equal(ncol(bed), 10L)
+  expect_equal(nrow(bed), 2L)
+})
+
+test_that("write_pseudobulk_peaks records an exact summit offset for clamped peaks", {
+  pb <- pseudobulk_with_peaks()
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_peaks(pb, out, scope = "group", verbose = FALSE)
+  bed <- utils::read.table(
+    pb$manifest$peaks_path[pb$manifest$group == "A"], sep = "\t"
+  )
+
+  # summit 1000 -> start 750 -> offset 250; summit 100 -> clamped start 0 -> offset 100
+  expect_equal(bed$V10, c(250L, 100L))
+  expect_equal(bed$V2 + bed$V10, c(1000L, 100L))
+})
+
+test_that("write_pseudobulk_peaks writes the union set when scope is union", {
+  pb <- pseudobulk_with_peaks()
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_peaks(pb, out, scope = "union", verbose = FALSE)
+
+  expect_true(file.exists(file.path(out, "peaks", "union.narrowPeak")))
+})
+
+test_that("write_pseudobulk_peaks errors for group scope without per-group sets", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(
+    proj, group_by = pseudobulk_test_groups(proj), verbose = FALSE
+  )
+  out <- withr::local_tempdir()
+
+  expect_error(
+    write_pseudobulk_peaks(pb, out, scope = "group", verbose = FALSE),
+    "add_reproducible_peak_set"
+  )
+})
+
+
+########################################################################
+# Depth gate
+########################################################################
+
+test_that("pseudobulk_fragments reports depths without gating by default", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(
+    proj, group_by = pseudobulk_test_groups(proj), verbose = FALSE
+  )
+
+  expect_true("n_fragments" %in% names(pb$manifest))
+  expect_true(all(is.na(pb$manifest$passed_depth_gate)))
+})
+
+test_that("pseudobulk_fragments aborts below min_fragments when asked", {
+  proj <- create_test_project(include_fragments = TRUE)
+
+  expect_error(
+    pseudobulk_fragments(
+      proj,
+      group_by = pseudobulk_test_groups(proj),
+      min_fragments = 1e9,
+      on_low_depth = "abort",
+      verbose = FALSE
+    ),
+    "depth"
+  )
+})
+
+test_that("pseudobulk_fragments drops shallow groups when on_low_depth is drop", {
+  proj <- create_test_project(include_fragments = TRUE)
+
+  pb <- pseudobulk_fragments(
+    proj,
+    group_by = pseudobulk_test_groups(proj),
+    min_fragments = 1e9,
+    on_low_depth = "drop",
+    verbose = FALSE
+  )
+
+  expect_length(pb$fragments, 0L)
+  expect_equal(nrow(pb$manifest), 2L)
+  expect_true(all(!pb$manifest$passed_depth_gate))
+})
+
+
+########################################################################
+# write_pseudobulk_manifest()
+########################################################################
+
+test_that("write_pseudobulk_manifest round-trips through TSV and JSON", {
+  skip_if_not_installed("jsonlite")
+  pb <- pseudobulk_with_peaks()
+  out <- withr::local_tempdir()
+
+  pb <- write_pseudobulk_fragments(pb, out, verbose = FALSE)
+  pb <- write_pseudobulk_manifest(pb, out)
+
+  tsv <- file.path(out, "manifest.tsv")
+  json <- file.path(out, "manifest.json")
+  expect_true(file.exists(tsv))
+  expect_true(file.exists(json))
+
+  back <- utils::read.delim(tsv, stringsAsFactors = FALSE)
+  expect_setequal(back$group, pb$manifest$group)
+  expect_true("fragments_path" %in% names(back))
+
+  parsed <- jsonlite::fromJSON(json)
+  expect_setequal(parsed$manifest$group, pb$manifest$group)
+  expect_equal(parsed$params$exclude_chr, "chrM")
+})
+
+
+########################################################################
+# print.MarchRPseudobulk()
+########################################################################
+
+test_that("print.MarchRPseudobulk summarizes groups and depths", {
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- pseudobulk_fragments(
+    proj, group_by = pseudobulk_test_groups(proj), verbose = FALSE
+  )
+
+  expect_output(print(pb), "MarchRPseudobulk")
+  expect_output(print(pb), "2 groups")
+})

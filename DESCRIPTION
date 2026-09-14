@@ -45,6 +45,7 @@ Depends:
 Suggests:
     testthat (>= 3.0.0),
     withr,
+    jsonlite,
     harmony,
     ggrepel,
     ggseqlogo,

@@ -78,19 +78,9 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
 # depth-normalize each metacell to scale_to and optionally log2(x+1).
 .aggregate_metacells <- function(mat, groups, scale_to = 1e4, log2_norm = TRUE,
                                  out_dir = NULL) {
-  cell_names <- colnames(mat)
-  n_groups   <- length(groups)
-  group_idx  <- rep(seq_len(n_groups), lengths(groups))
-  cell_idx   <- match(unlist(groups, use.names = FALSE), cell_names)
-  if (anyNA(cell_idx)) {
-    rlang::abort("Metacell groups reference cells absent from the matrix.")
-  }
+  n_groups <- length(groups)
 
-  assign_mat <- Matrix::sparseMatrix(
-    i = cell_idx, j = group_idx, x = 1,
-    dims = c(length(cell_names), n_groups)
-  )
-  agg_lazy <- mat %*% assign_mat
+  agg_lazy <- .aggregate_by_groups(mat, groups, method = "sum")
   colnames(agg_lazy) <- paste0("metacell_", seq_len(n_groups))
 
   agg <- if (!is.null(out_dir)) {

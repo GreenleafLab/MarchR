@@ -94,16 +94,7 @@
 # where G is a cells x bins 0/1 indicator with rows matching colnames(mat).
 # @noRd
 .get_trajectory_group_matrix <- function(mat, group_list) {
-  cells <- colnames(mat)
-  cell_idx <- stats::setNames(seq_along(cells), cells)
-  i <- unlist(lapply(group_list, function(g) cell_idx[g]), use.names = FALSE)
-  j <- rep(seq_along(group_list), lengths(group_list))
-  g_mat <- Matrix::sparseMatrix(
-    i = i, j = j, x = 1,
-    dims = c(length(cells), length(group_list)),
-    dimnames = list(cells, names(group_list))
-  )
-  as.matrix(mat %*% g_mat)
+  as.matrix(.aggregate_by_groups(mat, group_list, method = "sum"))
 }
 
 # rowData for a trajectory SE: use proj$feature_metadata[[assay_name]] when its
