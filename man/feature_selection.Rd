@@ -86,6 +86,12 @@ and the column index \eqn{j} refers to each cell. For each feature \eqn{x_{i} \i
 \item \code{select_features_variance}: \eqn{\mathrm{Score}(x_i) = \frac{1}{n - 1} \sum_{j=1}^{n} \bigl(x_{ij} - \bar{x}_i\bigr)^2}
 }
 }
+\details{
+Top-accessibility filtering is skipped when the number of nonzero
+features is at most 2.25 times the requested feature count. Zero-count
+features are never selected, and removal cannot exhaust the attainable
+requested feature set.
+}
 \description{
 Apply a feature selection method to a non-normalized \verb{(features x cells)} matrix.  We recommend using counts matrices as input and to
 apply normalizations prior to feature selection via the normalize argument (if available).

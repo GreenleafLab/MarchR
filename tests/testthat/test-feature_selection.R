@@ -125,3 +125,43 @@ test_that("select_features_top n_total controls the removal count basis", {
   sel_fixed <- res_fixed$feature[res_fixed$highly_variable]
   expect_equal(sel_fixed, paste0("f", 11:20))
 })
+
+test_that("top selection guards small and sparse feature sets", {
+  for (n in c(1000L, 2500L)) {
+    mat <- as(matrix(rep(seq_len(n), 4), n,
+                     dimnames = list(paste0("f", seq_len(n)), paste0("c", 1:4))), "IterableMatrix")
+    selected <- select_features_top(mat, n_total = 500000)
+    expect_equal(sum(selected$highly_variable), n)
+  }
+  counts <- matrix(c(rep(0, 90), 1:10), 100, 4,
+                   dimnames = list(paste0("f", 1:100), paste0("c", 1:4)))
+  mat <- as(counts, "IterableMatrix")
+  selected <- select_features_top(mat, n_total = 500000)
+  expect_equal(unname(which(selected$highly_variable)), 91:100)
+  expect_error(select_features_top(mat * 0), "No nonzero features")
+})
+
+test_that("top selection keeps attainable targets at the guard boundary", {
+  for (n in c(44L, 45L, 46L)) {
+    counts <- matrix(rep(seq(n, 1), 4), n,
+                     dimnames = list(paste0("f", seq_len(n)), paste0("c", 1:4)))
+    mat <- as(counts, "IterableMatrix")
+    result <- select_features_top(mat, num_feats = 20L, filter_quantile = 0.99,
+                                  n_total = 1000L)
+    expected <- if (n <= 45L) 1:20 else 11:30
+    expect_equal(unname(which(result$highly_variable)), expected)
+    capped <- select_features_top(mat, num_feats = 20L, n_total = 500000L)
+    expect_equal(sum(capped$highly_variable), 20L)
+  }
+})
+
+test_that("ArchR preset can fit a small feature matrix without overriding its pool", {
+  set.seed(12)
+  counts <- matrix(rpois(100 * 40, lambda = 0.5), 100,
+                   dimnames = list(paste0("f", 1:100), paste0("c", 1:40)))
+  result <- IterativeLSI(as(counts, "IterableMatrix"), preset = "archr",
+                        n_iterations = 1, n_dimensions = 3L,
+                        outlier_quantiles = NULL, corr_cutoff = 1, threads = 1L)
+  expect_equal(nrow(result$cell_embeddings), 40L)
+  expect_equal(ncol(result$cell_embeddings), 3L)
+})

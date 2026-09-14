@@ -1680,12 +1680,12 @@ IterativeLSI.default <- function(
     } else {
       mat_indices <- variable_features
     }
-    if (length(mat_indices) < n_dimensions) {
+    if (length(mat_indices) <= n_dimensions) {
       rlang::abort(
         sprintf(
           paste0(
-            "Number of variable features selected (%s) is smaller than number of dimensions requested (%s). \n",
-            "Try setting the num_feats arg in feature_selection_method as a larger value."
+            "Number of variable features selected (%s) must exceed the number of dimensions requested (%s). \n",
+            "Select more features or reduce n_dimensions."
           ),
           length(mat_indices),
           n_dimensions
