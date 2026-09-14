@@ -7,6 +7,8 @@
 #' @param how (character) Method to align cells. One of `intersect` or `zero_fill`.
 #' `intersect` will keep only cells that are present in all matrices and fragments.
 #' `zero_fill` will fill in missing cells with zeros.
+#' Missing metadata entries are filled with NA. Fragment objects retain only
+#' observed fragments, with empty cells included in their cell-name index.
 #' @param ... Additional arguments for future extensibility.
 #' @return (proj) The project or dataset with aligned cells.
 #' @seealso `validate_cell_alignment()` `zero_fill_matrix()`
@@ -25,52 +27,43 @@ align_cells.MarchRDataset <- function(
   how = c("intersect", "zero_fill")
 ) {
   how <- match.arg(how)
+  cell_sets <- .alignment_cell_sets(proj)
+  if (!all(vapply(cell_sets, .valid_alignment_cells, logical(1)))) {
+    rlang::abort("Matrices and fragments must have unique, non-missing cell names before alignment.")
+  }
+  if (!length(cell_sets)) return(proj)
   if (how == "intersect") {
-    cell_sets <- c()
-    # Check matrices
-    all_cells <- purrr::map(proj$matrices, colnames)
-    # Do this so we don't crash while reducing
-    if (length(unlist(all_cells)) == 0) {
-      all_cells <- unlist(all_cells, use.names = FALSE)
-    } else {
-      all_cells <- purrr::reduce(all_cells, intersect)
-    }
-    # Also check on fragments
-    cells_frags <- purrr::reduce(
-      purrr::map(proj$fragments, cellNames),
-      intersect,
-      .init = all_cells
-    )
-    # when we have frags but no cells
-    if ((length(all_cells) == 0) && (length(cells_frags) > 0)) {
-      all_cells <- cells_frags
-    } else {
-      all_cells <- intersect(all_cells, cells_frags)
-    }
-    proj$fragments <- purrr::map(
-      proj$fragments,
-      ~ select_cells(.x, all_cells)
-    )
-  } else if (how == "zero_fill") {
-    # Get all cells from all matrices
-    all_cells <- purrr::reduce(purrr::map(proj$matrices, colnames), union)
-    # Also check on fragments
-    cells_frags <- purrr::reduce(
-      purrr::map(proj$fragments, cellNames),
-      union,
-      .init = all_cells
-    )
-    all_cells <- union(all_cells, cells_frags)
-    # Zero fill matrices
+    all_cells <- Reduce(intersect, cell_sets)
+  } else {
+    all_cells <- Reduce(union, cell_sets)
     proj$matrices <- purrr::map(
       proj$matrices,
       ~ zero_fill_matrix(.x, all_cells = all_cells)
     )
-  } else {
-    rlang::abort("Invalid method for aligning cells.")
   }
-  proj$matrices <- purrr::map(proj$matrices, ~ .x[, all_cells])
+  proj$matrices <- purrr::map(proj$matrices, ~ .x[, all_cells, drop = FALSE])
+  # Name-based BPCells selection also represents cells with no fragments.
+  proj$fragments <- purrr::map(proj$fragments, ~ select_cells(.x, all_cells))
+  if (!is.null(proj$cell_metadata)) {
+    # Cell IDs are row names; use a data.frame so tibble subsetting cannot
+    # discard them or warn when the aligned row names are restored.
+    meta <- as.data.frame(proj$cell_metadata)
+    meta <- meta[match(all_cells, rownames(meta)), , drop = FALSE]
+    rownames(meta) <- all_cells
+    proj$cell_metadata <- meta
+  }
   return(proj)
+}
+
+.alignment_cell_sets <- function(proj) {
+  c(lapply(proj$matrices, function(mat) {
+    cells <- colnames(mat)
+    if (is.null(cells) && ncol(mat) == 0L) character(0) else cells
+  }), lapply(proj$fragments, cellNames))
+}
+
+.valid_alignment_cells <- function(cells) {
+  is.character(cells) && !anyNA(cells) && !anyDuplicated(cells) && all(nzchar(cells))
 }
 #' @rdname align_cells
 #' @param datasets (character vector) A vector of dataset names to align.
@@ -80,13 +73,17 @@ align_cells.MarchRProject <- function(
   datasets = NULL,
   how = c("intersect", "zero_fill")
 ) {
+  how <- match.arg(how)
   assert_for(datasets, c("character", "NULL"))
   if (is.null(datasets)) {
     datasets <- names(proj$datasets)
   }
+  if (anyNA(datasets) || anyDuplicated(datasets) || !all(datasets %in% names(proj$datasets))) {
+    rlang::abort("datasets must identify existing datasets without duplicates.")
+  }
   proj$datasets[datasets] <- purrr::map(
     datasets,
-    ~ align_cells(proj$datasets[[.x]])
+    ~ align_cells(proj$datasets[[.x]], how = how)
   )
   proj$project_attr$cells_matching[datasets] <-
     purrr::map(datasets, ~ validate_cell_alignment(proj$datasets[[.x]]))
@@ -119,34 +116,10 @@ validate_cell_alignment <- function(proj, lazy = FALSE, ...) {
 #' @rdname validate_cell_alignment
 #' @export
 validate_cell_alignment.MarchRDataset <- function(proj, lazy = FALSE, ...) {
-  # Datasets with one or less matrices are guaranteed to be cell-aligned
-  if ((length(proj$matrices) + length(proj$fragments)) < 2) {
-    return(TRUE)
-  }
-  mat_names <- names(proj$matrices)
-  mat_1 <- proj$matrices[[1]]
-
-  # Check cell intersection for every matrix in dataset
-  for (mat_name_idx in rlang::seq2(2, length(mat_names))) {
-    m <- mat_names[mat_name_idx]
-    if (
-      length(intersect(colnames(mat_1), colnames(proj$matrices[[m]]))) !=
-        length(colnames(mat_1))
-    ) {
-      return(FALSE)
-    }
-  }
-  # Do the same for fragments
-  for (frag_name in names(proj$fragments)) {
-    frag <- proj$fragments[[frag_name]]
-    if (
-      length(intersect(cellNames(frag), colnames(mat_1))) !=
-        length(colnames(mat_1))
-    ) {
-      return(FALSE)
-    }
-  }
-  return(TRUE)
+  cell_sets <- .alignment_cell_sets(proj)
+  if (!length(cell_sets)) return(TRUE)
+  all(vapply(cell_sets, .valid_alignment_cells, logical(1))) &&
+    all(vapply(cell_sets, identical, logical(1), cell_sets[[1]]))
 }
 #' @rdname validate_cell_alignment
 #' @param datasets (character vector) A vector of dataset names to check for alignment.

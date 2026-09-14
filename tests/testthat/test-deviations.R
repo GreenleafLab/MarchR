@@ -101,7 +101,8 @@ test_that("add_deviations_matrix matches reference computation on tiny case", {
   mean_acc <- matrix(0, nrow = ncol(M), ncol = ncol(C))
   m2_acc   <- matrix(0, nrow = ncol(M), ncol = ncol(C))
   for (k in seq_len(ncol(B))) {
-    M_k <- M[B[, k], , drop = FALSE]
+    M_k <- matrix(0, nrow(M), ncol(M))
+    for (p in seq_len(nrow(M))) M_k[B[p, k], ] <- M_k[B[p, k], ] + M[p, ]
     obs_k <- t(M_k) %*% C
     motif_exp_k <- as.numeric(t(M_k) %*% expectation)
     exp_k <- outer(motif_exp_k, cell_depth)
@@ -157,7 +158,11 @@ test_that("add_deviations_matrix aligns match rows with PeakMatrix rows", {
   mean_acc <- matrix(0, nrow = ncol(M), ncol = ncol(C))
   m2_acc   <- matrix(0, nrow = ncol(M), ncol = ncol(C))
   for (k in seq_len(ncol(B))) {
-    dev_k    <- dev_of(M_peakset[B[, k], , drop = FALSE][row_map, , drop = FALSE])
+    M_k <- matrix(0, nrow(M_peakset), ncol(M_peakset))
+    for (p in seq_len(nrow(M_peakset))) {
+      M_k[B[p, k], ] <- M_k[B[p, k], ] + M_peakset[p, ]
+    }
+    dev_k    <- dev_of(M_k[row_map, , drop = FALSE])
     delta    <- dev_k - mean_acc
     mean_acc <- mean_acc + delta / k
     m2_acc   <- m2_acc + delta * (dev_k - mean_acc)

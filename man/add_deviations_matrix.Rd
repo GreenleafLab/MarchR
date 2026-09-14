@@ -25,7 +25,8 @@ background_peaks, and a PeakMatrix assay.}
 NULL (default), uses \code{peak_annotation}.}
 
 \item{dataset_names}{(character) Datasets to compute on. Default: all
-datasets that have a PeakMatrix.}
+datasets that have a PeakMatrix. This selects output datasets, not the
+reference population configured by \code{add_background_peaks()}.}
 
 \item{overwrite}{(logical) Replace existing matrices. Default FALSE.}
 
@@ -47,4 +48,9 @@ Equivalent to ArchR's \code{addDeviationsMatrix()}
 \code{t(matches) \%*\% PeakMatrix} multiplication and Welford online mean/sd
 for the background iteration loop, bounding RAM to two motif x cell
 dense accumulators.
+All output datasets use the pooled peak-accessibility expectation from
+the stored background reference, with each cell's own total counts.
+Backgrounds must have current reference provenance and at least two
+iterations. Regenerate legacy or stale backgrounds with
+\code{add_background_peaks(overwrite = TRUE)}.
 }

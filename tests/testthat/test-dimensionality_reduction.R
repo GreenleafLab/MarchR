@@ -636,11 +636,85 @@ test_that("IterativeLSI preset resolves total_features; explicit arg wins", {
   res_m <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
                         outlier_quantiles = NULL, drop_zero_cells = FALSE)
   expect_s3_class(res_m$dim_reduction, "IterativeLSI")
+  expect_equal(res_m$dim_reduction$fitted_params$total_features, Inf)
+  expect_identical(
+    res_m$dim_reduction$fitted_params$filter_top_features,
+    2500L
+  )
+  expect_identical(res_m$dim_reduction$fitted_params$pseudobulk_format, "iterable")
 
   res_a <- IterativeLSI(mat, preset = "archr", total_features = 30,
+                        pseudobulk_format = "iterable",
                         n_iterations = 2, n_dimensions = 5,
                         outlier_quantiles = NULL, drop_zero_cells = FALSE)
   expect_s3_class(res_a$dim_reduction, "IterativeLSI")
+  expect_equal(res_a$dim_reduction$fitted_params$total_features, 30)
+  expect_identical(
+    res_a$dim_reduction$fitted_params$filter_top_features,
+    2500L
+  )
+  expect_identical(res_a$dim_reduction$fitted_params$pseudobulk_format, "iterable")
+})
+
+test_that("IterativeLSI validates pseudobulk_format", {
+  expect_error(
+    IterativeLSI(.lsi_zero_fixture(), pseudobulk_format = "sparse"),
+    "should be one of"
+  )
+})
+
+test_that("dense and iterable pseudobulk materializations are identical", {
+  counts <- matrix(
+    c(1, 0, 2, 0, 3, 1, 0, 4, 0, 2, 1, 0),
+    nrow = 3L,
+    dimnames = list(paste0("f", 1:3), paste0("c", 1:4))
+  )
+  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  groups <- factor(c("A", "A", "B", "B"))
+
+  dense <- MarchR:::.materialize_lsi_pseudobulk(x, groups, "dense", 1L)
+  iterable <- MarchR:::.materialize_lsi_pseudobulk(x, groups, "iterable", 1L)
+
+  expect_true(is.matrix(dense))
+  expect_s4_class(iterable, "IterableMatrix")
+  expect_identical(dense, suppressWarnings(as.matrix(iterable)))
+})
+
+test_that("dense and iterable IterativeLSI pseudobulk paths agree", {
+  skip_if_not_installed("RcppHNSW")
+  set.seed(2026)
+  counts <- matrix(
+    rbinom(80L * 100L, size = 2L, prob = 0.15),
+    nrow = 80L,
+    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
+  )
+  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  fixed_clusters <- function(x, ...) {
+    factor(rep(c("A", "B"), length.out = nrow(x)))
+  }
+  run_format <- function(format) {
+    set.seed(99)
+    IterativeLSI(
+      x,
+      n_iterations = 2L,
+      n_dimensions = 5L,
+      feature_selection_method = select_features_variance(num_feats = 20L),
+      total_features = 40L,
+      pseudobulk_format = format,
+      cluster_method = fixed_clusters,
+      outlier_quantiles = NULL,
+      threads = 1L
+    )
+  }
+
+  dense <- run_format("dense")
+  iterable <- run_format("iterable")
+
+  expect_identical(
+    dense$dim_reduction$fitted_params$iter_info$feature_names,
+    iterable$dim_reduction$fitted_params$iter_info$feature_names
+  )
+  expect_equal(dense$cell_embeddings, iterable$cell_embeddings, tolerance = 1e-8)
 })
 
 test_that("IterativeLSI marchr default records one iteration for n_iterations=1", {
@@ -649,6 +723,79 @@ test_that("IterativeLSI marchr default records one iteration for n_iterations=1"
                       first_selection = "top", outlier_quantiles = NULL,
                       drop_zero_cells = FALSE)
   expect_equal(nrow(res$dim_reduction$fitted_params$iter_info), 1L)
+})
+
+test_that("IterativeLSI reuses global means and directly controls top removal", {
+  mat <- .lsi_zero_fixture()
+  observed_means <- NULL
+  observed_n_total <- NULL
+  observed_filter_top_features <- NULL
+  original_select_features_top <- select_features_top
+  testthat::local_mocked_bindings(
+    select_features_top = function(
+      mat,
+      ...,
+      feature_means = NULL,
+      n_total = NULL,
+      filter_top_features = NULL
+    ) {
+      observed_means <<- feature_means
+      observed_n_total <<- n_total
+      observed_filter_top_features <<- filter_top_features
+      original_select_features_top(
+        mat,
+        ...,
+        feature_means = feature_means,
+        n_total = n_total,
+        filter_top_features = filter_top_features
+      )
+    },
+    .package = "MarchR"
+  )
+
+  marchr_res <- IterativeLSI(
+    mat,
+    n_iterations = 1L,
+    n_dimensions = 5L,
+    first_selection = "top",
+    outlier_quantiles = NULL,
+    drop_zero_cells = FALSE,
+    threads = 1L
+  )
+
+  expect_identical(
+    observed_means,
+    marchr_res$dim_reduction$fitted_params$feature_means
+  )
+  expect_null(observed_n_total)
+  expect_identical(observed_filter_top_features, 2500L)
+
+  observed_means <- NULL
+  observed_n_total <- NULL
+  observed_filter_top_features <- NULL
+  archr_res <- IterativeLSI(
+    mat,
+    preset = "archr",
+    total_features = 30L,
+    filter_top_features = 7L,
+    n_iterations = 1L,
+    n_dimensions = 5L,
+    first_selection = "top",
+    outlier_quantiles = NULL,
+    drop_zero_cells = FALSE,
+    threads = 1L
+  )
+
+  expect_identical(
+    observed_means,
+    archr_res$dim_reduction$fitted_params$feature_means
+  )
+  expect_null(observed_n_total)
+  expect_identical(observed_filter_top_features, 7L)
+  expect_identical(
+    archr_res$dim_reduction$fitted_params$filter_top_features,
+    7L
+  )
 })
 
 test_that("IterativeLSI(preset='marchr') matches the un-preset default path", {
@@ -736,8 +883,7 @@ test_that("IterativeLSI subsampling is reproducible for a fixed seed", {
   )
 })
 
-test_that("IterativeLSI subsampling works with row_fused pseudobulk mode", {
-  withr::local_options(list(marchr.iterative_lsi_pseudobulk = "row_fused"))
+test_that("IterativeLSI subsampling works across three iterations", {
   set.seed(11)
   counts <- matrix(rpois(60 * 400, lambda = 2), nrow = 60)
   rownames(counts) <- paste0("f", seq_len(60))
@@ -749,11 +895,21 @@ test_that("IterativeLSI subsampling works with row_fused pseudobulk mode", {
   expect_equal(nrow(res$cell_embeddings), 400)
 })
 
-test_that("IterativeLSI validates sample_cells_pre and seed", {
+test_that("IterativeLSI validates top removal, sample_cells_pre, and seed", {
   counts <- matrix(rpois(20 * 30, lambda = 2), nrow = 20)
   rownames(counts) <- paste0("f", seq_len(20))
   colnames(counts) <- paste0("c", seq_len(30))
   mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  expect_error(
+    IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                 filter_top_features = -1),
+    "greater than zero"
+  )
+  expect_error(
+    IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                 filter_top_features = 1.5),
+    "whole number"
+  )
   expect_error(
     IterativeLSI(mat, n_iterations = 2, n_dimensions = 5, sample_cells_pre = 0),
     "positive"
@@ -801,4 +957,42 @@ test_that("IterativeLSI.MarchRProject threads subsampling and covers all cells",
   mat2 <- res[["IterativeLSI", "dataset2"]]
   expect_equal(ncol(mat1), 80)
   expect_equal(ncol(mat2), 60)
+})
+
+test_that("IterativeLSI caps the pseudobulk feature pool at total_features", {
+  skip_if_not_installed("RcppHNSW")
+  set.seed(2026)
+  counts <- matrix(
+    rbinom(80L * 100L, size = 2L, prob = 0.15),
+    nrow = 80L,
+    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
+  )
+  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  fixed_clusters <- function(x, ...) {
+    factor(rep(c("A", "B"), length.out = nrow(x)))
+  }
+
+  selector_dims <- list()
+  recording_selector <- function(mat, ...) {
+    selector_dims[[length(selector_dims) + 1L]] <<- dim(mat)
+    select_features_variance(mat, num_feats = 20L, ...)
+  }
+
+  set.seed(99)
+  res <- IterativeLSI(
+    x,
+    n_iterations = 3L,
+    n_dimensions = 5L,
+    first_selection = "top",
+    feature_selection_method = recording_selector,
+    total_features = 40L,
+    cluster_method = fixed_clusters,
+    outlier_quantiles = NULL,
+    threads = 1L
+  )
+
+  expect_equal(nrow(res$dim_reduction$fitted_params$iter_info), 3L)
+  # Iterations 2 and 3 select from the pseudobulk; iteration 1 uses `first_selection`.
+  expect_length(selector_dims, 2L)
+  expect_true(all(vapply(selector_dims, function(d) d[[1L]] == 40L, logical(1))))
 })

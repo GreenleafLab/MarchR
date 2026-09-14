@@ -9,13 +9,19 @@
 # 3D iteration array.
 ########################################################################
 
-# Permute sparse peak x motif match matrix by a background-index column.
-# Used per background iteration to draw the null distribution of motif
-# accessibility from bias-matched peak permutations.
+# Scatter each peak's motif weights onto its selected background peak.
+# Background indices may repeat: contributions to the same peak must add.
 .permute_matches <- function(M, bgd_col) {
-  M_perm <- M[bgd_col, , drop = FALSE]
-  rownames(M_perm) <- rownames(M)
-  M_perm
+  if (length(bgd_col) != nrow(M) || !is.numeric(bgd_col) ||
+      anyNA(bgd_col) || any(!is.finite(bgd_col)) ||
+      any(bgd_col != floor(bgd_col) | bgd_col < 1 | bgd_col > nrow(M))) {
+    rlang::abort("Background indices must identify one valid peak per match-matrix row.")
+  }
+  entries <- Matrix::summary(methods::as(M, "dgCMatrix"))
+  Matrix::sparseMatrix(
+    i = bgd_col[entries$i], j = entries$j, x = entries$x,
+    dims = dim(M), dimnames = dimnames(M)
+  )
 }
 
 #' Compute per-cell ChromVAR-style motif deviations
@@ -30,7 +36,8 @@
 #' @param matrix_name (character or NULL) Base name for output assays. When
 #'   NULL (default), uses `peak_annotation`.
 #' @param dataset_names (character) Datasets to compute on. Default: all
-#'   datasets that have a PeakMatrix.
+#'   datasets that have a PeakMatrix. This selects output datasets, not the
+#'   reference population configured by `add_background_peaks()`.
 #' @param overwrite (logical) Replace existing matrices. Default FALSE.
 #' @param verbose (logical) Default TRUE.
 #' @param ... Unused.
@@ -42,6 +49,11 @@
 #'   `t(matches) %*% PeakMatrix` multiplication and Welford online mean/sd
 #'   for the background iteration loop, bounding RAM to two motif x cell
 #'   dense accumulators.
+#'   All output datasets use the pooled peak-accessibility expectation from
+#'   the stored background reference, with each cell's own total counts.
+#'   Backgrounds must have current reference provenance and at least two
+#'   iterations. Regenerate legacy or stale backgrounds with
+#'   `add_background_peaks(overwrite = TRUE)`.
 #'
 #' @name add_deviations_matrix
 NULL
@@ -75,6 +87,10 @@ add_deviations_matrix.MarchRProject <- function(
       i = "Re-run add_peak_annotations() or add_motif_annotations() after changing the peak set."
     ))
   }
+  reference <- .validate_background_reference(proj, bgd)
+  if (ncol(bgd) < 2L) {
+    rlang::abort("Deviations require at least two background iterations to estimate variance.")
+  }
   if (is.null(matrix_name)) matrix_name <- peak_annotation
   dev_name <- paste0(matrix_name, "Deviations")
   z_name   <- paste0(matrix_name, "ZScore")
@@ -107,21 +123,11 @@ add_deviations_matrix.MarchRProject <- function(
     peak_keys <- .assert_peak_rows_match(proj$peak_set, peak_mat)
     row_map   <- match(rownames(peak_mat), peak_keys)
 
-    # Reuse rowSums cached by add_background_peaks() when available to skip a full
-    # streaming pass; otherwise compute row and column means in a single matrix_stats
-    # call so both reductions share one streaming pass over PeakMatrix.
-    # BPCells matrix_stats doesn't expose "sum"; recover via mean * ncol / nrow.
-    cached <- attr(bgd, "rowData")
-    if (!is.null(cached$rowSums) &&
-        all(rownames(peak_mat) %in% names(cached$rowSums))) {
-      peak_sums  <- cached$rowSums[rownames(peak_mat)]
-      cell_depth <- BPCells::matrix_stats(peak_mat, col_stats = "mean")$col_stats["mean", ] *
-                      nrow(peak_mat)
-    } else {
-      stats      <- BPCells::matrix_stats(peak_mat, row_stats = "mean", col_stats = "mean")
-      peak_sums  <- stats$row_stats["mean", ] * ncol(peak_mat)
-      cell_depth <- stats$col_stats["mean", ] * nrow(peak_mat)
-    }
+    # All output datasets use the same explicitly scoped, validated baseline.
+    # Cell depth is local, while peak accessibility is pooled over the reference.
+    peak_sums <- reference$row_sums[rownames(peak_mat)]
+    cell_depth <- BPCells::matrix_stats(peak_mat, col_stats = "mean")$col_stats["mean", ] *
+                    nrow(peak_mat)
     expectation <- peak_sums / sum(peak_sums)
 
     if (verbose) {

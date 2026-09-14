@@ -26,12 +26,19 @@
 #'   used when `method = "bpcells"`).
 #' @param overwrite (logical) Replace existing background_peaks. Default FALSE.
 #' @param verbose (logical) Default TRUE.
+#' @param dataset_names (character or NULL) Reference datasets whose PeakMatrix
+#'   counts are pooled for background matching and deviation expectations.
+#'   NULL (default) uses all datasets with a PeakMatrix. An explicit selection
+#'   fixes the reference population even when other datasets are added.
 #' @param ... Unused.
 #'
 #' @return Modified MarchRProject with `proj$background_peaks` populated.
 #'
 #' @details
 #' Equivalent to ArchR's `addBgdPeaks()` (MatrixDeviations.R:714).
+#' Background consumers validate reference cells, peak keys, GC, and streamed
+#' peak totals before reuse. After these inputs change, or for backgrounds saved
+#' without reference provenance, rerun with `overwrite = TRUE`.
 #'
 #' @name add_background_peaks
 NULL
@@ -54,6 +61,7 @@ add_background_peaks.MarchRProject <- function(
   knn_ef       = 200L,
   overwrite    = FALSE,
   verbose      = TRUE,
+  dataset_names = NULL,
   ...
 ) {
   method <- match.arg(method)
@@ -65,15 +73,16 @@ add_background_peaks.MarchRProject <- function(
     rlang::abort("peak_set$gc not set. Run add_peak_gc() first.")
   }
   if (!is.null(proj$background_peaks) && !overwrite) {
+    .validate_background_reference(
+      proj, proj$background_peaks, .background_reference(proj, dataset_names)
+    )
     if (verbose) message("background_peaks already populated. Use overwrite = TRUE to recompute.")
     return(proj)
   }
 
-  peak_mat  <- .resolve_peak_matrix(proj)
-  peak_keys <- .assert_peak_rows_match(proj$peak_set, peak_mat)
-  # BPCells matrix_stats doesn't expose "sum"; recover via mean * ncol.
-  row_means <- BPCells::matrix_stats(peak_mat, row_stats = "mean")$row_stats["mean", ]
-  row_sums  <- row_means[peak_keys] * ncol(peak_mat)
+  reference <- .background_reference(proj, dataset_names)
+  peak_keys <- names(reference$row_sums)
+  row_sums  <- reference$row_sums
   gc        <- proj$peak_set$gc
   len       <- proj$peak_set$end - proj$peak_set$start
 
@@ -88,6 +97,8 @@ add_background_peaks.MarchRProject <- function(
   attr(bgd, "seed")    <- seed
   attr(bgd, "n_iter")  <- n_iterations
   attr(bgd, "rowData") <- list(rowSums = row_sums, gc = gc, length = len)
+  rownames(bgd) <- peak_keys
+  attr(bgd, "reference") <- reference[c("version", "scope", "dataset_names", "signature")]
 
   proj$background_peaks <- bgd
 
@@ -145,14 +156,81 @@ add_background_peaks.MarchRProject <- function(
   }, integer(n_iter)))
 }
 
-# Find the project's PeakMatrix across datasets.
-.resolve_peak_matrix <- function(proj) {
-  for (ds in proj$datasets) {
-    if ("PeakMatrix" %in% names(ds$matrices)) {
-      return(ds$matrices[["PeakMatrix"]])
-    }
+# Pool by peak identity, never by dataset position. Only O(peaks) statistics
+# and compact cell-identity hashes are retained, not matrices or cell vectors.
+.background_reference <- function(proj, dataset_names = NULL) {
+  available <- names(proj$datasets)[vapply(proj$datasets, function(ds) {
+    "PeakMatrix" %in% names(ds$matrices)
+  }, logical(1))]
+  scope <- if (is.null(dataset_names)) "project" else "explicit"
+  if (is.null(dataset_names)) dataset_names <- available
+  if (!is.character(dataset_names) || !length(dataset_names) ||
+      anyNA(dataset_names) || anyDuplicated(dataset_names) ||
+      !all(dataset_names %in% available)) {
+    rlang::abort("Reference dataset_names must identify datasets with a PeakMatrix.")
   }
-  rlang::abort("No PeakMatrix found. Run add_peak_matrix() first.")
+  dataset_names <- sort(dataset_names)
+  peak_keys <- .peak_set_keys(proj$peak_set)
+  gc <- proj$peak_set$gc
+  widths <- proj$peak_set$end - proj$peak_set$start
+  if (!length(peak_keys) || length(gc) != length(peak_keys) ||
+      anyNA(gc) || any(!is.finite(gc)) || any(gc < 0 | gc > 1)) {
+    rlang::abort("Reference peaks require finite gc values between 0 and 1. Run add_peak_gc().")
+  }
+  row_sums <- stats::setNames(numeric(length(peak_keys)), peak_keys)
+  sources <- stats::setNames(vector("list", length(dataset_names)), dataset_names)
+  for (ds in dataset_names) {
+    mat <- proj$datasets[[ds]]$matrices[["PeakMatrix"]]
+    .assert_peak_rows_match(proj$peak_set, mat)
+    cells <- colnames(mat)
+    if (!ncol(mat) || is.null(cells) || anyNA(cells) ||
+        anyDuplicated(cells) || any(!nzchar(cells))) {
+      rlang::abort(sprintf("Reference dataset '%s' requires nonempty, unique cell names.", ds))
+    }
+    # Mean * ncol recovers sums without materializing the assay.
+    sums <- BPCells::matrix_stats(mat, row_stats = "mean")$row_stats["mean", ] * ncol(mat)
+    sums <- stats::setNames(as.numeric(sums[peak_keys]), peak_keys)
+    if (any(!is.finite(sums)) || any(sums < 0)) {
+      rlang::abort("Background reference peak totals must be finite and non-negative.")
+    }
+    row_sums <- row_sums + sums
+    sources[[ds]] <- list(cells = rlang::hash(sort(cells)), row_sums = rlang::hash(sums))
+  }
+  if (sum(row_sums) <= 0) rlang::abort("Background reference has no nonzero peak counts.")
+  list(
+    version = 1L, scope = scope, dataset_names = dataset_names,
+    signature = rlang::hash(list(peaks = peak_keys, gc = gc, widths = widths, sources = sources)),
+    row_sums = row_sums
+  )
+}
+
+.validate_background_reference <- function(proj, bgd, reference = NULL) {
+  stale <- function(detail) {
+    rlang::abort(paste0("Background peaks are stale or lack reference provenance: ", detail,
+                        ". Re-run add_background_peaks(overwrite = TRUE)."))
+  }
+  stored <- attr(bgd, "reference")
+  if (!is.list(stored) || !identical(stored$version, 1L) ||
+      (!identical(stored$scope, "project") && !identical(stored$scope, "explicit"))) {
+    stale("unknown reference")
+  }
+  if (is.null(reference)) {
+    reference <- tryCatch(
+      .background_reference(proj, if (stored$scope == "project") NULL else stored$dataset_names),
+      error = function(e) stale(conditionMessage(e))
+    )
+  }
+  fields <- c("version", "scope", "dataset_names", "signature")
+  if (!identical(stored[fields], reference[fields])) stale("reference inputs have changed")
+  keys <- names(reference$row_sums)
+  if (!is.matrix(bgd) || !is.numeric(bgd) || nrow(bgd) != length(keys) ||
+      !identical(rownames(bgd), keys) || !ncol(bgd) || anyNA(bgd) ||
+      any(!is.finite(bgd)) || any(bgd != floor(bgd) | bgd < 1 | bgd > length(keys))) {
+    stale("invalid peak indices or ordering")
+  }
+  if (!isTRUE(all.equal(attr(bgd, "rowData")$rowSums, reference$row_sums,
+                       tolerance = 1e-12))) stale("cached peak totals have changed")
+  reference
 }
 
 #' Retrieve the stored background peaks matrix
@@ -246,6 +324,14 @@ peak_annotation_enrichment.MarchRProject <- function(
                     length(fg_groups), ncol(matches)))
   }
 
+  if (background == "background_peaks") {
+    bgd <- get_background_peaks(proj)
+    if (is.null(bgd)) {
+      rlang::abort("background = 'background_peaks' requires add_background_peaks() to have been run.")
+    }
+    .validate_background_reference(proj, bgd)
+  }
+
   purrr::map_dfr(fg_groups, function(group_df) {
     pass <- rlang::eval_tidy(expr, data = group_df)
     pass[is.na(pass)] <- FALSE
@@ -256,10 +342,6 @@ peak_annotation_enrichment.MarchRProject <- function(
     bg_idx <- if (background == "all") {
       seq_len(nrow(matches))
     } else {
-      bgd <- get_background_peaks(proj)
-      if (is.null(bgd)) {
-        rlang::abort("background = 'background_peaks' requires add_background_peaks() to have been run.")
-      }
       unique(c(fg_idx, as.vector(bgd[fg_idx, ])))
     }
 
@@ -345,6 +427,7 @@ custom_enrichment.MarchRProject <- function(
     if (is.null(bgd)) {
       rlang::abort("background = 'background_peaks' requires add_background_peaks() to have been run.")
     }
+    .validate_background_reference(proj, bgd)
     unique(c(fg_idx, as.vector(bgd[fg_idx, ])))
   }
 

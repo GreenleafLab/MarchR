@@ -64,6 +64,7 @@ create_peaks_test_project <- function(
     dataset <- MarchRDataset()
     dataset <- add_matrix(dataset, mat, mat_name = "RNA")
     dataset <- add_fragments(dataset, frags, "fragments")
+    dataset <- align_cells(dataset)
 
     # Add cluster metadata
     cell_names <- paste0(prefix, "_", seq_len(n_cells))
