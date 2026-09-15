@@ -212,11 +212,10 @@ new_ondisk_ref <- function(kind, path, relative) {
   list(shell = shell, missing = missing)
 }
 
-.prune_embedding_models <- function(root, kept) {
-  embedding_root <- file.path(root, "embeddings")
-  if (!dir.exists(embedding_root)) return(invisible(NULL))
+.prune_children <- function(root, kept) {
+  if (!dir.exists(root)) return(invisible(NULL))
   kept <- normalizePath(kept, mustWork = FALSE)
-  for (d in list.dirs(embedding_root, recursive = FALSE, full.names = TRUE)) {
+  for (d in list.dirs(root, recursive = FALSE, full.names = TRUE)) {
     if (!(normalizePath(d, mustWork = FALSE) %in% kept)) unlink(d, recursive = TRUE)
   }
   invisible(NULL)
@@ -249,42 +248,28 @@ new_ondisk_ref <- function(kind, path, relative) {
   list(path = rel_subdir, kept = target_norm, external = NULL)
 }
 
-# Rewrite the agg_path/atac_path/rna_path attrs on co_accessibility and
-# peak2gene_links so the aggregate metacell matrices they point to survive
-# save_project() (and a subsequent directory rename), storing them relative to
-# the save root for load_project to rebase. Each copied-in dir is a direct
-# child of extra/ (matching .prune_extra's immediate-child scan) so dropping a
-# result and resaving reclaims its orphaned aggregate. Returns only the dirs
-# actually written this save in `kept`, and must run before .prune_extra().
+.LINKAGE_AGGREGATES <- list(
+  c("co_accessibility", "agg_path", file.path("extra", "linkage-coaccessibility")),
+  c("peak2gene_links", "atac_path", file.path("extra", "linkage-peak2gene-atac")),
+  c("peak2gene_links", "rna_path", file.path("extra", "linkage-peak2gene-rna"))
+)
+
+# Persist linkage aggregate matrices referenced by path attributes.
 .persist_linkage_aggregates <- function(shell, root, copy, external) {
+  shell_class <- class(shell)
+  shell <- unclass(shell)
   kept <- character(0)
-  if (!is.null(shell$co_accessibility)) {
+  for (spec in .LINKAGE_AGGREGATES) {
+    slot <- spec[[1]]
+    if (is.null(shell[[slot]])) next
     res <- .persist_linkage_aggregate(
-      attr(shell$co_accessibility, "agg_path"),
-      file.path("extra", "linkage-coaccessibility"), root, copy
+      attr(shell[[slot]], spec[[2]]), spec[[3]], root, copy
     )
-    attr(shell$co_accessibility, "agg_path") <- res$path
+    attr(shell[[slot]], spec[[2]]) <- res$path
     if (!is.null(res$external)) external <- c(external, res$external)
     if (!is.null(res$kept)) kept <- c(kept, res$kept)
   }
-  if (!is.null(shell$peak2gene_links)) {
-    res_atac <- .persist_linkage_aggregate(
-      attr(shell$peak2gene_links, "atac_path"),
-      file.path("extra", "linkage-peak2gene-atac"), root, copy
-    )
-    attr(shell$peak2gene_links, "atac_path") <- res_atac$path
-    if (!is.null(res_atac$external)) external <- c(external, res_atac$external)
-    if (!is.null(res_atac$kept)) kept <- c(kept, res_atac$kept)
-
-    res_rna <- .persist_linkage_aggregate(
-      attr(shell$peak2gene_links, "rna_path"),
-      file.path("extra", "linkage-peak2gene-rna"), root, copy
-    )
-    attr(shell$peak2gene_links, "rna_path") <- res_rna$path
-    if (!is.null(res_rna$external)) external <- c(external, res_rna$external)
-    if (!is.null(res_rna$kept)) kept <- c(kept, res_rna$kept)
-  }
-  list(shell = shell, external = external, kept = kept)
+  list(shell = structure(shell, class = shell_class), external = external, kept = kept)
 }
 
 # Rebase one relative aggregate-path attr against the load root; absolute
@@ -299,24 +284,15 @@ new_ondisk_ref <- function(kind, path, relative) {
 # Rebase all aggregate-path attrs on the loaded co_accessibility/peak2gene_links
 # results so they point into the (possibly relocated) load root.
 .rebase_linkage_aggregates <- function(shell, root) {
-  if (!is.null(shell$co_accessibility)) {
-    shell$co_accessibility <- .rebase_linkage_path(shell$co_accessibility, "agg_path", root)
+  shell_class <- class(shell)
+  shell <- unclass(shell)
+  for (spec in .LINKAGE_AGGREGATES) {
+    slot <- spec[[1]]
+    if (!is.null(shell[[slot]])) {
+      shell[[slot]] <- .rebase_linkage_path(shell[[slot]], spec[[2]], root)
+    }
   }
-  if (!is.null(shell$peak2gene_links)) {
-    shell$peak2gene_links <- .rebase_linkage_path(shell$peak2gene_links, "atac_path", root)
-    shell$peak2gene_links <- .rebase_linkage_path(shell$peak2gene_links, "rna_path", root)
-  }
-  shell
-}
-
-# Remove subdirectories under <root>/extra not written by the current save.
-.prune_extra <- function(extra_root, kept) {
-  if (!dir.exists(extra_root)) return(invisible(NULL))
-  kept <- normalizePath(kept, mustWork = FALSE)
-  for (d in list.dirs(extra_root, recursive = FALSE, full.names = TRUE)) {
-    if (!(normalizePath(d, mustWork = FALSE) %in% kept)) unlink(d, recursive = TRUE)
-  }
-  invisible(NULL)
+  structure(shell, class = shell_class)
 }
 
 #' Save a MarchRProject to a self-contained directory
@@ -364,30 +340,25 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
   external <- c(external, embedding_res$external)
 
   for (ds_name in names(project$datasets)) {
-    for (mat_name in names(project$datasets[[ds_name]]$matrices)) {
-      target <- file.path(root, "datasets", ds_name, "matrices", mat_name)
-      dir.create(dirname(target), showWarnings = FALSE, recursive = TRUE)
-      res <- .persist_iterable(project$datasets[[ds_name]]$matrices[[mat_name]],
-                               "matrix", target, root, copy, overwrite)
-      project$datasets[[ds_name]]$matrices[[mat_name]] <- res$handle
-      shell$datasets[[ds_name]]$matrices[[mat_name]] <- res$ref
-      if (!res$ref$relative) external <- c(external, res$ref$path)
-      if (res$ref$relative) {
-        kept <- c(kept, normalizePath(file.path(root, res$ref$path), mustWork = FALSE))
+    project_dataset <- unclass(project$datasets[[ds_name]])
+    shell_dataset <- unclass(shell$datasets[[ds_name]])
+    for (slot in c("matrices", "fragments")) {
+      kind <- if (slot == "matrices") "matrix" else "fragments"
+      for (name in names(project_dataset[[slot]])) {
+        target <- file.path(root, "datasets", ds_name, slot, name)
+        dir.create(dirname(target), showWarnings = FALSE, recursive = TRUE)
+        res <- .persist_iterable(project_dataset[[slot]][[name]],
+                                 kind, target, root, copy, overwrite)
+        project_dataset[[slot]][[name]] <- res$handle
+        shell_dataset[[slot]][[name]] <- res$ref
+        if (!res$ref$relative) external <- c(external, res$ref$path)
+        if (res$ref$relative) {
+          kept <- c(kept, normalizePath(file.path(root, res$ref$path), mustWork = FALSE))
+        }
       }
     }
-    for (frag_name in names(project$datasets[[ds_name]]$fragments)) {
-      target <- file.path(root, "datasets", ds_name, "fragments", frag_name)
-      dir.create(dirname(target), showWarnings = FALSE, recursive = TRUE)
-      res <- .persist_iterable(project$datasets[[ds_name]]$fragments[[frag_name]],
-                               "fragments", target, root, copy, overwrite)
-      project$datasets[[ds_name]]$fragments[[frag_name]] <- res$handle
-      shell$datasets[[ds_name]]$fragments[[frag_name]] <- res$ref
-      if (!res$ref$relative) external <- c(external, res$ref$path)
-      if (res$ref$relative) {
-        kept <- c(kept, normalizePath(file.path(root, res$ref$path), mustWork = FALSE))
-      }
-    }
+    project$datasets[[ds_name]] <- structure(project_dataset, class = "MarchRDataset")
+    shell$datasets[[ds_name]] <- structure(shell_dataset, class = "MarchRDataset")
   }
 
   extra_acc <- new.env(parent = emptyenv())
@@ -399,8 +370,8 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
   external <- agg_res$external
   extra_acc$kept <- c(extra_acc$kept, agg_res$kept)
 
-  if (had_prior_save) .prune_extra(file.path(root, "extra"), extra_acc$kept)
-  if (had_prior_save) .prune_embedding_models(root, embedding_res$kept)
+  if (had_prior_save) .prune_children(file.path(root, "extra"), extra_acc$kept)
+  if (had_prior_save) .prune_children(file.path(root, "embeddings"), embedding_res$kept)
 
   if (.has_iterable(shell)) {
     rlang::abort(paste(

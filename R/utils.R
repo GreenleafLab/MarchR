@@ -49,6 +49,29 @@ pretty_print_vector <- function(
   res
 }
 
+.resolve_one_name <- function(selected, available, argument, singular, plural,
+                              location = "project or dataset") {
+  if (length(selected) > 1L) {
+    rlang::abort(sprintf("Can only select one %s at a time.", singular))
+  }
+  if (!length(available)) {
+    rlang::abort(sprintf("No %s found in %s. Please insert %s first.",
+                         plural, location, singular))
+  }
+  if (!length(selected)) {
+    if (length(available) > 1L) {
+      rlang::abort(sprintf("Multiple %s found in %s. Please specify `%s`.",
+                           plural, location, argument))
+    }
+    return(available[[1]])
+  }
+  if (!selected %in% available) {
+    rlang::abort(sprintf("%s %s not found in %s.",
+                         tools::toTitleCase(singular), selected, location))
+  }
+  selected
+}
+
 # Helper function to convert logical/character indexing into numeric indexing
 # From BPCells core
 selection_index <- function(selection, dim_len, dimnames) {
@@ -229,69 +252,6 @@ assert_has_package <- function(packages, n = 1) {
 }
 
 
-# #' @keywords internal
-# create_s3_partial <- function(generic_name = NULL, ...) {
-#   # Detect generic name if not passed
-#   if (is.null(generic_name)) {
-#     generic_name <- as.character(rlang::caller_call()[[1]])
-#   }
-#   # Capture args from caller if not explicitly passed to create_s3_partial
-#   if (missing(...) || !length(list(...))) {
-#     env <- rlang::caller_env()
-#     fn <- rlang::caller_fn()
-#     # Get everything from caller formals except x and ...
-#     formal_names <- setdiff(names(formals(fn)), c("x", "..."))
-#     args <- list()
-#     for (nm in formal_names) {
-#       if (!rlang::is_missing(env[[nm]])) {
-#         args[[nm]] <- env[[nm]]
-#       }
-#     }
-#     # Capture any extra arguments passed in the call
-#     call_args <- as.list(rlang::caller_call())[-1] # remove function name
-#     call_args <- call_args[!names(call_args) %in% c("x", "...", "")]
-#     for (nm in names(call_args)) {
-#       if (!nm %in% names(args)) {
-#         args[[nm]] <- eval(call_args[[nm]], env)
-#       }
-#     }
-#   } else {
-#     args <- list(...)
-#   }
-#   # Build the pretty call
-#   fn_call <- as.call(c(
-#     list(as.name(generic_name)),
-#     args,
-#     quote(...)
-#   ))
-#   # Create the function with pretty body
-#   pretty_fn <- eval(call("function", as.pairlist(alist(... = )), fn_call))
-#   structure(
-#     pretty_fn,
-#     class = c(
-#       "bpcells_s3_partial",
-#       "bpcells_partial",
-#       "purrr_function_partial",
-#       "function"
-#     ),
-#     args = args,
-#     generic_name = generic_name
-#   )
-# }
-# #' @keywords internal
-# #' @export
-# print.bpcells_s3_partial <- function(x, ...) {
-#   # Keep a copy of attributes in case you want them restored after printing
-#   saved_attrs <- attributes(x)
-#   # Strip all attributes (including class)
-#   attributes(x) <- NULL
-
-#   # Now it's a plain function with no extra attrs
-#   print(x, ...)
-#   # Restore attributes invisibly
-#   attributes(x) <- saved_attrs
-#   invisible(x)
-# }
 #' @keywords internal
 create_s3_partial <- function(generic_name = NULL, ...) {
   # Helper: recursively search for UseMethod("name") in a function body
@@ -582,7 +542,7 @@ add_timestamp <- function(msg) {
 #' print(proj)
 create_example_project <- function(dir = tempdir()) {
   # Create the base project structure using test helper functions
-  proj <- create_test_project_base(
+  proj <- .example_project(
     rna_features = 8,
     atac_features = 10,
     include_fragments = TRUE,
@@ -669,7 +629,7 @@ create_example_project <- function(dir = tempdir()) {
 }
 
 # Helper function to create the base project structure
-create_test_project_base <- function(
+.example_project <- function(
   rna_features = 5,
   atac_features = 6,
   include_fragments = FALSE,
@@ -682,7 +642,7 @@ create_test_project_base <- function(
   project <- MarchRProject(dir = dir)
 
   for (i in seq_along(cells)) {
-    dataset <- create_test_dataset_base(
+    dataset <- .example_dataset(
       rna_features = rna_features,
       atac_features = atac_features,
       include_fragments = include_fragments,
@@ -701,7 +661,7 @@ create_test_project_base <- function(
 }
 
 # Helper function to create individual datasets
-create_test_dataset_base <- function(
+.example_dataset <- function(
   rna_features = 5,
   atac_features = 6,
   include_fragments = FALSE,
@@ -711,14 +671,14 @@ create_test_dataset_base <- function(
   atac_val_method = "range"
 ) {
   # Create test matrices
-  mat_1 <- create_small_matrix_base(
+  mat_1 <- .example_matrix(
     rna_features,
     cells,
     row_name_prefix = "gene",
     col_name_prefix = cell_prefix,
     val_method = rna_val_method
   )
-  mat_2 <- create_small_matrix_base(
+  mat_2 <- .example_matrix(
     atac_features,
     cells,
     row_name_prefix = "peak",
@@ -745,12 +705,13 @@ create_test_dataset_base <- function(
     }
     frags <- dplyr::bind_rows(cell_acc) %>% as("IterableFragments")
     dataset <- add_fragments(dataset, frags, "fragments")
+    dataset <- align_cells(dataset)
   }
   return(dataset)
 }
 
 # Helper function to create matrices
-create_small_matrix_base <- function(
+.example_matrix <- function(
   nrow = 5,
   ncol = 5,
   val_method = c("range", "pois", "norm"),
@@ -773,6 +734,11 @@ create_small_matrix_base <- function(
   colnames(mat) <- paste0(col_name_prefix, "_", 1:ncol)
   return(mat %>% as("IterableMatrix"))
 }
+
+# Backward-compatible aliases for the formerly duplicated fixture helpers.
+create_test_project_base <- .example_project
+create_test_dataset_base <- .example_dataset
+create_small_matrix_base <- .example_matrix
 
 ########################################################################
 # Global thread configuration

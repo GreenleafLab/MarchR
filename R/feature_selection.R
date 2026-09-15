@@ -65,6 +65,27 @@
 #'   the means are computed from `mat`.
 NULL
 
+.prepare_feature_selection <- function(mat, num_feats, threads,
+                                       normalize_method = NULL) {
+  assert_greater_than_zero(num_feats)
+  assert_len(num_feats, 1)
+  assert_is_wholenumber(threads)
+  assert_is_mat(mat)
+  if (num_feats < 1) num_feats <- floor(nrow(mat) * num_feats)
+  if (num_feats > nrow(mat)) {
+    rlang::warn(add_timestamp(sprintf(
+      "Number of features asked for (%s) is greater than the number of features in the matrix (%s).",
+      num_feats, nrow(mat)
+    )))
+  }
+  num_feats <- min(num_feats, nrow(mat))
+  if (!is.null(normalize_method)) {
+    mat <- partial_apply(normalize_method, threads = threads,
+                         .missing_args_error = FALSE)(mat)
+  }
+  list(mat = mat, num_feats = num_feats)
+}
+
 #' @export
 #' @noRd
 select_features_variance <- function(
@@ -87,31 +108,12 @@ select_features_variance.default <- function(
   normalize_method = NULL,
   threads = get_threads()
 ) {
-  assert_greater_than_zero(num_feats)
-  assert_len(num_feats, 1)
-  assert_is_wholenumber(threads)
   if (rlang::is_missing(mat)) {
     return(create_partial())
   }
-  assert_is_mat(mat)
-  if (num_feats < 1 && num_feats > 0) {
-    num_feats <- floor(nrow(mat) * num_feats)
-  }
-  if (min(max(num_feats, 0), nrow(mat)) != num_feats) {
-    rlang::warn(add_timestamp(sprintf(
-      "Number of features asked for (%s) is greater than the number of features in the matrix (%s).",
-      num_feats,
-      nrow(mat)
-    )))
-  }
-  num_feats <- min(max(num_feats, 0), nrow(mat))
-  if (!is.null(normalize_method)) {
-    mat <- partial_apply(
-      normalize_method,
-      threads = threads,
-      .missing_args_error = FALSE
-    )(mat)
-  }
+  prepared <- .prepare_feature_selection(mat, num_feats, threads, normalize_method)
+  mat <- prepared$mat
+  num_feats <- prepared$num_feats
   features_df <- tibble::tibble(
     feature = rownames(mat),
     score = matrix_stats(
@@ -162,35 +164,12 @@ select_features_dispersion.default <- function(
   normalize_method = NULL,
   threads = get_threads()
 ) {
-  assert_greater_than_zero(num_feats)
-  assert_len(num_feats, 1)
-  assert_is_wholenumber(threads)
   if (rlang::is_missing(mat)) {
     return(create_partial())
   }
-  assert_is_mat(mat)
-  if (num_feats < 1 && num_feats > 0) {
-    num_feats <- floor(nrow(mat) * num_feats)
-  }
-  if (min(max(num_feats, 0), nrow(mat)) != num_feats) {
-    rlang::warn(add_timestamp(sprintf(
-      "Number of features asked for (%s) is greater than the number of features in the matrix (%s).",
-      num_feats,
-      nrow(mat)
-    )))
-  }
-  num_feats <- min(max(num_feats, 0), nrow(mat))
-  if (!is(mat, "IterableMatrix") && canCoerce(mat, "IterableMatrix")) {
-    mat <- as(mat, "IterableMatrix")
-  }
-  assert_for(mat, "IterableMatrix")
-  if (!is.null(normalize_method)) {
-    mat <- partial_apply(
-      normalize_method,
-      threads = threads,
-      .missing_args_error = FALSE
-    )(mat)
-  }
+  prepared <- .prepare_feature_selection(mat, num_feats, threads, normalize_method)
+  mat <- prepared$mat
+  num_feats <- prepared$num_feats
   mat_stats <- matrix_stats(mat, row_stats = "variance", threads = threads)
   features_df <- tibble::tibble(
     feature = rownames(mat),
@@ -237,30 +216,12 @@ select_features_mean.default <- function(
   normalize_method = NULL,
   threads = get_threads()
 ) {
-  assert_greater_than_zero(num_feats)
-  assert_is_wholenumber(threads)
   if (rlang::is_missing(mat)) {
     return(create_partial())
   }
-  assert_is_mat(mat)
-  if (num_feats < 1 && num_feats > 0) {
-    num_feats <- floor(nrow(mat) * num_feats)
-  }
-  if (min(max(num_feats, 0), nrow(mat)) != num_feats) {
-    rlang::warn(add_timestamp(sprintf(
-      "Number of features asked for (%s) is greater than the number of features in the matrix (%s).",
-      num_feats,
-      nrow(mat)
-    )))
-  }
-  num_feats <- min(max(num_feats, 0), nrow(mat))
-  if (!is.null(normalize_method)) {
-    mat <- partial_apply(
-      normalize_method,
-      threads = threads,
-      .missing_args_error = FALSE
-    )(mat)
-  }
+  prepared <- .prepare_feature_selection(mat, num_feats, threads, normalize_method)
+  mat <- prepared$mat
+  num_feats <- prepared$num_feats
   # get the sum of each feature, binarized
   features_df <- tibble::tibble(
     feature = rownames(mat),
@@ -320,27 +281,15 @@ select_features_binned_dispersion.default <- function(
   n_bins = 20,
   threads = get_threads()
 ) {
-  assert_greater_than_zero(num_feats)
-  assert_len(num_feats, 1)
   assert_is_wholenumber(n_bins)
   assert_len(n_bins, 1)
   assert_greater_than_zero(n_bins)
-  assert_is_wholenumber(threads)
   if (rlang::is_missing(mat)) {
     return(create_partial())
   }
-  assert_is_mat(mat)
-  if (num_feats < 1 && num_feats > 0) {
-    num_feats <- floor(nrow(mat) * num_feats)
-  }
-  if (min(max(num_feats, 0), nrow(mat)) != num_feats) {
-    rlang::warn(add_timestamp(sprintf(
-      "Number of features asked for (%s) is greater than the number of features in the matrix (%s).",
-      num_feats,
-      nrow(mat)
-    )))
-  }
-  num_feats <- min(max(num_feats, 0), nrow(mat))
+  prepared <- .prepare_feature_selection(mat, num_feats, threads)
+  mat <- prepared$mat
+  num_feats <- prepared$num_feats
   # Calculate row information for dispersion
   mat_stats <- matrix_stats(mat, row_stats = c("variance"), threads = threads)
   feature_means <- mat_stats$row_stats["mean", ]

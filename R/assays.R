@@ -17,40 +17,11 @@ select_assay_name <- function(
 ) {
   assert_for(proj, c("MarchRDataset", "MarchRProject"))
   assert_for(assay_name, "character")
-  assertthat::assert_that(
-    length(assay_name) <= 1,
-    msg = "Can only select one assay at a time."
-  )
   all_assays <- get_assay_names(proj)
   if (is(proj, "MarchRProject")) {
     all_assays <- unique(unlist(all_assays))
   }
-  if (length(all_assays) == 0) {
-    rlang::abort(
-      "No assays found in project or dataset. Please insert an assay first."
-    )
-  } else if (length(all_assays) > 1) {
-    if (identical(assay_name, character(0))) {
-      rlang::abort(
-        "Multiple assays found in project or dataset. Please specify `assay_name`."
-      )
-    } else if (!(assay_name %in% all_assays)) {
-      rlang::abort(sprintf(
-        "Assay %s not found in project or dataset.",
-        assay_name
-      ))
-    }
-  } else if (length(all_assays) == 1) {
-    if (identical(assay_name, character(0))) {
-      assay_name <- all_assays[1]
-    } else if (!(assay_name %in% all_assays)) {
-      rlang::abort(sprintf(
-        "Assay %s not found in project or dataset.",
-        assay_name
-      ))
-    }
-  }
-  return(assay_name)
+  .resolve_one_name(assay_name, all_assays, "assay_name", "assay", "assays")
 }
 
 ########################################################################

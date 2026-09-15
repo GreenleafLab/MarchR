@@ -144,25 +144,6 @@
   if (is.character(selected)) selected else dim_reduction$feature_names[selected]
 }
 
-# Place rows of a matrix built over `selected` back into the reduction's full
-# feature space, zero-filling the rest. project() requires every fitted feature
-# to be present, but only the selected ones carry simulated counts.
-# @noRd
-.expand_to_feature_space <- function(mat, selected, feature_names) {
-  if (length(selected) == length(feature_names)) {
-    return(mat)
-  }
-  row_map <- match(selected, feature_names)
-  triplets <- Matrix::summary(mat)
-  Matrix::sparseMatrix(
-    i = row_map[triplets$i],
-    j = triplets$j,
-    x = triplets$x,
-    dims = c(length(feature_names), ncol(mat)),
-    dimnames = list(feature_names, colnames(mat))
-  )
-}
-
 # Depth ratios the simulation spans
 .BULK_DEPTH_RATIOS <- c(2, 1.5, 1, 0.5, 0.25)
 

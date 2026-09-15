@@ -78,40 +78,12 @@ select_fragment_name <- function(
 ) {
   assert_for(proj, c("MarchRDataset", "MarchRProject"))
   assert_for(frags_name, "character")
-  assertthat::assert_that(
-    length(frags_name) <= 1,
-    msg = "Can only select one fragment at a time."
-  )
   all_frags <- get_fragment_names(proj)
   if (is(proj, "MarchRProject")) {
     all_frags <- unique(unlist(all_frags))
   }
-  if (length(all_frags) == 0) {
-    rlang::abort(
-      "No fragments found in project or dataset. Please insert fragments first."
-    )
-  } else if (length(all_frags) > 1) {
-    if (identical(frags_name, character(0))) {
-      rlang::abort(
-        "Multiple fragments found in project or dataset. Please specify `frags_name`."
-      )
-    } else if (!(frags_name %in% all_frags)) {
-      rlang::abort(sprintf(
-        "Fragments %s not found in project or dataset.",
-        frags_name
-      ))
-    }
-  } else if (length(all_frags) == 1) {
-    if (identical(frags_name, character(0))) {
-      frags_name <- all_frags[1]
-    } else if (!(frags_name %in% all_frags)) {
-      rlang::abort(sprintf(
-        "Fragments %s not found in project or dataset.",
-        frags_name
-      ))
-    }
-  }
-  return(frags_name)
+  .resolve_one_name(frags_name, all_frags, "frags_name",
+                    "fragment", "fragments")
 }
 
 

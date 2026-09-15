@@ -8,7 +8,6 @@
 #include <map>
 #include <vector>
 
-#include "../utils/debug.cpp"
 using namespace Rcpp;
 
 // Generate a selection mask for each matrix from a flattened logical selection

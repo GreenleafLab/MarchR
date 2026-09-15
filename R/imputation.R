@@ -2,6 +2,23 @@
 # MAGIC Imputation Weights
 ########################################################################
 
+.magic_diffusion_weights <- function(knn_idx, knn_dist, td, ka, epsilon) {
+  if (ka > 0L) knn_dist <- knn_dist / knn_dist[, ka]
+  k <- ncol(knn_idx)
+  w <- Matrix::sparseMatrix(
+    i = rep(seq_len(nrow(knn_idx)), k),
+    j = as.vector(knn_idx),
+    x = if (epsilon > 0) as.vector(knn_dist) else 1,
+    dims = rep(nrow(knn_idx), 2L)
+  )
+  w <- w + t(w)
+  if (epsilon > 0) w@x <- exp(-(w@x / epsilon^2))
+  w <- w / Matrix::rowSums(w)
+  wt <- w
+  for (i in seq_len(td)) wt <- wt %*% w
+  wt
+}
+
 #' Add MAGIC imputation weights to a MarchRProject
 #'
 #' Computes diffusion-based imputation weights using the MAGIC algorithm
@@ -118,46 +135,13 @@ add_impute_weights <- function(
 
     block_weights <- lapply(seq_along(blocks), function(block_i) {
       ix <- blocks[[block_i]]
-      nx <- length(ix)
       block_data <- mat_dr[ix, , drop = FALSE]
 
       # Build the local KNN graph
       knn_result <- knn_method(data = block_data)
       knn_idx <- knn_result$idx
       knn_dist <- knn_result$dist
-      k <- ncol(knn_idx)
-
-      # Normalize distances by the ka-th neighbor distance
-      if (ka > 0) {
-        knn_dist <- knn_dist / knn_dist[, ka]
-      }
-
-      # Convert KNN distances to a sparse affinity matrix using a Gaussian kernel
-      if (epsilon > 0) {
-        w <- Matrix::sparseMatrix(
-          i = rep(seq_len(nx), k),
-          j = as.vector(knn_idx),
-          x = as.vector(knn_dist),
-          dims = c(nx, nx)
-        )
-      } else {
-        w <- Matrix::sparseMatrix(
-          i = rep(seq_len(nx), k),
-          j = as.vector(knn_idx),
-          x = 1,
-          dims = c(nx, nx)
-        )
-      }
-
-      w <- w + t(w)
-      if (epsilon > 0) {
-        w@x <- exp(-(w@x / epsilon^2))
-      }
-      w <- w / Matrix::rowSums(w)
-      wt <- w
-      for (i in seq_len(td)) {
-        wt <- wt %*% w
-      }
+      wt <- .magic_diffusion_weights(knn_idx, knn_dist, td, ka, epsilon)
 
       rownames(wt) <- ix
       colnames(wt) <- ix
