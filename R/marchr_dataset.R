@@ -19,33 +19,8 @@ select_dataset_name <- function(
 ) {
   assert_for(proj, "MarchRProject")
   assert_for(dataset_name, "character")
-  if (length(proj$datasets) == 0) {
-    rlang::abort(
-      "No datasets found in project. Please insert a dataset first."
-    )
-  } else if (length(proj$datasets) > 1) {
-    if (identical(dataset_name, character(0))) {
-      rlang::abort(
-        "Multiple datasets found in project. Please specify `dataset_name`."
-      )
-    }
-    if (!(dataset_name %in% names(proj$datasets))) {
-      rlang::abort(sprintf(
-        "Dataset %s not found in project.",
-        dataset_name
-      ))
-    }
-  } else if (length(proj$datasets) == 1) {
-    if (identical(dataset_name, character(0))) {
-      dataset_name <- names(proj$datasets)[1]
-    } else if (!(dataset_name %in% names(proj$datasets))) {
-      rlang::abort(sprintf(
-        "Dataset %s not found in project.",
-        dataset_name
-      ))
-    }
-  }
-  return(dataset_name)
+  .resolve_one_name(dataset_name, names(proj$datasets), "dataset_name",
+                    "dataset", "datasets", "project")
 }
 
 #' Smart selection for multiple dataset names.
