@@ -968,26 +968,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   if (nx <= k) return(block_mat)
 
   knn <- withr::with_seed(seed, BPCells::knn_hnsw(block_emb, k = k, verbose = FALSE))
-
-  if (ka > 0L) {
-    knn$dist <- knn$dist / knn$dist[, ka]
-  }
-  w <- Matrix::sparseMatrix(
-    i    = rep(seq_len(nx), k),
-    j    = as.vector(knn$idx),
-    x    = if (epsilon > 0) as.vector(knn$dist) else 1,
-    dims = c(nx, nx)
-  )
-  w <- w + t(w)
-  if (epsilon > 0) {
-    w@x <- exp(-(w@x / epsilon^2))
-  }
-  w <- w / Matrix::rowSums(w)
-
-  wt <- w
-  for (i in seq_len(td)) {
-    wt <- wt %*% w
-  }
+  wt <- .magic_diffusion_weights(knn$idx, knn$dist, td, ka, epsilon)
   
   imputed <- as.matrix(block_mat %*% t(wt))
   dimnames(imputed) <- dimnames(block_mat)
