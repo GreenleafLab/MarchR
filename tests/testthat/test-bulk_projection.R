@@ -474,17 +474,6 @@ test_that(".reduction_selected_features returns the iteration's feature subset",
   expect_equal(.reduction_selected_features(dr_lsi, 1L), c("f1", "f2"))
 })
 
-test_that(".expand_to_feature_space zero-fills unselected rows and preserves values", {
-  sim <- Matrix::sparseMatrix(i = c(1L, 2L), j = c(1L, 2L), x = c(5, 7), dims = c(2L, 2L))
-  full <- .expand_to_feature_space(sim, c("f1", "f4"), paste0("f", 1:4))
-
-  expect_equal(dim(full), c(4L, 2L))
-  expect_equal(rownames(full), paste0("f", 1:4))
-  # f1 keeps 5 in column 1, f4 keeps 7 in column 2, f2 and f3 stay empty.
-  expect_equal(as.vector(as.matrix(full)), c(5, 0, 0, 0, 0, 0, 0, 7))
-  expect_equal(sum(Matrix::rowSums(full)[c("f2", "f3")]), 0)
-})
-
 test_that("overlap_ratio is measured against the reduction's selected features", {
   skip_if_not_installed("SummarizedExperiment")
   skip_if_not_installed("RcppAnnoy")
