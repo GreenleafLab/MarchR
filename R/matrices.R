@@ -223,6 +223,14 @@ get_matrix_qc.MarchRProject <- function(
 #' @return (IterableMatrix) The zero filled matrix.
 #' @keywords internal
 #' @export
+.zero_iterable <- function(nrow, ncol, type) {
+  Matrix::sparseMatrix(
+    i = integer(0), j = integer(0), x = numeric(0), dims = c(nrow, ncol)
+  ) %>%
+    as("IterableMatrix") %>%
+    convert_matrix_type(type)
+}
+
 zero_fill_matrix <- function(mat, all_feats, all_cells) {
   assert_for(mat, "IterableMatrix")
   if (!rlang::is_missing(all_cells)) {
@@ -230,8 +238,7 @@ zero_fill_matrix <- function(mat, all_feats, all_cells) {
     # Ensure all cells are in the matrix
     missing_cells <- setdiff(all_cells, colnames(mat))
     if (length(missing_cells) > 0) {
-      zeros <- matrix(0, nrow = nrow(mat), ncol = length(missing_cells)) %>%
-        as("IterableMatrix")
+      zeros <- .zero_iterable(nrow(mat), length(missing_cells), matrix_type(mat))
       colnames(zeros) <- missing_cells
       mat <- cbind(mat, zeros)
     }
@@ -244,8 +251,7 @@ zero_fill_matrix <- function(mat, all_feats, all_cells) {
     # Ensure all features are in the matrix
     missing_feats <- setdiff(all_feats, rownames(mat))
     if (length(missing_feats) > 0) {
-      zeros <- matrix(0, nrow = length(missing_feats), ncol = ncol(mat)) %>%
-        as("IterableMatrix")
+      zeros <- .zero_iterable(length(missing_feats), ncol(mat), matrix_type(mat))
       rownames(zeros) <- missing_feats
       mat <- rbind(mat, zeros)
     }

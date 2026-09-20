@@ -2002,11 +2002,12 @@ PCA.default <- function(
   feature_means <- mean_stats[variable_features]
   feature_vars <- var_stats[variable_features]
 
-  # Save normalized matrix for efficiency
   if (verbose) {
-    cat("Saving normalized matrix...\n")
+    cat("Caching normalized matrix...\n")
   }
-  x_norm <- BPCells::write_matrix_memory(x_norm, compress = FALSE)
+  cache_dir <- tempfile("marchr_pca_")
+  on.exit(unlink(cache_dir, recursive = TRUE), add = TRUE)
+  x_norm <- write_matrix_dir(x_norm, cache_dir, compress = FALSE)
 
   # Z-score normalization
   if (verbose) {
@@ -2185,8 +2186,8 @@ project.PCA <- function(x, mat, threads = get_threads(), ...) {
   feature_sds[feature_sds == 0] <- 1
   mat_norm <- (mat_norm - fitted_params$feature_means) / feature_sds
 
-  # Project using fitted loadings
-  pc_embeddings <- t(as.matrix(mat_norm)) %*% fitted_params$feature_loadings
+  # BPCells streams the multiply; t() only flips the iterable orientation.
+  pc_embeddings <- t(mat_norm) %*% fitted_params$feature_loadings
 
   rownames(pc_embeddings) <- colnames(mat)
   colnames(pc_embeddings) <- paste0("PC_", 1:fitted_params$n_dimensions)

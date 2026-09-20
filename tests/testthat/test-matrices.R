@@ -255,3 +255,22 @@ test_that("get_matrix parameter validation", {
     "Can only select one assay at a time"
   )
 })
+
+
+test_that("zero_fill_matrix preserves the input matrix type", {
+  mat <- convert_matrix_type(create_small_matrix(4, 3, 'range'), "uint32_t")
+
+  filled_cols <- expect_no_warning(
+    zero_fill_matrix(mat, all_cells = c(colnames(mat), "cell_4"))
+  )
+  expect_identical(matrix_type(filled_cols), "uint32_t")
+  expect_true(all(as(filled_cols[, "cell_4", drop = FALSE], "dgCMatrix") == 0))
+  expect_identical(rownames(filled_cols), rownames(mat))
+
+  filled_rows <- expect_no_warning(
+    zero_fill_matrix(mat, all_feats = c(rownames(mat), "feat_5"))
+  )
+  expect_identical(matrix_type(filled_rows), "uint32_t")
+  expect_true(all(as(filled_rows["feat_5", , drop = FALSE], "dgCMatrix") == 0))
+  expect_identical(colnames(filled_rows), colnames(mat))
+})
