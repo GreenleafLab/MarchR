@@ -996,3 +996,20 @@ test_that("IterativeLSI caps the pseudobulk feature pool at total_features", {
   expect_length(selector_dims, 2L)
   expect_true(all(vapply(selector_dims, function(d) d[[1L]] == 40L, logical(1))))
 })
+
+
+test_that("PCA removes its on-disk normalization cache", {
+  set.seed(12345)
+  mat <- matrix(runif(240), nrow = 10) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat) <- paste0("feat", seq_len(nrow(mat)))
+  colnames(mat) <- paste0("cell", seq_len(ncol(mat)))
+
+  before <- list.files(tempdir(), pattern = "^marchr_pca_")
+  pca_res <- PCA(mat, n_dimensions = 5, n_features = 8)
+  after <- list.files(tempdir(), pattern = "^marchr_pca_")
+
+  expect_identical(after, before)
+  expect_equal(ncol(pca_res$cell_embeddings), 5)
+})

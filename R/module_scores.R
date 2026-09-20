@@ -196,14 +196,12 @@ add_module_score.MarchRDataset <- function(
       bg_idx <- setdiff(seq_along(all_feature_names), fg_idx)
     }
 
-    # Materialize foreground rows
-    fg_mat <- as.matrix(mat[fg_idx, , drop = FALSE])
-    fg_means <- colMeans(fg_mat)
+    # BPCells streams these reductions without materializing feature x cell blocks.
+    fg_means <- colMeans(mat[fg_idx, , drop = FALSE])
 
     # Background subtraction (0 if all features are foreground)
     if (length(bg_idx) > 0) {
-      bg_mat <- as.matrix(mat[bg_idx, , drop = FALSE])
-      bg_means <- colMeans(bg_mat)
+      bg_means <- colMeans(mat[bg_idx, , drop = FALSE])
     } else {
       bg_means <- 0
     }
