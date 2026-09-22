@@ -4,6 +4,10 @@
 
 MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of [BPCells](https://github.com/bnprks/BPCells).  It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.
 
+> **Alpha release.** MarchR is under active development. The API is
+> experimental and may change without a deprecation cycle. Pin a release
+> tag rather than tracking `main`, and please report issues.
+
 ### Features
 
 ![MarchR features and workflow diagram](man/figures/MarchR_Diagram.svg)
@@ -37,7 +41,7 @@ install.packages(
 options(repos = BiocManager::repositories())
 
 # Installs MarchR, BPCells, and the packages required by the tutorial.
-remotes::install_github("GreenleafLab/MarchR", upgrade = "never")
+remotes::install_github("GreenleafLab/MarchR@v0.1.0", upgrade = "never")
 
 library(MarchR)
 packageVersion("MarchR")
