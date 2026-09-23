@@ -41,7 +41,10 @@ install.packages(
 options(repos = BiocManager::repositories())
 
 # Installs MarchR, BPCells, and the packages required by the tutorial.
-remotes::install_github("GreenleafLab/MarchR@v0.1.0", upgrade = "never")
+remotes::install_github("GreenleafLab/MarchR", upgrade = "never")
+
+# For Alpha-users, you may need to clone this repo and install locally:
+# remotes::install_local("~/software/MarchR", upgrade = "never") 
 
 library(MarchR)
 packageVersion("MarchR")
