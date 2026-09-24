@@ -9,7 +9,7 @@
 \usage{
 \method{IterativeLSI}{default}(
   x,
-  preset = c("marchr", "archr"),
+  preset = c("archr", "marchr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   filter_top_features = 2500L,
@@ -50,7 +50,7 @@
   dataset_names = character(0),
   output_assay_name = "IterativeLSI",
   dim_reduction_name = "IterativeLSI",
-  preset = c("marchr", "archr"),
+  preset = c("archr", "marchr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   filter_top_features = 2500L,
@@ -85,8 +85,9 @@ If Matrix-like, counts matrix with dimensions \verb{(features x cells)}.
 
 If \code{MarchRDataset} or \code{MarchRProject}, objects with a matrix assay.}
 
-\item{preset}{(character) "marchr" (default, current behavior) or "archr" (addIterativeLSI
-parity). Sets defaults for \code{total_features}; explicit args override. Default "marchr".}
+\item{preset}{(character) "archr" (default, \code{addIterativeLSI} parity) or "marchr"
+(unbounded pools). Sets defaults for \code{total_features} and \code{sample_cells_pre};
+explicit args override. Default "archr".}
 
 \item{n_iterations}{(int) The number of LSI iterations to perform.}
 
@@ -166,7 +167,7 @@ Excluded cells are projected back into the fitted space. Default
 \code{c(0.02, 0.98)}; set to \code{NULL} to disable.}
 
 \item{sample_cells_pre}{(numeric) Pre-iteration subsample size; Inf disables (full cells).
-NULL resolves from the preset ("marchr" is Inf, "archr" is 10000). Default NULL.}
+NULL resolves from the preset ("archr" is 10000, "marchr" is Inf). Default NULL.}
 
 \item{sample_group}{(vector or NULL) Optional per-cell grouping for subsampling,
 in matrix-column order; the project method fills it from per-cell dataset membership. NULL
@@ -279,8 +280,11 @@ supplied \code{depth}, MarchR instead uses raw matrix column sums.
 \item With \code{first_selection = "top"}, both presets rank all eligible features. By default,
 \code{filter_top_features = 2500L} removes the 2,500 most accessible and selects the
 next 25,000, independently of the inter-iteration pseudobulk pool.
-\item \code{preset = "archr"} caps the inter-iteration pseudobulk pool at 500,000 features.
-\code{preset = "marchr"} retains MarchR's unbounded inter-iteration pseudobulk pool
+\item \code{preset = "archr"} (the default) caps the inter-iteration pseudobulk pool at 500,000
+features. On a genome-wide 500bp tile matrix that cap corresponds to roughly
+"open in at least 10 cells", which keeps the inter-iteration variance statistic --
+estimated from one value per cluster -- away from counts too low to rank reliably.
+\item \code{preset = "marchr"} retains an unbounded inter-iteration pseudobulk pool
 (\code{total_features = Inf}) and full-cell LSI fits.
 }
 }

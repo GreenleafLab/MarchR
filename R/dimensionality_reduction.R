@@ -1090,8 +1090,9 @@ project_test <- function(mat, ...) {
 #' The returned fitted `dim_reduction` component can project matrices with the same features into the fitted latent space.
 #' @rdname IterativeLSI
 #' @param mat (IterableMatrix) Counts matrix of shape `(features x cells)`.
-#' @param preset (character) "marchr" (default, current behavior) or "archr" (addIterativeLSI
-#'   parity). Sets defaults for `total_features`; explicit args override. Default "marchr".
+#' @param preset (character) "archr" (default, `addIterativeLSI` parity) or "marchr"
+#'   (unbounded pools). Sets defaults for `total_features` and `sample_cells_pre`;
+#'   explicit args override. Default "archr".
 #' @param n_iterations (int) The number of LSI iterations to perform.
 #' @param first_selection (character) Feature selection strategy for the first iteration:
 #'   `"top"` (default) selects the top `num_feats` features by total accessibility after
@@ -1144,7 +1145,7 @@ project_test <- function(mat, ...) {
 #'   Excluded cells are projected back into the fitted space. Default
 #'   `c(0.02, 0.98)`; set to `NULL` to disable.
 #' @param sample_cells_pre (numeric) Pre-iteration subsample size; Inf disables (full cells).
-#'   NULL resolves from the preset ("marchr" is Inf, "archr" is 10000). Default NULL.
+#'   NULL resolves from the preset ("archr" is 10000, "marchr" is Inf). Default NULL.
 #' @param sample_group (vector or NULL) Optional per-cell grouping for subsampling,
 #'   in matrix-column order; the project method fills it from per-cell dataset membership. NULL
 #'   uses uniform sampling. Default NULL.
@@ -1215,8 +1216,11 @@ project_test <- function(mat, ...) {
 #' - With `first_selection = "top"`, both presets rank all eligible features. By default,
 #'   `filter_top_features = 2500L` removes the 2,500 most accessible and selects the
 #'   next 25,000, independently of the inter-iteration pseudobulk pool.
-#' - `preset = "archr"` caps the inter-iteration pseudobulk pool at 500,000 features.
-#'   `preset = "marchr"` retains MarchR's unbounded inter-iteration pseudobulk pool
+#' - `preset = "archr"` (the default) caps the inter-iteration pseudobulk pool at 500,000
+#'   features. On a genome-wide 500bp tile matrix that cap corresponds to roughly
+#'   "open in at least 10 cells", which keeps the inter-iteration variance statistic --
+#'   estimated from one value per cluster -- away from counts too low to rank reliably.
+#' - `preset = "marchr"` retains an unbounded inter-iteration pseudobulk pool
 #'   (`total_features = Inf`) and full-cell LSI fits.
 #'
 #' @seealso `LSI()` `DimReduction()` `BPCells::svds()`
@@ -1261,7 +1265,7 @@ NULL
 #' @noRd
 IterativeLSI <- function(
   x,
-  preset = c("marchr", "archr"),
+  preset = c("archr", "marchr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   filter_top_features = 2500L,
@@ -1297,7 +1301,7 @@ IterativeLSI <- function(
 #' @export
 IterativeLSI.default <- function(
   x,
-  preset = c("marchr", "archr"),
+  preset = c("archr", "marchr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   filter_top_features = 2500L,
@@ -1716,7 +1720,7 @@ IterativeLSI.MarchRProject <- function(
   dataset_names = character(0),
   output_assay_name = "IterativeLSI",
   dim_reduction_name = "IterativeLSI",
-  preset = c("marchr", "archr"),
+  preset = c("archr", "marchr"),
   n_iterations = 2,
   first_selection = c("top", "var"),
   filter_top_features = 2500L,
