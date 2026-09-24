@@ -633,7 +633,13 @@ test_that("LSI drop_zero_cells = FALSE retains all cells with default outlier_qu
 
 test_that("IterativeLSI preset resolves total_features; explicit arg wins", {
   mat <- .lsi_zero_fixture()
-  res_m <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+
+  # The default preset is "archr", which caps the pseudobulk pool.
+  res_d <- IterativeLSI(mat, n_iterations = 2, n_dimensions = 5,
+                        outlier_quantiles = NULL, drop_zero_cells = FALSE)
+  expect_equal(res_d$dim_reduction$fitted_params$total_features, 5e5)
+
+  res_m <- IterativeLSI(mat, preset = "marchr", n_iterations = 2, n_dimensions = 5,
                         outlier_quantiles = NULL, drop_zero_cells = FALSE)
   expect_s3_class(res_m$dim_reduction, "IterativeLSI")
   expect_equal(res_m$dim_reduction$fitted_params$total_features, Inf)

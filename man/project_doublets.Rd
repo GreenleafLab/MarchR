@@ -14,6 +14,7 @@ project_doublets(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
+  lsi_params = list(),
   force = FALSE,
   seed = 1,
   threads = get_threads(),
@@ -38,7 +39,10 @@ See \code{IterativeLSI()} for details.}
 \item{corr_cutoff}{(numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 the corr_cutoff, it will be excluded from the final matrix.}
 
-\item{umap_params}{(list) List of parameters to pass to the UMAP function when UMAP projections are computed.
+\item{umap_params}{(list) List of parameters to pass to the UMAP function when UMAP projections are computed.}
+
+\item{lsi_params}{(list) Named overrides for the internal \code{IterativeLSI()} fit, e.g.
+\code{list(preset = "archr")}. Defaults set here take precedence only where unspecified.
 See the function \code{umap} in the \code{uwot} package.}
 
 \item{force}{(logical) Return UMAP models regardless of correlation threshold.}

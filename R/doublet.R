@@ -31,6 +31,8 @@
 #'   matching ArchR's \code{addDoubletScores(scaleDims = FALSE)}. Passed
 #'   through to \code{IterativeLSI()}.
 #' @param umap_params (list) List of parameters to pass to the UMAP function if "UMAP" is designated to `scoring_method`.
+#' @param lsi_params (list) Named overrides for the internal \code{IterativeLSI()} fit, e.g.
+#'   \code{list(preset = "archr")}. Defaults set here take precedence only where unspecified.
 #'   See the function `umap` in the `uwot` package.
 #'
 #' @param scoring_method (character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
@@ -91,6 +93,7 @@ add_doublet_scores <- function(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
+  lsi_params = list(),
   scoring_method = c("UMAP", "LSI"),
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
@@ -117,6 +120,7 @@ add_doublet_scores.MarchRDataset <- function(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
+  lsi_params = list(),
   scoring_method = c("UMAP", "LSI"),
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
@@ -126,6 +130,7 @@ add_doublet_scores.MarchRDataset <- function(
   ...
 ) {
   assert_is_character(assay_name)
+  assert_that(is.list(lsi_params))
   assay_name <- select_assay_name(x, assay_name)
   input_mat <- x[[assay_name]]
 
@@ -159,6 +164,7 @@ add_doublet_scores.MarchRDataset <- function(
     corr_cutoff = corr_cutoff,
     scale_dims = scale_dims,
     umap_params = umap_params,
+    lsi_params = lsi_params,
     force = force,
     seed = seed,
     threads = threads,
@@ -200,6 +206,7 @@ add_doublet_scores.MarchRProject <- function(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
+  lsi_params = list(),
   scoring_method = c("UMAP", "LSI"),
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   combine = FALSE,
@@ -256,6 +263,7 @@ add_doublet_scores.MarchRProject <- function(
       corr_cutoff = corr_cutoff,
       scale_dims = scale_dims,
       umap_params = umap_params,
+      lsi_params = lsi_params,
       scoring_method = scoring_method,
       knn_method = knn_method,
       force = force,
@@ -286,6 +294,7 @@ add_doublet_scores.MarchRProject <- function(
         corr_cutoff = corr_cutoff,
         scale_dims = scale_dims,
         umap_params = umap_params,
+        lsi_params = lsi_params,
         scoring_method = scoring_method,
         knn_method = knn_method,
         force = force,
@@ -510,6 +519,8 @@ simulate_doublets.default <- function(
 #' @param corr_cutoff (numeric) Numeric filter for the correlation of a PC to the sequencing depth.  If the PC has a correlation that is greater or equal to
 #' the corr_cutoff, it will be excluded from the final matrix.
 #' @param umap_params (list) List of parameters to pass to the UMAP function when UMAP projections are computed.
+#' @param lsi_params (list) Named overrides for the internal \code{IterativeLSI()} fit, e.g.
+#'   \code{list(preset = "archr")}. Defaults set here take precedence only where unspecified.
 #'   See the function `umap` in the `uwot` package.
 #' @param force (logical) Return UMAP models regardless of correlation threshold. 
 #' @param seed (integer) UMAP RNG seed
@@ -534,6 +545,7 @@ project_doublets <- function(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
+  lsi_params = list(),
   force = FALSE,
   seed = 1,
   threads = get_threads(),
@@ -557,6 +569,7 @@ project_doublets.default <- function(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
+  lsi_params = list(),
   force = FALSE,
   seed = 1,
   threads = get_threads(),
@@ -564,13 +577,13 @@ project_doublets.default <- function(
 ) {
   assert_is_mat(mat)
   assert_is_mat(sim_doublets)
+  assert_that(is.list(lsi_params))
 
   if (verbose) log_progress("Running Iterative LSI on input matrix")
 
   # Compute IterativeLSI given input matrix
   # ArchR defaults to LSIMethod = 1 (tf-logidf) for doublet inference
-  lsi_result <- IterativeLSI(
-    mat,
+  lsi_defaults <- list(
     n_iterations = n_iterations,
     n_dimensions = n_dimensions,
     corr_cutoff = corr_cutoff,
@@ -580,6 +593,10 @@ project_doublets.default <- function(
     outlier_quantiles = NULL,
     threads = threads,
     verbose = verbose
+  )
+  lsi_result <- do.call(
+    IterativeLSI,
+    c(list(mat), modifyList(lsi_defaults, lsi_params))
   )
 
   # Extract the fitted LSI model to re-project simulated doublets into the same space

@@ -18,6 +18,7 @@ add_doublet_scores(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
+  lsi_params = list(),
   scoring_method = c("UMAP", "LSI"),
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
@@ -40,6 +41,7 @@ add_doublet_scores(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
+  lsi_params = list(),
   scoring_method = c("UMAP", "LSI"),
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
@@ -63,6 +65,7 @@ add_doublet_scores(
   corr_cutoff = 0.75,
   scale_dims = FALSE,
   umap_params = list(),
+  lsi_params = list(),
   scoring_method = c("UMAP", "LSI"),
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   combine = FALSE,
@@ -100,7 +103,10 @@ the LSI embedding during doublet inference. Default is \code{FALSE},
 matching ArchR's \code{addDoubletScores(scaleDims = FALSE)}. Passed
 through to \code{IterativeLSI()}.}
 
-\item{umap_params}{(list) List of parameters to pass to the UMAP function if "UMAP" is designated to \code{scoring_method}.
+\item{umap_params}{(list) List of parameters to pass to the UMAP function if "UMAP" is designated to \code{scoring_method}.}
+
+\item{lsi_params}{(list) Named overrides for the internal \code{IterativeLSI()} fit, e.g.
+\code{list(preset = "archr")}. Defaults set here take precedence only where unspecified.
 See the function \code{umap} in the \code{uwot} package.}
 
 \item{scoring_method}{(character) The name of the dimensionality reduction method to be used for k-nearest neighbors calculation.
