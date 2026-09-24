@@ -326,7 +326,7 @@ proj <- IterativeLSI(
   cluster_method = cluster_cells_graph(
     knn_method = knn_hnsw(k = 20L),
     knn_to_graph_method = knn_to_snn_graph,
-    cluster_graph_method = cluster_graph_louvain(resolution = 0.2)
+    cluster_graph_method = cluster_graph_leiden(resolution = 0.2)
   ),
   max_clusters = 25,
   overwrite = TRUE,
@@ -347,7 +347,7 @@ proj <- add_clusters(
   overwrite = TRUE,
   verbose = TRUE,
   cluster_graph_method = cluster_graph_leiden(resolution = 0.8),
-  knn_method = knn_annoy(k = 20)
+  knn_method = knn_hnsw(k = 20L)
 )
 ```
 
@@ -359,7 +359,6 @@ proj <- add_umap(
   embedding_name = "IterativeLSI",
   n_neighbors = 30L,
   min_dist = 0.5,
-  seed = 1234L,
   overwrite = TRUE,
   verbose = TRUE
 )
