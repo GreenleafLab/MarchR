@@ -746,9 +746,9 @@ create_small_matrix_base <- .example_matrix
 
 #' Set the default number of threads for MarchR functions
 #'
-#' Stores a session-global thread count that every MarchR function reads by
-#' default via \code{get_threads()}. Set it once and all downstream functions
-#' pick it up.
+#' Stores a session-global thread count that MarchR functions read by default via
+#' \code{get_threads()}. Is only applied by default to functions that gain from multi-threading (e.g. svd() in LSI()).
+#' Overriden by a function's own \code{threads} argument.
 #'
 #' @param threads (integer) Thread count. Default \code{floor(detectCores()/2)}.
 #' @param force (logical) Allow setting at/above \code{detectCores()-1}. Default FALSE.
@@ -768,7 +768,6 @@ set_threads <- function(threads = floor(parallel::detectCores() / 2), force = FA
   }
 
   threads <- max(1L, as.integer(round(threads)))
-  if (threads > 1) RNGkind("L'Ecuyer-CMRG")
   options(MarchR.threads = threads)
   rlang::inform(sprintf("Set default MarchR threads to %d.", threads))
 }
@@ -782,4 +781,21 @@ set_threads <- function(threads = floor(parallel::detectCores() / 2), force = FA
 get_threads <- function() {
   t <- getOption("MarchR.threads")
   if (is.null(t) || !is.numeric(t) || t < 1) 1L else as.integer(t)
+}
+
+# Resolve a per-call `threads` override, where NULL means "no override".
+# `warn_as` names a function that do not gain from multi-threading (sends warning message)
+.resolve_threads <- function(threads, default = get_threads(), warn_as = NULL) {
+  if (is.null(threads)) {
+    return(as.integer(default))
+  }
+  assert_is_wholenumber(threads)
+  threads <- as.integer(threads)
+  if (!is.null(warn_as) && threads > 1L) {
+    rlang::warn(sprintf(
+      "%s does not benefit from multiple threads; running with threads = %d as requested.",
+      warn_as, threads
+    ))
+  }
+  threads
 }

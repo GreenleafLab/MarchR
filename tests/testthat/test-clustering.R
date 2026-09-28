@@ -54,6 +54,25 @@ test_that("add_clusters.default works on a dense matrix", {
   expect_true(length(unique(clusters)) >= 1)
 })
 
+test_that("add_clusters searches neighbors single-threaded unless threads is set explicitly", {
+  skip_if_not_installed("RcppHNSW")
+  withr::local_options(MarchR.threads = 4L)
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+  seen <- integer(0)
+  spy_knn <- function(data, query = NULL, threads = 1L, ...) {
+    seen <<- c(seen, as.integer(threads))
+    knn_hnsw(data, query, k = 10L, threads = threads, verbose = FALSE)
+  }
+
+  add_clusters(embedding, knn_method = spy_knn, n_outlier = 0L, seed = 1L)
+  expect_identical(seen, 1L)
+  seen <- integer(0)
+  add_clusters(embedding, knn_method = spy_knn, n_outlier = 0L, seed = 1L, threads = 2L)
+  expect_identical(seen, 2L)
+})
+
 test_that("add_clusters.default errors without rownames", {
   embedding <- matrix(rnorm(50), nrow = 10, ncol = 5)
   expect_error(add_clusters(embedding), "rownames")

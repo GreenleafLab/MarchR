@@ -32,17 +32,11 @@
   sample_group = NULL,
   seed = 1,
   drop_zero_cells = TRUE,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE
 )
 
-\method{project}{IterativeLSI}(
-  x,
-  mat,
-  iteration = x$fitted_params$iterations,
-  threads = get_threads(),
-  ...
-)
+\method{project}{IterativeLSI}(x, mat, iteration = x$fitted_params$iterations, threads = NULL, ...)
 
 \method{IterativeLSI}{MarchRProject}(
   x,
@@ -74,7 +68,7 @@
   seed = 1,
   drop_zero_cells = TRUE,
   overwrite = FALSE,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE
 )
 }
@@ -177,7 +171,9 @@ uses uniform sampling. Default NULL.}
 
 \item{drop_zero_cells}{(logical) Passed to \code{LSI()}; drop 0-count cells before LSI. Default TRUE.}
 
-\item{threads}{(integer) Number of threads to use.  Also gets passed down into \code{feature_selection_method} and \code{cluster_method}}
+\item{threads}{(integer) Per-call override of \code{set_threads()}. Default NULL threads each SVD with
+\code{get_threads()} and clusters single-threaded. Note that an explicit value also threads the clustering
+KNN, which makes results non-deterministic.}
 
 \item{verbose}{(logical) Print progress messages.}
 

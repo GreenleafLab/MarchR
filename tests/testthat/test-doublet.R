@@ -11,6 +11,60 @@
 })
 
 
+test_that("project_doublets clusters its IterativeLSI single-threaded unless threads is set", {
+  withr::local_options(MarchR.threads = 4L)
+  sim <- simulate_doublets(
+    .doublet_test_mat, n_doublets = 20L, n_trials = 1L, sample_ratio = 0.5, seed = 1L
+  )
+  seen <- integer(0)
+  spy_clusters <- function(x, threads = 0L, ...) {
+    seen <<- c(seen, as.integer(threads))
+    factor(rep(c("A", "B"), length.out = nrow(x)))
+  }
+  run <- function(...) {
+    suppressWarnings(project_doublets(
+      .doublet_test_mat, sim,
+      n_dimensions = 5L,
+      lsi_params = list(
+        cluster_method = spy_clusters,
+        feature_selection_method = select_features_variance(num_feats = 20L)
+      ),
+      force = TRUE,
+      ...
+    ))
+  }
+
+  run()
+  expect_identical(seen, 1L)
+  seen <- integer(0)
+  run(threads = 2L)
+  expect_identical(seen, 2L)
+})
+
+test_that("project_doublets uses its seed for the UMAP", {
+  sim <- simulate_doublets(
+    .doublet_test_mat, n_doublets = 20L, n_trials = 1L, sample_ratio = 0.5, seed = 1L
+  )
+  run <- function(seed) {
+    suppressWarnings(project_doublets(
+      .doublet_test_mat, sim,
+      n_dimensions = 5L,
+      lsi_params = list(
+        cluster_method = function(x, ...) factor(rep(c("A", "B"), length.out = nrow(x))),
+        feature_selection_method = select_features_variance(num_feats = 20L)
+      ),
+      umap_params = list(n_neighbors = 10),
+      force = TRUE,
+      seed = seed
+    ))
+  }
+
+  a <- run(1)
+  expect_false(is.null(a$umap_cells))
+  expect_identical(run(1)$umap_cells, a$umap_cells)
+  expect_false(identical(run(2)$umap_cells, a$umap_cells))
+})
+
 test_that("simulate_doublets returns IterableMatrix with expected shape", {
   n_doublets <- 20L
   n_trials   <- 3L

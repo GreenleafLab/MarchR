@@ -49,7 +49,8 @@ Will be automatically limited to the number of available features in the matrix.
 \item{n_dimensions}{(integer) Number of principal components to compute. Default is 50.
 Will be automatically limited based on matrix dimensions after feature selection.}
 
-\item{threads}{(integer) Number of threads for parallel computation. Default is 1.}
+\item{threads}{(integer) Threads for normalization, feature selection, and the SVD. Default
+\code{get_threads()}.}
 
 \item{verbose}{(logical) Whether to print progress messages. Default is FALSE.}
 

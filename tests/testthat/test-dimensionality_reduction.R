@@ -723,6 +723,92 @@ test_that("dense and iterable IterativeLSI pseudobulk paths agree", {
   expect_equal(dense$cell_embeddings, iterable$cell_embeddings, tolerance = 1e-8)
 })
 
+test_that("IterativeLSI pseudobulk feature selection is unaffected by thread count", {
+  skip_if_not_installed("RcppHNSW")
+  set.seed(2026)
+  counts <- matrix(
+    rbinom(80L * 100L, size = 2L, prob = 0.15),
+    nrow = 80L,
+    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
+  )
+  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  # Two clusters give a 2-column pseudobulk, far narrower than the threads * 4 chunks
+  # BPCells' multithreaded matrix_stats() splits a matrix into
+  fixed_clusters <- function(x, ...) {
+    factor(rep(c("A", "B"), length.out = nrow(x)))
+  }
+  # No total_features cap: tied means at the pool cutoff can resolve differently when
+  # multithreaded matrix_stats() merges chunk means in a different floating-point order
+  run_threads <- function(threads) {
+    set.seed(99)
+    IterativeLSI(
+      x,
+      n_iterations = 2L,
+      n_dimensions = 5L,
+      feature_selection_method = select_features_variance(num_feats = 20L),
+      cluster_method = fixed_clusters,
+      outlier_quantiles = NULL,
+      threads = threads
+    )
+  }
+
+  single <- run_threads(1L)
+  multi <- run_threads(4L)
+
+  expect_identical(
+    multi$dim_reduction$fitted_params$iter_info$feature_names,
+    single$dim_reduction$fitted_params$iter_info$feature_names
+  )
+})
+
+test_that("IterativeLSI clusters single-threaded unless threads is set explicitly", {
+  withr::local_options(MarchR.threads = 4L)
+  set.seed(2026)
+  counts <- matrix(
+    rbinom(80L * 100L, size = 2L, prob = 0.15),
+    nrow = 80L,
+    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
+  )
+  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  seen <- integer(0)
+  spy_clusters <- function(x, threads = 0L, ...) {
+    seen <<- c(seen, as.integer(threads))
+    factor(rep(c("A", "B"), length.out = nrow(x)))
+  }
+  run <- function(...) {
+    IterativeLSI(
+      x,
+      n_iterations = 2L,
+      n_dimensions = 5L,
+      feature_selection_method = select_features_variance(num_feats = 20L),
+      cluster_method = spy_clusters,
+      outlier_quantiles = NULL,
+      ...
+    )
+  }
+
+  run()
+  expect_identical(seen, 1L)
+  seen <- integer(0)
+  run(threads = 2L)
+  expect_identical(seen, 2L)
+})
+
+test_that("project() on an LSI is single-threaded by default and warns on explicit threads", {
+  withr::local_options(MarchR.threads = 4L)
+  set.seed(2026)
+  counts <- matrix(
+    rbinom(80L * 100L, size = 2L, prob = 0.15),
+    nrow = 80L,
+    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
+  )
+  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  fit <- LSI(x, n_dimensions = 5L, outlier_quantiles = NULL, threads = 1L)
+
+  expect_no_warning(project(fit$dim_reduction, x))
+  expect_warning(project(fit$dim_reduction, x, threads = 2L), "does not benefit")
+})
+
 test_that("IterativeLSI marchr default records one iteration for n_iterations=1", {
   mat <- .lsi_zero_fixture()
   res <- IterativeLSI(mat, n_iterations = 1, n_dimensions = 5,

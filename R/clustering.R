@@ -51,7 +51,8 @@ add_clusters <- function(x, ...) {
 #'   hierarchical clustering on centroids. Default 25. \code{NULL} to disable.
 #' @param prefix (character) Label prefix. Default \code{"C"}.
 #' @param seed (integer) Random seed.
-#' @param threads (integer) Thread count for BPCells functions.
+#' @param threads (integer) Threads for the KNN search. Default runs single-threaded.
+#'   Note that result is non-deterministic if threads > 1.
 #' @param verbose (logical) Print progress messages.
 #' @return Named character vector of cluster labels.
 #' @export
@@ -64,7 +65,7 @@ add_clusters.default <- function(
   max_clusters = 25L,
   prefix = "C",
   seed = 1L,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 ) {
@@ -78,6 +79,8 @@ add_clusters.default <- function(
     msg = "Input matrix must have at least 2 cells.")
 
   set.seed(seed)
+  # Threaded knn_hnsw() is non-deterministic, so it needs an explicit request
+  threads <- .resolve_threads(threads, default = 1L)
 
   # Seurat requires rownames on the SNN graph matrix
   wrapped_cluster_graph <- function(mat, ...) {
@@ -179,7 +182,7 @@ add_clusters.MarchRProject <- function(
   prefix = "C",
   seed = 1L,
   overwrite = FALSE,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 ) {
