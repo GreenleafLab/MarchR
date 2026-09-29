@@ -8,6 +8,7 @@ Rplots.pdf
 sandbox*
 compile_commands.json
 .cache
+.clangd
 .clang-format
 *.code-workspace
 /.quarto/
@@ -15,12 +16,9 @@ compile_commands.json
 .claude
 validation
 __MACOSX/
-renv/library/
-renv/local/
-renv/staging/
-renv/cache/
-renv/sandbox/
-renv/python/
+.Rprofile
+renv/
+renv.lock
 *.Rcheck/
 *.tar.gz
 .worktrees/
