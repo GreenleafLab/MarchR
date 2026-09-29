@@ -8,7 +8,7 @@ Authors@R: c(
     person("Stanford University", role=c("cph", "fnd")))
 Date: 2025-06-09
 Description: Multi-Assay Multi-Dataset Disk-Backed Analysis.
-License: Apache License (>= 2) | file LICENSE
+License: MIT + file LICENSE
 Encoding: UTF-8
 LazyData: true
 Roxygen: list(markdown = TRUE)

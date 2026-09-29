@@ -1,9 +1,3 @@
-# Copyright 2025 MarchR contributors
-#
-# Licensed under the Apache License, Version 2.0 or the MIT license, at your
-# option. This file may not be copied, modified, or distributed except
-# according to those terms.
-
 ########################################################################
 # Internal helpers
 ########################################################################
