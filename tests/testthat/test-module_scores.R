@@ -1,11 +1,3 @@
-# Copyright 2025 MarchR contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
 # Helper: create a project with a gene score matrix for module score testing
 create_module_score_test_project <- function() {
   frags <- BPCells::get_demo_frags()

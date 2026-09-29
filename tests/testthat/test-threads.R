@@ -1,11 +1,3 @@
-# Copyright 2025 MarchR contributors
-#
-# Licensed under the Apache License, Version 2.0 <LICENSE-APACHE or
-# https://www.apache.org/licenses/LICENSE-2.0> or the MIT license
-# <LICENSE-MIT or https://opensource.org/licenses/MIT>, at your
-# option. This file may not be copied, modified, or distributed
-# except according to those terms.
-
 test_that("get_threads() defaults to 1 when unset", {
   withr::local_options(MarchR.threads = NULL)
   expect_identical(get_threads(), 1L)
