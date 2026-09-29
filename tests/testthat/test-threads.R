@@ -42,11 +42,10 @@ test_that("set_threads() caps at detectCores() - 2 unless force = TRUE", {
   expect_identical(get_threads(), as.integer(n_cores + 10))
 })
 
-test_that("set_threads() > 1 switches to parallel-safe RNG", {
-  skip_if(parallel::detectCores() < 4)
+test_that("set_threads() leaves the RNG kind unchanged", {
   old_kind <- RNGkind()
   withr::defer(do.call(RNGkind, as.list(old_kind)))
   withr::local_options(MarchR.threads = NULL)
-  suppressMessages(set_threads(2))
-  expect_identical(RNGkind()[1], "L'Ecuyer-CMRG")
+  suppressMessages(set_threads(2, force = TRUE))
+  expect_identical(RNGkind(), old_kind)
 })

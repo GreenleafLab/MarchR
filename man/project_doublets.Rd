@@ -17,7 +17,7 @@ project_doublets(
   lsi_params = list(),
   force = FALSE,
   seed = 1,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 )
@@ -49,7 +49,7 @@ See the function \code{umap} in the \code{uwot} package.}
 
 \item{seed}{(integer) UMAP RNG seed}
 
-\item{threads}{(integer) Number of threads for parallel computation. Default is 1.}
+\item{threads}{(integer) Per-call override of \code{set_threads()}, as in \code{\link[=add_doublet_scores]{add_doublet_scores()}}. Default NULL.}
 
 \item{verbose}{(logical) Print progress messages. Default FALSE.}
 }

@@ -23,7 +23,7 @@ add_doublet_scores(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 )
@@ -46,7 +46,7 @@ add_doublet_scores(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 )
@@ -71,7 +71,7 @@ add_doublet_scores(
   combine = FALSE,
   force = FALSE,
   seed = 1,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 )
@@ -122,9 +122,9 @@ This typically indicates a very homogenous population of cells, and is not recom
 
 \item{seed}{(integer) Random seed used for doublet simulation and UMAP.}
 
-\item{threads}{(integer) Number of threads for parallel computation. Passed
-to \code{project_doublets()} and \code{score_doublets()}. Defaults to
-\code{\link[=get_threads]{get_threads()}}.}
+\item{threads}{(integer) Per-call override of \code{set_threads()}. Default NULL uses \code{\link[=get_threads]{get_threads()}}
+for the LSI SVD and UMAP, and single-threads IterativeLSI clustering KNN.
+Note that an explicit value also threads clustering, which makes doublet scores non-deterministic.}
 
 \item{verbose}{(logical) Print progress messages. Default is FALSE.}
 

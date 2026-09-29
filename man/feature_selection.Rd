@@ -17,28 +17,28 @@
   mat,
   num_feats = 25000L,
   normalize_method = NULL,
-  threads = get_threads()
+  threads = 1L
 )
 
 \method{select_features_dispersion}{default}(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = get_threads()
+  threads = 1L
 )
 
 \method{select_features_mean}{default}(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = get_threads()
+  threads = 1L
 )
 
 \method{select_features_binned_dispersion}{default}(
   mat,
   num_feats = 0.05,
   n_bins = 20,
-  threads = get_threads()
+  threads = 1L
 )
 
 select_features_top(
@@ -48,7 +48,7 @@ select_features_top(
   n_total = NULL,
   filter_top_features = NULL,
   feature_means = NULL,
-  threads = get_threads(),
+  threads = 1L,
   ...
 )
 }
@@ -63,7 +63,8 @@ and ArchR's \code{varFeatures} for iterative-LSI workflows on tile/peak matrices
 \item{normalize_method}{(function) Used to normalize the matrix prior to feature selection by calling \code{normalize_method(mat)} if it is not \code{NULL}.
 For example, pass \code{normalize_log()} or \code{normalize_tfidf()}.}
 
-\item{threads}{(integer) Number of threads to use. Also overrides the threads argument in \code{normalize_method}}
+\item{threads}{(integer) Threads for the \code{matrix_stats()} pass. Also overrides the threads argument in
+\code{normalize_method}. Default \code{1L}; not read from \code{set_threads()}.}
 
 \item{filter_quantile}{(numeric) Quantile threshold for removing universal-open
 outlier features. Features above this quantile by mean accessibility are excluded

@@ -49,9 +49,9 @@
 #' @param force (logical) Force through UMAP projection to scoring even if R^2 < 0.9 for re-projection of training data.
 #'   This typically indicates a very homogenous population of cells, and is not recommended to continue. Default is FALSE. 
 #' @param seed (integer) Random seed used for doublet simulation and UMAP.
-#' @param threads (integer) Number of threads for parallel computation. Passed
-#'   to `project_doublets()` and `score_doublets()`. Defaults to
-#'   [get_threads()].
+#' @param threads (integer) Per-call override of `set_threads()`. Default NULL uses [get_threads()]
+#'   for the LSI SVD and UMAP, and single-threads IterativeLSI clustering KNN.
+#'   Note that an explicit value also threads clustering, which makes doublet scores non-deterministic.
 #' @param verbose (logical) Print progress messages. Default is FALSE.
 #' @param ... Additional arguments passed to methods.
 #'
@@ -98,7 +98,7 @@ add_doublet_scores <- function(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
-  threads = get_threads(),
+  threads = NULL,
   verbose=FALSE,
   ...
 ) {
@@ -125,7 +125,7 @@ add_doublet_scores.MarchRDataset <- function(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 ) {
@@ -212,7 +212,7 @@ add_doublet_scores.MarchRProject <- function(
   combine = FALSE,
   force = FALSE,
   seed = 1,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 ) {
@@ -524,7 +524,7 @@ simulate_doublets.default <- function(
 #'   See the function `umap` in the `uwot` package.
 #' @param force (logical) Return UMAP models regardless of correlation threshold. 
 #' @param seed (integer) UMAP RNG seed
-#' @param threads (integer) Number of threads for parallel computation. Default is 1.
+#' @param threads (integer) Per-call override of `set_threads()`, as in [add_doublet_scores()]. Default NULL.
 #' @param verbose (logical) Print progress messages. Default FALSE.
 #' 
 #' @return A Named list with following elements:
@@ -548,7 +548,7 @@ project_doublets <- function(
   lsi_params = list(),
   force = FALSE,
   seed = 1,
-  threads = get_threads(),
+  threads = NULL,
   verbose= FALSE,
   ...
 ) {
@@ -572,12 +572,15 @@ project_doublets.default <- function(
   lsi_params = list(),
   force = FALSE,
   seed = 1,
-  threads = get_threads(),
+  threads = NULL,
   verbose= FALSE
 ) {
   assert_is_mat(mat)
   assert_is_mat(sim_doublets)
   assert_that(is.list(lsi_params))
+  # `threads` stays unresolved for IterativeLSI(), which threads its clustering only when the
+  # value was given explicitly
+  umap_threads <- .resolve_threads(threads)
 
   if (verbose) log_progress("Running Iterative LSI on input matrix")
 
@@ -606,8 +609,7 @@ project_doublets.default <- function(
   if (verbose) log_progress("Projecting simulated doublets on LSI space")
   lsi_doublets <- project(
     lsi_dimred,
-    sim_doublets,
-    threads = threads
+    sim_doublets
   )
 
   # UMAP provides a 2D space where doublet proximity is more interpretable than high-dim LSI
@@ -616,7 +618,8 @@ project_doublets.default <- function(
     umap_params = umap_params,
     min_corr_threshold = 0.9,
     force = force,
-    threads = threads,
+    seed = seed,
+    threads = umap_threads,
     verbose = verbose
   )
 
@@ -629,7 +632,7 @@ project_doublets.default <- function(
     umap_doublets <- uwot::umap_transform(
       as.matrix(lsi_doublets),
       umap_model,
-      n_threads = threads,
+      n_threads = umap_threads,
       verbose = verbose
     )
     colnames(umap_cells) <- c("UMAP1", "UMAP2")

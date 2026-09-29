@@ -39,7 +39,7 @@
   verbose = FALSE
 )
 
-\method{project}{LSI}(x, mat, threads = get_threads(), drop_zero_cells = TRUE, ...)
+\method{project}{LSI}(x, mat, threads = NULL, drop_zero_cells = TRUE, ...)
 }
 \arguments{
 \item{x}{(IterableMatrix; \code{MarchR::MarchRDataset}, or \code{MarchR::MarchRProject}) Input to apply LSI to.
@@ -74,7 +74,8 @@ before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.}
 \item{drop_zero_cells}{(logical) Drop cells with 0 counts in the selected features (warns)
 before LSI; FALSE retains them with depth floored to 1. Default TRUE.}
 
-\item{threads}{(integer) Number of threads to use.}
+\item{threads}{(integer) Threads for the SVD in \code{LSI()}. Default is \code{get_threads()}.
+Other passes and \code{project()} run single-threaded by default (optimal)}
 
 \item{assay_name}{(character) Name of the assay to apply the function to. If not provided, defaults to the first assay in the dataset.}
 

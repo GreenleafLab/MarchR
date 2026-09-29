@@ -15,7 +15,7 @@ set_threads(threads = floor(parallel::detectCores()/2), force = FALSE)
 \code{NULL}
 }
 \description{
-Stores a session-global thread count that every MarchR function reads by
-default via \code{get_threads()}. Set it once and all downstream functions
-pick it up.
+Stores a session-global thread count that MarchR functions read by default via
+\code{get_threads()}. Is only applied by default to functions that gain from multi-threading (e.g. svd() in LSI()).
+Overriden by a function's own \code{threads} argument.
 }

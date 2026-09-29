@@ -15,7 +15,7 @@
   max_clusters = 25L,
   prefix = "C",
   seed = 1L,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 )
@@ -33,7 +33,7 @@
   prefix = "C",
   seed = 1L,
   overwrite = FALSE,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 )
@@ -61,7 +61,8 @@ hierarchical clustering on centroids. Default 25. \code{NULL} to disable.}
 
 \item{seed}{(integer) Random seed.}
 
-\item{threads}{(integer) Thread count for BPCells functions.}
+\item{threads}{(integer) Threads for the KNN search. Default runs single-threaded.
+Note that result is non-deterministic if threads > 1.}
 
 \item{verbose}{(logical) Print progress messages.}
 

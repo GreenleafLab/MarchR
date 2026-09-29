@@ -707,7 +707,8 @@ extract_metadata_column <- function(x, column) {
 #'   before SVD. Default \code{c(0.02, 0.98)}. NULL to disable.
 #' @param drop_zero_cells (logical) Drop cells with 0 counts in the selected features (warns)
 #'   before LSI; FALSE retains them with depth floored to 1. Default TRUE.
-#' @param threads (integer) Number of threads to use.
+#' @param threads (integer) Threads for the SVD in `LSI()`. Default is `get_threads()`.
+#' Other passes and `project()` run single-threaded by default (optimal)
 #' @returns
 #' A list with the following items:
 #' - `cell_embeddings`: The projected data as a matrix of shape `(cells, n_dimensions)`
@@ -799,7 +800,7 @@ LSI.default <- function(
   }
   original_x <- if (!is.null(outlier_quantiles)) x else NULL
 
-  mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean", threads = threads)
+  mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean")
   read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
 
   # Filter outlier cells before SVD
@@ -812,8 +813,7 @@ LSI.default <- function(
       ))
       x <- x[, -zero_cells]
       if (!is.null(original_x)) original_x <- x
-      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean",
-                                threads = threads)
+      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean")
       read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
     } else {
       read_depth[zero_cells] <- 1
@@ -834,8 +834,7 @@ LSI.default <- function(
       }
       outlier_cells <- colnames(x)[outlier_idx]
       x <- x[, -outlier_idx]
-      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean",
-                                threads = threads)
+      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean")
       read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
     }
   }
@@ -854,8 +853,7 @@ LSI.default <- function(
     x = x,
     feature_means = mat_stats$row_stats["mean", ],
     scale_factor = scale_factor,
-    lsi_method = lsi_method,
-    threads = threads
+    lsi_method = lsi_method
   )
   # Save to prevent repeating queued calculations during SVD
 
@@ -915,7 +913,6 @@ LSI.default <- function(
   if (length(outlier_cells) > 0) {
     if (verbose) log_progress("Re-projecting outlier cells into LSI space")
     outlier_proj <- project.LSI(dim_reduction, original_x[, outlier_cells],
-                                threads = threads,
                                 drop_zero_cells = drop_zero_cells)
     all_cells <- colnames(original_x)
     assertthat::assert_that(
@@ -1028,8 +1025,9 @@ LSI.MarchRProject <- function(
 #' dim(project(lsi_result$dim_reduction, mat))
 #'
 #' @export
-project.LSI <- function(x, mat, threads = get_threads(), drop_zero_cells = TRUE, ...) {
+project.LSI <- function(x, mat, threads = NULL, drop_zero_cells = TRUE, ...) {
   assert_is_mat(mat)
+  threads <- .resolve_threads(threads, default = 1L, warn_as = "project() on an LSI")
 
   fitted_params <- x$fitted_params
   if (!is.null(rownames(mat)) && !is.null(x$feature_names)) {
@@ -1151,7 +1149,9 @@ project_test <- function(mat, ...) {
 #'   uses uniform sampling. Default NULL.
 #' @param seed (numeric) Seed for the subsample draw (only for this subsample). Default 1.
 #' @param drop_zero_cells (logical) Passed to `LSI()`; drop 0-count cells before LSI. Default TRUE.
-#' @param threads (integer) Number of threads to use.  Also gets passed down into `feature_selection_method` and `cluster_method`
+#' @param threads (integer) Per-call override of `set_threads()`. Default NULL threads each SVD with
+#'   `get_threads()` and clusters single-threaded. Note that an explicit value also threads the clustering
+#'   KNN, which makes results non-deterministic.
 #' @param verbose (logical) Print progress messages.
 #' @param ... Additional arguments passed to methods.
 #' @return
@@ -1290,7 +1290,7 @@ IterativeLSI <- function(
   sample_group = NULL,
   seed = 1,
   drop_zero_cells = TRUE,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE,
   ...
 ) {
@@ -1326,14 +1326,15 @@ IterativeLSI.default <- function(
   sample_group = NULL,
   seed = 1,
   drop_zero_cells = TRUE,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE
 ) {
   assert_has_package("RcppHNSW")
   assert_is_mat(x)
   assert_greater_than_zero(n_iterations)
   assert_is_wholenumber(n_iterations)
-  assert_is_wholenumber(threads)
+  knn_threads <- .resolve_threads(threads, default = 1L)
+  threads <- .resolve_threads(threads)
   assert_for(verbose, "logical")
   assert_for(scale_dims, "logical")
   assert_greater_than_zero(filter_top_features)
@@ -1381,11 +1382,7 @@ IterativeLSI.default <- function(
     total_features = total_features,
     filter_top_features = filter_top_features,
     pseudobulk_format = pseudobulk_format,
-    feature_means = matrix_stats(
-      x,
-      row_stats = "mean",
-      threads = threads
-    )$row_stats["mean", ],
+    feature_means = matrix_stats(x, row_stats = "mean")$row_stats["mean", ],
     iterations = n_iterations,
     iter_info = tibble::tibble(
       iteration = integer(),
@@ -1398,7 +1395,7 @@ IterativeLSI.default <- function(
   )
   feature_selection_method <- partial_apply(
     feature_selection_method,
-    threads = threads,
+    threads = 1L,
     .missing_args_error = FALSE
   )
 
@@ -1523,7 +1520,7 @@ IterativeLSI.default <- function(
     clustering_res <- cluster_input %>%
       partial_apply(
         cluster_method,
-        threads = threads,
+        threads = knn_threads,
         .missing_args_error = FALSE
       )()
     clustering_res <- .merge_clusters(
@@ -1540,7 +1537,7 @@ IterativeLSI.default <- function(
       pseudobulk_input,
       clustering_res,
       format = pseudobulk_format,
-      threads = threads
+      threads = 1L
     )
   }
   if (verbose) {
@@ -1584,11 +1581,11 @@ project.IterativeLSI <- function(
   x,
   mat,
   iteration = x$fitted_params$iterations,
-  threads = get_threads(),
+  threads = NULL,
   ...
 ) {
   assert_is_mat(mat)
-  assert_is_wholenumber(threads)
+  threads <- .resolve_threads(threads, default = 1L, warn_as = "project() on an IterativeLSI")
   assert_is_wholenumber(iteration)
   fitted_params <- x$fitted_params
   # Get the desired iteration row of iter_info tibble
@@ -1746,7 +1743,7 @@ IterativeLSI.MarchRProject <- function(
   seed = 1,
   drop_zero_cells = TRUE,
   overwrite = FALSE,
-  threads = get_threads(),
+  threads = NULL,
   verbose = FALSE
 ) {
   assert_is_character(dataset_names)
@@ -1856,7 +1853,8 @@ IterativeLSI.MarchRProject <- function(
 #' @param n_dimensions (integer) Number of principal components to compute. Default is 50.
 #'   Will be automatically limited based on matrix dimensions after feature selection.
 #' @param overwrite (logical) Whether to overwrite existing results. Default is FALSE.
-#' @param threads (integer) Number of threads for parallel computation. Default is 1.
+#' @param threads (integer) Threads for normalization, feature selection, and the SVD. Default
+#'   `get_threads()`.
 #' @param verbose (logical) Whether to print progress messages. Default is FALSE.
 #' @param mat (IterableMatrix) For \code{project.PCA}: New matrix to project into PCA space.
 #' @param ... Additional arguments passed to methods.
@@ -2011,7 +2009,9 @@ PCA.default <- function(
   }
   cache_dir <- tempfile("marchr_pca_")
   on.exit(unlink(cache_dir, recursive = TRUE), add = TRUE)
-  x_norm <- write_matrix_dir(x_norm, cache_dir, compress = FALSE)
+  
+  # Compressed float to keep cache smaller
+  x_norm <- write_matrix_dir(convert_matrix_type(x_norm, "float"), cache_dir)
 
   # Z-score normalization
   if (verbose) {
@@ -2043,7 +2043,7 @@ PCA.default <- function(
   if (verbose) {
     cat("Computing SVD with", n_dimensions, "dimensions...\n")
   }
-  svd_result <- BPCells::svds(x_norm, k = n_dimensions)
+  svd_result <- BPCells::svds(x_norm, k = n_dimensions, threads = threads)
 
   # Create PC embeddings (cells x PCs)
   pc_embeddings <- multiply_cols(svd_result$v, svd_result$d)
