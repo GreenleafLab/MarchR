@@ -100,11 +100,12 @@ library(ggplot2)
 library(patchwork)
 ```
 
-`set_threads()` registers a session-global thread count that every MarchR
-function reads by default.
+`set_threads()` sets a session-wide thread count used by the steps that benefit
+from it (the SVD in `IterativeLSI()`, UMAP, and peak calling). Clustering and
+summary statistics stay single-threaded so results are reproducible.
 
 ```{r}
-set_threads(1)
+set_threads(4)
 ```
 
 The tutorial's UMAP, nearest-neighbor, clustering, and heatmap dependencies
