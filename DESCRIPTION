@@ -1,12 +1,12 @@
 Package: MarchR
 Type: Package
 Title: Multi-Assay Multi-Dataset Disk-Backed Analysis
-Version: 0.0.1
+Version: 0.2.0
 Authors@R: c(
     person("Eric", "Liu", , "erliu1@stanford.edu", role = c("aut", "cre")),
     person("Immanuel", "Abdi", , "iabdi@stanford.edu", role = c("aut")),
     person("Stanford University", role=c("cph", "fnd")))
-Date: 2025-06-09
+Date: 2026-09-29
 Description: Multi-Assay Multi-Dataset Disk-Backed Analysis.
 License: MIT + file LICENSE
 Encoding: UTF-8
