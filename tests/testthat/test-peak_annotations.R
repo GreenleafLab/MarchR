@@ -1,4 +1,5 @@
 test_that(".peak_set_to_granges builds a GRanges from peak_set tibble", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- MarchR:::.peak_set_to_granges(proj$peak_set)
   expect_s4_class(gr, "GRanges")
@@ -8,6 +9,7 @@ test_that(".peak_set_to_granges builds a GRanges from peak_set tibble", {
 })
 
 test_that(".coerce_to_grangeslist accepts a single GRanges", {
+  skip_if_not_installed("GenomicRanges")
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000, 2000))
   grl <- MarchR:::.coerce_to_grangeslist(gr)
   expect_s4_class(grl, "CompressedGRangesList")
@@ -16,6 +18,7 @@ test_that(".coerce_to_grangeslist accepts a single GRanges", {
 })
 
 test_that(".coerce_to_grangeslist passes through GRangesList", {
+  skip_if_not_installed("GenomicRanges")
   grl_in <- GenomicRanges::GRangesList(
     A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1, 100)),
     B = GenomicRanges::GRanges("chr2", IRanges::IRanges(1, 100))
@@ -25,6 +28,7 @@ test_that(".coerce_to_grangeslist passes through GRangesList", {
 })
 
 test_that(".coerce_to_grangeslist accepts a list of GRanges", {
+  skip_if_not_installed("GenomicRanges")
   lst <- list(
     A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1, 100)),
     B = GenomicRanges::GRanges("chr2", IRanges::IRanges(1, 100))
@@ -44,6 +48,7 @@ test_that(".coerce_to_grangeslist rejects partially-named character paths", {
 })
 
 test_that(".coerce_to_grangeslist rejects NA-named GRangesList", {
+  skip_if_not_installed("GenomicRanges")
   grl_in <- GenomicRanges::GRangesList(
     A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1, 100)),
     GenomicRanges::GRanges("chr2", IRanges::IRanges(1, 100))
@@ -53,6 +58,7 @@ test_that(".coerce_to_grangeslist rejects NA-named GRangesList", {
 })
 
 test_that("add_peak_annotations rejects multi-element name", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
   expect_error(
@@ -118,6 +124,7 @@ test_that("add_peak_gc matches direct Biostrings computation", {
 })
 
 test_that("add_peak_annotations errors when project has no peak set", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project()
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1, 1000))
   expect_error(
@@ -127,6 +134,7 @@ test_that("add_peak_annotations errors when project has no peak set", {
 })
 
 test_that("add_peak_annotations stores GRanges as single-element annotation", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(start = 1000000, end = 1004500))
   proj <- add_peak_annotations(proj, gr, name = "TestRegion", verbose = FALSE)
@@ -141,6 +149,7 @@ test_that("add_peak_annotations stores GRanges as single-element annotation", {
 })
 
 test_that("add_peak_annotations stores GRangesList input with named columns", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   grl <- GenomicRanges::GRangesList(
     A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
@@ -153,6 +162,7 @@ test_that("add_peak_annotations stores GRangesList input with named columns", {
 })
 
 test_that("add_peak_annotations drops zero-overlap annotations", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   grl <- GenomicRanges::GRangesList(
     Hit  = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
@@ -168,6 +178,7 @@ test_that("add_peak_annotations drops zero-overlap annotations", {
 })
 
 test_that("add_peak_annotations errors on duplicate name without force", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
   proj <- add_peak_annotations(proj, gr, name = "Dup", verbose = FALSE)
@@ -178,6 +189,7 @@ test_that("add_peak_annotations errors on duplicate name without force", {
 })
 
 test_that("add_peak_annotations accepts overwrite = TRUE for replacement", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr1 <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
   gr2 <- GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
@@ -192,6 +204,7 @@ test_that("add_peak_annotations accepts overwrite = TRUE for replacement", {
 })
 
 test_that("add_peak_annotations match matrix matches manual findOverlaps", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges(
     "chr1",
@@ -209,6 +222,7 @@ test_that("add_peak_annotations match matrix matches manual findOverlaps", {
 })
 
 test_that("names(proj$peak_annotations) returns the names of stored annotations", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   expect_null(names(proj$peak_annotations))
 
@@ -218,6 +232,7 @@ test_that("names(proj$peak_annotations) returns the names of stored annotations"
 })
 
 test_that("get_peak_annotation returns the full annotation list", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
   proj <- add_peak_annotations(proj, gr, name = "A", verbose = FALSE)
@@ -237,6 +252,7 @@ test_that("get_peak_annotation errors on missing name", {
 })
 
 test_that("get_matches returns the dgCMatrix", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
   proj <- add_peak_annotations(proj, gr, name = "A", verbose = FALSE)
@@ -247,6 +263,7 @@ test_that("get_matches returns the dgCMatrix", {
 })
 
 test_that("get_positions with anno = NULL returns whole GRangesList", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   grl <- GenomicRanges::GRangesList(
     A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
@@ -260,6 +277,7 @@ test_that("get_positions with anno = NULL returns whole GRangesList", {
 })
 
 test_that("get_positions with anno = name returns subset GRangesList (ArchR grep semantics)", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   grl <- GenomicRanges::GRangesList(
     A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
@@ -274,6 +292,7 @@ test_that("get_positions with anno = name returns subset GRangesList (ArchR grep
 })
 
 test_that("get_positions anno is case-insensitive partial match (ArchR grep semantics)", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   grl <- GenomicRanges::GRangesList(
     CEBPA_1 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
@@ -292,6 +311,7 @@ test_that("get_positions anno is case-insensitive partial match (ArchR grep sema
 })
 
 test_that("get_positions errors on unknown anno entry", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
   proj <- add_peak_annotations(proj, gr, name = "Solo", verbose = FALSE)
@@ -307,6 +327,7 @@ test_that("get_matches errors on empty project with (none) hint", {
 })
 
 test_that("get_peak_annotation rejects multi-element name", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000))
   proj <- add_peak_annotations(proj, gr, name = "A", verbose = FALSE)
@@ -317,6 +338,7 @@ test_that("get_peak_annotation rejects multi-element name", {
 })
 
 test_that("print.MarchRProject truncates long peak_annotations lists", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   for (i in 1:8) {
     proj <- add_peak_annotations(

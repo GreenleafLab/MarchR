@@ -68,6 +68,7 @@ test_that("background provenance survives project save/load", {
 })
 
 test_that("deviations use pooled expectations and the forward background mapping", {
+  skip_if_not_installed("GenomicRanges")
   proj <- background_reference_fixture()
   gr <- GenomicRanges::GRangesList(
     A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1002500)),

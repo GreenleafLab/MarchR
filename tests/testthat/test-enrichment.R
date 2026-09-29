@@ -81,6 +81,7 @@ test_that("get_background_peaks returns NULL for unset slot", {
 })
 
 test_that("peak_annotation_enrichment returns long tibble with correct columns", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges(
     "chr1", IRanges::IRanges(start = c(1001000L, 1003000L), end = c(1002000L, 1004000L))
@@ -126,6 +127,7 @@ test_that("peak_annotation_enrichment errors on missing annotation", {
 })
 
 test_that("custom_enrichment runs against arbitrary foreground GRanges", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges("chr1", IRanges::IRanges(1001000L, 1002500L))
   proj <- add_peak_annotations(proj, gr, name = "T", verbose = FALSE)

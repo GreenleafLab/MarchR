@@ -1,4 +1,5 @@
 test_that("add_peak2gene_links links gene_1 to its correlated peaks", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_peak2gene_links(proj, embedding_name = "IterativeLSI",
                               use_matrix = "GeneIntegrationMatrix",
@@ -15,6 +16,7 @@ test_that("add_peak2gene_links links gene_1 to its correlated peaks", {
 })
 
 test_that("add_peak2gene_links aligns idxATAC when peak_set order differs from PeakMatrix", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   # The two correlated peaks are built as latent*20 at the first two summits;
   # capture their coordinates so we can recover them by identity, not position.
@@ -45,6 +47,7 @@ test_that("add_peak2gene_links aligns idxATAC when peak_set order differs from P
 })
 
 test_that("add_peak2gene_links returns 0-row result with attrs when no pairs", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_peak2gene_links(proj, embedding_name = "IterativeLSI",
                               use_matrix = "GeneIntegrationMatrix",
@@ -68,6 +71,7 @@ test_that("add_peak2gene_links errors without a peak set", {
 })
 
 test_that("empirical and permuted p-values are added and in [0,1]", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_peak2gene_links(proj, embedding_name = "IterativeLSI",
                               k = 20L, knn_iteration = 40L,
@@ -82,6 +86,7 @@ test_that("empirical and permuted p-values are added and in [0,1]", {
 })
 
 test_that("p-value columns are absent when flags are FALSE", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_peak2gene_links(proj, embedding_name = "IterativeLSI",
                               k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
@@ -89,6 +94,7 @@ test_that("p-value columns are absent when flags are FALSE", {
 })
 
 test_that("get_peak2gene_links filters and returns loops", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_peak2gene_links(proj, embedding_name = "IterativeLSI",
                               k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
@@ -110,6 +116,7 @@ test_that("get_peak2gene_links errors when not computed", {
 })
 
 test_that("peak2gene links and co-accessibility round-trip through save/load", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_co_accessibility(proj, embedding_name = "IterativeLSI",
                                k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
@@ -145,6 +152,7 @@ test_that("peak2gene links and co-accessibility round-trip through save/load", {
 })
 
 test_that("linkage aggregates survive a copy = TRUE directory rename", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_co_accessibility(proj, embedding_name = "IterativeLSI",
                                k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
@@ -174,6 +182,7 @@ test_that("linkage aggregates survive a copy = TRUE directory rename", {
 })
 
 test_that("dropping a linkage result prunes its aggregate dir on resave", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_co_accessibility(proj, embedding_name = "IterativeLSI",
                                k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
@@ -194,6 +203,7 @@ test_that("dropping a linkage result prunes its aggregate dir on resave", {
 })
 
 test_that("get_peak2gene_links loops connect peak summit to gene TSS", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_peak2gene_links(proj, embedding_name = "IterativeLSI",
                               k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
@@ -207,6 +217,7 @@ test_that("get_peak2gene_links loops connect peak summit to gene TSS", {
 })
 
 test_that("add_peak2gene_links skips prediction filtering when predictedScore is absent", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- remove_cell_metadata(proj, "predictedScore")
   expect_false("predictedScore" %in% colnames(get_cell_metadata(proj)))

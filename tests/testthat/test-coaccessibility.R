@@ -22,6 +22,7 @@ test_that("validate_MarchRProject accepts data.frame linkage slots", {
 })
 
 test_that("add_co_accessibility finds the injected correlated peak pair", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_co_accessibility(proj, embedding_name = "IterativeLSI",
                                k = 20L, knn_iteration = 40L, max_dist = 100000L,
@@ -35,6 +36,7 @@ test_that("add_co_accessibility finds the injected correlated peak pair", {
 })
 
 test_that("add_co_accessibility aligns indices when peak_set order differs from PeakMatrix", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   # The two correlated peaks are built as latent*20 at the first two summits;
   # capture their coordinates so we can recover them by identity, not position.
@@ -63,6 +65,7 @@ test_that("add_co_accessibility aligns indices when peak_set order differs from 
 })
 
 test_that("get_co_accessibility filters and returns loops", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_co_accessibility(proj, embedding_name = "IterativeLSI",
                                k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
@@ -77,6 +80,7 @@ test_that("get_co_accessibility filters and returns loops", {
 })
 
 test_that("get_co_accessibility loops land on correct summits under permutation", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   # The two correlated peaks are latent*20 at the first two summits; capture
   # their summit coordinates so we can recover them by identity, not position.
@@ -105,6 +109,7 @@ test_that("get_co_accessibility errors when not computed", {
 })
 
 test_that("plot_browser_track renders a co-accessibility loop track", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()
   proj <- add_co_accessibility(proj, embedding_name = "IterativeLSI",
                                k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)

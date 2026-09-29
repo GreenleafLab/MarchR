@@ -33,6 +33,7 @@ test_that(".kmer_position_frequency returns 4^k x (2*flank+1) matrix with summed
 })
 
 test_that(".collect_insertions returns GRanges with two insertions per fragment", {
+  skip_if_not_installed("GenomicRanges")
   ds <- create_test_dataset(include_fragments = TRUE, cells = 3L)
   frags <- ds$fragments[["fragments"]]
   ins <- MarchR:::.collect_insertions(frags)
@@ -188,6 +189,7 @@ test_that("get_footprints with norm_method='subtract' populates bias rows", {
 })
 
 test_that("get_footprints errors when norm_method != 'none' and kmer_bias missing", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project(include_fragments = TRUE)
   ds1_cells <- cell_names(proj)[["dataset_1"]]
   all_cells <- unlist(cell_names(proj), use.names = FALSE)

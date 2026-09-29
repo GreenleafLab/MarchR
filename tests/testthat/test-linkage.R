@@ -159,6 +159,7 @@ test_that(".aggregate_metacells counts a shared cell in multiple groups", {
 })
 
 test_that(".make_linkage_loops builds arcs between anchor midpoints", {
+  skip_if_not_installed("GenomicRanges")
   a <- GenomicRanges::GRanges("chr1", IRanges::IRanges(c(100, 200), width = 1))
   b <- GenomicRanges::GRanges("chr1", IRanges::IRanges(c(500, 900), width = 1))
   links <- data.frame(a = 1:2, b = 1:2, correlation = c(0.9, 0.7), fdr = c(1e-5, 1e-3))
@@ -172,6 +173,7 @@ test_that(".make_linkage_loops builds arcs between anchor midpoints", {
 })
 
 test_that(".make_linkage_loops snaps coordinates to resolution-bin centers", {
+  skip_if_not_installed("GenomicRanges")
   a <- GenomicRanges::GRanges("chr1", IRanges::IRanges(140, width = 1))
   b <- GenomicRanges::GRanges("chr1", IRanges::IRanges(960, width = 1))
   links <- data.frame(a = 1L, b = 1L, correlation = 0.5)
@@ -183,6 +185,7 @@ test_that(".make_linkage_loops snaps coordinates to resolution-bin centers", {
 })
 
 test_that(".make_linkage_loops drops zero-width and duplicate arcs", {
+  skip_if_not_installed("GenomicRanges")
   a <- GenomicRanges::GRanges("chr1", IRanges::IRanges(c(100, 300), width = 1))
   b <- GenomicRanges::GRanges("chr1", IRanges::IRanges(c(100, 500), width = 1))
   # row 1: same anchor -> zero-width; rows 2 and 3 are the same arc twice.
@@ -196,6 +199,7 @@ test_that(".make_linkage_loops drops zero-width and duplicate arcs", {
 })
 
 test_that(".make_linkage_loops keeps the strongest arc among binned duplicates", {
+  skip_if_not_installed("GenomicRanges")
   a <- GenomicRanges::GRanges("chr1", IRanges::IRanges(c(100, 100), width = 1))
   b <- GenomicRanges::GRanges("chr1", IRanges::IRanges(c(500, 500), width = 1))
   # Both links collapse to the same arc; the stronger correlation must survive.
@@ -207,6 +211,7 @@ test_that(".make_linkage_loops keeps the strongest arc among binned duplicates",
 })
 
 test_that(".make_linkage_loops returns an empty GRanges for zero-row links", {
+  skip_if_not_installed("GenomicRanges")
   a <- GenomicRanges::GRanges("chr1", IRanges::IRanges(100, width = 1))
   b <- GenomicRanges::GRanges("chr1", IRanges::IRanges(500, width = 1))
   links <- data.frame(a = integer(0), b = integer(0), correlation = numeric(0))

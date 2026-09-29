@@ -7,6 +7,7 @@ test_that("add_deviations_matrix errors when peak_annotation missing", {
 })
 
 test_that("add_deviations_matrix errors when background_peaks not computed", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   gr <- GenomicRanges::GRanges(
     "chr1", IRanges::IRanges(start = c(1001000L), end = c(1002000L))
@@ -19,6 +20,7 @@ test_that("add_deviations_matrix errors when background_peaks not computed", {
 })
 
 test_that("add_deviations_matrix produces motif x cell BPCells matrices", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   set.seed(1)
   n_peaks <- nrow(proj$peak_set)
@@ -59,6 +61,7 @@ test_that("add_deviations_matrix produces motif x cell BPCells matrices", {
 })
 
 test_that("add_deviations_matrix matches reference computation on tiny case", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   n_peaks <- nrow(proj$peak_set)
 
@@ -124,6 +127,7 @@ test_that("add_deviations_matrix matches reference computation on tiny case", {
 })
 
 test_that("add_deviations_matrix aligns match rows with PeakMatrix rows", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_shuffled_peaks()
   proj$peak_set$gc <- round(seq(0.30, 0.75, length.out = nrow(proj$peak_set)), 3)
 
@@ -177,6 +181,7 @@ test_that("add_deviations_matrix aligns match rows with PeakMatrix rows", {
 })
 
 test_that("get_var_deviations returns ranked tibble", {
+  skip_if_not_installed("GenomicRanges")
   proj <- create_test_project_with_peaks()
   set.seed(1)
   n_peaks <- nrow(proj$peak_set)
