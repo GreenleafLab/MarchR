@@ -16,7 +16,8 @@
 #'   and ArchR's `varFeatures` for iterative-LSI workflows on tile/peak matrices).
 #' @param normalize_method (function) Used to normalize the matrix prior to feature selection by calling `normalize_method(mat)` if it is not `NULL`.
 #' For example, pass `normalize_log()` or `normalize_tfidf()`.
-#' @param threads (integer) Number of threads to use. Also overrides the threads argument in `normalize_method`
+#' @param threads (integer) Threads for the `matrix_stats()` pass. Also overrides the threads argument in
+#'   `normalize_method`. Default `1L`; not read from `set_threads()`.
 #' @returns
 #' Return a dataframe with the following columns:
 #' - `feature`: Feature name.
@@ -92,7 +93,7 @@ select_features_variance <- function(
   mat,
   num_feats = 25000L,
   normalize_method = NULL,
-  threads = get_threads(),
+  threads = 1L,
   ...
 ) {
   if (rlang::is_missing(mat)) {
@@ -106,7 +107,7 @@ select_features_variance.default <- function(
   mat,
   num_feats = 25000L,
   normalize_method = NULL,
-  threads = get_threads()
+  threads = 1L
 ) {
   if (rlang::is_missing(mat)) {
     return(create_partial())
@@ -148,7 +149,7 @@ select_features_dispersion <- function(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = get_threads(),
+  threads = 1L,
   ...
 ) {
   if (rlang::is_missing(mat)) {
@@ -162,7 +163,7 @@ select_features_dispersion.default <- function(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = get_threads()
+  threads = 1L
 ) {
   if (rlang::is_missing(mat)) {
     return(create_partial())
@@ -201,7 +202,7 @@ select_features_mean <- function(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = get_threads()
+  threads = 1L
 ) {
   if (rlang::is_missing(mat)) {
     return(create_s3_partial())
@@ -214,7 +215,7 @@ select_features_mean.default <- function(
   mat,
   num_feats = 0.05,
   normalize_method = NULL,
-  threads = get_threads()
+  threads = 1L
 ) {
   if (rlang::is_missing(mat)) {
     return(create_partial())
@@ -266,7 +267,7 @@ select_features_binned_dispersion <- function(
   mat,
   num_feats = 0.05,
   n_bins = 20,
-  threads = get_threads()
+  threads = 1L
 ) {
   if (rlang::is_missing(mat)) {
     return(create_s3_partial())
@@ -279,7 +280,7 @@ select_features_binned_dispersion.default <- function(
   mat,
   num_feats = 0.05,
   n_bins = 20,
-  threads = get_threads()
+  threads = 1L
 ) {
   assert_is_wholenumber(n_bins)
   assert_len(n_bins, 1)
@@ -362,7 +363,7 @@ select_features_top <- function(
   n_total = NULL,
   filter_top_features = NULL,
   feature_means = NULL,
-  threads = get_threads(),
+  threads = 1L,
   ...
 ) {
   if (rlang::is_missing(mat)) {
@@ -379,7 +380,7 @@ select_features_top.default <- function(
   n_total = NULL,
   filter_top_features = NULL,
   feature_means = NULL,
-  threads = get_threads(),
+  threads = 1L,
   ...
 ) {
   assert_greater_than_zero(num_feats)

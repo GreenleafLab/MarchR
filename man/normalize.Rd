@@ -16,11 +16,11 @@
 \alias{normalize_tfidf.MarchRProject}
 \title{Normalization helper functions}
 \usage{
-\method{normalize_log}{Matrix}(x, scale_factor = 10000, threads = get_threads())
+\method{normalize_log}{Matrix}(x, scale_factor = 10000, threads = 1L)
 
-\method{normalize_log}{matrix}(x, scale_factor = 10000, threads = get_threads())
+\method{normalize_log}{matrix}(x, scale_factor = 10000, threads = 1L)
 
-\method{normalize_log}{IterableMatrix}(x, scale_factor = 10000, threads = get_threads())
+\method{normalize_log}{IterableMatrix}(x, scale_factor = 10000, threads = 1L)
 
 \method{normalize_log}{MarchRDataset}(
   x,
@@ -28,7 +28,7 @@
   output_assay_name = character(0),
   scale_factor = 10000,
   return_matrix = FALSE,
-  threads = get_threads()
+  threads = 1L
 )
 
 \method{normalize_log}{MarchRProject}(
@@ -38,7 +38,7 @@
   output_assay_name = character(0),
   scale_factor = 10000,
   return_matrix = FALSE,
-  threads = get_threads()
+  threads = 1L
 )
 
 \method{normalize_tfidf}{Matrix}(
@@ -46,7 +46,7 @@
   feature_means = NULL,
   scale_factor = 10000,
   lsi_method = 2,
-  threads = get_threads()
+  threads = 1L
 )
 
 \method{normalize_tfidf}{matrix}(
@@ -54,7 +54,7 @@
   feature_means = NULL,
   scale_factor = 10000,
   lsi_method = 2,
-  threads = get_threads()
+  threads = 1L
 )
 
 \method{normalize_tfidf}{IterableMatrix}(
@@ -62,7 +62,7 @@
   feature_means = NULL,
   scale_factor = 10000,
   lsi_method = 2,
-  threads = get_threads()
+  threads = 1L
 )
 
 \method{normalize_tfidf}{MarchRDataset}(
@@ -73,7 +73,7 @@
   scale_factor = 10000,
   lsi_method = 2,
   return_matrix = FALSE,
-  threads = get_threads()
+  threads = 1L
 )
 
 \method{normalize_tfidf}{MarchRProject}(
@@ -85,7 +85,7 @@
   scale_factor = 10000,
   lsi_method = 2,
   return_matrix = FALSE,
-  threads = get_threads()
+  threads = 1L
 )
 }
 \arguments{
@@ -97,7 +97,8 @@ If \code{MarchRDataset} or \code{MarchRProject}, objects with a matrix assay.}
 
 \item{scale_factor}{(numeric) Scaling factor to multiply matrix by during normalization (see formulas below).}
 
-\item{threads}{(integer) Number of threads to use.}
+\item{threads}{(integer) Threads for the \code{matrix_stats()} pass. Default \code{1L}; not read from
+\code{set_threads()}.}
 
 \item{assay_name}{(character) Name of the assay to apply the function to. If not provided, defaults to the first assay in the dataset.}
 

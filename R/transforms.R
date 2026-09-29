@@ -143,7 +143,8 @@ apply_to_assay.MarchRProject <- function(
 #'
 #' If `MarchRDataset` or `MarchRProject`, objects with a matrix assay.
 #' @param scale_factor (numeric) Scaling factor to multiply matrix by during normalization (see formulas below).
-#' @param threads (integer) Number of threads to use.
+#' @param threads (integer) Threads for the `matrix_stats()` pass. Default `1L`; not read from
+#'   `set_threads()`.
 #' @returns
 #'
 #' Normalized matrix with the same dimensions and type as the input matrix `x`. If the input matrix `x` is missing, returns
@@ -196,7 +197,7 @@ NULL
 
 #' @export
 #' @noRd
-normalize_log <- function(x, scale_factor = 1e4, threads = get_threads(), ...) {
+normalize_log <- function(x, scale_factor = 1e4, threads = 1L, ...) {
   if (rlang::is_missing(x)) {
     return(create_s3_partial())
   }
@@ -208,7 +209,7 @@ normalize_log <- function(x, scale_factor = 1e4, threads = get_threads(), ...) {
 normalize_log.Matrix <- function(
   x,
   scale_factor = 1e4,
-  threads = get_threads()
+  threads = 1L
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -240,7 +241,7 @@ normalize_log.MarchRDataset <- function(
   output_assay_name = character(0),
   scale_factor = 1e4,
   return_matrix = FALSE,
-  threads = get_threads()
+  threads = 1L
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -268,7 +269,7 @@ normalize_log.MarchRProject <- function(
   output_assay_name = character(0),
   scale_factor = 1e4,
   return_matrix = FALSE,
-  threads = get_threads()
+  threads = 1L
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -315,7 +316,7 @@ normalize_tfidf <- function(
   feature_means = NULL,
   scale_factor = 1e4,
   lsi_method = 2,
-  threads = get_threads(),
+  threads = 1L,
   ...
 ) {
   if (rlang::is_missing(x)) {
@@ -330,7 +331,7 @@ normalize_tfidf.Matrix <- function(
   feature_means = NULL,
   scale_factor = 1e4,
   lsi_method = 2,
-  threads = get_threads()
+  threads = 1L
 ) {
   BPCells:::assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -431,7 +432,7 @@ normalize_tfidf.MarchRDataset <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   return_matrix = FALSE,
-  threads = get_threads()
+  threads = 1L
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
@@ -461,7 +462,7 @@ normalize_tfidf.MarchRProject <- function(
   scale_factor = 1e4,
   lsi_method = 2,
   return_matrix = FALSE,
-  threads = get_threads()
+  threads = 1L
 ) {
   assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)

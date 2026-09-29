@@ -12,11 +12,11 @@
 #' @param groups (factor, character, or list) Group assignment, one label per column
 #'   or a list of cell-name vectors.
 #' @param method (character) Aggregation method. Only `"sum"` for list groups.
-#' @param threads (integer) Threads for the BPCells kernel.
+#' @param threads (integer) Threads for the BPCells kernel. Default `1L`.
 #' @return A `(features x groups)` matrix, lazy for the list path.
 #' @keywords internal
 #' @noRd
-.aggregate_by_groups <- function(mat, groups, method = "sum", threads = get_threads()) {
+.aggregate_by_groups <- function(mat, groups, method = "sum", threads = 1L) {
   if (!is.list(groups)) {
     if (!is.null(names(groups))) {
       groups <- groups[colnames(mat)]
