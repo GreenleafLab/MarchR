@@ -7,7 +7,7 @@
 
 ## Multi-Assay Multi-Dataset Disk-Backed Analysis
 
-MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of [BPCells](https://github.com/bnprks/BPCells).  It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.
+MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of [BPCells](https://github.com/bnprks/BPCells), and feature-rich [ArchR](https://github.com/GreenleafLab/ArchR) functionality. It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.
 
 > **Alpha release.** MarchR is under active development. The API is
 > experimental and may change without a deprecation cycle. Pin a release
@@ -49,7 +49,7 @@ options(repos = BiocManager::repositories())
 remotes::install_github("bnprks/BPCells/r")
 
 # Installs MarchR and the packages required by the tutorial.
-remotes::install_github("GreenleafLab/MarchR", upgrade = "never")
+remotes::install_github("GreenleafLab/MarchR@v0.2.0", upgrade = "never")
 
 # For Alpha-users, you may need to clone this repo and install locally:
 # remotes::install_local("~/software/MarchR", upgrade = "never") 
@@ -161,5 +161,5 @@ If you use MarchR in your research, please cite:
 
 ```
 Liu E, Abdi I. (2026). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.
-R package version 0.0.1. https://github.com/GreenleafLab/MarchR
+R package version 0.2.0. https://github.com/GreenleafLab/MarchR
 ```
