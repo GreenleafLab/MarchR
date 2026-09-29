@@ -687,15 +687,19 @@ test_that("dense and iterable pseudobulk materializations are identical", {
   expect_identical(dense, suppressWarnings(as.matrix(iterable)))
 })
 
-test_that("dense and iterable IterativeLSI pseudobulk paths agree", {
-  skip_if_not_installed("RcppHNSW")
+.binom_lsi_mat <- function() {
   set.seed(2026)
   counts <- matrix(
     rbinom(80L * 100L, size = 2L, prob = 0.15),
     nrow = 80L,
     dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
   )
-  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+}
+
+test_that("dense and iterable IterativeLSI pseudobulk paths agree", {
+  skip_if_not_installed("RcppHNSW")
+  x <- .binom_lsi_mat()
   fixed_clusters <- function(x, ...) {
     factor(rep(c("A", "B"), length.out = nrow(x)))
   }
@@ -726,13 +730,7 @@ test_that("dense and iterable IterativeLSI pseudobulk paths agree", {
 
 test_that("IterativeLSI pseudobulk feature selection is unaffected by thread count", {
   skip_if_not_installed("RcppHNSW")
-  set.seed(2026)
-  counts <- matrix(
-    rbinom(80L * 100L, size = 2L, prob = 0.15),
-    nrow = 80L,
-    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
-  )
-  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  x <- .binom_lsi_mat()
   # Two clusters give a 2-column pseudobulk, far narrower than the threads * 4 chunks
   # BPCells' multithreaded matrix_stats() splits a matrix into
   fixed_clusters <- function(x, ...) {
@@ -764,13 +762,7 @@ test_that("IterativeLSI pseudobulk feature selection is unaffected by thread cou
 
 test_that("IterativeLSI clusters single-threaded unless threads is set explicitly", {
   withr::local_options(MarchR.threads = 4L)
-  set.seed(2026)
-  counts <- matrix(
-    rbinom(80L * 100L, size = 2L, prob = 0.15),
-    nrow = 80L,
-    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
-  )
-  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  x <- .binom_lsi_mat()
   seen <- integer(0)
   spy_clusters <- function(x, threads = 0L, ...) {
     seen <<- c(seen, as.integer(threads))
@@ -797,13 +789,7 @@ test_that("IterativeLSI clusters single-threaded unless threads is set explicitl
 
 test_that("project() on an LSI is single-threaded by default and warns on explicit threads", {
   withr::local_options(MarchR.threads = 4L)
-  set.seed(2026)
-  counts <- matrix(
-    rbinom(80L * 100L, size = 2L, prob = 0.15),
-    nrow = 80L,
-    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
-  )
-  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  x <- .binom_lsi_mat()
   fit <- LSI(x, n_dimensions = 5L, outlier_quantiles = NULL, threads = 1L)
 
   expect_no_warning(project(fit$dim_reduction, x))
@@ -1054,13 +1040,7 @@ test_that("IterativeLSI.MarchRProject threads subsampling and covers all cells",
 
 test_that("IterativeLSI caps the pseudobulk feature pool at total_features", {
   skip_if_not_installed("RcppHNSW")
-  set.seed(2026)
-  counts <- matrix(
-    rbinom(80L * 100L, size = 2L, prob = 0.15),
-    nrow = 80L,
-    dimnames = list(paste0("feature", seq_len(80)), paste0("cell", seq_len(100)))
-  )
-  x <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  x <- .binom_lsi_mat()
   fixed_clusters <- function(x, ...) {
     factor(rep(c("A", "B"), length.out = nrow(x)))
   }

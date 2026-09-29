@@ -800,10 +800,7 @@ LSI.default <- function(
   }
   original_x <- if (!is.null(outlier_quantiles)) x else NULL
 
-  # Only thread SVD for multi-thread gains
-  stat_threads <- 1L
-
-  mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean", threads = stat_threads)
+  mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean")
   read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
 
   # Filter outlier cells before SVD
@@ -816,8 +813,7 @@ LSI.default <- function(
       ))
       x <- x[, -zero_cells]
       if (!is.null(original_x)) original_x <- x
-      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean",
-                                threads = stat_threads)
+      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean")
       read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
     } else {
       read_depth[zero_cells] <- 1
@@ -838,8 +834,7 @@ LSI.default <- function(
       }
       outlier_cells <- colnames(x)[outlier_idx]
       x <- x[, -outlier_idx]
-      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean",
-                                threads = stat_threads)
+      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean")
       read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
     }
   }
@@ -858,8 +853,7 @@ LSI.default <- function(
     x = x,
     feature_means = mat_stats$row_stats["mean", ],
     scale_factor = scale_factor,
-    lsi_method = lsi_method,
-    threads = stat_threads
+    lsi_method = lsi_method
   )
   # Save to prevent repeating queued calculations during SVD
 
@@ -919,7 +913,6 @@ LSI.default <- function(
   if (length(outlier_cells) > 0) {
     if (verbose) log_progress("Re-projecting outlier cells into LSI space")
     outlier_proj <- project.LSI(dim_reduction, original_x[, outlier_cells],
-                                threads = stat_threads,
                                 drop_zero_cells = drop_zero_cells)
     all_cells <- colnames(original_x)
     assertthat::assert_that(
@@ -1372,7 +1365,6 @@ IterativeLSI.default <- function(
     x <- binarize(x)
   }
 
-  stat_threads <- 1L
   fitted_params <- list(
     lsi_method = LSI(
       n_dimensions = n_dimensions,
@@ -1390,11 +1382,7 @@ IterativeLSI.default <- function(
     total_features = total_features,
     filter_top_features = filter_top_features,
     pseudobulk_format = pseudobulk_format,
-    feature_means = matrix_stats(
-      x,
-      row_stats = "mean",
-      threads = stat_threads
-    )$row_stats["mean", ],
+    feature_means = matrix_stats(x, row_stats = "mean")$row_stats["mean", ],
     iterations = n_iterations,
     iter_info = tibble::tibble(
       iteration = integer(),
@@ -1407,7 +1395,7 @@ IterativeLSI.default <- function(
   )
   feature_selection_method <- partial_apply(
     feature_selection_method,
-    threads = stat_threads,
+    threads = 1L,
     .missing_args_error = FALSE
   )
 
@@ -1549,7 +1537,7 @@ IterativeLSI.default <- function(
       pseudobulk_input,
       clustering_res,
       format = pseudobulk_format,
-      threads = stat_threads
+      threads = 1L
     )
   }
   if (verbose) {
