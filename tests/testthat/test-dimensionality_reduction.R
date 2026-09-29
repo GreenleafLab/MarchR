@@ -443,7 +443,8 @@ test_that("PCA works", {
   expect_equal(nrow(pca_res), ncol(mat))
   expect_equal(nrow(pca_res_proj), ncol(mat))
   expect_s3_class(pca_dimred, c("PCA", "DimReduction"))
-  expect_equal(pca_res, pca_res_proj, tolerance = 1e-7)
+  # The fit runs its SVD on a float cache while project() computes in double
+  expect_equal(pca_res, pca_res_proj, tolerance = 1e-6)
 })
 
 test_that("PCA training normalization divides by standard deviation", {

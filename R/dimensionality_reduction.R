@@ -2021,7 +2021,9 @@ PCA.default <- function(
   }
   cache_dir <- tempfile("marchr_pca_")
   on.exit(unlink(cache_dir, recursive = TRUE), add = TRUE)
-  x_norm <- write_matrix_dir(x_norm, cache_dir, compress = FALSE)
+  
+  # Compressed float to keep cache smaller
+  x_norm <- write_matrix_dir(convert_matrix_type(x_norm, "float"), cache_dir)
 
   # Z-score normalization
   if (verbose) {
