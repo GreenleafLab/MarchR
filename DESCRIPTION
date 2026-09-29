@@ -40,7 +40,7 @@ Imports:
 Remotes:
     github::bnprks/BPCells/r
 Depends:
-    R (>= 4.0.0),
+    R (>= 4.4.0),
     BPCells
 Suggests:
     testthat (>= 3.0.0),

@@ -16,7 +16,7 @@ MarchR is an R package for analyzing large-scale multi-omics datasets with disk-
 
 #### Requirements
 
-- R >= 4.0.0
+- R >= 4.4.0
 - A C++20-capable compiler (MarchR compiles C++ via Rcpp). On Linux use
   GCC >= 10 or Clang >= 11; on macOS install the Xcode command-line tools.
 - The HDF5 C library, required by [BPCells](https://github.com/bnprks/BPCells):
@@ -40,7 +40,10 @@ install.packages(
 )
 options(repos = BiocManager::repositories())
 
-# Installs MarchR, BPCells, and the packages required by the tutorial.
+# Alpha build currently requires BPCells main branch
+#remotes::install_github("bnprks/BPCells/r")
+
+# Installs MarchR and the packages required by the tutorial.
 remotes::install_github("GreenleafLab/MarchR", upgrade = "never")
 
 # For Alpha-users, you may need to clone this repo and install locally:
