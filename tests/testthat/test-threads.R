@@ -13,7 +13,7 @@ test_that("get_threads() defaults to 1 when unset", {
 
 test_that("set_threads() sets the global option and get_threads() reads it back", {
   withr::local_options(MarchR.threads = NULL)
-  suppressMessages(set_threads(2))
+  suppressMessages(set_threads(2, force = TRUE))
   expect_identical(get_threads(), 2L)
   expect_identical(getOption("MarchR.threads"), 2L)
 })
