@@ -52,7 +52,12 @@ remotes::install_github("bnprks/BPCells/r")
 remotes::install_github("GreenleafLab/MarchR@v0.2.0", upgrade = "never")
 
 # For Alpha-users, you may need to clone this repo and install locally:
-# remotes::install_local("~/software/MarchR", upgrade = "never") 
+# remotes::install_local("~/software/MarchR", upgrade = "never")
+
+# Replace CRAN igraph with development build, which fixes a memory overflow
+# in cluster_graph_leiden() on large datasets (igraph PR #2627, not yet on CRAN)
+install.packages("igraph", repos = "https://igraph.r-universe.dev")
+packageVersion("igraph") # Should be 2.3.3.9040 or later
 
 library(MarchR)
 packageVersion("MarchR")
