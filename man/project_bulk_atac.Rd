@@ -47,7 +47,8 @@ Default: \code{FALSE}.}
 
 \item{seed}{(numeric) Random seed. Default: 1.}
 
-\item{threads}{(numeric) Thread count. Defaults to the project setting.}
+\item{threads}{(integer) Threads for the UMAP transform in the MarchRProject method. Default
+\code{get_threads()}. The DimReduction method projects single-threaded (default NULL).}
 
 \item{verbose}{(logical) Print progress. Default: \code{TRUE}.}
 }

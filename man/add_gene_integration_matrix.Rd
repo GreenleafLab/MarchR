@@ -38,7 +38,7 @@ add_gene_integration_matrix(proj, ...)
   name_group = "predictedGroup",
   name_score = "predictedScore",
   genes_use = NULL,
-  threads = get_threads(),
+  threads = 1L,
   seed = 1L,
   verbose = TRUE,
   overwrite = FALSE,
@@ -115,7 +115,8 @@ names for the matched reference cell, transferred label, and label score.}
 
 \item{genes_use}{(character; optional) Override the shared gene set.}
 
-\item{threads}{(integer) Thread count. Defaults to the project setting.}
+\item{threads}{(integer) Threads for the normalization and \code{matrix_stats()} passes. Default \code{1L};
+not read from \code{set_threads()}.}
 
 \item{seed}{(integer) Random seed. Default 1.}
 

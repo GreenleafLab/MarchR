@@ -276,6 +276,35 @@ test_that("project_bulk_atac returns reduced dims when embedding_name is NULL", 
   expect_gt(res$depth_n, 0)
 })
 
+test_that("project_bulk_atac projects single-threaded regardless of set_threads()", {
+  skip_if_not_installed("RcppAnnoy")
+  skip_if_not_installed("SummarizedExperiment")
+  skip_if_not_installed("GenomicRanges")
+
+  atac <- make_test_atac_matrix()
+  lsi <- IterativeLSI(
+    atac$mat, n_iterations = 2, n_dimensions = 10L, first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 300L),
+    binarize = FALSE, outlier_quantiles = NULL,
+    cluster_method = cluster_cells_graph(knn_method = knn_annoy), verbose = FALSE
+  )
+  n_pk <- 400L
+  se <- make_test_bulk_se(
+    starts = seq(200L, by = 700L, length.out = n_pk),
+    widths = rep(400L, n_pk), counts = matrix(stats::rpois(n_pk * 2L, 20), n_pk, 2)
+  )
+
+  withr::local_options(MarchR.threads = 2L)
+  expect_no_warning(
+    project_bulk_atac(lsi$dim_reduction, se, embedding_name = NULL, n = 20L, verbose = FALSE)
+  )
+  expect_warning(
+    project_bulk_atac(lsi$dim_reduction, se, embedding_name = NULL, n = 20L, threads = 2L,
+                      verbose = FALSE),
+    "does not benefit"
+  )
+})
+
 test_that("project_bulk_atac separates bulk samples of differing composition", {
   skip_if_not_installed("RcppAnnoy")
   skip_if_not_installed("SummarizedExperiment")

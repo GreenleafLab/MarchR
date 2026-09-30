@@ -67,7 +67,8 @@ add_module_score <- function(proj, ...) {
 #' @param seed (integer) Random seed for background gene sampling.
 #' @param overwrite (logical) If \code{TRUE}, overwrite existing cell metadata
 #'   columns with the same name. Default is \code{FALSE}.
-#' @param threads (integer) Number of threads for BPCells matrix operations.
+#' @param threads (integer) Threads for the `matrix_stats()` pass. Default `1L`; not read from
+#'   `set_threads()`.
 #' @param verbose (logical) Print progress messages. Default is \code{FALSE}.
 #'
 #' @return The modified MarchRDataset with module score columns added to cell
@@ -82,7 +83,7 @@ add_module_score.MarchRDataset <- function(
   n_background = 100L,
   seed = 1L,
   overwrite = FALSE,
-  threads = get_threads(),
+  threads = 1L,
   verbose = FALSE,
   ...
 ) {
@@ -240,7 +241,7 @@ add_module_score.MarchRProject <- function(
   n_background = 100L,
   seed = 1L,
   overwrite = FALSE,
-  threads = get_threads(),
+  threads = 1L,
   verbose = FALSE,
   ...
 ) {

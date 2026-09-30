@@ -234,7 +234,8 @@
 #' @param force (logical) Proceed when under 25% of reduction features are covered.
 #'   Default: \code{FALSE}.
 #' @param seed (numeric) Random seed. Default: 1.
-#' @param threads (numeric) Thread count. Defaults to the project setting.
+#' @param threads (integer) Threads for the UMAP transform in the MarchRProject method. Default
+#'   `get_threads()`. The DimReduction method projects single-threaded (default NULL).
 #' @param verbose (logical) Print progress. Default: \code{TRUE}.
 #' @param ... Passed to methods.
 #'
@@ -276,14 +277,14 @@ project_bulk_atac.DimReduction <- function(
   iteration = NULL,
   force = FALSE,
   seed = 1L,
-  threads = get_threads(),
+  threads = NULL,
   verbose = TRUE,
   ...
 ) {
   assert_has_package(c("SummarizedExperiment", "GenomicRanges", "IRanges", "S4Vectors"))
   assert_is_wholenumber(n)
   assert_greater_than_zero(n)
-  assert_is_wholenumber(threads)
+  .resolve_threads(threads, default = 1L, warn_as = "project_bulk_atac() on a DimReduction")
 
   if (is.null(iteration)) {
     iteration <- x$fitted_params$iterations %||% 1L
@@ -305,7 +306,7 @@ project_bulk_atac.DimReduction <- function(
     seed = seed, verbose = verbose
   )
   if (verbose) log_progress("Projecting simulated pseudo-cells into the fitted space")
-  project_args <- list(x, as(sim, "IterableMatrix"), threads = threads)
+  project_args <- list(x, as(sim, "IterableMatrix"))
   if (!is.null(x$fitted_params$iter_info)) {
     project_args$iteration <- iteration
   }
@@ -405,7 +406,7 @@ project_bulk_atac.MarchRProject <- function(
   res <- project_bulk_atac(
     dim_reduction, se_atac,
     embedding_name = NULL, assay_name = assay_name, n = n, iteration = iteration,
-    force = force, seed = seed, threads = threads, verbose = verbose
+    force = force, seed = seed, verbose = verbose
   )
   if (is.null(embedding_name)) {
     return(res)
