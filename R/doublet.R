@@ -16,7 +16,7 @@
 #' 
 #' @param n_doublets (numeric) Number of doublets to simulate from the total cells in the sample.
 #' @param n_trials (numeric or NULL) Number of simulation trials (each producing \code{n_doublets} synthetic doublets).
-#'   If \code{NULL} (default), calculated so total simulated doublets approximately 3x the number of cells.
+#'   If \code{NULL} (default), \code{5 * max(floor(n_cells / n_doublets), 1)}.
 #' @param sample_ratio (numeric) Downsample of non-zero input matrix entries to run simulation on.
 #' 
 #' @param n_dimensions (numeric) Number of dimensions in LSI DimReduction model.
@@ -323,9 +323,8 @@ add_doublet_scores.MarchRProject <- function(
 #'
 #' @param mat (IterableMatrix) Input matrix to generate simulated doublets from.
 #' @param n_doublets (numeric) Number of doublets per trial.
-#' @param n_trials (numeric or NULL) Number of simulation trials. If
-#'   \code{NULL} (default), chosen so total simulated doublets approximately
-#'   3x the number of cells.
+#' @param n_trials (numeric or NULL) Number of simulation trials.
+#'   If \code{NULL} (default), \code{5 * max(floor(n_cells / n_doublets), 1)}.
 #' @param sample_ratio (numeric, (0, 1]) Per-entry keep probability applied
 #'   independently to each side of the pair before summing. Default 0.5.
 #' @param seed (integer) Reproducibility seed for both the cell-pair draws
@@ -369,7 +368,7 @@ simulate_doublets.default <- function(
   n_cells <- ncol(mat)
 
   if (is.null(n_trials)) {
-    n_trials <- max(ceiling(3 * n_cells / n_doublets), 1L)
+    n_trials <- 5L * max(floor(n_cells / n_doublets), 1L)
   } else {
     assert_greater_than_zero(n_trials)
   }

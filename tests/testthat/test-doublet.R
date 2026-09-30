@@ -83,6 +83,12 @@ test_that("simulate_doublets returns IterableMatrix with expected shape", {
   expect_equal(matrix_type(res), "uint32_t")
 })
 
+test_that("simulate_doublets default n_trials matches ArchR nTrials = 5", {
+  # 40 cells: floor(40 / 10) = 4 -> 5 * 4 trials; floor(40 / 100) = 0 -> clamped to 5 trials
+  expect_equal(ncol(simulate_doublets(.doublet_test_mat, n_doublets = 10L)), 10L * 5L * 4L)
+  expect_equal(ncol(simulate_doublets(.doublet_test_mat, n_doublets = 100L)), 100L * 5L)
+})
+
 
 test_that("simulate_doublets accepts seed and is reproducible", {
   # Two runs with the same seed must produce bit-identical output
