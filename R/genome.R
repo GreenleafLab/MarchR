@@ -247,7 +247,7 @@ set_blacklist.MarchRProject <- function(
     x$genome,
     genome = genome,
     name = name,
-    dir_name = x$dir
+    dir_name = dir_name
   )
   return(x)
 }
@@ -331,7 +331,7 @@ set_chrom_sizes.MarchRProject <- function(
   assert_for(genome, "character")
   assert_for(dir_name, "character")
   dir_name <- ifelse(identical(dir_name, character(0)), x$dir, dir_name)
-  x$genome <- set_chrom_sizes(x$genome, genome = genome, dir_name = x$dir)
+  x$genome <- set_chrom_sizes(x$genome, genome = genome, dir_name = dir_name)
   return(x)
 }
 

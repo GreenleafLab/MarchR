@@ -474,6 +474,34 @@ add_fragments.MarchRProject <- function(
 }
 
 ########################################################################
+# get_tutorial_data()
+########################################################################
+
+#' Download tutorial fragment files
+#'
+#' Downloads the fragment files used by ArchR's tutorial, skipping files already present in `dir`.
+#'
+#' @param tutorial (character) Tutorial dataset. Only `"hematopoiesis"` is currently available.
+#' @param dir (character) Directory to download into. Default `"HemeFragments"`.
+#' @param timeout (numeric) Download timeout in seconds per file. Default 300.
+#' @return (character) Named vector of fragment file paths, named by sample.
+#' @details
+#'   Equivalent to ArchR's \code{getTutorialData("Hematopoiesis")}.
+#' @seealso \code{add_fragments()}
+#' @export
+get_tutorial_data <- function(tutorial = "hematopoiesis", dir = "HemeFragments", timeout = 300) {
+  match.arg(tolower(tutorial), "hematopoiesis")
+  samples <- c("scATAC_BMMC_R1", "scATAC_CD34_BMMC_R1", "scATAC_PBMC_R1")
+  files <- stats::setNames(file.path(dir, paste0(samples, ".fragments.tsv.gz")), samples)
+  for (f in files) {
+    BPCells:::ensure_downloaded(
+      f, paste0("https://jeffgranja.s3.amazonaws.com/ArchR/TestData/HemeFragments/", basename(f)), timeout
+    )
+  }
+  files
+}
+
+########################################################################
 # get_fragments() method definition
 ########################################################################
 
