@@ -50,7 +50,8 @@
 #' @param name_cell,name_group,name_score (character) Output metadata column
 #'   names for the matched reference cell, transferred label, and label score.
 #' @param genes_use (character; optional) Override the shared gene set.
-#' @param threads (integer) Thread count. Defaults to the project setting.
+#' @param threads (integer) Threads for the normalization and `matrix_stats()` passes. Default `1L`;
+#'   not read from `set_threads()`.
 #' @param seed (integer) Random seed. Default 1.
 #' @param verbose (logical) Print progress. Default TRUE.
 #' @param overwrite (logical) Overwrite existing columns / assay. Default FALSE.
@@ -112,7 +113,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   name_group            = "predictedGroup",
   name_score            = "predictedScore",
   genes_use             = NULL,
-  threads               = get_threads(),
+  threads               = 1L,
   seed                  = 1L,
   verbose               = TRUE,
   overwrite             = FALSE,
@@ -421,7 +422,7 @@ add_gene_integration_matrix.MarchRProject <- function(
 
 .scale_for_cca_bpcells <- function(mat, scale_factor = 1e4, scale_max = 10,
                                    normalization = c("library", "log1p", "none"),
-                                   threads = get_threads()) {
+                                   threads = 1L) {
   normalization <- match.arg(normalization)
   if (!is(mat, "IterableMatrix") && canCoerce(mat, "IterableMatrix")) {
     mat <- as(mat, "IterableMatrix")
@@ -436,7 +437,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   .clamp_bpcells(mat, upper = scale_max)
 }
 
-.row_standardize_bpcells <- function(mat, threads = get_threads()) {
+.row_standardize_bpcells <- function(mat, threads = 1L) {
   stats <- matrix_stats(mat, row_stats = "variance", threads = threads)
   means <- stats$row_stats["mean", ]
   vars <- stats$row_stats["variance", ]
@@ -466,7 +467,7 @@ add_gene_integration_matrix.MarchRProject <- function(
 }
 
 # t() is a free flag flip, so shifting rows of the transpose shifts columns of the original.
-.standardize_cols_bpcells <- function(mat, threads = get_threads()) {
+.standardize_cols_bpcells <- function(mat, threads = 1L) {
   cs <- matrix_stats(mat, col_stats = "variance", threads = threads)$col_stats
   sds <- sqrt(cs["variance", ])
   sds[!is.finite(sds) | sds == 0] <- 1
@@ -478,7 +479,7 @@ add_gene_integration_matrix.MarchRProject <- function(
 .cca_bpcells <- function(reference, query, n_dims, scale_factor = 1e4, scale_max = 10,
                          normalization_reference = "library",
                          normalization_query = "library",
-                         l2_norm = TRUE, threads = get_threads()) {
+                         l2_norm = TRUE, threads = 1L) {
   if (!identical(rownames(reference), rownames(query))) {
     rlang::abort(
       "CCA requires reference and query to share identical feature rows in the same order."
@@ -561,7 +562,7 @@ add_gene_integration_matrix.MarchRProject <- function(
 }
 
 .select_features_vst <- function(mat, n_features = 2000L, loess_span = 0.3,
-                                 clip_max = NULL, threads = get_threads()) {
+                                 clip_max = NULL, threads = 1L) {
   if (!is(mat, "IterableMatrix") && canCoerce(mat, "IterableMatrix")) {
     mat <- as(mat, "IterableMatrix")
   }
@@ -634,7 +635,7 @@ add_gene_integration_matrix.MarchRProject <- function(
                                           n_dims = 30L, k_anchor = 5L, k_score = 30L,
                                           normalization_reference = "library",
                                           knn_method = knn_hnsw,
-                                          threads = get_threads()) {
+                                          threads = 1L) {
   cca <- .cca_bpcells(ref_mat[features, ], query_mat[features, ],
                       n_dims = n_dims,
                       normalization_reference = normalization_reference,

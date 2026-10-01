@@ -14,6 +14,7 @@
   metric = "cosine",
   n_components = 2L,
   seed = 1L,
+  batch = TRUE,
   threads = get_threads(),
   verbose = FALSE,
   umap_params = list(),
@@ -30,6 +31,7 @@
   metric = "cosine",
   n_components = 2L,
   seed = 1L,
+  batch = TRUE,
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
@@ -48,6 +50,7 @@
   metric = "cosine",
   n_components = 2L,
   seed = 1L,
+  batch = TRUE,
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
@@ -67,17 +70,19 @@ Default is 40 (matching ArchR).}
 Default is 0.4 (matching ArchR).}
 
 \item{metric}{(character) Distance metric. Default is \code{"cosine"}
-(matching ArchR). See \code{uwot::umap()} for available metrics.}
+(matching ArchR). See \code{uwot::umap2()} for available metrics.}
 
 \item{n_components}{(integer) Number of UMAP dimensions. Default is 2.}
 
 \item{seed}{(integer) Random seed for reproducibility.}
 
+\item{batch}{(logical) Use uwot's deterministic batch optimization. Default \code{TRUE}.}
+
 \item{threads}{(integer) Number of threads.}
 
 \item{verbose}{(logical) Whether to print progress messages.}
 
-\item{umap_params}{(list) Additional parameters passed to \code{uwot::umap()}.
+\item{umap_params}{(list) Additional parameters passed to \code{uwot::umap2()}.
 These override any other arguments when there is a conflict.}
 
 \item{return_model}{(logical) For matrix inputs, return the fitted uwot
@@ -128,9 +133,8 @@ stored embedding assay (e.g. PCA or LSI output). The result is a 2D (or
 metadata (e.g. \code{UMAP_1}, \code{UMAP_2}). Optionally, the embedding
 can also be stored as a matrix assay by setting \code{store_as_matrix = TRUE}.
 
-The \code{uwot} package is used as the backend, matching ArchR's default.
-Parameters \code{n_neighbors}, \code{min_dist}, and \code{metric} correspond
-directly to ArchR's \code{addUMAP()} defaults.
+The backend is \code{uwot::umap2()}, which uses RcppHNSW, multithreading optimizations and
+defaults closer to the Python UMAP implementation. Results will slightly differ from ArchR's \code{addUMAP()} as a result.
 
 The MarchRProject method extracts the joint embedding across all selected
 datasets, computes UMAP on the concatenated embedding (so coordinates are

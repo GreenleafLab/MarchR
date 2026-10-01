@@ -35,7 +35,7 @@ Imports:
     scales,
     stringr,
     tibble,
-    uwot,
+    uwot (>= 0.2.5),
     vctrs
 Remotes:
     github::bnprks/BPCells/r

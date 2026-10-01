@@ -1854,7 +1854,7 @@ IterativeLSI.MarchRProject <- function(
 #'   Will be automatically limited based on matrix dimensions after feature selection.
 #' @param overwrite (logical) Whether to overwrite existing results. Default is FALSE.
 #' @param threads (integer) Threads for normalization, feature selection, and the SVD. Default
-#'   `get_threads()`.
+#'   `get_threads()`. `project()` runs single-threaded by default.
 #' @param verbose (logical) Whether to print progress messages. Default is FALSE.
 #' @param mat (IterableMatrix) For \code{project.PCA}: New matrix to project into PCA space.
 #' @param ... Additional arguments passed to methods.
@@ -2151,8 +2151,9 @@ PCA.MarchRProject <- function(
 
 #' @rdname PCA
 #' @export
-project.PCA <- function(x, mat, threads = get_threads(), ...) {
+project.PCA <- function(x, mat, threads = NULL, ...) {
   assert_is_mat(mat)
+  threads <- .resolve_threads(threads, default = 1L, warn_as = "project() on a PCA")
   fitted_params <- x$fitted_params
 
   # Check feature compatibility and subset to training features

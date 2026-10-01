@@ -84,84 +84,45 @@ details.marchr-log .marchr-log-body {
 
 ## Introduction
 
-This vignette builds upon the [ArchR "Hematopoiesis" Tutorial](https://www.archrproject.com/articles/Articles/tutorial.html)
-workflow using MarchR, with some slight additions. The dataset contains three scATAC-seq fragment files (bone marrow, CD34+-sorted bone marrow, and PBMC).
-**Importantly, this tutorial assumes that you are running MarchR locally.**
-
+This is a brief MarchR tutorial, based upon the [ArchR "Hematopoiesis" Tutorial](https://www.archrproject.com/articles/Articles/tutorial.html).
+It does not showcase all of MarchR's functionality or each step in detail.
+**Importantly, this tutorial assumes that your are running MarchR locally.**
 
 ## Setup
 
-First, load MarchR and the plotting libraries. These packages are installed
-with MarchR when you follow the README installation instructions.
+First, load MarchR. If this fails, we recommend [revisiting the MarchR installation instructions](https://github.com/GreenleafLab/MarchR/blob/main/README.md#installation).
 
 ```{r message=FALSE}
 library(MarchR)
-library(ggplot2)
-library(patchwork)
 ```
 
-`set_threads()` sets a session-wide thread count used by the steps that benefit
-from it (the SVD in `IterativeLSI()`, UMAP, and peak calling). Clustering and
-summary statistics stay single-threaded so results are reproducible.
+`set_threads()` sets a session-wide thread count for operations that benefit from parallelization
+(Certain functions will remain single-threaded).
 
 ```{r}
 set_threads(4)
 ```
 
-The tutorial's UMAP, nearest-neighbor, clustering, and heatmap dependencies
-are required MarchR dependencies. The optional motif and genome packages used
-by other MarchR workflows are not needed for this tutorial.
+Downloads and references are cached in `cache_dir` so they are reused
+across runs; the project itself is written to a temporary directory.
+MarchR creates each directory as needed.
 
 ```{r}
-cache_dir <- file.path(path.expand("~"), ".cache", "marchr_hematopoiesis")
-dir.create(cache_dir, showWarnings = FALSE, recursive = TRUE)
+cache_dir <- path.expand("~/.cache/marchr_hematopoiesis")
 data_dir <- file.path(cache_dir, "data")
 ref_dir <- file.path(cache_dir, "references")
-dir.create(data_dir, showWarnings = FALSE, recursive = TRUE)
-dir.create(ref_dir, showWarnings = FALSE, recursive = TRUE)
-
-out_dir <- file.path(tempdir(), "marchr-hematopoiesis")
-dir.create(out_dir, showWarnings = FALSE, recursive = TRUE)
-project_dir <- file.path(out_dir, "marchr_project")
-dir.create(project_dir, showWarnings = FALSE)
+project_dir <- file.path(tempdir(), "marchr_project")
 ```
 
-## Download and Convert Fragments
+## Download Fragments
 
-The three samples are hosted as the same fragment files ArchR's
-`getTutorialData("Hematopoiesis")` downloads.
-
-```{r}
-heme_url_base <- "https://jeffgranja.s3.amazonaws.com/ArchR/TestData/HemeFragments/"
-sample_urls <- c(
-  "scATAC_BMMC_R1" = paste0(heme_url_base, "scATAC_BMMC_R1.fragments.tsv.gz"),
-  "scATAC_CD34_BMMC_R1" = paste0(heme_url_base, "scATAC_CD34_BMMC_R1.fragments.tsv.gz"),
-  "scATAC_PBMC_R1" = paste0(heme_url_base, "scATAC_PBMC_R1.fragments.tsv.gz")
-)
-
-options(timeout = 300)
-input_files <- vapply(names(sample_urls), function(sample_name) {
-  dest <- file.path(data_dir, paste0(sample_name, ".fragments.tsv.gz"))
-  if (!file.exists(dest)) {
-    download.file(sample_urls[[sample_name]], dest, mode = "wb", quiet = TRUE)
-  }
-  dest
-}, character(1))
-```
-
-Convert each sample's fragment file into a BPCells disk-backed fragments
-directory for fast streaming access.
+`get_tutorial_data()` downloads the same three fragment files as ArchR's
+`getTutorialData("Hematopoiesis")`, skipping any already in `dir`. 
+The dataset contains three scATAC-seq fragment files (bone marrow, CD34+sorted bone marrow, and PBMC).
 
 ```{r}
-frag_list <- lapply(names(input_files), function(sample_name) {
-  frag_dir <- file.path(data_dir, paste0(sample_name, "_frags"))
-  if (!file.exists(frag_dir)) {
-    open_fragments_10x(input_files[[sample_name]]) %>%
-      write_fragments_dir(frag_dir)
-  }
-  open_fragments_dir(frag_dir)
-})
-names(frag_list) <- names(input_files)
+input_files <- get_tutorial_data("hematopoiesis", dir = data_dir)
+input_files
 ```
 
 ## Initialize a MarchRProject
@@ -172,10 +133,11 @@ by the same on-disk project directory.
 ```{r}
 proj <- MarchRProject(dir = project_dir)
 for (sample_name in names(input_files)) {
-  proj <- insert_dataset(proj, dataset_name = sample_name)
+  frags <- open_fragments_10x(input_files[[sample_name]]) %>%
+    write_fragments_dir(file.path(project_dir, "fragments", sample_name))
   proj <- add_fragments(
     proj,
-    frags = frag_list[[sample_name]],
+    frags,
     frags_name = "ATAC",
     dataset_name = sample_name
   )
@@ -255,17 +217,8 @@ plot_tss_profile(proj)
 Build a genome-wide 500bp tile matrix and a gene score matrix across all three datasets.
 
 ```{r}
-proj <- add_tile_matrix(
-  proj,
-  dataset_names = names(input_files),
-  frags_name = "ATAC"
-)
-
-proj <- add_gene_score_matrix(
-  proj,
-  frags_name = "ATAC",
-  overwrite = TRUE
-)
+proj <- add_tile_matrix(proj, frags_name = "ATAC")
+proj <- add_gene_score_matrix(proj, frags_name = "ATAC")
 ```
 
 `align_cells()` reconciles the fragments and every matrix onto a single,
@@ -289,23 +242,9 @@ proj <- add_doublet_scores(
 )
 ```
 
-A sample with little internal heterogeneity can fail the internal UMAP
-re-projection check and have no `cell_umap` to plot; skip that case with a
-message rather than error.
-
 ```{r fig.width=10, fig.height=4}
 for (sample_name in names(input_files)) {
-  tryCatch({
-    print(plot_doublet_scores(
-      proj,
-      dataset_name = sample_name
-    ))
-  }, error = function(e) {
-    message(
-      "Skipping doublet plot for ", sample_name, ": ",
-      conditionMessage(e)
-    )
-  })
+  print(plot_doublet_scores(proj, dataset_name = sample_name))
 }
 ```
 
@@ -330,22 +269,19 @@ proj <- IterativeLSI(
     cluster_graph_method = cluster_graph_leiden(resolution = 0.2)
   ),
   max_clusters = 25,
-  overwrite = TRUE,
   verbose = TRUE
 )
 ```
 
 ## Clustering
 
-This final clustering is the fallback grouping if scRNA integration below
-is skipped.
+To call clusters in the reduced dimension sub-space, use the `add_clusters()` function.
 
 ```{r}
 proj <- add_clusters(
   proj,
   embedding_name = "IterativeLSI",
   col_name = "atac_clusters",
-  overwrite = TRUE,
   verbose = TRUE,
   cluster_graph_method = cluster_graph_leiden(resolution = 0.8),
   knn_method = knn_hnsw(k = 20L)
@@ -354,82 +290,56 @@ proj <- add_clusters(
 
 ## UMAP Embedding
 
+To visualize the data, we can use a 2-dimensional representation such as Uniform Manifold Approximation and Projection (UMAP)
+This function uses the [uwot package](https://github.com/jlmelville/uwot) with the updated `umap2()` function.
+
 ```{r}
 proj <- add_umap(
   proj,
   embedding_name = "IterativeLSI",
   n_neighbors = 30L,
   min_dist = 0.5,
-  overwrite = TRUE,
   verbose = TRUE
 )
 ```
 
+We can visualize the attributes of our cells, using the `plot_embedding()` function, specifying the coloration via the `col_name` parameter. 
 ```{r fig.width=10, fig.height=5}
 plot_embedding(proj, col_name = "atac_clusters", title = "UMAP - Clusters") +
   plot_embedding(proj, col_name = "dataset_name", title = "UMAP - Samples")
 ```
 
-## Marker Genes
+## Assigning Clusters with Gene Scores
 
-```{r}
-proj <- add_marker_features(
-  proj,
-  assay_name = "GeneScoreMatrix",
-  group_by = "atac_clusters"
-)
-```
-
-```{r}
-marker_genes <- c(
-  "CD34",                          # Early progenitor
-  "GATA1",                         # Erythroid
-  "PAX5", "MS4A1", "EBF1", "MME",  # B-cell trajectory
-  "CD14", "CEBPB", "MPO",          # Monocytes
-  "IRF8",
-  "CD3D", "CD8A", "TBX21", "IL7R"  # T cells
-)
-```
-
-```{r fig.width=8, fig.height=6.5}
-ht <- plot_marker_heatmap(
-  proj,
-  assay_name = "GeneScoreMatrix",
-  log2_fc_cutoff = 1.25,
-  transpose = TRUE,
-  label_markers = marker_genes
-)
-ComplexHeatmap::draw(ht, heatmap_legend_side = "bottom")
-```
-
-## Imputation with MAGIC
-
-Raw gene scores are noisy at the single-cell level. `add_impute_weights()`
-computes [MAGIC](https://github.com/krishnaswamylab/MAGIC) diffusion weights from the LSI embedding; `plot_gene_scores(impute = TRUE)`
-applies them on the fly.
-
-```{r}
-proj <- add_impute_weights(proj, embedding_name = "IterativeLSI")
-```
-
-The gene-score UMAP panels use the same 9 lineage markers as the ArchR
-tutorial, keeping the raw-vs-imputed comparison focused.
-
+We can assign biological labels to our `atac_clusters` using gene scores of known hematopoietic regulators.
+The marker gene scores overlayed onto the UMAP embedding and visualized:
 ```{r fig.width=10, fig.height=10}
-gene_score_markers <- c("CD34", "GATA1", "PAX5", "MS4A1", "MME", "CD14", "MPO", "CD3D", "CD8A")
+gene_score_markers <- c(
+  "CD34",                 # Early progenitor
+  "GATA1",                # Erythroid
+  "PAX5", "MS4A1", "MME", # B-cell trajectory
+  "CD14", "MPO",          # Monocytes
+  "CD3D", "CD8A"          # T cells
+)
 
-p_raw <- plot_gene_scores(
+plot_gene_scores(
   proj,
   genes = gene_score_markers,
   impute = FALSE,
   colors_continuous = palette_continuous("horizonExtra"),
   patchwork = TRUE
 )
-wrap_plots(p_raw) + plot_layout(guides = "collect")
+```
+
+Raw gene scores can be noisy at the single-cell level. `add_impute_weights()`
+computes [MAGIC](https://github.com/krishnaswamylab/MAGIC) diffusion weights from the LSI embedding.
+
+```{r}
+proj <- add_impute_weights(proj, embedding_name = "IterativeLSI")
 ```
 
 ```{r fig.width=10, fig.height=10}
-p_imputed <- plot_gene_scores(
+plot_gene_scores(
   proj,
   genes = gene_score_markers,
   impute = TRUE,
@@ -437,36 +347,30 @@ p_imputed <- plot_gene_scores(
   colors_continuous = palette_continuous("horizonExtra"),
   patchwork = TRUE
 )
-wrap_plots(p_imputed) + plot_layout(guides = "collect")
 ```
 
 ## Genome Browser Tracks
 
-Browser tracks show per-group pseudobulk coverage plus the gene model.
-
-```{r}
-plot_marker_track <- function(gene) {
-  region <- gene_region(
-    get_gene_annotations(proj, "genes"),
-    gene_symbol = gene,
-    upstream = 50000L,
-    downstream = 50000L
-  )
-  plot_browser_track(
-    proj,
-    region = region,
-    group_by = "atac_clusters",
-    frags_name = "ATAC",
-    tracks = c("coverage", "gene"),
-    bins = 400L,
-    norm_method = "ReadsInTSS",
-    title = gene
-  )
-}
-```
+ We can use the `plot_browser_track()` to browse the local chromatin accessibility at these marker genes (e.g. CD14) on a per cluster basis.
 
 ```{r fig.width=8, fig.height=6}
-print(plot_marker_track("CD14"))
+region <- gene_region(
+  get_gene_annotations(proj, "genes"),
+  gene_symbol = "CD14",
+  upstream = 50000L,
+  downstream = 50000L
+)
+
+plot_browser_track(
+  proj,
+  region = region,
+  group_by = "atac_clusters",
+  frags_name = "ATAC",
+  tracks = c("coverage", "gene"),
+  bins = 400L,
+  norm_method = "ReadsInTSS",
+  title = "CD14"
+)
 ```
 
 ## Project Saving
@@ -479,12 +383,8 @@ saved_project_dir <- file.path(cache_dir, "saved_project")
 proj <- save_project(proj, path = saved_project_dir, overwrite = TRUE)
 ```
 
+When you are ready to load the saved project, simply provide the cached project directory,
 ```{r}
-final_meta <- get_cell_metadata(proj, dataset_names = names(proj$datasets))
-message(sprintf("Cells after QC/doublet filtering: %d", nrow(final_meta)))
-message(sprintf("Number of ATAC clusters: %d", length(unique(final_meta$atac_clusters))))
+proj <- load_project(saved_project_dir)
+proj
 ```
-
-This tutorial mirrors the brief ArchR "Hematopoiesis" tutorial: fragment
-ingest, QC, doublet filtering, iterative LSI, clustering, UMAP, marker genes,
-MAGIC imputation, and pre-peak genome browser tracks.

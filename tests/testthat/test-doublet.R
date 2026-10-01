@@ -65,6 +65,43 @@ test_that("project_doublets uses its seed for the UMAP", {
   expect_false(identical(run(2)$umap_cells, a$umap_cells))
 })
 
+test_that(".run_umap_projections batch UMAP matches across thread counts", {
+  withr::local_seed(1)
+  lsi <- matrix(rnorm(300 * 5), nrow = 300, ncol = 5)
+  fit <- function(threads) {
+    suppressWarnings(.run_umap_projections(
+      lsi, umap_params = list(n_neighbors = 10), force = TRUE,
+      batch = TRUE, threads = threads
+    ))
+  }
+  one <- fit(1L)
+  two <- fit(2L)
+  expect_true(one$batch)
+  expect_identical(two$embedding, one$embedding)
+  project <- function(threads) {
+    uwot::umap_transform(lsi[1:50, ], one, n_threads = threads,
+                         n_sgd_threads = .umap_sgd_threads(one))
+  }
+  expect_identical(project(2L), project(1L))
+})
+
+test_that("add_doublet_scores passes batch through to the doublet UMAP", {
+  ds <- add_matrix(MarchRDataset(), .doublet_test_mat, mat_name = "TileMatrix")
+  run <- function(batch) {
+    suppressWarnings(add_doublet_scores(
+      ds, assay_name = "TileMatrix", n_doublets = 20L, n_trials = 1L, n_dimensions = 5L,
+      lsi_params = list(
+        cluster_method = function(x, ...) factor(rep(c("A", "B"), length.out = nrow(x))),
+        feature_selection_method = select_features_variance(num_feats = 20L)
+      ),
+      umap_params = list(n_neighbors = 10), force = TRUE, batch = batch
+    ))$doublet_data$cell_umap
+  }
+  batched <- run(TRUE)
+  expect_identical(run(TRUE), batched)
+  expect_false(identical(run(FALSE), batched))
+})
+
 test_that("simulate_doublets returns IterableMatrix with expected shape", {
   n_doublets <- 20L
   n_trials   <- 3L
@@ -81,6 +118,12 @@ test_that("simulate_doublets returns IterableMatrix with expected shape", {
   expect_equal(nrow(res), nrow(.doublet_test_mat))
   expect_equal(ncol(res), n_doublets * n_trials)
   expect_equal(matrix_type(res), "uint32_t")
+})
+
+test_that("simulate_doublets default n_trials matches ArchR nTrials = 5", {
+  # 40 cells: floor(40 / 10) = 4 -> 5 * 4 trials; floor(40 / 100) = 0 -> clamped to 5 trials
+  expect_equal(ncol(simulate_doublets(.doublet_test_mat, n_doublets = 10L)), 10L * 5L * 4L)
+  expect_equal(ncol(simulate_doublets(.doublet_test_mat, n_doublets = 100L)), 100L * 5L)
 })
 
 

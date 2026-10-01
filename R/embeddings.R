@@ -19,9 +19,8 @@
 #' metadata (e.g. \code{UMAP_1}, \code{UMAP_2}). Optionally, the embedding
 #' can also be stored as a matrix assay by setting \code{store_as_matrix = TRUE}.
 #'
-#' The \code{uwot} package is used as the backend, matching ArchR's default.
-#' Parameters \code{n_neighbors}, \code{min_dist}, and \code{metric} correspond
-#' directly to ArchR's \code{addUMAP()} defaults.
+#' The backend is \code{uwot::umap2()}, which uses RcppHNSW, multithreading optimizations and
+#' defaults closer to the Python UMAP implementation. Results will slightly differ from ArchR's \code{addUMAP()} as a result.
 #'
 #' @section ArchR correspondence:
 #' This function is analogous to ArchR's \code{addUMAP()}.
@@ -40,6 +39,22 @@ add_umap <- function(x, ...) {
   UseMethod("add_umap")
 }
 
+# Shared uwot::umap2() parameters for deterministic multi-threading
+.umap2_defaults <- function(seed, batch, threads) {
+  list(
+    n_threads = threads,
+    n_build_threads = 1L, # maintain reproducibility
+    batch = batch,
+    seed = seed
+  )
+}
+
+# SGD threads for uwot::umap_transform().
+# Only batch models stay reproducible when the SGD is threaded. "auto" follows n_threads.
+.umap_sgd_threads <- function(model) {
+  if (isTRUE(model$batch)) "auto" else 0L
+}
+
 #' @describeIn add_umap Compute UMAP on a cells x dimensions matrix
 #'
 #' @param x (matrix, dgCMatrix, IterableMatrix) An embedding matrix.
@@ -51,12 +66,13 @@ add_umap <- function(x, ...) {
 #' @param min_dist (numeric) Minimum distance parameter for UMAP.
 #'   Default is 0.4 (matching ArchR).
 #' @param metric (character) Distance metric. Default is \code{"cosine"}
-#'   (matching ArchR). See \code{uwot::umap()} for available metrics.
+#'   (matching ArchR). See \code{uwot::umap2()} for available metrics.
 #' @param n_components (integer) Number of UMAP dimensions. Default is 2.
 #' @param seed (integer) Random seed for reproducibility.
+#' @param batch (logical) Use uwot's deterministic batch optimization. Default \code{TRUE}.
 #' @param threads (integer) Number of threads.
 #' @param verbose (logical) Whether to print progress messages.
-#' @param umap_params (list) Additional parameters passed to \code{uwot::umap()}.
+#' @param umap_params (list) Additional parameters passed to \code{uwot::umap2()}.
 #'   These override any other arguments when there is a conflict.
 #' @param return_model (logical) For matrix inputs, return the fitted uwot
 #'   transform model and effective parameters with the coordinates. For
@@ -72,6 +88,7 @@ add_umap.default <- function(
   metric = "cosine",
   n_components = 2L,
   seed = 1L,
+  batch = TRUE,
   threads = get_threads(),
   verbose = FALSE,
   umap_params = list(),
@@ -79,6 +96,9 @@ add_umap.default <- function(
   ...
 ) {
   assert_has_package("uwot")
+  threads <- .resolve_threads(threads)
+  assert_for(batch, "logical")
+  assert_len(batch, 1)
 
   # BPCells stores as features x cells; uwot/Rtsne expect cells x dims
   if (is(x, "IterableMatrix")) {
@@ -111,23 +131,23 @@ add_umap.default <- function(
     n_neighbors <- max_neighbors
   }
 
-  set.seed(seed)
-
-  umap_defaults <- list(
-    X = x,
-    n_neighbors = n_neighbors,
-    min_dist = min_dist,
-    metric = metric,
-    n_components = n_components,
-    n_threads = threads,
-    verbose = verbose
+  umap_defaults <- c(
+    list(
+      X = x,
+      n_neighbors = n_neighbors,
+      min_dist = min_dist,
+      metric = metric,
+      n_components = n_components,
+      verbose = verbose
+    ),
+    .umap2_defaults(seed = seed, batch = batch, threads = threads)
   )
   umap_args <- modifyList(umap_defaults, umap_params)
   if (return_model) {
     umap_args$X <- x
     umap_args$ret_model <- TRUE
   }
-  umap_result <- do.call(uwot::umap, umap_args)
+  umap_result <- do.call(uwot::umap2, umap_args)
 
   # uwot returns either a bare matrix or a list with $embedding depending on ret_model
   if (is.list(umap_result)) {
@@ -178,6 +198,7 @@ add_umap.MarchRDataset <- function(
   metric = "cosine",
   n_components = 2L,
   seed = 1L,
+  batch = TRUE,
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
@@ -227,6 +248,7 @@ add_umap.MarchRDataset <- function(
     metric = metric,
     n_components = n_components,
     seed = seed,
+    batch = batch,
     threads = threads,
     verbose = verbose,
     umap_params = umap_params
@@ -303,6 +325,7 @@ add_umap.MarchRProject <- function(
   metric = "cosine",
   n_components = 2L,
   seed = 1L,
+  batch = TRUE,
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
@@ -413,6 +436,7 @@ add_umap.MarchRProject <- function(
     metric = metric,
     n_components = n_components,
     seed = seed,
+    batch = batch,
     threads = threads,
     verbose = verbose,
     umap_params = umap_params,

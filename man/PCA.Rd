@@ -32,7 +32,7 @@
   verbose = FALSE
 )
 
-\method{project}{PCA}(x, mat, threads = get_threads(), ...)
+\method{project}{PCA}(x, mat, threads = NULL, ...)
 }
 \arguments{
 \item{x}{(IterableMatrix, MarchRDataset, or MarchRProject) Input matrix or MarchR object.}
@@ -50,7 +50,7 @@ Will be automatically limited to the number of available features in the matrix.
 Will be automatically limited based on matrix dimensions after feature selection.}
 
 \item{threads}{(integer) Threads for normalization, feature selection, and the SVD. Default
-\code{get_threads()}.}
+\code{get_threads()}. \code{project()} runs single-threaded by default.}
 
 \item{verbose}{(logical) Whether to print progress messages. Default is FALSE.}
 

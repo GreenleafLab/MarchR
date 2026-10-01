@@ -17,6 +17,7 @@ project_doublets(
   lsi_params = list(),
   force = FALSE,
   seed = 1,
+  batch = TRUE,
   threads = NULL,
   verbose = FALSE,
   ...
@@ -48,6 +49,8 @@ See the function \code{umap} in the \code{uwot} package.}
 \item{force}{(logical) Return UMAP models regardless of correlation threshold.}
 
 \item{seed}{(integer) UMAP RNG seed}
+
+\item{batch}{(logical) Use uwot's batch UMAP optimizations. Default TRUE.}
 
 \item{threads}{(integer) Per-call override of \code{set_threads()}, as in \code{\link[=add_doublet_scores]{add_doublet_scores()}}. Default NULL.}
 

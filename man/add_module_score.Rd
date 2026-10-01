@@ -15,7 +15,7 @@
   n_background = 100L,
   seed = 1L,
   overwrite = FALSE,
-  threads = get_threads(),
+  threads = 1L,
   verbose = FALSE,
   ...
 )
@@ -30,7 +30,7 @@
   n_background = 100L,
   seed = 1L,
   overwrite = FALSE,
-  threads = get_threads(),
+  threads = 1L,
   verbose = FALSE,
   ...
 )
@@ -61,7 +61,8 @@ foreground gene from the matching expression bin. Default is 100
 \item{overwrite}{(logical) If \code{TRUE}, overwrite existing cell metadata
 columns with the same name. Default is \code{FALSE}.}
 
-\item{threads}{(integer) Number of threads for BPCells matrix operations.}
+\item{threads}{(integer) Threads for the \code{matrix_stats()} pass. Default \code{1L}; not read from
+\code{set_threads()}.}
 
 \item{verbose}{(logical) Print progress messages. Default is \code{FALSE}.}
 

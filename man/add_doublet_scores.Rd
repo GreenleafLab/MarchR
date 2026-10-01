@@ -23,6 +23,7 @@ add_doublet_scores(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
+  batch = TRUE,
   threads = NULL,
   verbose = FALSE,
   ...
@@ -46,6 +47,7 @@ add_doublet_scores(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
+  batch = TRUE,
   threads = NULL,
   verbose = FALSE,
   ...
@@ -71,6 +73,7 @@ add_doublet_scores(
   combine = FALSE,
   force = FALSE,
   seed = 1,
+  batch = TRUE,
   threads = NULL,
   verbose = FALSE,
   ...
@@ -82,7 +85,7 @@ add_doublet_scores(
 \item{n_doublets}{(numeric) Number of doublets to simulate from the total cells in the sample.}
 
 \item{n_trials}{(numeric or NULL) Number of simulation trials (each producing \code{n_doublets} synthetic doublets).
-If \code{NULL} (default), calculated so total simulated doublets approximately 3x the number of cells.}
+If \code{NULL} (default), \code{5 * max(floor(n_cells / n_doublets), 1)}.}
 
 \item{sample_ratio}{(numeric) Downsample of non-zero input matrix entries to run simulation on.}
 
@@ -121,6 +124,8 @@ arguments such as \code{k} or \code{metric} inside the partial function.}
 This typically indicates a very homogenous population of cells, and is not recommended to continue. Default is FALSE.}
 
 \item{seed}{(integer) Random seed used for doublet simulation and UMAP.}
+
+\item{batch}{(logical) Use uwot's deterministic batch UMAP optimization. Default TRUE,}
 
 \item{threads}{(integer) Per-call override of \code{set_threads()}. Default NULL uses \code{\link[=get_threads]{get_threads()}}
 for the LSI SVD and UMAP, and single-threads IterativeLSI clustering KNN.
@@ -173,5 +178,5 @@ for every observed cell.
 }
 }
 \seealso{
-\code{IterativeLSI()} \code{uwot::umap()} \code{BPCells::knn_hnsw()} \code{BPCells::knn_annoy()}
+\code{IterativeLSI()} \code{uwot::umap2()} \code{BPCells::knn_hnsw()} \code{BPCells::knn_annoy()}
 }

@@ -276,6 +276,35 @@ test_that("project_bulk_atac returns reduced dims when embedding_name is NULL", 
   expect_gt(res$depth_n, 0)
 })
 
+test_that("project_bulk_atac projects single-threaded regardless of set_threads()", {
+  skip_if_not_installed("RcppAnnoy")
+  skip_if_not_installed("SummarizedExperiment")
+  skip_if_not_installed("GenomicRanges")
+
+  atac <- make_test_atac_matrix()
+  lsi <- IterativeLSI(
+    atac$mat, n_iterations = 2, n_dimensions = 10L, first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 300L),
+    binarize = FALSE, outlier_quantiles = NULL,
+    cluster_method = cluster_cells_graph(knn_method = knn_annoy), verbose = FALSE
+  )
+  n_pk <- 400L
+  se <- make_test_bulk_se(
+    starts = seq(200L, by = 700L, length.out = n_pk),
+    widths = rep(400L, n_pk), counts = matrix(stats::rpois(n_pk * 2L, 20), n_pk, 2)
+  )
+
+  withr::local_options(MarchR.threads = 2L)
+  expect_no_warning(
+    project_bulk_atac(lsi$dim_reduction, se, embedding_name = NULL, n = 20L, verbose = FALSE)
+  )
+  expect_warning(
+    project_bulk_atac(lsi$dim_reduction, se, embedding_name = NULL, n = 20L, threads = 2L,
+                      verbose = FALSE),
+    "does not benefit"
+  )
+})
+
 test_that("project_bulk_atac separates bulk samples of differing composition", {
   skip_if_not_installed("RcppAnnoy")
   skip_if_not_installed("SummarizedExperiment")
@@ -402,6 +431,61 @@ test_that("project_bulk_atac.MarchRProject overlays bulk on the stored UMAP", {
   expect_equal(res$cell_umap$UMAP_2, stored$UMAP_2)
 
   expect_true(all(res$projection_corr > 0.8))
+})
+
+test_that("project_bulk_atac.MarchRProject projection matches across thread counts", {
+  skip_if_not_installed("RcppAnnoy")
+  skip_if_not_installed("uwot")
+  skip_if_not_installed("SummarizedExperiment")
+
+  atac <- make_test_atac_matrix(n_cell = 200L)
+  proj <- add_matrix(MarchRProject(), atac$mat, mat_name = "TileMatrix", dataset_name = "d1")
+  proj <- IterativeLSI(
+    proj, assay_name = "TileMatrix", n_iterations = 2, n_dimensions = 10L,
+    first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 300L),
+    binarize = FALSE, outlier_quantiles = NULL,
+    cluster_method = cluster_cells_graph(knn_method = knn_annoy), verbose = FALSE
+  )
+  proj <- add_umap(proj, embedding_name = "IterativeLSI", n_neighbors = 15L, verbose = FALSE)
+  proj <- add_umap(proj, embedding_name = "IterativeLSI", output_assay_name = "UMAP_nb",
+                   n_neighbors = 15L, batch = FALSE, verbose = FALSE)
+  # A project saved by 0.2.0 holds a plain uwot::umap() model (Annoy, no seed, not batch).
+  # Add a valid record, then swap in such a model fit on the same reduced dims.
+  proj <- add_umap(proj, embedding_name = "IterativeLSI", output_assay_name = "UMAP_legacy",
+                   n_neighbors = 15L, verbose = FALSE)
+  rec <- proj$embeddings$UMAP_legacy
+  rd <- .project_embedding_matrix(proj, "IterativeLSI", rec$dataset_names,
+                                  feature_names = rec$feature_names)
+  set.seed(1)
+  legacy <- uwot::umap(rd, n_neighbors = 15L, metric = "cosine", n_threads = 1, ret_model = TRUE)
+  unlink(rec$model_path)  # save_uwot() will not overwrite
+  uwot::save_uwot(legacy, rec$model_path, unload = TRUE)
+
+  set.seed(4)
+  n_pk <- 400L
+  bulk <- matrix(stats::rpois(n_pk * 2L, 20), n_pk, 2)
+  bulk[1:120, 1] <- bulk[1:120, 1] + stats::rpois(120, 400)
+  bulk[250:380, 2] <- bulk[250:380, 2] + stats::rpois(131, 400)
+  se <- make_test_bulk_se(
+    starts = seq(200L, by = 700L, length.out = n_pk),
+    widths = rep(400L, n_pk), counts = bulk
+  )
+  run <- function(threads, emb) {
+    # The legacy model is a separate fit from the stored coordinates, so only its check warns.
+    quiet <- if (emb == "UMAP_legacy") suppressWarnings else identity
+    quiet(project_bulk_atac(
+      proj, se, dim_reduction_name = "IterativeLSI", embedding_name = emb,
+      n = 50L, threads = threads, verbose = FALSE
+    ))$simulated_umap
+  }
+  for (emb in c("UMAP", "UMAP_nb", "UMAP_legacy")) {
+    expect_identical(run(2L, emb), run(1L, emb), info = emb)
+  }
+  # Stored batch models must reload with their flag, or .umap_sgd_threads() falls back to 0.
+  m <- uwot::load_uwot(proj$embeddings$UMAP$model_path)
+  expect_true(isTRUE(m$batch))
+  uwot::unload_uwot(m)
 })
 
 test_that("project_bulk_atac.MarchRProject warns when the projection check is poor", {

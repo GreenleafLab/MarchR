@@ -19,9 +19,8 @@ simulate_doublets(
 
 \item{n_doublets}{(numeric) Number of doublets per trial.}
 
-\item{n_trials}{(numeric or NULL) Number of simulation trials. If
-\code{NULL} (default), chosen so total simulated doublets approximately
-3x the number of cells.}
+\item{n_trials}{(numeric or NULL) Number of simulation trials.
+If \code{NULL} (default), \code{5 * max(floor(n_cells / n_doublets), 1)}.}
 
 \item{sample_ratio}{(numeric, (0, 1]) Per-entry keep probability applied
 independently to each side of the pair before summing. Default 0.5.}
