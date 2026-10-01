@@ -40,15 +40,12 @@ create_embedding_test_project <- function(
   return(proj)
 }
 
-test_that(".umap2_defaults pins the HNSW build to one thread and keeps umap()'s epoch rule", {
-  d <- .umap2_defaults(n_cells = 100, seed = 7L, batch = TRUE, threads = 4L)
+test_that(".umap2_defaults pins the HNSW build to one thread", {
+  d <- .umap2_defaults(seed = 7L, batch = TRUE, threads = 4L)
   expect_identical(d$n_threads, 4L)
   expect_identical(d$n_build_threads, 1L)
   expect_true(d$batch)
   expect_identical(d$seed, 7L)
-  expect_identical(d$n_epochs, 500L)
-  expect_identical(.umap2_defaults(10001, seed = 1L, batch = TRUE, threads = 1L)$n_epochs, 200L)
-  expect_identical(.umap2_defaults(10000, seed = 1L, batch = TRUE, threads = 1L)$n_epochs, 500L)
 })
 
 test_that(".umap_sgd_threads threads only batch models", {

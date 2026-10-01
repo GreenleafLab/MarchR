@@ -39,13 +39,13 @@ add_umap <- function(x, ...) {
   UseMethod("add_umap")
 }
 
-# Shared uwot::umap2() fit for deterministic multi-threading
-.umap2_defaults <- function(n_cells, seed, batch, threads) {
+# Shared uwot::umap2() parameters for deterministic multi-threading
+.umap2_defaults <- function(seed, batch, threads) {
   list(
     n_threads = threads,
-    n_build_threads = 1L,
+    n_build_threads = 1L, # maintain reproducibility
     batch = batch,
-    seed = seed,
+    seed = seed
   )
 }
 
@@ -140,7 +140,7 @@ add_umap.default <- function(
       n_components = n_components,
       verbose = verbose
     ),
-    .umap2_defaults(nrow(x), seed = seed, batch = batch, threads = threads)
+    .umap2_defaults(seed = seed, batch = batch, threads = threads)
   )
   umap_args <- modifyList(umap_defaults, umap_params)
   if (return_model) {

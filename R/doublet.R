@@ -463,7 +463,7 @@ simulate_doublets.default <- function(
       ret_model    = TRUE,
       verbose      = verbose
     ),
-    .umap2_defaults(nrow(lsi_cells), seed = seed, batch = batch, threads = threads)
+    .umap2_defaults(seed = seed, batch = batch, threads = threads)
   )
   umap_args <- modifyList(umap_defaults, umap_params)
   umap_model <- do.call(uwot::umap2, umap_args)
