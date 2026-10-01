@@ -397,6 +397,7 @@ project_bulk_atac.MarchRProject <- function(
   ...
 ) {
   assert_for(x, "MarchRProject")
+  threads <- .resolve_threads(threads)
   dim_reduction_name <- select_embedding_name(x, dim_reduction_name)
   dataset_names <- select_dataset_names(x, dataset_names)
   dim_reduction <- get_dim_reduction(x, dim_reduction_name)
@@ -496,7 +497,8 @@ project_bulk_atac.MarchRProject <- function(
     nrow(reduced_dims), min(nrow(reduced_dims), n_check_cells)
   ))
   reprojected <- uwot::umap_transform(
-    reduced_dims[check_idx, , drop = FALSE], model, n_threads = threads, verbose = FALSE
+    reduced_dims[check_idx, , drop = FALSE], model, n_threads = threads,
+    n_sgd_threads = .umap_sgd_threads(model), verbose = FALSE
   )
   projection_corr <- c(
     dim1 = stats::cor(reprojected[, 1], umap_coords[check_idx, 1]),
@@ -514,7 +516,8 @@ project_bulk_atac.MarchRProject <- function(
 
   if (verbose) log_progress("Projecting bulk samples into the UMAP embedding")
   simulated_umap <- uwot::umap_transform(
-    res$simulated_reduced_dims, model, n_threads = threads, verbose = FALSE
+    res$simulated_reduced_dims, model, n_threads = threads,
+    n_sgd_threads = .umap_sgd_threads(model), verbose = FALSE
   )
   sim_names <- rownames(res$simulated_reduced_dims)
 

@@ -11,7 +11,7 @@ get_tutorial_data(
 )
 }
 \arguments{
-\item{tutorial}{(character) Tutorial dataset. Only \code{"hematopoiesis"} is available.}
+\item{tutorial}{(character) Tutorial dataset. Only \code{"hematopoiesis"} is currently available.}
 
 \item{dir}{(character) Directory to download into. Default \code{"HemeFragments"}.}
 
@@ -21,14 +21,11 @@ get_tutorial_data(
 (character) Named vector of fragment file paths, named by sample.
 }
 \description{
-Downloads the fragment files used by ArchR's tutorials, skipping files
-already present in \code{dir}.
+Downloads the fragment files used by ArchR's tutorial, skipping files already present in \code{dir}.
 }
-\section{ArchR correspondence}{
-
+\details{
 Equivalent to ArchR's \code{getTutorialData("Hematopoiesis")}.
 }
-
 \seealso{
 \code{add_fragments()}
 }

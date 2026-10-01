@@ -49,6 +49,7 @@
 #' @param force (logical) Force through UMAP projection to scoring even if R^2 < 0.9 for re-projection of training data.
 #'   This typically indicates a very homogenous population of cells, and is not recommended to continue. Default is FALSE. 
 #' @param seed (integer) Random seed used for doublet simulation and UMAP.
+#' @param batch (logical) Use uwot's deterministic batch UMAP optimization. Default TRUE,
 #' @param threads (integer) Per-call override of `set_threads()`. Default NULL uses [get_threads()]
 #'   for the LSI SVD and UMAP, and single-threads IterativeLSI clustering KNN.
 #'   Note that an explicit value also threads clustering, which makes doublet scores non-deterministic.
@@ -79,7 +80,7 @@
 #'   \item Calculate KNN-based doublet enrichment and adjusted-binomial scores
 #'     for every observed cell.
 #' }
-#' @seealso `IterativeLSI()` `uwot::umap()` `BPCells::knn_hnsw()` `BPCells::knn_annoy()`
+#' @seealso `IterativeLSI()` `uwot::umap2()` `BPCells::knn_hnsw()` `BPCells::knn_annoy()`
 #' @export
 add_doublet_scores <- function(
   x,
@@ -98,6 +99,7 @@ add_doublet_scores <- function(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
+  batch = TRUE,
   threads = NULL,
   verbose=FALSE,
   ...
@@ -125,6 +127,7 @@ add_doublet_scores.MarchRDataset <- function(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
+  batch = TRUE,
   threads = NULL,
   verbose = FALSE,
   ...
@@ -167,6 +170,7 @@ add_doublet_scores.MarchRDataset <- function(
     lsi_params = lsi_params,
     force = force,
     seed = seed,
+    batch = batch,
     threads = threads,
     verbose = verbose
  )
@@ -212,6 +216,7 @@ add_doublet_scores.MarchRProject <- function(
   combine = FALSE,
   force = FALSE,
   seed = 1,
+  batch = TRUE,
   threads = NULL,
   verbose = FALSE,
   ...
@@ -268,6 +273,7 @@ add_doublet_scores.MarchRProject <- function(
       knn_method = knn_method,
       force = force,
       seed = seed,
+      batch = batch,
       threads = threads,
       verbose = verbose
     )
@@ -299,6 +305,7 @@ add_doublet_scores.MarchRProject <- function(
         knn_method = knn_method,
         force = force,
         seed = seed,
+        batch = batch,
         threads = threads,
         verbose = verbose
       )
@@ -422,10 +429,11 @@ simulate_doublets.default <- function(
 #' If \code{force} is TRUE, returns the model even when minimum correlation threshold is unmet (not recommended)
 #' 
 #' @param lsi_cells (IterableMatrix) LSI Reduced dimension matrix of `cells x n_dimensions`
-#' @param umap_params (list) Additional UMAP arguments to pass to \code{uwot::umap}
+#' @param umap_params (list) Additional UMAP arguments to pass to \code{uwot::umap2}
 #' @param min_corr_threshold (numeric) Minimum acceptable Pearson R^2 for UMAP re-projection. ArchR default is 0.9.
 #' @param force (logical) If TRUE, return the model even when R^2 < \code{min_corr_threshold}
 #' @param seed (integer) RNG seed
+#' @param batch (logical) Use uwot's batch optimization.
 #' @param verbose (logical) Print progress messages. Default is FALSE.
 #'
 #' @return Named list or NULL:
@@ -437,6 +445,7 @@ simulate_doublets.default <- function(
   min_corr_threshold = 0.9,
   force = FALSE,
   seed = 1L,
+  batch = TRUE,
   threads = get_threads(),
   verbose = FALSE
 ) {
@@ -444,20 +453,20 @@ simulate_doublets.default <- function(
     log_progress("Running UMAP fitting on LSI matrix")
   }
 
-  set.seed(seed)
-
-  umap_defaults <- list(
-    X = as.matrix(lsi_cells),
-    n_neighbors  = 40,
-    min_dist     = 0.4,
-    metric       = "euclidean",
-    ret_nn       = TRUE,
-    ret_model    = TRUE,
-    n_threads    = threads,
-    verbose      = verbose
+  umap_defaults <- c(
+    list(
+      X = as.matrix(lsi_cells),
+      n_neighbors  = 40,
+      min_dist     = 0.4,
+      metric       = "euclidean",
+      ret_nn       = TRUE,
+      ret_model    = TRUE,
+      verbose      = verbose
+    ),
+    .umap2_defaults(nrow(lsi_cells), seed = seed, batch = batch, threads = threads)
   )
   umap_args <- modifyList(umap_defaults, umap_params)
-  umap_model <- do.call(uwot::umap, umap_args)
+  umap_model <- do.call(uwot::umap2, umap_args)
   umap_cells <- umap_model$embedding
 
   if (verbose) {
@@ -467,6 +476,7 @@ simulate_doublets.default <- function(
     as.matrix(lsi_cells),
     umap_model,
     n_threads = threads,
+    n_sgd_threads = .umap_sgd_threads(umap_model),
     verbose = verbose
   )
 
@@ -523,6 +533,7 @@ simulate_doublets.default <- function(
 #'   See the function `umap` in the `uwot` package.
 #' @param force (logical) Return UMAP models regardless of correlation threshold. 
 #' @param seed (integer) UMAP RNG seed
+#' @param batch (logical) Use uwot's batch UMAP optimizations. Default TRUE.
 #' @param threads (integer) Per-call override of `set_threads()`, as in [add_doublet_scores()]. Default NULL.
 #' @param verbose (logical) Print progress messages. Default FALSE.
 #' 
@@ -547,6 +558,7 @@ project_doublets <- function(
   lsi_params = list(),
   force = FALSE,
   seed = 1,
+  batch = TRUE,
   threads = NULL,
   verbose= FALSE,
   ...
@@ -571,6 +583,7 @@ project_doublets.default <- function(
   lsi_params = list(),
   force = FALSE,
   seed = 1,
+  batch = TRUE,
   threads = NULL,
   verbose= FALSE
 ) {
@@ -618,6 +631,7 @@ project_doublets.default <- function(
     min_corr_threshold = 0.9,
     force = force,
     seed = seed,
+    batch = batch,
     threads = umap_threads,
     verbose = verbose
   )
@@ -632,6 +646,7 @@ project_doublets.default <- function(
       as.matrix(lsi_doublets),
       umap_model,
       n_threads = umap_threads,
+      n_sgd_threads = .umap_sgd_threads(umap_model),
       verbose = verbose
     )
     colnames(umap_cells) <- c("UMAP1", "UMAP2")

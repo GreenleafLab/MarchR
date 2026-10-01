@@ -40,6 +40,23 @@ create_embedding_test_project <- function(
   return(proj)
 }
 
+test_that(".umap2_defaults pins the HNSW build to one thread and keeps umap()'s epoch rule", {
+  d <- .umap2_defaults(n_cells = 100, seed = 7L, batch = TRUE, threads = 4L)
+  expect_identical(d$n_threads, 4L)
+  expect_identical(d$n_build_threads, 1L)
+  expect_true(d$batch)
+  expect_identical(d$seed, 7L)
+  expect_identical(d$n_epochs, 500L)
+  expect_identical(.umap2_defaults(10001, seed = 1L, batch = TRUE, threads = 1L)$n_epochs, 200L)
+  expect_identical(.umap2_defaults(10000, seed = 1L, batch = TRUE, threads = 1L)$n_epochs, 500L)
+})
+
+test_that(".umap_sgd_threads threads only batch models", {
+  expect_identical(.umap_sgd_threads(list(batch = TRUE)), "auto")
+  expect_identical(.umap_sgd_threads(list(batch = FALSE)), 0L)
+  expect_identical(.umap_sgd_threads(list()), 0L)
+})
+
 ########################################################################
 # add_umap.default tests
 ########################################################################
@@ -122,6 +139,50 @@ test_that("add_umap.default is reproducible with same seed", {
   umap1 <- add_umap(embedding, seed = 123L)
   umap2 <- add_umap(embedding, seed = 123L)
   expect_equal(umap1, umap2)
+})
+
+test_that("add_umap.default fits with umap2 and records reproducible thread settings", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  res <- add_umap(embedding, n_neighbors = 10L, threads = 2L, return_model = TRUE)
+  expect_true(res$params$batch)
+  expect_identical(res$params$n_build_threads, 1L)
+  expect_identical(res$params$seed, 1L)
+  expect_identical(res$model$seed, 1L)
+  expect_identical(res$model$nn_method, "hnsw")
+  uwot::unload_uwot(res$model)
+})
+
+test_that("add_umap.default batch = TRUE matches across thread counts", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(300 * 10), nrow = 300, ncol = 10)
+  rownames(embedding) <- paste0("cell_", seq_len(300))
+
+  one <- add_umap(embedding, n_neighbors = 15L, batch = TRUE, threads = 1L)
+  two <- add_umap(embedding, n_neighbors = 15L, batch = TRUE, threads = 2L)
+  expect_identical(two, one)
+})
+
+test_that("add_umap.default batch = FALSE is seeded and differs from batch = TRUE", {
+  skip_if_not_installed("uwot")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  non_batch <- add_umap(embedding, n_neighbors = 10L, batch = FALSE)
+  expect_identical(add_umap(embedding, n_neighbors = 10L, batch = FALSE), non_batch)
+  expect_false(identical(add_umap(embedding, n_neighbors = 10L, batch = TRUE), non_batch))
+})
+
+test_that("add_umap.MarchRProject passes batch through to the stored model record", {
+  skip_if_not_installed("uwot")
+  proj <- create_embedding_test_project()
+  proj <- add_umap(proj, embedding_name = "test_pca", n_neighbors = 10L, batch = FALSE)
+  expect_false(proj$embeddings$UMAP$params$batch)
 })
 
 test_that("add_umap.default accepts umap_params overrides", {

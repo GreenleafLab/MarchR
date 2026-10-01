@@ -23,7 +23,7 @@ add_doublet_scores(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
-  batch = FALSE,
+  batch = TRUE,
   threads = NULL,
   verbose = FALSE,
   ...
@@ -47,7 +47,7 @@ add_doublet_scores(
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
   force = FALSE,
   seed = 1,
-  batch = FALSE,
+  batch = TRUE,
   threads = NULL,
   verbose = FALSE,
   ...
@@ -73,7 +73,7 @@ add_doublet_scores(
   combine = FALSE,
   force = FALSE,
   seed = 1,
-  batch = FALSE,
+  batch = TRUE,
   threads = NULL,
   verbose = FALSE,
   ...
@@ -125,10 +125,7 @@ This typically indicates a very homogenous population of cells, and is not recom
 
 \item{seed}{(integer) Random seed used for doublet simulation and UMAP.}
 
-\item{batch}{(logical) Use uwot's batch UMAP optimization. Default FALSE.
-\code{TRUE} multi-threads the UMAP optimization over \code{threads} and stays
-reproducible for any thread count, but gives a different embedding (and so
-different doublet scores) than \code{FALSE}, which optimizes single-threaded like ArchR.}
+\item{batch}{(logical) Use uwot's deterministic batch UMAP optimization. Default TRUE,}
 
 \item{threads}{(integer) Per-call override of \code{set_threads()}. Default NULL uses \code{\link[=get_threads]{get_threads()}}
 for the LSI SVD and UMAP, and single-threads IterativeLSI clustering KNN.
@@ -181,5 +178,5 @@ for every observed cell.
 }
 }
 \seealso{
-\code{IterativeLSI()} \code{uwot::umap()} \code{BPCells::knn_hnsw()} \code{BPCells::knn_annoy()}
+\code{IterativeLSI()} \code{uwot::umap2()} \code{BPCells::knn_hnsw()} \code{BPCells::knn_annoy()}
 }
