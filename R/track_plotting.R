@@ -419,13 +419,10 @@ plot_browser_track <- function(
           NULL
         }
       }
-      exons <- if (!is.null(exon_anno) && nrow(exon_anno) > 0) {
-        .merged_exons_per_gene(exon_anno)
-      } else {
-        genes[0, c("gene_name", "chr", "start", "end", "strand")]
-      }
       track_list$gene <- .trackplot_gene_level(
-        genes = genes, exons = exons, region = region,
+        genes = genes,
+        exons = exon_anno %||% genes[0, c("gene_name", "chr", "start", "end", "strand")],
+        region = region,
         base_size = base_size
       )
     } else {
@@ -569,6 +566,12 @@ plot_browser_track <- function(
       strand = character(0), stringsAsFactors = FALSE
     ))
   }
+  if (!requireNamespace("IRanges", quietly = TRUE)) {
+    rlang::abort(c(
+      "Package 'IRanges' is required to draw exons on the gene track.",
+      i = 'Install: BiocManager::install("IRanges")'
+    ))
+  }
   by_gene <- split(seq_len(nrow(exons)), exons$gene_name)
   merged_list <- lapply(names(by_gene), function(gn) {
     idx <- by_gene[[gn]]
@@ -654,14 +657,10 @@ plot_browser_track <- function(
     genes$chr == r$chr & genes$end >= r$start & genes$start <= r$end,
     , drop = FALSE
   ]
-  exons_sub <- if (nrow(exons) > 0) {
-    exons[
-      exons$chr == r$chr & exons$end >= r$start & exons$start <= r$end,
-      , drop = FALSE
-    ]
-  } else {
-    exons
-  }
+  exons_sub <- .merged_exons_per_gene(exons[
+    exons$chr == r$chr & exons$end >= r$start & exons$start <= r$end,
+    , drop = FALSE
+  ])
 
   # Pack overlapping gene bodies onto distinct y-levels.
   slop <- region_width * 0.10
