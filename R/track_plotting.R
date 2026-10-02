@@ -419,6 +419,12 @@ plot_browser_track <- function(
           NULL
         }
       }
+      if (is.null(exon_anno) || nrow(exon_anno) == 0) {
+        rlang::warn(c(
+          "No exon annotations found; the gene track will draw genes without exons.",
+          i = "Run: set_gene_annotations(proj, annotation_type = 'exons', name = 'exons')"
+        ))
+      }
       track_list$gene <- .trackplot_gene_level(
         genes = genes,
         exons = exon_anno %||% genes[0, c("gene_name", "chr", "start", "end", "strand")],

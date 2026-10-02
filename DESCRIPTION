@@ -67,7 +67,8 @@ Suggests:
     dplyr,
     GenomicRanges,
     IRanges,
-    BSgenome.Hsapiens.UCSC.hg19
+    BSgenome.Hsapiens.UCSC.hg19,
+    BSgenome.Hsapiens.UCSC.hg38
 Config/testthat/edition: 3
 LinkingTo: 
     Rcpp
