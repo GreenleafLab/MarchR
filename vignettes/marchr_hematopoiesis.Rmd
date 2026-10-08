@@ -148,7 +148,8 @@ proj
 ## Genome Annotations
 
 The ArchR tutorial fragments are aligned to hg19.
-**Note that the built-in GENCODE hg19 annotation set differs from the one used in ArchR and does not include exons.**
+Transcripts are used for TSS enrichment QC, genes for gene scores, and exons for the gene track
+in genome browser plots.
 
 ```{r}
 proj <- set_gene_annotations(
@@ -166,6 +167,15 @@ proj <- set_gene_annotations(
   name = "genes",
   dir_name = ref_dir,
   release = "19",
+  annotation_set = "comprehensive"
+)
+proj <- set_gene_annotations(
+  proj,
+  annotation_type = "exons",
+  name = "exons",
+  dir_name = ref_dir,
+  release = "19",
+  transcript_choice = "all",
   annotation_set = "comprehensive"
 )
 proj <- set_blacklist(proj, genome = "hg19", dir_name = ref_dir)
@@ -351,7 +361,8 @@ plot_gene_scores(
 
 ## Genome Browser Tracks
 
- We can use the `plot_browser_track()` to browse the local chromatin accessibility at these marker genes (e.g. CD14) on a per cluster basis.
+We can use the `plot_browser_track()` to browse the local chromatin accessibility at these marker genes (e.g. CD14) on a per cluster basis.
+The gene track draws each gene body as a line, with its merged exons from the `exons` annotation as thicker blocks.
 
 ```{r fig.width=8, fig.height=6}
 region <- gene_region(

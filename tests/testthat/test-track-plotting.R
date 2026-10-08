@@ -174,6 +174,27 @@ test_that(".trackplot_gene_level filters genes to the plotted region", {
   expect_equal(unique(gene_layer_data$gene_name), "KEEP")
 })
 
+test_that(".trackplot_gene_level merges only exons inside the plotted region", {
+  # Same gene_name on chrX and chrY (pseudoautosomal), overlapping coordinates.
+  genes <- data.frame(
+    gene_name = "PAR", chr = c("chrX", "chrY"),
+    start = 100, end = 900, strand = "+",
+    stringsAsFactors = FALSE
+  )
+  exons <- data.frame(
+    gene_name = "PAR", feature = "exon", chr = c("chrX", "chrX", "chrY"),
+    start = c(100, 150, 600), end = c(200, 250, 800), strand = "+",
+    stringsAsFactors = FALSE
+  )
+  gg <- MarchR:::.trackplot_gene_level(
+    genes, exons, region = "chrX:0-1000", base_size = 10, label_genes = FALSE
+  )
+  exon_layer_data <- gg$layers[[2]]$data
+  expect_equal(exon_layer_data$chr, "chrX")
+  expect_equal(exon_layer_data$start, 100)
+  expect_equal(exon_layer_data$end, 250)
+})
+
 test_that(".trackplot_gene_level handles a region with no overlapping genes", {
   genes <- data.frame(
     gene_name = "FAR", chr = "chr1",
