@@ -43,14 +43,32 @@ Builds two motif x cell BPCells matrices per dataset: raw deviations
 (\verb{<matrix_name>ZScore}).
 }
 \details{
-Equivalent to ArchR's \code{addDeviationsMatrix()}
-(MatrixDeviations.R:44). Uses BPCells streaming \code{\%*\%} for the
-\code{t(matches) \%*\% PeakMatrix} multiplication and Welford online mean/sd
-for the background iteration loop, bounding RAM to two motif x cell
-dense accumulators.
-All output datasets use the pooled peak-accessibility expectation from
-the stored background reference, with each cell's own total counts.
-Backgrounds must have current reference provenance and at least two
-iterations. Regenerate legacy or stale backgrounds with
-\code{add_background_peaks(overwrite = TRUE)}.
+All output datasets use the pooled peak-accessibility expectation
+from the stored background reference, with each cell's own total counts.
+Backgrounds must have current reference provenance, and sampled
+backgrounds at least two iterations. Regenerate legacy or stale
+backgrounds with \code{add_background_peaks(overwrite = TRUE)}. A row-major
+PeakMatrix, as written by \code{add_peak_matrix()}, is transposed to a
+temporary column-major copy under \code{proj$dir} for the computation; the
+stored assay is unchanged.
+
+\strong{ArchR correspondence}: with a \code{"chromVAR"} or \code{"bpcells"} background,
+this corresponds to ArchR's \code{addDeviationsMatrix()}.
+
+\strong{betterChromVAR correspondence}: with a \code{"betterChromVAR"} background,
+background moments are computed in closed form as in the betterChromVAR
+package (Wang et al., bioRxiv 2026), so results are deterministic; see the
+preprint for the method. Unlike \code{betterChromVAR::computeBackgrounds()}, the
+variance includes the between-bin term. z-scores run slightly narrower than
+sampled ones, whose spread includes Monte Carlo noise. Memory grows with
+\code{bin_size^2} times the cells in a dataset, about 1.2 GB per 10,000 cells.
+}
+\references{
+Schep AN, Wu B, Buenrostro JD, Greenleaf WJ (2017). chromVAR: inferring
+transcription-factor-associated accessibility from single-cell epigenomic
+data. \emph{Nature Methods} 14(10), 975-978. \doi{10.1038/nmeth.4401}
+
+Wang J, Sonder E, Domcke S, Robinson MD, Germain P-L (2026). Addressing
+technical variations in ATAC-seq data and improving motif accessibility
+analyses. \emph{bioRxiv}. \doi{10.64898/2026.08.21.746151}
 }

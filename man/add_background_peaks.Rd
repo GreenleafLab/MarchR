@@ -3,11 +3,11 @@
 \name{add_background_peaks}
 \alias{add_background_peaks}
 \alias{add_background_peaks.MarchRProject}
-\title{Sample bias-matched background peaks}
+\title{Compute bias-matched background peaks}
 \usage{
 \method{add_background_peaks}{MarchRProject}(
   proj,
-  method = c("chromVAR", "bpcells"),
+  method = c("chromVAR", "bpcells", "betterChromVAR"),
   n_iterations = 50L,
   w = 0.1,
   bin_size = 50L,
@@ -23,24 +23,29 @@
 \item{proj}{(MarchRProject) Project with peak_set, peak_set$gc, and a
 PeakMatrix.}
 
-\item{method}{(character) \code{"chromVAR"} (default, ArchR-faithful via
-\code{chromVAR::getBackgroundPeaks}) or \code{"bpcells"} (dependency-free via
-\code{BPCells::knn_hnsw}).}
+\item{method}{(character) \code{"chromVAR"} (default, via
+\code{chromVAR::getBackgroundPeaks()}), \code{"bpcells"} (dependency-free, via
+\code{BPCells::knn_hnsw()}), or \code{"betterChromVAR"} (dependency-free;
+deterministic bias bins with closed-form deviations, see Details).}
 
-\item{n_iterations}{(integer) Background peaks sampled per peak.
-Default 50 (matches ArchR).}
+\item{n_iterations}{(integer) Background peaks sampled per peak. Default 50.
+For \code{"betterChromVAR"}, used only when enrichment draws peaks from the bins.}
 
-\item{w}{(numeric) chromVAR \code{w} parameter. Default 0.1.}
+\item{w}{(numeric) Gaussian bias-kernel width in whitened bias units, for
+\code{"chromVAR"} and \code{"betterChromVAR"}. Default 0.1, suited to
+\code{bin_size = 50}; raise it when \code{bin_size} is smaller.}
 
-\item{bin_size}{(integer) chromVAR \code{bs} parameter. Default 50.}
+\item{bin_size}{(integer) Bins per bias dimension for \code{"chromVAR"} and
+\code{"betterChromVAR"}. Default 50.}
 
-\item{seed}{(integer) Random seed. Default 1L. Honored by MarchR;
-ArchR hard-codes set.seed(1).}
+\item{seed}{(integer) Random seed. Default 1L. For \code{"betterChromVAR"}, used
+only when enrichment draws peaks from the bins.}
 
 \item{knn_ef}{(integer) \code{ef} parameter for \code{BPCells::knn_hnsw()} (only
 used when \code{method = "bpcells"}).}
 
-\item{overwrite}{(logical) Replace existing background_peaks. Default FALSE.}
+\item{overwrite}{(logical) Replace existing background_peaks. Default FALSE
+keeps the stored background, warning if it was built with another \code{method}.}
 
 \item{verbose}{(logical) Default TRUE.}
 
@@ -52,18 +57,45 @@ fixes the reference population even when other datasets are added.}
 \item{...}{Unused.}
 }
 \value{
-Modified MarchRProject with \code{proj$background_peaks} populated.
+Modified MarchRProject with \code{proj$background_peaks} populated: a
+peak x \code{n_iterations} integer matrix for \code{"chromVAR"} and \code{"bpcells"}, or
+for \code{"betterChromVAR"} a \code{MarchRBinBackground} list with \code{bs} (grid
+dimensions), \code{peak2bin} (bin of each peak), \code{bin_density} (peaks per bin),
+and \code{bin_probs} (sparse bin x bin per-peak selection probabilities).
 }
 \description{
-Builds a peak x n_iterations integer matrix where each row contains
-background peak indices matched to that peak's bias profile
-(log10(rowSums + 1), gc, length). Required upstream of
-\code{peak_annotation_enrichment(background = "background_peaks")} and
-\code{add_deviations_matrix()}.
+Matches each peak to background peaks with similar accessibility
+(log10(rowSums + 1)) and GC content; \code{"bpcells"} also matches peak length.
+\code{"chromVAR"} and \code{"bpcells"} store a peak x \code{n_iterations} integer matrix of
+sampled background peak indices. \code{"betterChromVAR"} stores the bias bins
+those samples are drawn from, so \code{add_deviations_matrix()} needs no sampling.
+Required upstream of \code{peak_annotation_enrichment(background = "background_peaks")}
+and \code{add_deviations_matrix()}.
 }
 \details{
-Equivalent to ArchR's \code{addBgdPeaks()} (MatrixDeviations.R:714).
+\strong{ArchR correspondence}: \code{method = "chromVAR"} corresponds to ArchR's
+\code{addBgdPeaks()}, except that \code{seed} is honored where ArchR hard-codes
+\code{set.seed(1)}.
+
+\strong{betterChromVAR correspondence}: \code{method = "betterChromVAR"} stores the bias
+bins of the betterChromVAR package (Wang et al., bioRxiv 2026) instead of
+sampled peaks; see the preprint for the method. Unlike
+\code{betterChromVAR::getBackgroundBins()}, bins are chosen by kernel weight alone,
+as in \code{chromVAR::getBackgroundPeaks()} (Schep et al., Nat Methods 2017).
+Enrichment functions draw \code{n_iterations} peaks per peak from the bins, as
+\code{betterChromVAR::sampleBackgroundPeaks()} does. Building the bins needs
+memory growing with \code{bin_size^4}, about 0.25 GB at the default.
+
 Background consumers validate reference cells, peak keys, GC, and streamed
 peak totals before reuse. After these inputs change, or for backgrounds saved
 without reference provenance, rerun with \code{overwrite = TRUE}.
+}
+\references{
+Schep AN, Wu B, Buenrostro JD, Greenleaf WJ (2017). chromVAR: inferring
+transcription-factor-associated accessibility from single-cell epigenomic
+data. \emph{Nature Methods} 14(10), 975-978. \doi{10.1038/nmeth.4401}
+
+Wang J, Sonder E, Domcke S, Robinson MD, Germain P-L (2026). Addressing
+technical variations in ATAC-seq data and improving motif accessibility
+analyses. \emph{bioRxiv}. \doi{10.64898/2026.08.21.746151}
 }

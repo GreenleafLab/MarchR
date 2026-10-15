@@ -3,28 +3,35 @@
 # Phase 3 of the motif/ChromVAR feature suite.
 ########################################################################
 
-#' Sample bias-matched background peaks
+#' Compute bias-matched background peaks
 #'
-#' Builds a peak x n_iterations integer matrix where each row contains
-#' background peak indices matched to that peak's bias profile
-#' (log10(rowSums + 1), gc, length). Required upstream of
-#' `peak_annotation_enrichment(background = "background_peaks")` and
-#' `add_deviations_matrix()`.
+#' Matches each peak to background peaks with similar accessibility
+#' (log10(rowSums + 1)) and GC content; `"bpcells"` also matches peak length.
+#' `"chromVAR"` and `"bpcells"` store a peak x `n_iterations` integer matrix of
+#' sampled background peak indices. `"betterChromVAR"` stores the bias bins
+#' those samples are drawn from, so `add_deviations_matrix()` needs no sampling.
+#' Required upstream of `peak_annotation_enrichment(background = "background_peaks")`
+#' and `add_deviations_matrix()`.
 #'
 #' @param proj (MarchRProject) Project with peak_set, peak_set$gc, and a
 #'   PeakMatrix.
-#' @param method (character) `"chromVAR"` (default, ArchR-faithful via
-#'   `chromVAR::getBackgroundPeaks`) or `"bpcells"` (dependency-free via
-#'   `BPCells::knn_hnsw`).
-#' @param n_iterations (integer) Background peaks sampled per peak.
-#'   Default 50 (matches ArchR).
-#' @param w (numeric) chromVAR `w` parameter. Default 0.1.
-#' @param bin_size (integer) chromVAR `bs` parameter. Default 50.
-#' @param seed (integer) Random seed. Default 1L. Honored by MarchR;
-#'   ArchR hard-codes set.seed(1).
+#' @param method (character) `"chromVAR"` (default, via
+#'   `chromVAR::getBackgroundPeaks()`), `"bpcells"` (dependency-free, via
+#'   `BPCells::knn_hnsw()`), or `"betterChromVAR"` (dependency-free;
+#'   deterministic bias bins with closed-form deviations, see Details).
+#' @param n_iterations (integer) Background peaks sampled per peak. Default 50.
+#'   For `"betterChromVAR"`, used only when enrichment draws peaks from the bins.
+#' @param w (numeric) Gaussian bias-kernel width in whitened bias units, for
+#'   `"chromVAR"` and `"betterChromVAR"`. Default 0.1, suited to
+#'   `bin_size = 50`; raise it when `bin_size` is smaller.
+#' @param bin_size (integer) Bins per bias dimension for `"chromVAR"` and
+#'   `"betterChromVAR"`. Default 50.
+#' @param seed (integer) Random seed. Default 1L. For `"betterChromVAR"`, used
+#'   only when enrichment draws peaks from the bins.
 #' @param knn_ef (integer) `ef` parameter for `BPCells::knn_hnsw()` (only
 #'   used when `method = "bpcells"`).
-#' @param overwrite (logical) Replace existing background_peaks. Default FALSE.
+#' @param overwrite (logical) Replace existing background_peaks. Default FALSE
+#'   keeps the stored background, warning if it was built with another `method`.
 #' @param verbose (logical) Default TRUE.
 #' @param dataset_names (character or NULL) Reference datasets whose PeakMatrix
 #'   counts are pooled for background matching and deviation expectations.
@@ -32,13 +39,38 @@
 #'   fixes the reference population even when other datasets are added.
 #' @param ... Unused.
 #'
-#' @return Modified MarchRProject with `proj$background_peaks` populated.
+#' @return Modified MarchRProject with `proj$background_peaks` populated: a
+#'   peak x `n_iterations` integer matrix for `"chromVAR"` and `"bpcells"`, or
+#'   for `"betterChromVAR"` a `MarchRBinBackground` list with `bs` (grid
+#'   dimensions), `peak2bin` (bin of each peak), `bin_density` (peaks per bin),
+#'   and `bin_probs` (sparse bin x bin per-peak selection probabilities).
 #'
 #' @details
-#' Equivalent to ArchR's `addBgdPeaks()` (MatrixDeviations.R:714).
+#' **ArchR correspondence**: `method = "chromVAR"` corresponds to ArchR's
+#' `addBgdPeaks()`, except that `seed` is honored where ArchR hard-codes
+#' `set.seed(1)`.
+#'
+#' **betterChromVAR correspondence**: `method = "betterChromVAR"` stores the bias
+#' bins of the betterChromVAR package (Wang et al., bioRxiv 2026) instead of
+#' sampled peaks; see the preprint for the method. Unlike
+#' `betterChromVAR::getBackgroundBins()`, bins are chosen by kernel weight alone,
+#' as in `chromVAR::getBackgroundPeaks()` (Schep et al., Nat Methods 2017).
+#' Enrichment functions draw `n_iterations` peaks per peak from the bins, as
+#' `betterChromVAR::sampleBackgroundPeaks()` does. Building the bins needs
+#' memory growing with `bin_size^4`, about 0.25 GB at the default.
+#'
 #' Background consumers validate reference cells, peak keys, GC, and streamed
 #' peak totals before reuse. After these inputs change, or for backgrounds saved
 #' without reference provenance, rerun with `overwrite = TRUE`.
+#'
+#' @references
+#' Schep AN, Wu B, Buenrostro JD, Greenleaf WJ (2017). chromVAR: inferring
+#' transcription-factor-associated accessibility from single-cell epigenomic
+#' data. *Nature Methods* 14(10), 975-978. \doi{10.1038/nmeth.4401}
+#'
+#' Wang J, Sonder E, Domcke S, Robinson MD, Germain P-L (2026). Addressing
+#' technical variations in ATAC-seq data and improving motif accessibility
+#' analyses. *bioRxiv*. \doi{10.64898/2026.08.21.746151}
 #'
 #' @name add_background_peaks
 NULL
@@ -53,7 +85,7 @@ add_background_peaks <- function(proj, ...) {
 #' @export
 add_background_peaks.MarchRProject <- function(
   proj,
-  method       = c("chromVAR", "bpcells"),
+  method       = c("chromVAR", "bpcells", "betterChromVAR"),
   n_iterations = 50L,
   w            = 0.1,
   bin_size     = 50L,
@@ -66,6 +98,12 @@ add_background_peaks.MarchRProject <- function(
 ) {
   method <- match.arg(method)
   assert_for(proj, "MarchRProject")
+  if (method == "betterChromVAR" && bin_size^2 > 1e5) {
+    rlang::abort(c(
+      "`bin_size` is too large for method = \"betterChromVAR\".",
+      i = "Use bin_size <= 316. Memory scales with bin_size^4."
+    ))
+  }
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
     rlang::abort("Project has no peak set. Run add_reproducible_peak_set() first.")
   }
@@ -76,7 +114,16 @@ add_background_peaks.MarchRProject <- function(
     .validate_background_reference(
       proj, proj$background_peaks, .background_reference(proj, dataset_names)
     )
-    if (verbose) message("background_peaks already populated. Use overwrite = TRUE to recompute.")
+    stored_method <- attr(proj$background_peaks, "method") %||% "unknown"
+    if (!identical(stored_method, method)) {
+      rlang::warn(sprintf(
+        paste("Kept the existing background (method '%s'); requested method '%s'",
+              "was ignored. Use overwrite = TRUE to switch."),
+        stored_method, method
+      ))
+    } else if (verbose) {
+      message("background_peaks already populated. Use overwrite = TRUE to recompute.")
+    }
     return(proj)
   }
 
@@ -86,25 +133,40 @@ add_background_peaks.MarchRProject <- function(
   gc        <- proj$peak_set$gc
   len       <- proj$peak_set$end - proj$peak_set$start
 
-  bgd <- if (method == "chromVAR") {
-    .background_peaks_chromvar(row_sums, gc, proj$peak_set,
-                                n_iterations, w, bin_size, seed)
-  } else {
-    .background_peaks_bpcells(row_sums, gc, len, n_iterations, seed, knn_ef)
-  }
+  bgd <- switch(method,
+    chromVAR = .background_peaks_chromvar(row_sums, gc, proj$peak_set,
+                                           n_iterations, w, bin_size, seed),
+    bpcells  = .background_peaks_bpcells(row_sums, gc, len, n_iterations,
+                                          seed, knn_ef),
+    betterChromVAR = structure(
+      .background_bins(row_sums, gc, bs = c(bin_size, bin_size), w = w),
+      class = "MarchRBinBackground"
+    )
+  )
 
   attr(bgd, "method")  <- method
   attr(bgd, "seed")    <- seed
-  attr(bgd, "n_iter")  <- n_iterations
   attr(bgd, "rowData") <- list(rowSums = row_sums, gc = gc, length = len)
-  rownames(bgd) <- peak_keys
+  if (inherits(bgd, "MarchRBinBackground")) {
+    attr(bgd, "w") <- w
+    attr(bgd, "expand_iter") <- n_iterations
+    names(bgd$peak2bin) <- peak_keys
+  } else {
+    attr(bgd, "n_iter") <- n_iterations
+    rownames(bgd) <- peak_keys
+  }
   attr(bgd, "reference") <- reference[c("version", "scope", "dataset_names", "signature")]
 
   proj$background_peaks <- bgd
 
   if (verbose) {
-    message(sprintf("  Stored background_peaks: %d peaks x %d iterations (method = %s)",
-                    nrow(bgd), ncol(bgd), method))
+    if (inherits(bgd, "MarchRBinBackground")) {
+      message(sprintf("  Stored background_peaks: %d peaks in %d bias bins (method = %s)",
+                      length(bgd$peak2bin), length(bgd$bin_density), method))
+    } else {
+      message(sprintf("  Stored background_peaks: %d peaks x %d iterations (method = %s)",
+                      nrow(bgd), ncol(bgd), method))
+    }
   }
   proj
 }
@@ -154,6 +216,102 @@ add_background_peaks.MarchRProject <- function(
     if (length(neighbors) > n_iter) neighbors <- head(neighbors, n_iter)
     sample(neighbors)
   }, integer(n_iter)))
+}
+
+# Bin (i, j) has index i + (j - 1) * bs[1]. bin_probs[b, j] is the probability of
+# one given peak of bin j, so bin_probs %*% bin_density is 1 for each occupied bin.
+.background_bins <- function(row_sums, gc, bs = c(50L, 50L), w = 0.1) {
+  if (!is.numeric(bs) || length(bs) != 2L || !all(is.finite(bs)) || any(bs < 2L)) {
+    rlang::abort("`bin_size` must give at least 2 bins per bias dimension.")
+  }
+  if (any(bs != round(bs))) {
+    rlang::abort("`bin_size` must be a whole number of bins per bias dimension.")
+  }
+  bs <- as.integer(bs)
+  if (!is.numeric(w) || length(w) != 1L || !is.finite(w) || w <= 0) {
+    rlang::abort("`w` must be a single positive number.")
+  }
+
+  bias     <- cbind(log10(row_sums + 1), gc)
+  whitened <- t(forwardsolve(t(chol(stats::cov(bias))), t(bias)))
+
+  mins  <- c(min(whitened[, 1]), min(whitened[, 2]))
+  maxs  <- c(max(whitened[, 1]), max(whitened[, 2]))
+  spans <- maxs - mins
+  if (any(spans <= 0)) {
+    rlang::abort("Bias dimensions must vary across peaks to form background bins.")
+  }
+
+  grid_idx <- vapply(1:2, function(d) {
+    i <- round((whitened[, d] - mins[d]) / spans[d] * (bs[d] - 1L)) + 1L
+    pmax(1L, pmin(bs[d], as.integer(i)))
+  }, integer(nrow(whitened)))
+
+  peak2bin <- grid_idx[, 1] + (grid_idx[, 2] - 1L) * bs[1]
+  density  <- tabulate(peak2bin, nbins = prod(bs))
+
+  centers <- expand.grid(
+    seq(mins[1], maxs[1], length.out = bs[1]),
+    seq(mins[2], maxs[2], length.out = bs[2])
+  )
+  kernel <- stats::dnorm(unname(as.matrix(stats::dist(centers))), 0, w)
+  # Dividing by density makes bin choice depend on the kernel alone, not on peak count.
+  occupied   <- as.numeric(density > 0)
+  normalizer <- as.vector(kernel %*% occupied)
+  normalizer[normalizer < 1e-9] <- 1
+  probs <- kernel / normalizer
+  probs <- probs / rep(pmax(density, 1L), each = nrow(probs))
+  probs[, density == 0] <- 0
+  probs[probs < 1e-6] <- 0
+  row_mass <- as.vector(probs %*% density)
+  probs <- probs / pmax(row_mass, 1e-12)
+
+  list(
+    bs          = bs,
+    peak2bin    = as.integer(peak2bin),
+    bin_density = density,
+    bin_probs   = methods::as(probs, "dgCMatrix")
+  )
+}
+
+.sample_background_peaks <- function(bins, n_iterations, seed = 1L) {
+  peak2bin <- bins$peak2bin
+  density  <- bins$bin_density
+  n_bins   <- length(density)
+  by_bin   <- split(seq_along(peak2bin), peak2bin)
+
+  out <- matrix(0L, nrow = length(peak2bin), ncol = n_iterations)
+  set.seed(seed)
+  for (key in names(by_bin)) {
+    b       <- as.integer(key)
+    targets <- by_bin[[key]]
+    # Reaching bin j requires picking it and then a peak inside it.
+    probs <- as.numeric(bins$bin_probs[b, ]) * density
+    if (sum(probs) == 0) probs[b] <- 1
+
+    drawn_bins <- sample.int(n_bins, length(targets) * n_iterations,
+                             replace = TRUE, prob = probs)
+    draws_per_bin <- tabulate(drawn_bins, nbins = n_bins)
+    drawn   <- integer(length(drawn_bins))
+    for (j in which(draws_per_bin > 0)) {
+      pool <- by_bin[[as.character(j)]]
+      drawn[drawn_bins == j] <- pool[sample.int(length(pool), draws_per_bin[j], replace = TRUE)]
+    }
+    out[targets, ] <- matrix(drawn, ncol = n_iterations)
+  }
+  out
+}
+
+.background_peak_indices <- function(bgd, n_iterations = NULL) {
+  if (inherits(bgd, "MarchRBinBackground")) {
+    .sample_background_peaks(
+      bgd,
+      n_iterations %||% attr(bgd, "expand_iter") %||% 50L,
+      seed = attr(bgd, "seed") %||% 1L
+    )
+  } else {
+    bgd
+  }
 }
 
 # Pool by peak identity, never by dataset position. Only O(peaks) statistics
@@ -223,9 +381,21 @@ add_background_peaks.MarchRProject <- function(
   fields <- c("version", "scope", "dataset_names", "signature")
   if (!identical(stored[fields], reference[fields])) stale("reference inputs have changed")
   keys <- names(reference$row_sums)
-  if (!is.matrix(bgd) || !is.numeric(bgd) || nrow(bgd) != length(keys) ||
-      !identical(rownames(bgd), keys) || !ncol(bgd) || anyNA(bgd) ||
-      any(!is.finite(bgd)) || any(bgd != floor(bgd) | bgd < 1 | bgd > length(keys))) {
+  if (inherits(bgd, "MarchRBinBackground")) {
+    n_bins <- as.integer(prod(bgd$bs))
+    if (!is.list(bgd) || length(bgd$peak2bin) != length(keys) ||
+        !identical(names(bgd$peak2bin), keys) ||
+        !is.integer(bgd$peak2bin) || anyNA(bgd$peak2bin) ||
+        any(bgd$peak2bin < 1L | bgd$peak2bin > n_bins) ||
+        length(bgd$bin_density) != n_bins ||
+        sum(bgd$bin_density) != length(keys) ||
+        !identical(dim(bgd$bin_probs), c(n_bins, n_bins))) {
+      stale("invalid bias bins or ordering")
+    }
+  } else if (!is.matrix(bgd) || !is.numeric(bgd) || nrow(bgd) != length(keys) ||
+             !identical(rownames(bgd), keys) || !ncol(bgd) || anyNA(bgd) ||
+             any(!is.finite(bgd)) ||
+             any(bgd != floor(bgd) | bgd < 1 | bgd > length(keys))) {
     stale("invalid peak indices or ordering")
   }
   if (!isTRUE(all.equal(attr(bgd, "rowData")$rowSums, reference$row_sums,
@@ -233,10 +403,11 @@ add_background_peaks.MarchRProject <- function(
   reference
 }
 
-#' Retrieve the stored background peaks matrix
+#' Retrieve the stored background peaks
 #' @param proj (MarchRProject)
 #' @param ... Unused.
-#' @return Peak x n_iterations integer matrix, or NULL if not computed.
+#' @return Peak x n_iterations integer matrix (`"chromVAR"`, `"bpcells"`), a
+#'   `MarchRBinBackground` list (`"betterChromVAR"`), or NULL if not computed.
 #' @name get_background_peaks
 NULL
 
@@ -330,6 +501,7 @@ peak_annotation_enrichment.MarchRProject <- function(
       rlang::abort("background = 'background_peaks' requires add_background_peaks() to have been run.")
     }
     .validate_background_reference(proj, bgd)
+    bgd <- .background_peak_indices(bgd)
   }
 
   purrr::map_dfr(fg_groups, function(group_df) {
@@ -428,6 +600,7 @@ custom_enrichment.MarchRProject <- function(
       rlang::abort("background = 'background_peaks' requires add_background_peaks() to have been run.")
     }
     .validate_background_reference(proj, bgd)
+    bgd <- .background_peak_indices(bgd)
     unique(c(fg_idx, as.vector(bgd[fg_idx, ])))
   }
 

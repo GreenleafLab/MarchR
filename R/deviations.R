@@ -24,6 +24,52 @@
   )
 }
 
+# ponytail: E and V are dense bins x cells; chunk over cells if that exceeds RAM.
+.bin_background_moments <- function(bins, peak_mat, row_map) {
+  bin_membership <- Matrix::sparseMatrix(
+    i = bins$peak2bin[row_map], j = seq_along(row_map),
+    x = rep(1, length(row_map)),
+    dims = c(length(bins$bin_density), length(row_map))
+  )
+  bin_counts <- as.matrix(bin_membership %*% peak_mat)
+  bin_sumsq  <- as.matrix(bin_membership %*% (peak_mat^2))
+
+  e_bin <- as.matrix(bins$bin_probs %*% bin_counts)
+  v_bin <- as.matrix(bins$bin_probs %*% bin_sumsq) - e_bin^2
+  v_bin[v_bin < 0] <- 0
+
+  dimnames(e_bin) <- list(NULL, colnames(peak_mat))
+  dimnames(v_bin) <- dimnames(e_bin)
+  list(e = e_bin, v = v_bin)
+}
+
+# Variances add across a motif's peaks because each peak's background draw is independent.
+.deviations_analytic <- function(bins, matches_aligned, peak_mat, row_map,
+                                 expectation, cell_depth) {
+  matches_aligned <- methods::as(matches_aligned, "dgCMatrix")
+  moments <- .bin_background_moments(bins, peak_mat, row_map)
+
+  # Must index bins exactly as .bin_background_moments() does.
+  bin_membership <- Matrix::sparseMatrix(
+    i = bins$peak2bin[row_map], j = seq_along(row_map),
+    x = rep(1, length(row_map)),
+    dims = c(length(bins$bin_density), length(row_map))
+  )
+  motif_bins <- Matrix::t(bin_membership %*% matches_aligned)
+
+  observed  <- as.matrix(BPCells::t(matches_aligned) %*% peak_mat)
+  bg_exp    <- as.matrix(motif_bins %*% moments$e)
+  bg_sd     <- sqrt(pmax(0, as.matrix(motif_bins %*% moments$v)))
+  residual  <- observed - bg_exp
+
+  global_frac <- as.numeric(BPCells::t(matches_aligned) %*% expectation)
+  dev <- residual / outer(global_frac, cell_depth)
+  z   <- residual / bg_sd
+
+  dimnames(dev) <- dimnames(z) <- list(colnames(matches_aligned), colnames(peak_mat))
+  list(deviations = dev, z = z)
+}
+
 #' Compute per-cell ChromVAR-style motif deviations
 #'
 #' Builds two motif x cell BPCells matrices per dataset: raw deviations
@@ -44,16 +90,34 @@
 #'
 #' @return Modified MarchRProject.
 #'
-#' @details Equivalent to ArchR's `addDeviationsMatrix()`
-#'   (MatrixDeviations.R:44). Uses BPCells streaming `%*%` for the
-#'   `t(matches) %*% PeakMatrix` multiplication and Welford online mean/sd
-#'   for the background iteration loop, bounding RAM to two motif x cell
-#'   dense accumulators.
-#'   All output datasets use the pooled peak-accessibility expectation from
-#'   the stored background reference, with each cell's own total counts.
-#'   Backgrounds must have current reference provenance and at least two
-#'   iterations. Regenerate legacy or stale backgrounds with
-#'   `add_background_peaks(overwrite = TRUE)`.
+#' @details All output datasets use the pooled peak-accessibility expectation
+#'   from the stored background reference, with each cell's own total counts.
+#'   Backgrounds must have current reference provenance, and sampled
+#'   backgrounds at least two iterations. Regenerate legacy or stale
+#'   backgrounds with `add_background_peaks(overwrite = TRUE)`. A row-major
+#'   PeakMatrix, as written by `add_peak_matrix()`, is transposed to a
+#'   temporary column-major copy under `proj$dir` for the computation; the
+#'   stored assay is unchanged.
+#'
+#'   **ArchR correspondence**: with a `"chromVAR"` or `"bpcells"` background,
+#'   this corresponds to ArchR's `addDeviationsMatrix()`.
+#'
+#'   **betterChromVAR correspondence**: with a `"betterChromVAR"` background,
+#'   background moments are computed in closed form as in the betterChromVAR
+#'   package (Wang et al., bioRxiv 2026), so results are deterministic; see the
+#'   preprint for the method. Unlike `betterChromVAR::computeBackgrounds()`, the
+#'   variance includes the between-bin term. z-scores run slightly narrower than
+#'   sampled ones, whose spread includes Monte Carlo noise. Memory grows with
+#'   `bin_size^2` times the cells in a dataset, about 1.2 GB per 10,000 cells.
+#'
+#' @references
+#' Schep AN, Wu B, Buenrostro JD, Greenleaf WJ (2017). chromVAR: inferring
+#' transcription-factor-associated accessibility from single-cell epigenomic
+#' data. *Nature Methods* 14(10), 975-978. \doi{10.1038/nmeth.4401}
+#'
+#' Wang J, Sonder E, Domcke S, Robinson MD, Germain P-L (2026). Addressing
+#' technical variations in ATAC-seq data and improving motif accessibility
+#' analyses. *bioRxiv*. \doi{10.64898/2026.08.21.746151}
 #'
 #' @name add_deviations_matrix
 NULL
@@ -88,7 +152,8 @@ add_deviations_matrix.MarchRProject <- function(
     ))
   }
   reference <- .validate_background_reference(proj, bgd)
-  if (ncol(bgd) < 2L) {
+  analytic <- inherits(bgd, "MarchRBinBackground")
+  if (!analytic && ncol(bgd) < 2L) {
     rlang::abort("Deviations require at least two background iterations to estimate variance.")
   }
   if (is.null(matrix_name)) matrix_name <- peak_annotation
@@ -105,6 +170,8 @@ add_deviations_matrix.MarchRProject <- function(
     rlang::abort("No dataset has a PeakMatrix. Run add_peak_matrix() first.")
   }
 
+  scratch <- NULL
+  on.exit(unlink(scratch, recursive = TRUE, expand = FALSE), add = TRUE)
   for (ds in dataset_names) {
     if (verbose) message(sprintf("Computing deviations for dataset '%s'...", ds))
     peak_mat <- proj$datasets[[ds]]$matrices[["PeakMatrix"]]
@@ -130,46 +197,83 @@ add_deviations_matrix.MarchRProject <- function(
                     nrow(peak_mat)
     expectation <- peak_sums / sum(peak_sums)
 
-    if (verbose) {
-      message(sprintf("  Streaming t(M) %%*%% PeakMatrix (%d motifs x %d cells)...",
-                       ncol(matches), ncol(peak_mat)))
+    n_zero <- sum(cell_depth <= 0)
+    if (n_zero > 0L) {
+      rlang::abort(c(
+        sprintf("Dataset '%s' has %d cell%s with zero peak counts.",
+                ds, n_zero, ifelse(n_zero == 1, "", "s")),
+        i = "Deviations are undefined for them. Remove them with subset_cells() first."
+      ))
     }
 
-    # Observed motif x cell counts. The motif x cell result is dense and at
-    # tutorial scale (~1k motifs x 100k cells x float64 ~ 800 MB) it fits in RAM.
-    matches_aligned    <- matches[row_map, , drop = FALSE]
-    observed           <- as.matrix(BPCells::t(matches_aligned) %*% peak_mat)
-    motif_exp_per_peak <- as.numeric(BPCells::t(matches_aligned) %*% expectation)
-    expected <- outer(motif_exp_per_peak, cell_depth)
-    obs_dev  <- (observed - expected) / expected
+    matches_aligned <- matches[row_map, , drop = FALSE]
 
-    if (verbose) {
-      message(sprintf("  Welford accumulation over %d background iterations...",
-                       ncol(bgd)))
+    # Column-major lets the multiplies stream cells instead of seeking each match.
+    if (BPCells::storage_order(peak_mat) == "row") {
+      if (verbose) message("  Transposing PeakMatrix to column-major...")
+      scratch <- tempfile("transpose_", tmpdir = proj$dir)
+      dir.create(scratch)
+      peak_mat <- BPCells::transpose_storage_order(
+        peak_mat, outdir = file.path(scratch, "PeakMatrix"), tmpdir = scratch
+      )
     }
-    # Welford online mean/variance over background iterations bounds RAM to
-    # two motif x cell accumulators instead of materializing the full 3D
-    # iteration array.
-    mean_acc <- matrix(0, nrow = ncol(matches), ncol = ncol(peak_mat))
-    m2_acc   <- matrix(0, nrow = ncol(matches), ncol = ncol(peak_mat))
 
-    for (k in seq_len(ncol(bgd))) {
-      # Permute in peak_set space, where bgd's indices live, then gather onto the
-      # matrix row order.
-      M_k <- .permute_matches(matches, bgd[, k])[row_map, , drop = FALSE]
-      obs_k <- as.matrix(BPCells::t(M_k) %*% peak_mat)
-      motif_exp_k <- as.numeric(BPCells::t(M_k) %*% expectation)
-      exp_k <- outer(motif_exp_k, cell_depth)
-      dev_k <- (obs_k - exp_k) / exp_k
+    if (analytic) {
+      if (verbose) {
+        message(sprintf("  Analytic background over %d bias bins (%d motifs x %d cells)...",
+                         length(bgd$bin_density), ncol(matches), ncol(peak_mat)))
+      }
+      analytic_out <- .deviations_analytic(
+        bins            = bgd,
+        matches_aligned = matches_aligned,
+        peak_mat        = peak_mat,
+        row_map         = row_map,
+        expectation     = expectation,
+        cell_depth      = cell_depth
+      )
+      deviations <- analytic_out$deviations
+      z          <- analytic_out$z
+    } else {
+      if (verbose) {
+        message(sprintf("  Streaming t(M) %%*%% PeakMatrix (%d motifs x %d cells)...",
+                         ncol(matches), ncol(peak_mat)))
+      }
 
-      delta    <- dev_k - mean_acc
-      mean_acc <- mean_acc + delta / k
-      m2_acc   <- m2_acc   + delta * (dev_k - mean_acc)
+      # Observed motif x cell counts. The motif x cell result is dense and at
+      # tutorial scale (~1k motifs x 100k cells x float64 ~ 800 MB) it fits in RAM.
+      observed           <- as.matrix(BPCells::t(matches_aligned) %*% peak_mat)
+      motif_exp_per_peak <- as.numeric(BPCells::t(matches_aligned) %*% expectation)
+      expected <- outer(motif_exp_per_peak, cell_depth)
+      obs_dev  <- (observed - expected) / expected
+
+      if (verbose) {
+        message(sprintf("  Welford accumulation over %d background iterations...",
+                         ncol(bgd)))
+      }
+      # Welford online mean/variance over background iterations bounds RAM to
+      # two motif x cell accumulators instead of materializing the full 3D
+      # iteration array.
+      mean_acc <- matrix(0, nrow = ncol(matches), ncol = ncol(peak_mat))
+      m2_acc   <- matrix(0, nrow = ncol(matches), ncol = ncol(peak_mat))
+
+      for (k in seq_len(ncol(bgd))) {
+        # Permute in peak_set space, where bgd's indices live, then gather onto the
+        # matrix row order.
+        M_k <- .permute_matches(matches, bgd[, k])[row_map, , drop = FALSE]
+        obs_k <- as.matrix(BPCells::t(M_k) %*% peak_mat)
+        motif_exp_k <- as.numeric(BPCells::t(M_k) %*% expectation)
+        exp_k <- outer(motif_exp_k, cell_depth)
+        dev_k <- (obs_k - exp_k) / exp_k
+
+        delta    <- dev_k - mean_acc
+        mean_acc <- mean_acc + delta / k
+        m2_acc   <- m2_acc   + delta * (dev_k - mean_acc)
+      }
+      sd_sampled <- sqrt(m2_acc / (ncol(bgd) - 1))
+
+      deviations <- obs_dev - mean_acc
+      z          <- deviations / sd_sampled
     }
-    sd_sampled <- sqrt(m2_acc / (ncol(bgd) - 1))
-
-    deviations <- obs_dev - mean_acc
-    z          <- deviations / sd_sampled
 
     dimnames(deviations) <- list(colnames(matches), colnames(peak_mat))
     dimnames(z)          <- dimnames(deviations)
@@ -195,6 +299,7 @@ add_deviations_matrix.MarchRProject <- function(
       message(sprintf("  Stored '%s' and '%s' on dataset '%s'",
                        dev_name, z_name, ds))
     }
+    unlink(scratch, recursive = TRUE, expand = FALSE)
   }
   proj
 }

@@ -232,3 +232,453 @@ test_that("plot_var_deviations returns a ggplot", {
   p <- plot_var_deviations(var_tbl, n = 10L)
   expect_s3_class(p, "ggplot")
 })
+
+test_that(".bin_background_moments matches brute-force sampling from the same bins", {
+  set.seed(1)
+  n_peaks <- 600L
+  counts  <- matrix(rpois(n_peaks * 2L, lambda = 6), nrow = n_peaks)
+  rownames(counts) <- paste0("p", seq_len(n_peaks))
+  colnames(counts) <- c("cellA", "cellB")
+
+  row_sums <- rowSums(counts)
+  gc       <- runif(n_peaks, 0.3, 0.7)
+  bins     <- MarchR:::.background_bins(row_sums, gc, bs = c(8L, 8L), w = 0.5)
+
+  peak_mat <- BPCells::write_matrix_memory(as(counts, "IterableMatrix"))
+  moments  <- MarchR:::.bin_background_moments(bins, peak_mat, seq_len(n_peaks))
+
+  expect_identical(dim(moments$e), c(64L, 2L))
+  expect_identical(dim(moments$v), c(64L, 2L))
+  expect_true(all(moments$v >= 0))
+
+  idx <- MarchR:::.sample_background_peaks(bins, n_iterations = 3000L, seed = 7L)
+  occupied <- which(bins$bin_density > 0)
+  probe <- occupied[which.max(bins$bin_density[occupied])]
+  rows  <- which(bins$peak2bin == probe)
+  drawn <- as.vector(idx[rows, ])
+  sampled <- counts[drawn, "cellA"]
+
+  expect_equal(unname(moments$e[probe, "cellA"]), mean(sampled), tolerance = 0.05)
+  expect_equal(unname(moments$v[probe, "cellA"]), stats::var(sampled), tolerance = 0.10)
+})
+
+test_that(".bin_background_moments reproduces the exact sampling-distribution moments", {
+  set.seed(2)
+  n_peaks <- 800L
+  counts  <- matrix(rpois(n_peaks * 2L, lambda = 5) + 1L, nrow = n_peaks)
+  rownames(counts) <- paste0("p", seq_len(n_peaks))
+  colnames(counts) <- c("cellA", "cellB")
+
+  gc   <- runif(n_peaks, 0.3, 0.7)
+  bins <- MarchR:::.background_bins(rowSums(counts), gc, bs = c(6L, 6L), w = 0.75)
+
+  peak_mat <- BPCells::write_matrix_memory(as(counts, "IterableMatrix"))
+  moments  <- MarchR:::.bin_background_moments(bins, peak_mat, seq_len(n_peaks))
+
+  # Exact enumeration over Pr(peak p | bin b) = bin_probs[b, bin(p)]; must match to 1e-8.
+  occ <- which(bins$bin_density > 0)
+  ref <- vapply(occ, function(b) {
+    p  <- as.numeric(bins$bin_probs[b, bins$peak2bin])
+    p  <- p / sum(p)
+    mu <- sum(p * counts[, "cellA"])
+    c(mu = mu, vr = sum(p * (counts[, "cellA"] - mu)^2))
+  }, numeric(2))
+
+  expect_equal(unname(moments$e[occ, "cellA"]), ref["mu", ], tolerance = 1e-8)
+  expect_equal(unname(moments$v[occ, "cellA"]), ref["vr", ], tolerance = 1e-8)
+})
+
+test_that(".bin_background_moments gathers bins through row_map, not by position", {
+  set.seed(3)
+  n_peaks <- 400L
+  counts  <- matrix(rpois(n_peaks * 2L, lambda = 6), nrow = n_peaks)
+  rownames(counts) <- paste0("p", seq_len(n_peaks))
+  colnames(counts) <- c("cellA", "cellB")
+
+  gc   <- runif(n_peaks, 0.3, 0.7)
+  bins <- MarchR:::.background_bins(rowSums(counts), gc, bs = c(8L, 8L), w = 0.5)
+
+  ident <- MarchR:::.bin_background_moments(
+    bins,
+    BPCells::write_matrix_memory(as(counts, "IterableMatrix")),
+    seq_len(n_peaks)
+  )
+
+  # row_map = perm must recover the same bins, so the moments are unchanged.
+  perm <- sample(n_peaks)
+  permuted <- MarchR:::.bin_background_moments(
+    bins,
+    BPCells::write_matrix_memory(as(counts[perm, ], "IterableMatrix")),
+    perm
+  )
+
+  expect_equal(unname(permuted$e), unname(ident$e))
+  expect_equal(unname(permuted$v), unname(ident$v))
+})
+
+test_that(".deviations_analytic returns finite motif x cell deviations and z", {
+  set.seed(3)
+  n_peaks <- 400L
+  n_cells <- 5L
+  counts  <- matrix(rpois(n_peaks * n_cells, lambda = 6), nrow = n_peaks)
+  rownames(counts) <- paste0("p", seq_len(n_peaks))
+  colnames(counts) <- paste0("cell", seq_len(n_cells))
+
+  row_sums <- rowSums(counts)
+  gc       <- runif(n_peaks, 0.3, 0.7)
+  bins     <- MarchR:::.background_bins(row_sums, gc, bs = c(8L, 8L), w = 0.5)
+  peak_mat <- BPCells::write_matrix_memory(as(counts, "IterableMatrix"))
+
+  matches <- Matrix::sparseMatrix(
+    i = c(1:80, 150:200), j = c(rep(1L, 80), rep(2L, 51)), x = 1,
+    dims = c(n_peaks, 2L),
+    dimnames = list(rownames(counts), c("M1", "M2"))
+  )
+
+  expectation <- row_sums / sum(row_sums)
+  cell_depth  <- colSums(counts)
+  out <- MarchR:::.deviations_analytic(
+    bins, matches, peak_mat, seq_len(n_peaks), expectation, cell_depth
+  )
+
+  expect_identical(dim(out$deviations), c(2L, n_cells))
+  expect_identical(dim(out$z), c(2L, n_cells))
+  expect_true(all(is.finite(out$deviations)))
+  expect_true(all(is.finite(out$z)))
+  expect_identical(rownames(out$z), c("M1", "M2"))
+  expect_identical(colnames(out$z), colnames(counts))
+
+  moments    <- MarchR:::.bin_background_moments(bins, peak_mat, seq_len(n_peaks))
+  bm         <- Matrix::sparseMatrix(
+    i = bins$peak2bin, j = seq_len(n_peaks), x = rep(1, n_peaks),
+    dims = c(length(bins$bin_density), n_peaks)
+  )
+  motif_bins <- Matrix::t(bm %*% methods::as(matches, "dgCMatrix"))
+  observed   <- as.matrix(Matrix::t(matches) %*% counts)
+  bg_exp     <- as.matrix(motif_bins %*% moments$e)
+  global_exp <- as.numeric(Matrix::t(matches) %*% expectation)
+
+  expect_equal(
+    unname(out$deviations),
+    unname((observed - bg_exp) / outer(global_exp, cell_depth))
+  )
+
+  perm <- sample(n_peaks)
+  permuted <- MarchR:::.deviations_analytic(
+    bins,
+    matches[perm, , drop = FALSE],
+    BPCells::write_matrix_memory(as(counts[perm, ], "IterableMatrix")),
+    perm,
+    expectation[perm],
+    cell_depth
+  )
+  expect_equal(unname(permuted$z), unname(out$z))
+  expect_equal(unname(permuted$deviations), unname(out$deviations))
+})
+
+test_that("analytic z tracks the sampled z on the same bins", {
+  set.seed(4)
+  n_peaks <- 500L
+  n_cells <- 12L
+  counts  <- matrix(rpois(n_peaks * n_cells, lambda = 8), nrow = n_peaks)
+  rownames(counts) <- paste0("p", seq_len(n_peaks))
+  colnames(counts) <- paste0("cell", seq_len(n_cells))
+
+  row_sums <- rowSums(counts)
+  gc       <- runif(n_peaks, 0.3, 0.7)
+  bins     <- MarchR:::.background_bins(row_sums, gc, bs = c(8L, 8L), w = 0.5)
+  peak_mat <- BPCells::write_matrix_memory(as(counts, "IterableMatrix"))
+
+  motif_peaks <- lapply(1:4, function(k) sample(n_peaks, 60))
+  matches <- Matrix::sparseMatrix(
+    i = unlist(motif_peaks),
+    j = rep(1:4, each = 60), x = 1,
+    dims = c(n_peaks, 4L),
+    dimnames = list(rownames(counts), paste0("M", 1:4))
+  )
+
+  expectation <- row_sums / sum(row_sums)
+  cell_depth  <- colSums(counts)
+  analytic <- MarchR:::.deviations_analytic(
+    bins, matches, peak_mat, seq_len(n_peaks), expectation, cell_depth
+  )
+
+  # Monte Carlo estimate of the same count-residual z.
+  idx <- MarchR:::.sample_background_peaks(bins, n_iterations = 400L, seed = 11L)
+  observed <- as.matrix(Matrix::t(matches) %*% counts)
+  sampled_z <- matrix(0, nrow = 4L, ncol = n_cells)
+  for (m in 1:4) {
+    rows <- motif_peaks[[m]]
+    sums <- vapply(seq_len(ncol(idx)), function(k) {
+      colSums(counts[idx[rows, k], , drop = FALSE])
+    }, numeric(n_cells))
+    sampled_z[m, ] <- (observed[m, ] - rowMeans(sums)) /
+                        apply(sums, 1, stats::sd)
+  }
+
+  # Signal-free motifs attenuate the OLS slope, hence the wide band.
+  expect_gt(stats::cor(as.vector(analytic$z), as.vector(sampled_z)), 0.9)
+  slope <- stats::coef(
+    stats::lm(as.vector(sampled_z) ~ 0 + as.vector(analytic$z))
+  )[[1]]
+  expect_gt(slope, 0.8)
+  expect_lt(slope, 1.25)
+})
+
+test_that("analytic z preserves the get_var_deviations motif ranking", {
+  # A per-motif scale offset would reorder the variance ranking despite high correlation.
+  set.seed(5)
+  n_peaks <- 1200L
+  n_cells <- 24L
+  n_motif <- 12L
+  lambda  <- rlnorm(n_peaks, 0.3, 1.0)
+  depth   <- runif(n_cells, 0.6, 1.8)
+
+  sizes       <- rep(c(40L, 120L, 300L), length.out = n_motif)
+  motif_peaks <- lapply(sizes, function(s) sample(n_peaks, s))
+  matches <- Matrix::sparseMatrix(
+    i = unlist(motif_peaks), j = rep(seq_len(n_motif), sizes), x = 1,
+    dims = c(n_peaks, n_motif),
+    dimnames = list(paste0("p", seq_len(n_peaks)), paste0("M", seq_len(n_motif)))
+  )
+
+  # Motifs 1-4 carry real group-specific signal; the rest are null.
+  grp  <- rep(1:2, each = n_cells / 2)
+  mult <- matrix(1, n_peaks, n_cells)
+  for (m in 1:2) mult[motif_peaks[[m]], grp == 1] <- 2.0
+  for (m in 3:4) mult[motif_peaks[[m]], grp == 2] <- 2.0
+  counts <- matrix(
+    rpois(n_peaks * n_cells, outer(lambda, depth) * mult),
+    nrow = n_peaks, ncol = n_cells,
+    dimnames = list(rownames(matches), paste0("c", seq_len(n_cells)))
+  )
+
+  row_sums    <- rowSums(counts) + 1
+  gc          <- pmin(pmax(rnorm(n_peaks, 0.5, 0.08), 0.05), 0.95)
+  bins        <- MarchR:::.background_bins(row_sums, gc, bs = c(12L, 12L), w = 0.4)
+  peak_mat    <- BPCells::write_matrix_memory(as(counts, "IterableMatrix"))
+  expectation <- row_sums / sum(row_sums)
+  cell_depth  <- colSums(counts)
+
+  analytic <- MarchR:::.deviations_analytic(
+    bins, matches, peak_mat, seq_len(n_peaks), expectation, cell_depth
+  )
+
+  # Sampled ratio z.
+  idx <- MarchR:::.sample_background_peaks(bins, n_iterations = 200L, seed = 9L)
+  obs_0    <- as.matrix(Matrix::t(matches) %*% counts)
+  exp_0    <- outer(as.numeric(Matrix::t(matches) %*% expectation), cell_depth)
+  dev_0    <- (obs_0 - exp_0) / exp_0
+  mean_acc <- matrix(0, n_motif, n_cells)
+  m2_acc   <- mean_acc
+  for (k in seq_len(ncol(idx))) {
+    M_k <- Matrix::sparseMatrix(
+      i = idx[unlist(motif_peaks), k], j = rep(seq_len(n_motif), sizes), x = 1,
+      dims = c(n_peaks, n_motif)
+    )
+    exp_k   <- outer(as.numeric(Matrix::t(M_k) %*% expectation), cell_depth)
+    dev_k   <- (as.matrix(Matrix::t(M_k) %*% counts) - exp_k) / exp_k
+    delta    <- dev_k - mean_acc
+    mean_acc <- mean_acc + delta / k
+    m2_acc   <- m2_acc + delta * (dev_k - mean_acc)
+  }
+  sampled_z <- (dev_0 - mean_acc) / sqrt(m2_acc / (ncol(idx) - 1))
+
+  v_anal <- apply(analytic$z, 1, stats::var)
+  v_samp <- apply(sampled_z,  1, stats::var)
+
+  expect_gt(stats::cor(rank(-v_anal), rank(-v_samp), method = "spearman"), 0.9)
+  expect_setequal(head(order(-v_anal), 4L), 1:4)
+  expect_setequal(head(order(-v_samp), 4L), 1:4)
+})
+
+test_that("analytic z uses the background variance, not its mean", {
+  set.seed(6)
+  n_peaks <- 500L
+  n_cells <- 12L
+  # Overdispersed (var 72, mean 8): a z built from the mean would be about 3x off.
+  counts <- matrix(rnbinom(n_peaks * n_cells, mu = 8, size = 1), nrow = n_peaks)
+  rownames(counts) <- paste0("p", seq_len(n_peaks))
+  colnames(counts) <- paste0("cell", seq_len(n_cells))
+
+  row_sums <- rowSums(counts) + 1
+  gc       <- runif(n_peaks, 0.3, 0.7)
+  bins     <- MarchR:::.background_bins(row_sums, gc, bs = c(8L, 8L), w = 0.5)
+  peak_mat <- BPCells::write_matrix_memory(as(counts, "IterableMatrix"))
+
+  motif_peaks <- lapply(1:4, function(k) sample(n_peaks, 60))
+  matches <- Matrix::sparseMatrix(
+    i = unlist(motif_peaks), j = rep(1:4, each = 60), x = 1,
+    dims = c(n_peaks, 4L),
+    dimnames = list(rownames(counts), paste0("M", 1:4))
+  )
+
+  expectation <- row_sums / sum(row_sums)
+  cell_depth  <- colSums(counts)
+  analytic <- MarchR:::.deviations_analytic(
+    bins, matches, peak_mat, seq_len(n_peaks), expectation, cell_depth
+  )
+
+  idx <- MarchR:::.sample_background_peaks(bins, n_iterations = 400L, seed = 13L)
+  observed <- as.matrix(Matrix::t(matches) %*% counts)
+  sampled_z <- matrix(0, nrow = 4L, ncol = n_cells)
+  for (m in 1:4) {
+    rows <- motif_peaks[[m]]
+    sums <- vapply(seq_len(ncol(idx)), function(k) {
+      colSums(counts[idx[rows, k], , drop = FALSE])
+    }, numeric(n_cells))
+    sampled_z[m, ] <- (observed[m, ] - rowMeans(sums)) / apply(sums, 1, stats::sd)
+  }
+
+  slope <- stats::coef(
+    stats::lm(as.vector(sampled_z) ~ 0 + as.vector(analytic$z))
+  )[[1]]
+  expect_gt(slope, 0.8)
+  expect_lt(slope, 1.25)
+})
+
+test_that("add_deviations_matrix runs end to end on an analytic background", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- create_test_project_with_peaks()
+  proj$dir <- withr::local_tempdir()
+  set.seed(1)
+  n_peaks <- nrow(proj$peak_set)
+  proj$peak_set$gc  <- runif(n_peaks, 0.3, 0.7)
+  proj$peak_set$idx <- seq_len(n_peaks)
+
+  n_cells <- 8L
+  fake_counts <- matrix(rpois(n_peaks * n_cells, lambda = 5),
+                        nrow = n_peaks, ncol = n_cells)
+  rownames(fake_counts) <- MarchR:::.peak_set_keys(proj$peak_set)
+  colnames(fake_counts) <- paste0("cell", seq_len(n_cells))
+  proj$datasets[[1]]$matrices[["PeakMatrix"]] <-
+    BPCells::write_matrix_memory(as(fake_counts, "IterableMatrix"))
+
+  gr <- GenomicRanges::GRangesList(
+    M1 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    M2 = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000)),
+    M3 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1001000, 1004000))
+  )
+  proj <- add_peak_annotations(proj, gr, name = "TestMotif", verbose = FALSE)
+  proj <- add_background_peaks(proj, method = "betterChromVAR", bin_size = 6L,
+                                w = 0.75, verbose = FALSE)
+  proj <- add_deviations_matrix(proj, peak_annotation = "TestMotif",
+                                 matrix_name = "AnalyticMotif", verbose = FALSE)
+
+  ds <- proj$datasets[[1]]
+  expect_true("AnalyticMotifDeviations" %in% names(ds$matrices))
+  expect_true("AnalyticMotifZScore" %in% names(ds$matrices))
+  expect_equal(dim(ds$matrices[["AnalyticMotifZScore"]]), c(3L, n_cells))
+  expect_true(all(is.finite(as.matrix(ds$matrices[["AnalyticMotifZScore"]]))))
+})
+
+test_that("analytic backgrounds bypass the two-iteration requirement", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- background_reference_fixture()
+  proj$dir <- withr::local_tempdir()
+  proj$peak_set$idx <- seq_len(nrow(proj$peak_set))
+
+  gr <- GenomicRanges::GRangesList(
+    M1 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    M2 = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
+  )
+  proj <- add_peak_annotations(proj, gr, name = "BypassMotif", verbose = FALSE)
+  proj <- add_background_peaks(proj, method = "betterChromVAR", bin_size = 6L,
+                                w = 0.75, verbose = FALSE)
+
+  # Bin backgrounds have no iteration axis, so the two-iteration check must not apply.
+  expect_no_error(
+    proj <- add_deviations_matrix(proj, peak_annotation = "BypassMotif",
+                                   matrix_name = "BypassMotif", verbose = FALSE)
+  )
+  expect_true("BypassMotifZScore" %in% names(proj$datasets[[1]]$matrices))
+})
+
+test_that("add_deviations_matrix rejects cells with zero peak counts", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- create_test_project_with_peaks()
+  proj$dir <- withr::local_tempdir()
+  set.seed(1)
+  n_peaks <- nrow(proj$peak_set)
+  proj$peak_set$gc  <- runif(n_peaks, 0.3, 0.7)
+  proj$peak_set$idx <- seq_len(n_peaks)
+
+  fake_counts <- matrix(rpois(n_peaks * 8L, lambda = 5), nrow = n_peaks, ncol = 8L)
+  fake_counts[, 3] <- 0
+  rownames(fake_counts) <- MarchR:::.peak_set_keys(proj$peak_set)
+  colnames(fake_counts) <- paste0("cell", seq_len(8L))
+  proj$datasets[[1]]$matrices[["PeakMatrix"]] <-
+    BPCells::write_matrix_memory(as(fake_counts, "IterableMatrix"))
+
+  gr <- GenomicRanges::GRangesList(
+    M1 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    M2 = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
+  )
+  proj <- add_peak_annotations(proj, gr, name = "TestMotif", verbose = FALSE)
+  proj <- add_background_peaks(proj, method = "bpcells", n_iterations = 3L,
+                                seed = 1L, verbose = FALSE)
+  expect_error(
+    add_deviations_matrix(proj, peak_annotation = "TestMotif", verbose = FALSE),
+    "has 1 cell with zero peak counts"
+  )
+
+  # Both paths divide by cell depth, so the guard must sit before the branch.
+  pa <- add_background_peaks(proj, method = "betterChromVAR", bin_size = 6L,
+                              w = 0.75, overwrite = TRUE, verbose = FALSE)
+  expect_s3_class(get_background_peaks(pa), "MarchRBinBackground")
+  expect_error(
+    add_deviations_matrix(pa, peak_annotation = "TestMotif", matrix_name = "ZdAn",
+                          verbose = FALSE),
+    "has 1 cell with zero peak counts"
+  )
+})
+
+test_that("add_deviations_matrix gives the same result from a row-major PeakMatrix", {
+  skip_if_not_installed("GenomicRanges")
+  make_proj <- function(row_major) {
+    proj <- create_test_project_with_peaks()
+    proj$dir <- withr::local_tempdir(.local_envir = parent.frame())
+    set.seed(1)
+    n_peaks <- nrow(proj$peak_set)
+    proj$peak_set$gc  <- runif(n_peaks, 0.3, 0.7)
+    proj$peak_set$idx <- seq_len(n_peaks)
+    fake_counts <- matrix(rpois(n_peaks * 8L, lambda = 5) + 1L, nrow = n_peaks, ncol = 8L)
+    rownames(fake_counts) <- MarchR:::.peak_set_keys(proj$peak_set)
+    colnames(fake_counts) <- paste0("cell", seq_len(8L))
+    mat <- if (row_major) {
+      t(BPCells::write_matrix_memory(as(t(fake_counts), "IterableMatrix")))
+    } else {
+      BPCells::write_matrix_memory(as(fake_counts, "IterableMatrix"))
+    }
+    expect_identical(BPCells::storage_order(mat), if (row_major) "row" else "col")
+    proj$datasets[[1]]$matrices[["PeakMatrix"]] <- mat
+    gr <- GenomicRanges::GRangesList(
+      M1 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+      M2 = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
+    )
+    add_peak_annotations(proj, gr, name = "TestMotif", verbose = FALSE)
+  }
+  run <- function(proj, ...) {
+    proj <- add_background_peaks(proj, ..., verbose = FALSE)
+    add_deviations_matrix(proj, peak_annotation = "TestMotif", verbose = FALSE)
+  }
+  settings <- list(
+    list(method = "betterChromVAR", bin_size = 6L, w = 0.75),
+    list(method = "bpcells", n_iterations = 3L, seed = 1L)
+  )
+  for (args in settings) {
+    col <- do.call(run, c(list(make_proj(FALSE)), args))
+    row_proj <- make_proj(TRUE)
+    row <- do.call(run, c(list(row_proj), args))
+    for (nm in c("TestMotifDeviations", "TestMotifZScore")) {
+      expect_identical(
+        as.matrix(row$datasets[[1]]$matrices[[nm]]),
+        as.matrix(col$datasets[[1]]$matrices[[nm]])
+      )
+    }
+    expect_identical(
+      BPCells::storage_order(row$datasets[[1]]$matrices[["PeakMatrix"]]), "row"
+    )
+    expect_length(list.files(row$dir, pattern = "^transpose_"), 0L)
+  }
+})
