@@ -212,7 +212,7 @@ pseudobulk_fragments.MarchRProject <- function(
         group_by = if (is.null(names(group_by))) group_by else "custom_groups",
         dataset_names = dataset_names,
         frags_name = frags_name,
-        blacklist = isTRUE(blacklist),
+        blacklist = !isFALSE(blacklist) && !is.null(blacklist),
         exclude_chr = exclude_chr,
         min_fragments = min_fragments,
         on_low_depth = on_low_depth,
@@ -705,6 +705,153 @@ write_pseudobulk_manifest <- function(pb, dir) {
   }
 
   invisible(pb)
+}
+
+
+########################################################################
+# write_sce2g_inputs()
+########################################################################
+
+#' Write pseudobulk inputs for the scE2G enhancer-gene pipeline
+#'
+#' Writes the per-cluster fragment files, optional RNA matrices, and cluster table that
+#' the scE2G Snakemake pipeline (\url{https://github.com/EngreitzLab/scE2G}) takes as
+#' input. Each group in `pb` becomes one scE2G cell cluster.
+#'
+#' @param pb (MarchRPseudobulk) Output of \code{pseudobulk_fragments()}, built with
+#'   `blacklist = FALSE` (see Details).
+#' @param dir (character) Output directory. Files land in `<dir>/fragments/`, `<dir>/rna/`,
+#'   and `<dir>/config_cell_clusters.tsv`.
+#' @param rna (IterableMatrix or NULL) Raw-count gene x cell matrix for multiome data, e.g.
+#'   \code{proj[["RNA", by_dataset = FALSE]]}. `NULL` for ATAC-only. Default `NULL`.
+#' @param model (character) scE2G model folder names under its `models/` directory. Default
+#'   `"multiome_powerlaw_v3"` when `rna` is given, else `"scATAC_powerlaw_v3"`.
+#' @param verbose (logical) Print progress. Default `TRUE`.
+#'
+#' @return `pb` with `fragments_path` (and `rna_path` when `rna` is given) added to its
+#'   manifest, and `params$sce2g_config_path` set to the cluster table.
+#'
+#' @details Requires the optional `Rsamtools` package.
+#'
+#'   Build `pb` with `blacklist = FALSE`; this warns otherwise. scE2G removes blocklisted
+#'   candidate regions itself and then adds gene promoters back, so fragments already
+#'   filtered by MarchR leave any promoter inside a blocklisted region with no signal.
+#'
+#'   scE2G's models are trained on human data. Its default references are hg38; hg19 data
+#'   runs by pointing its config at the hg19 reference files in its ABC submodule.
+#'
+#' @references Sheth MU, Qiu W-L, Ma XR, et al. (2026). Mapping enhancer-gene regulatory
+#'   interactions from single-cell data. \emph{Nature Genetics} 58(8), 1941-1952.
+#'   \doi{10.1038/s41588-026-02695-8}
+#'
+#' @family pseudobulk
+#' @seealso \code{\link{pseudobulk_fragments}}
+#'
+#' @examples
+#' \dontrun{
+#' pb <- pseudobulk_fragments(proj, group_by = "clusters", blacklist = FALSE)
+#' pb <- write_sce2g_inputs(pb, "sce2g_inputs")
+#'
+#' # Multiome
+#' pb <- write_sce2g_inputs(pb, "sce2g_inputs", rna = proj[["RNA", by_dataset = FALSE]])
+#' }
+#'
+#' @export
+write_sce2g_inputs <- function(pb, dir, rna = NULL, model = NULL, verbose = TRUE) {
+  assert_for(pb, "MarchRPseudobulk")
+  if (!requireNamespace("Rsamtools", quietly = TRUE)) {
+    rlang::abort(
+      "Rsamtools is required to index fragments for scE2G. Install: BiocManager::install('Rsamtools')"
+    )
+  }
+  model <- model %||% if (is.null(rna)) "scATAC_powerlaw_v3" else "multiome_powerlaw_v3"
+  assert_is_character(model)
+  if (is.null(rna) && any(startsWith(model, "multiome"))) {
+    rlang::abort(
+      "Multiome scE2G models need an RNA matrix. Pass `rna`, or use model = \"scATAC_powerlaw_v3\"."
+    )
+  }
+
+  if (pb$params$blacklist) {
+    rlang::warn(paste0(
+      "Fragments were blacklist-filtered. scE2G applies its own blocklist and then restores ",
+      "promoters, so rebuild with pseudobulk_fragments(..., blacklist = FALSE)."
+    ))
+  }
+
+  groups <- names(pb$fragments)
+  chrs <- chrNames(pb$fragments_all)
+  if (!any(startsWith(chrs, "chr"))) {
+    rlang::abort(sprintf(
+      "scE2G references use UCSC chromosome names (chr1, chr2, ...), but these fragments use %s.",
+      pretty_print_vector(chrs)
+    ))
+  }
+
+  if (!is.null(rna)) {
+    assert_for(rna, "IterableMatrix")
+    if (anyDuplicated(rownames(rna)) > 0) {
+      rlang::abort("scE2G requires unique gene names, but `rna` has duplicated rownames.")
+    }
+    missing <- setdiff(names(pb$cell_groups)[pb$cell_groups %in% groups], colnames(rna))
+    if (length(missing) > 0) {
+      rlang::abort(sprintf(
+        "%d exported cell(s) are missing from the columns of `rna`, e.g. %s",
+        length(missing), pretty_print_vector(missing)
+      ))
+    }
+    large <- with(pb$manifest, group[group %in% groups & n_cells > 20000])
+    if (length(large) > 0) {
+      rlang::warn(sprintf(
+        "scE2G computes RNA-ATAC correlation on a random 20,000-cell subsample of: %s",
+        pretty_print_vector(large)
+      ))
+    }
+  }
+
+  pb <- write_pseudobulk_fragments(pb, dir, append_5th_column = TRUE, verbose = verbose)
+  frag_paths <- stats::setNames(pb$manifest$fragments_path, pb$manifest$group)[groups]
+
+  # BPCells writes plain gzip, and tabix can only index BGZF-compressed files.
+  purrr::walk(frag_paths, function(path) {
+    tmp <- paste0(path, ".bgz")
+    Rsamtools::bgzip(path, dest = tmp, overwrite = TRUE)
+    file.rename(tmp, path)
+    Rsamtools::indexTabix(path, format = "bed")
+  })
+
+  if (!is.null(rna)) {
+    rna_dir <- .pseudobulk_subdir(dir, "rna")
+    rna_paths <- stats::setNames(
+      file.path(rna_dir, paste0(.sanitize_group_name(groups), ".h5ad")), groups
+    )
+    purrr::iwalk(rna_paths, function(path, grp) {
+      if (verbose) message(sprintf("  Writing RNA counts for group '%s'", grp))
+      unlink(path)
+      write_matrix_anndata_hdf5(rna[, names(pb$cell_groups)[pb$cell_groups == grp]], path)
+    })
+    pb <- .pseudobulk_record(pb, "rna_path", rna_paths)
+  }
+
+  # scE2G resolves relative paths against its own repository, not this directory.
+  config <- data.frame(
+    cluster = .sanitize_group_name(groups),
+    rna_matrix_file = if (is.null(rna)) "" else normalizePath(rna_paths),
+    atac_frag_file = normalizePath(frag_paths),
+    HiC_file = "",
+    HiC_type = "",
+    HiC_resolution = "",
+    alt_TSS = "",
+    alt_genes = "",
+    model_dir = paste0("models/", model, collapse = ",")
+  )
+  config_path <- file.path(.pseudobulk_subdir(dir), "config_cell_clusters.tsv")
+  utils::write.table(config, config_path, sep = "\t", quote = FALSE, row.names = FALSE)
+  config_path <- normalizePath(config_path)
+
+  if (verbose) message("Run scE2G with --config cell_clusters=", config_path)
+  pb$params$sce2g_config_path <- config_path
+  pb
 }
 
 
