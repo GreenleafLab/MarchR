@@ -2,6 +2,7 @@
 .Rhistory
 .RData
 .Ruserdata
+.Rlib
 Rplots.pdf
 *.Rproj
 .vscode

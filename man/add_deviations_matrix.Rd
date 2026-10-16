@@ -10,6 +10,7 @@
   peak_annotation,
   matrix_name = NULL,
   dataset_names = character(0),
+  chunk_size = 20000L,
   overwrite = FALSE,
   verbose = TRUE,
   ...
@@ -28,6 +29,8 @@ NULL (default), uses \code{peak_annotation}.}
 datasets that have a PeakMatrix. This selects output datasets, not the
 reference population configured by \code{add_background_peaks()}.}
 
+\item{chunk_size}{(integer) Cells per chunk; bounds dense per-chunk memory. Default 20000.}
+
 \item{overwrite}{(logical) Replace existing matrices. Default FALSE.}
 
 \item{verbose}{(logical) Default TRUE.}
@@ -43,14 +46,35 @@ Builds two motif x cell BPCells matrices per dataset: raw deviations
 (\verb{<matrix_name>ZScore}).
 }
 \details{
-Equivalent to ArchR's \code{addDeviationsMatrix()}
-(MatrixDeviations.R:44). Uses BPCells streaming \code{\%*\%} for the
-\code{t(matches) \%*\% PeakMatrix} multiplication and Welford online mean/sd
-for the background iteration loop, bounding RAM to two motif x cell
-dense accumulators.
-All output datasets use the pooled peak-accessibility expectation from
-the stored background reference, with each cell's own total counts.
-Backgrounds must have current reference provenance and at least two
-iterations. Regenerate legacy or stale backgrounds with
-\code{add_background_peaks(overwrite = TRUE)}.
+All output datasets use the pooled peak-accessibility expectation
+from the stored background reference, with each cell's own total counts.
+Backgrounds must have current reference provenance, and sampled
+backgrounds at least two iterations. Regenerate legacy or stale
+backgrounds with \code{add_background_peaks(overwrite = TRUE)}. Cells are
+processed \code{chunk_size} at a time. Chunk results, and a column-major copy
+of the PeakMatrix when it is stored row-major, are written to a temporary
+directory under \code{proj$dir} and removed on exit, including on error. The
+stored PeakMatrix is unchanged.
+
+\strong{ArchR correspondence}: with a \code{"chromVAR"} or \code{"bpcells"} background,
+this corresponds to ArchR's \code{addDeviationsMatrix()}.
+
+\strong{betterChromVAR correspondence}: with a \code{"betterChromVAR"} background,
+background moments are computed in closed form as in the betterChromVAR
+package (Wang et al., bioRxiv 2026), so results are deterministic; see the
+preprint for the method. Unlike \code{betterChromVAR::computeBackgrounds()}, the
+variance includes the between-bin term. z-scores run slightly narrower than
+sampled ones, whose spread includes Monte Carlo noise. The bin moments are
+dense bins x chunk matrices (\code{bin_size^2} bins, set in
+\code{add_background_peaks()}), about 1.2 GB per 10,000 cells at
+\code{bin_size = 50}; lower \code{chunk_size} to reduce this.
+}
+\references{
+Schep AN, Wu B, Buenrostro JD, Greenleaf WJ (2017). chromVAR: inferring
+transcription-factor-associated accessibility from single-cell epigenomic
+data. \emph{Nature Methods} 14(10), 975-978. \doi{10.1038/nmeth.4401}
+
+Wang J, Sonder E, Domcke S, Robinson MD, Germain P-L (2026). Addressing
+technical variations in ATAC-seq data and improving motif accessibility
+analyses. \emph{bioRxiv}. \doi{10.64898/2026.08.21.746151}
 }

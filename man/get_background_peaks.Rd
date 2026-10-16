@@ -3,7 +3,7 @@
 \name{get_background_peaks}
 \alias{get_background_peaks}
 \alias{get_background_peaks.MarchRProject}
-\title{Retrieve the stored background peaks matrix}
+\title{Retrieve the stored background peaks}
 \usage{
 \method{get_background_peaks}{MarchRProject}(proj, ...)
 }
@@ -13,8 +13,9 @@
 \item{...}{Unused.}
 }
 \value{
-Peak x n_iterations integer matrix, or NULL if not computed.
+Peak x n_iterations integer matrix (\code{"chromVAR"}, \code{"bpcells"}), a
+\code{MarchRBinBackground} list (\code{"betterChromVAR"}), or NULL if not computed.
 }
 \description{
-Retrieve the stored background peaks matrix
+Retrieve the stored background peaks
 }

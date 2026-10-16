@@ -152,3 +152,88 @@ test_that("plot_enrichment_heatmap returns ComplexHeatmap when populated", {
   expect_true(inherits(hm, "Heatmap") || inherits(hm, "HeatmapList") ||
               inherits(hm, "ggplot"))
 })
+
+analytic_enrichment_fixture <- function(method = "betterChromVAR", ...) {
+  proj <- background_reference_fixture()
+  proj$peak_set$idx <- seq_len(nrow(proj$peak_set))
+  gr <- GenomicRanges::GRangesList(
+    M1 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    M2 = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
+  )
+  proj <- add_peak_annotations(proj, gr, name = "TestMotif", verbose = FALSE)
+  if (method == "betterChromVAR") {
+    add_background_peaks(proj, method = "betterChromVAR", bin_size = 6L, w = 0.75, verbose = FALSE, ...)
+  } else {
+    add_background_peaks(proj, method = method, verbose = FALSE, ...)
+  }
+}
+
+test_that("custom_enrichment accepts an analytic bin background", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- analytic_enrichment_fixture()
+
+  ranges <- GenomicRanges::GRanges(
+    proj$peak_set$chr[1:5],
+    IRanges::IRanges(proj$peak_set$start[1:5], proj$peak_set$end[1:5])
+  )
+  res <- custom_enrichment(
+    proj, ranges, peak_annotation = "TestMotif",
+    background = "background_peaks", verbose = FALSE
+  )
+  expect_gt(nrow(res), 0)
+  expect_true("mlog10_p" %in% colnames(res))
+  expect_gt(length(res$mlog10_p), 0)
+  expect_true(all(is.finite(res$mlog10_p)))
+})
+
+test_that("peak_annotation_enrichment accepts an analytic bin background", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- analytic_enrichment_fixture()
+
+  peak_keys <- MarchR:::.peak_set_keys(proj$peak_set)
+  marker_result <- structure(
+    list(results = tibble::tibble(
+      foreground = "C1",
+      feature    = peak_keys[c(2, 4)],
+      p_val_adj  = c(0.01, 0.02),
+      log2_fc    = c(1.5, 2.0)
+    )),
+    class = c("MarkerResult", "list")
+  )
+
+  res <- peak_annotation_enrichment(
+    proj, marker_result = marker_result, peak_annotation = "TestMotif",
+    cutoff = "p_val_adj <= 0.1 & log2_fc >= 0.5",
+    background = "background_peaks", verbose = FALSE
+  )
+  expect_gt(nrow(res), 0)
+  expect_true("mlog10_p" %in% colnames(res))
+  expect_gt(length(res$mlog10_p), 0)
+  expect_true(all(is.finite(res$mlog10_p)))
+})
+
+test_that("enrichment accepts a sampled matrix background unchanged", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- analytic_enrichment_fixture("bpcells", n_iterations = 5L)
+  expect_true(is.matrix(get_background_peaks(proj)))
+
+  ranges <- GenomicRanges::GRanges(
+    proj$peak_set$chr[1:5],
+    IRanges::IRanges(proj$peak_set$start[1:5], proj$peak_set$end[1:5])
+  )
+  res <- custom_enrichment(
+    proj, ranges, peak_annotation = "TestMotif",
+    background = "background_peaks"
+  )
+  expect_gt(nrow(res), 0)
+  expect_true("mlog10_p" %in% colnames(res))
+  expect_gt(length(res$mlog10_p), 0)
+  expect_true(all(is.finite(res$mlog10_p)))
+})
+
+test_that("analytic background expands to the requested n_iterations", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- analytic_enrichment_fixture(n_iterations = 11L)
+  expect_equal(ncol(MarchR:::.background_peak_indices(get_background_peaks(proj))), 11L)
+  expect_equal(ncol(MarchR:::.background_peak_indices(get_background_peaks(proj), 3L)), 3L)
+})
