@@ -23,10 +23,10 @@
 \item{proj}{(MarchRProject) Project with peak_set, peak_set$gc, and a
 PeakMatrix.}
 
-\item{method}{(character) \code{"chromVAR"} (default, via
-\code{chromVAR::getBackgroundPeaks()}), \code{"bpcells"} (dependency-free, via
-\code{BPCells::knn_hnsw()}), or \code{"betterChromVAR"} (dependency-free;
-deterministic bias bins with closed-form deviations, see Details).}
+\item{method}{(character)
+\code{"chromVAR"} (default, via \code{chromVAR::getBackgroundPeaks()}),
+\code{"bpcells"} (dependency-free, via \code{BPCells::knn_hnsw()}),
+\code{"betterChromVAR"} (dependency-free; deterministic bias bins with closed-form deviations).}
 
 \item{n_iterations}{(integer) Background peaks sampled per peak. Default 50.
 For \code{"betterChromVAR"}, used only when enrichment draws peaks from the bins.}
@@ -64,13 +64,11 @@ dimensions), \code{peak2bin} (bin of each peak), \code{bin_density} (peaks per b
 and \code{bin_probs} (sparse bin x bin per-peak selection probabilities).
 }
 \description{
-Matches each peak to background peaks with similar accessibility
-(log10(rowSums + 1)) and GC content; \code{"bpcells"} also matches peak length.
-\code{"chromVAR"} and \code{"bpcells"} store a peak x \code{n_iterations} integer matrix of
-sampled background peak indices. \code{"betterChromVAR"} stores the bias bins
-those samples are drawn from, so \code{add_deviations_matrix()} needs no sampling.
-Required upstream of \code{peak_annotation_enrichment(background = "background_peaks")}
-and \code{add_deviations_matrix()}.
+Matches each peak to background peaks with similar accessibility and GC content;
+\code{"bpcells"} also matches peak length.
+\code{"chromVAR"} and \code{"bpcells"} store a peak x \code{n_iterations} integer matrix of sampled background peak indices.
+\code{"betterChromVAR"} stores the bias bins those samples are drawn from, so \code{add_deviations_matrix()} needs no sampling.
+Required upstream of \code{peak_annotation_enrichment(background = "background_peaks")} and \code{add_deviations_matrix()}.
 }
 \details{
 \strong{ArchR correspondence}: \code{method = "chromVAR"} corresponds to ArchR's
@@ -78,7 +76,7 @@ and \code{add_deviations_matrix()}.
 \code{set.seed(1)}.
 
 \strong{betterChromVAR correspondence}: \code{method = "betterChromVAR"} stores the bias
-bins of the betterChromVAR package (Wang et al., bioRxiv 2026) instead of
+bins reintegrated from the betterChromVAR package (Wang et al., bioRxiv 2026) instead of
 sampled peaks; see the preprint for the method. Unlike
 \code{betterChromVAR::getBackgroundBins()}, bins are chosen by kernel weight alone,
 as in \code{chromVAR::getBackgroundPeaks()} (Schep et al., Nat Methods 2017).

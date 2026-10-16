@@ -5,20 +5,18 @@
 
 #' Compute bias-matched background peaks
 #'
-#' Matches each peak to background peaks with similar accessibility
-#' (log10(rowSums + 1)) and GC content; `"bpcells"` also matches peak length.
-#' `"chromVAR"` and `"bpcells"` store a peak x `n_iterations` integer matrix of
-#' sampled background peak indices. `"betterChromVAR"` stores the bias bins
-#' those samples are drawn from, so `add_deviations_matrix()` needs no sampling.
-#' Required upstream of `peak_annotation_enrichment(background = "background_peaks")`
-#' and `add_deviations_matrix()`.
+#' Matches each peak to background peaks with similar accessibility and GC content;
+#'   `"bpcells"` also matches peak length.
+#'   `"chromVAR"` and `"bpcells"` store a peak x `n_iterations` integer matrix of sampled background peak indices.
+#'   `"betterChromVAR"` stores the bias bins those samples are drawn from, so `add_deviations_matrix()` needs no sampling.
+#' Required upstream of `peak_annotation_enrichment(background = "background_peaks")` and `add_deviations_matrix()`.
 #'
 #' @param proj (MarchRProject) Project with peak_set, peak_set$gc, and a
 #'   PeakMatrix.
-#' @param method (character) `"chromVAR"` (default, via
-#'   `chromVAR::getBackgroundPeaks()`), `"bpcells"` (dependency-free, via
-#'   `BPCells::knn_hnsw()`), or `"betterChromVAR"` (dependency-free;
-#'   deterministic bias bins with closed-form deviations, see Details).
+#' @param method (character)
+#'   `"chromVAR"` (default, via `chromVAR::getBackgroundPeaks()`),
+#'   `"bpcells"` (dependency-free, via `BPCells::knn_hnsw()`),
+#'   `"betterChromVAR"` (dependency-free; deterministic bias bins with closed-form deviations).
 #' @param n_iterations (integer) Background peaks sampled per peak. Default 50.
 #'   For `"betterChromVAR"`, used only when enrichment draws peaks from the bins.
 #' @param w (numeric) Gaussian bias-kernel width in whitened bias units, for
@@ -51,7 +49,7 @@
 #' `set.seed(1)`.
 #'
 #' **betterChromVAR correspondence**: `method = "betterChromVAR"` stores the bias
-#' bins of the betterChromVAR package (Wang et al., bioRxiv 2026) instead of
+#' bins reintegrated from the betterChromVAR package (Wang et al., bioRxiv 2026) instead of
 #' sampled peaks; see the preprint for the method. Unlike
 #' `betterChromVAR::getBackgroundBins()`, bins are chosen by kernel weight alone,
 #' as in `chromVAR::getBackgroundPeaks()` (Schep et al., Nat Methods 2017).

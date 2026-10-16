@@ -679,6 +679,60 @@ test_that("add_deviations_matrix gives the same result from a row-major PeakMatr
     expect_identical(
       BPCells::storage_order(row$datasets[[1]]$matrices[["PeakMatrix"]]), "row"
     )
-    expect_length(list.files(row$dir, pattern = "^transpose_"), 0L)
+    expect_length(list.files(row$dir, pattern = "^deviations_"), 0L)
+  }
+})
+
+test_that("add_deviations_matrix gives the same result in chunks of cells", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- create_test_project_with_peaks()
+  proj$dir <- withr::local_tempdir()
+  set.seed(1)
+  n_peaks <- nrow(proj$peak_set)
+  proj$peak_set$gc  <- runif(n_peaks, 0.3, 0.7)
+  proj$peak_set$idx <- seq_len(n_peaks)
+  fake_counts <- matrix(rpois(n_peaks * 8L, lambda = 5) + 1L, nrow = n_peaks, ncol = 8L)
+  rownames(fake_counts) <- MarchR:::.peak_set_keys(proj$peak_set)
+  colnames(fake_counts) <- paste0("cell", seq_len(8L))
+  proj$datasets[[1]]$matrices[["PeakMatrix"]] <-
+    BPCells::write_matrix_memory(as(fake_counts, "IterableMatrix"))
+  gr <- GenomicRanges::GRangesList(
+    M1 = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    M2 = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000))
+  )
+  proj <- add_peak_annotations(proj, gr, name = "TestMotif", verbose = FALSE)
+
+  settings <- list(
+    list(method = "betterChromVAR", bin_size = 6L, w = 0.75),
+    list(method = "bpcells", n_iterations = 3L, seed = 1L)
+  )
+  for (args in settings) {
+    p <- do.call(add_background_peaks,
+                 c(list(proj), args, list(overwrite = TRUE, verbose = FALSE)))
+    whole <- add_deviations_matrix(p, "TestMotif", matrix_name = "Whole",
+                                   overwrite = TRUE, verbose = FALSE)
+    expect_message(
+      add_deviations_matrix(p, "TestMotif", matrix_name = "Progress", chunk_size = 3L,
+                            overwrite = TRUE),
+      "Cells 1-3 of 8"
+    )
+    for (size in c(3L, 7L)) {
+      chunked <- add_deviations_matrix(p, "TestMotif", matrix_name = "Chunked",
+                                       chunk_size = size, overwrite = TRUE, verbose = FALSE)
+      for (out in c("Deviations", "ZScore")) {
+        expect_identical(
+          as.matrix(chunked$datasets[[1]]$matrices[[paste0("Chunked", out)]]),
+          as.matrix(whole$datasets[[1]]$matrices[[paste0("Whole", out)]])
+        )
+      }
+    }
+    expect_length(list.files(p$dir, pattern = "^deviations_"), 0L)
+  }
+})
+
+test_that("add_deviations_matrix rejects an invalid chunk_size", {
+  proj <- create_test_project_with_peaks()
+  for (bad in list(0L, -5L, 2.5, "10", c(10L, 20L), NA_integer_, Inf, TRUE)) {
+    expect_error(add_deviations_matrix(proj, "TestMotif", chunk_size = bad), "chunk_size")
   }
 })
