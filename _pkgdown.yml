@@ -63,6 +63,8 @@ navbar:
       menu:
       - text: Hematopoiesis
         href: articles/marchr_hematopoiesis.html
+      - text: ChromBPNet Export
+        href: articles/marchr_chrombpnet.html
 repo:
   url:
     home: https://github.com/GreenleafLab/MarchR
@@ -72,6 +74,7 @@ articles:
 - title: Tutorials
   contents:
   - marchr_hematopoiesis
+  - marchr_chrombpnet
 reference:
 - title: All Functions
 - subtitle: Package Overview
