@@ -1078,3 +1078,13 @@ test_that("PCA removes its on-disk normalization cache", {
   expect_identical(after, before)
   expect_equal(ncol(pca_res$cell_embeddings), 5)
 })
+
+test_that("LSI logs elapsed time and leaves no run clock behind", {
+  set.seed(1)
+  counts <- matrix(rpois(100 * 200, lambda = 2), nrow = 100,
+                   dimnames = list(paste0("f", 1:100), paste0("c", 1:200)))
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+  msgs <- capture_messages(LSI(mat, n_dimensions = 5, verbose = TRUE))
+  expect_match(msgs, "Starting LSI, [0-9.]+ mins elapsed", all = FALSE)
+  expect_null(.log_clock$start)
+})

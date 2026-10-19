@@ -10,7 +10,7 @@ write_pseudobulk_bigwig(
   chrom_sizes,
   executable = "bedGraphToBigWig",
   keep_bedgraph = TRUE,
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", TRUE)
 )
 }
 \arguments{
@@ -25,7 +25,7 @@ write_pseudobulk_bigwig(
 
 \item{keep_bedgraph}{(logical) Retain the source bedGraphs. Default \code{TRUE}.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 }
 \value{
 \code{pb} with a \code{bigwig_path} column added to its manifest, \code{NA} for any group

@@ -220,3 +220,13 @@ test_that(".make_linkage_loops returns an empty GRanges for zero-row links", {
   expect_s4_class(gr, "GRanges")
   expect_equal(length(gr), 0L)
 })
+
+test_that("make_knn_pseudobulks reports overlap pruning through log_progress", {
+  set.seed(1)
+  emb <- matrix(rnorm(200 * 5), nrow = 200, ncol = 5)
+  rownames(emb) <- paste0("cell_", seq_len(200))
+  expect_message(
+    make_knn_pseudobulks(emb, knn_iteration = 50L, k = 20L, seed = 1L, verbose = TRUE),
+    "[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} Kept [0-9]+ of 50 KNN groups"
+  )
+})

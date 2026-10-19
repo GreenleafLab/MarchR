@@ -15,7 +15,7 @@ import_feature_matrix_10x(x, ...)
   feature_type = "Gene Expression",
   genes_to_exclude = NULL,
   overwrite = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 )
 }
@@ -36,7 +36,7 @@ import_feature_matrix_10x(x, ...)
 
 \item{overwrite}{(logical) Overwrite an existing assay named \code{matrix_name}. Default FALSE.}
 
-\item{verbose}{(logical) Print progress. Default TRUE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 }
 \value{
 The MarchRProject with the RNA assay added to \code{dataset_name}, both

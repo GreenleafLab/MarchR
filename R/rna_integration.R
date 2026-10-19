@@ -53,7 +53,7 @@
 #' @param threads (integer) Threads for the normalization and `matrix_stats()` passes. Default `1L`;
 #'   not read from `set_threads()`.
 #' @param seed (integer) Random seed. Default 1.
-#' @param verbose (logical) Print progress. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param overwrite (logical) Overwrite existing columns / assay. Default FALSE.
 #' @param ... Passed to methods.
 #'
@@ -115,10 +115,11 @@ add_gene_integration_matrix.MarchRProject <- function(
   genes_use             = NULL,
   threads               = 1L,
   seed                  = 1L,
-  verbose               = TRUE,
+  verbose               = getOption("MarchR.verbose", TRUE),
   overwrite             = FALSE,
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   assert_for(reference_dataset_name, "character")
   assert_for(group_rna, "character")
@@ -146,8 +147,8 @@ add_gene_integration_matrix.MarchRProject <- function(
   }
   if (identical(method, "marchr") && verbose &&
       (!is.null(embedding_atac) || !identical(as.integer(sample_cells_atac), 10000L))) {
-    message("method = 'marchr' integrates all cells at once; ",
-            "sample_cells_atac and embedding_atac are ignored.")
+    log_progress(paste0("method = 'marchr' integrates all cells at once; ",
+                        "sample_cells_atac and embedding_atac are ignored."))
   }
 
   if (length(atac_dataset_names) == 0L) {
@@ -173,8 +174,8 @@ add_gene_integration_matrix.MarchRProject <- function(
   feature_set <- if (is.null(genes_use)) shared_genes else genes_use
 
   if (verbose) {
-    message(sprintf("Integrating %d ATAC dataset(s) against '%s' (%d shared genes)...",
-                    length(atac_dataset_names), reference_dataset_name, length(shared_genes)))
+    log_progress(sprintf("Integrating %d ATAC dataset(s) against '%s' (%d shared genes)...",
+                         length(atac_dataset_names), reference_dataset_name, length(shared_genes)))
   }
 
   # A dense cast would allocate ~5 GB on a large reference; keep counts sparse.
@@ -270,7 +271,7 @@ add_gene_integration_matrix.MarchRProject <- function(
       spec        <- block_specs[[i]]
       block_cells <- spec$atac
       if (verbose) {
-        message(sprintf("  Block %d of %d (%d ATAC cells)", i, n_blocks, length(block_cells)))
+        log_progress(sprintf("  Block %d of %d (%d ATAC cells)", i, n_blocks, length(block_cells)))
       }
 
       ref <- Seurat::FindVariableFeatures(seurat_rna[, spec$rna], nfeatures = n_genes,
@@ -348,7 +349,7 @@ add_gene_integration_matrix.MarchRProject <- function(
                             overwrite = overwrite)
     }
   }
-  if (verbose) message("Done.")
+  if (verbose) log_progress("Done.")
   proj
 }
 
@@ -873,8 +874,8 @@ add_gene_integration_matrix.MarchRProject <- function(
     rna_cells  <- .sample_rna_cells(groups[[gname]]$RNA, sample_cells_rna,
                                     embedding_rna, seed)
     if (verbose) {
-      message(sprintf("  Group '%s': %d ATAC cells vs %d RNA cells",
-                      gname, length(atac_cells), length(rna_cells)))
+      log_progress(sprintf("  Group '%s': %d ATAC cells vs %d RNA cells",
+                           gname, length(atac_cells), length(rna_cells)))
     }
 
     ref_block <- rna_mat[feature_set, rna_cells]

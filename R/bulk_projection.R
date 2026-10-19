@@ -236,7 +236,7 @@
 #' @param seed (numeric) Random seed. Default: 1.
 #' @param threads (integer) Threads for the UMAP transform in the MarchRProject method. Default
 #'   `get_threads()`. The DimReduction method projects single-threaded (default NULL).
-#' @param verbose (logical) Print progress. Default: \code{TRUE}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Passed to methods.
 #'
 #' @return A list with \code{simulated_reduced_dims}, \code{overlap_ratio} and
@@ -278,9 +278,10 @@ project_bulk_atac.DimReduction <- function(
   force = FALSE,
   seed = 1L,
   threads = NULL,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_has_package(c("SummarizedExperiment", "GenomicRanges", "IRanges", "S4Vectors"))
   assert_is_wholenumber(n)
   assert_greater_than_zero(n)
@@ -393,9 +394,10 @@ project_bulk_atac.MarchRProject <- function(
   force = FALSE,
   seed = 1L,
   threads = get_threads(),
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(x, "MarchRProject")
   threads <- .resolve_threads(threads)
   dim_reduction_name <- select_embedding_name(x, dim_reduction_name)

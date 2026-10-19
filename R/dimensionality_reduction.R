@@ -709,6 +709,7 @@ extract_metadata_column <- function(x, column) {
 #'   before LSI; FALSE retains them with depth floored to 1. Default TRUE.
 #' @param threads (integer) Threads for the SVD in `LSI()`. Default is `get_threads()`.
 #' Other passes and `project()` run single-threaded by default (optimal)
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @returns
 #' A list with the following items:
 #' - `cell_embeddings`: The projected data as a matrix of shape `(cells, n_dimensions)`
@@ -758,7 +759,7 @@ LSI <- function(
   outlier_quantiles = c(0.02, 0.98),
   drop_zero_cells = TRUE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   if (rlang::is_missing(x)) {
@@ -780,8 +781,9 @@ LSI.default <- function(
   outlier_quantiles = c(0.02, 0.98),
   drop_zero_cells = TRUE,
   threads = get_threads(),
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_is_mat(x)
   assert_is_wholenumber(n_dimensions)
   assert_len(n_dimensions, 1)
@@ -863,7 +865,7 @@ LSI.default <- function(
     temp_mat_dir,
     compress = TRUE
   )
-  on.exit(unlink(temp_mat_dir, recursive = TRUE, expand = FALSE))
+  on.exit(unlink(temp_mat_dir, recursive = TRUE, expand = FALSE), add = TRUE)
   # Run pca
   if (verbose) {
     log_progress("Calculating SVD")
@@ -956,8 +958,9 @@ LSI.MarchRProject <- function(
   drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
@@ -1152,7 +1155,7 @@ project_test <- function(mat, ...) {
 #' @param threads (integer) Per-call override of `set_threads()`. Default NULL threads each SVD with
 #'   `get_threads()` and clusters single-threaded. Note that an explicit value also threads the clustering
 #'   KNN, which makes results non-deterministic.
-#' @param verbose (logical) Print progress messages.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param ... Additional arguments passed to methods.
 #' @return
 #' For a matrix input, `IterativeLSI()` returns a named list with two elements:
@@ -1291,7 +1294,7 @@ IterativeLSI <- function(
   seed = 1,
   drop_zero_cells = TRUE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   UseMethod("IterativeLSI")
@@ -1327,8 +1330,9 @@ IterativeLSI.default <- function(
   seed = 1,
   drop_zero_cells = TRUE,
   threads = NULL,
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_has_package("RcppHNSW")
   assert_is_mat(x)
   assert_greater_than_zero(n_iterations)
@@ -1521,6 +1525,7 @@ IterativeLSI.default <- function(
       partial_apply(
         cluster_method,
         threads = knn_threads,
+        verbose = verbose,
         .missing_args_error = FALSE
       )()
     clustering_res <- .merge_clusters(
@@ -1744,8 +1749,9 @@ IterativeLSI.MarchRProject <- function(
   drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = NULL,
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
@@ -1855,7 +1861,7 @@ IterativeLSI.MarchRProject <- function(
 #' @param overwrite (logical) Whether to overwrite existing results. Default is FALSE.
 #' @param threads (integer) Threads for normalization, feature selection, and the SVD. Default
 #'   `get_threads()`. `project()` runs single-threaded by default.
-#' @param verbose (logical) Whether to print progress messages. Default is FALSE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param mat (IterableMatrix) For \code{project.PCA}: New matrix to project into PCA space.
 #' @param ... Additional arguments passed to methods.
 #'
@@ -1912,7 +1918,7 @@ PCA <- function(
   n_features = 1000L,
   n_dimensions = 50L,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   if (rlang::is_missing(x)) {
@@ -1930,8 +1936,9 @@ PCA.default <- function(
   n_features = 1000L,
   n_dimensions = 50L,
   threads = get_threads(),
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_is_mat(x)
   assert_is_wholenumber(n_features)
   assert_is_wholenumber(n_dimensions)
@@ -1951,19 +1958,19 @@ PCA.default <- function(
   }
 
   if (verbose) {
-    cat("Starting PCA workflow...\n")
+    log_progress("Starting PCA workflow...")
   }
   if (verbose) {
-    cat(
+    log_progress(paste(
       "Using",
       n_features,
-      "variable features (limited by matrix dimensions)\n"
-    )
+      "variable features (limited by matrix dimensions)"
+    ))
   }
 
   # Log normalization
   if (verbose) {
-    cat("Performing log normalization...\n")
+    log_progress("Performing log normalization...")
   }
 
   # Use MarchR's normalize_log function which implements Seurat-style normalization
@@ -1972,7 +1979,7 @@ PCA.default <- function(
 
   # Variable gene selection
   if (verbose) {
-    cat("Selecting variable features...\n")
+    log_progress("Selecting variable features...")
   }
 
   # Calculate statistics for normalization
@@ -2005,7 +2012,7 @@ PCA.default <- function(
   feature_vars <- var_stats[variable_features]
 
   if (verbose) {
-    cat("Caching normalized matrix...\n")
+    log_progress("Caching normalized matrix...")
   }
   cache_dir <- tempfile("marchr_pca_")
   on.exit(unlink(cache_dir, recursive = TRUE), add = TRUE)
@@ -2015,7 +2022,7 @@ PCA.default <- function(
 
   # Z-score normalization
   if (verbose) {
-    cat("Applying z-score normalization...\n")
+    log_progress("Applying z-score normalization...")
   }
   feature_sds <- sqrt(feature_vars)
   feature_sds[feature_sds == 0] <- 1
@@ -2041,7 +2048,7 @@ PCA.default <- function(
   }
 
   if (verbose) {
-    cat("Computing SVD with", n_dimensions, "dimensions...\n")
+    log_progress(paste("Computing SVD with", n_dimensions, "dimensions..."))
   }
   svd_result <- BPCells::svds(x_norm, k = n_dimensions, threads = threads)
 
@@ -2051,7 +2058,7 @@ PCA.default <- function(
   colnames(pc_embeddings) <- paste0("PC_", 1:n_dimensions)
 
   if (verbose) {
-    cat("PCA complete!\n")
+    log_progress("PCA complete")
   }
 
   # Get the actual variable feature names after selection
@@ -2108,8 +2115,9 @@ PCA.MarchRProject <- function(
   n_dimensions = 50L,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)

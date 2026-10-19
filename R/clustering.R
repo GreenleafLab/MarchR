@@ -53,7 +53,7 @@ add_clusters <- function(x, ...) {
 #' @param seed (integer) Random seed.
 #' @param threads (integer) Threads for the KNN search. Default runs single-threaded.
 #'   Note that result is non-deterministic if threads > 1.
-#' @param verbose (logical) Print progress messages.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @return Named character vector of cluster labels.
 #' @export
 add_clusters.default <- function(
@@ -66,9 +66,10 @@ add_clusters.default <- function(
   prefix = "C",
   seed = 1L,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
   if (is(x, "IterableMatrix")) x <- as.matrix(t(x))
   if (is(x, "dgCMatrix")) x <- as.matrix(x)
 
@@ -96,6 +97,7 @@ add_clusters.default <- function(
     knn_to_graph_method = knn_to_graph_method,
     cluster_graph_method = wrapped_cluster_graph,
     threads = threads,
+    verbose = verbose,
     .missing_args_error = FALSE
   )(x)
   names(clusters) <- rownames(x)
@@ -106,7 +108,7 @@ add_clusters.default <- function(
     small_clusts <- names(tab[tab < n_outlier])
     if (length(small_clusts) > 0) {
       if (verbose) {
-        message(sprintf(
+        log_progress(sprintf(
           "Reassigning %d outlier cluster(s) with < %d cells",
           length(small_clusts), n_outlier
         ))
@@ -116,6 +118,7 @@ add_clusters.default <- function(
       outlier_knn_method <- partial_apply(
         knn_method,
         k = min(10L, length(non_outlier_idx)),
+        verbose = verbose,
         .overwrite = TRUE,
         .missing_args_error = FALSE
       )
@@ -151,7 +154,7 @@ add_clusters.default <- function(
   }
 
   if (verbose) {
-    message(sprintf("Found %d clusters", length(unique(clusters))))
+    log_progress(sprintf("Found %d clusters", length(unique(clusters))))
   }
 
   return(clusters)
@@ -183,9 +186,10 @@ add_clusters.MarchRProject <- function(
   seed = 1L,
   overwrite = FALSE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
   assert_for(x, "MarchRProject")
   assert_is_character(col_name)
   assert_len(col_name, 1)

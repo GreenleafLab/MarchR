@@ -17,7 +17,7 @@
   pwm_version = 2L,
   bsgenome = NULL,
   overwrite = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 )
 }
@@ -57,7 +57,7 @@ extraction. When \code{NULL} (default), resolved from \code{proj$genome$sequence
 \item{overwrite}{(logical) Overwrite existing annotation with the same
 name. Default \code{FALSE}.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 
 \item{...}{Currently unused.}
 }

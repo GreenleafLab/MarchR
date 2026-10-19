@@ -114,7 +114,7 @@
 #'   reference population configured by `add_background_peaks()`.
 #' @param chunk_size (integer) Cells per chunk; bounds dense per-chunk memory. Default 20000.
 #' @param overwrite (logical) Replace existing matrices. Default FALSE.
-#' @param verbose (logical) Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Unused.
 #'
 #' @return Modified MarchRProject.
@@ -169,9 +169,10 @@ add_deviations_matrix.MarchRProject <- function(
   dataset_names = character(0),
   chunk_size    = 20000L,
   overwrite     = FALSE,
-  verbose       = TRUE,
+  verbose       = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   if (!is.numeric(chunk_size) || length(chunk_size) != 1L || !is.finite(chunk_size) ||
       chunk_size < 1 || chunk_size != round(chunk_size)) {
@@ -210,7 +211,7 @@ add_deviations_matrix.MarchRProject <- function(
   scratch <- NULL
   on.exit(unlink(scratch, recursive = TRUE, expand = FALSE), add = TRUE)
   for (ds in dataset_names) {
-    if (verbose) message(sprintf("Computing deviations for dataset '%s'...", ds))
+    if (verbose) log_progress(sprintf("Computing deviations for dataset '%s'...", ds))
     peak_mat <- proj$datasets[[ds]]$matrices[["PeakMatrix"]]
 
     if ((dev_name %in% names(proj$datasets[[ds]]$matrices) ||
@@ -249,7 +250,7 @@ add_deviations_matrix.MarchRProject <- function(
     dir.create(scratch, recursive = TRUE)
     # Column-major lets the multiplies stream cells instead of seeking each match.
     if (BPCells::storage_order(peak_mat) == "row") {
-      if (verbose) message("  Transposing PeakMatrix to column-major...")
+      if (verbose) log_progress("  Transposing PeakMatrix to column-major...")
       peak_mat <- BPCells::transpose_storage_order(
         peak_mat, outdir = file.path(scratch, "PeakMatrix"), tmpdir = scratch
       )
@@ -257,7 +258,7 @@ add_deviations_matrix.MarchRProject <- function(
     if (verbose) {
       bg <- if (analytic) sprintf("Analytic background over %d bias bins", length(bgd$bin_density))
             else sprintf("Sampled background over %d iterations", ncol(bgd))
-      message(sprintf("  %s (%d motifs x %d cells)...", bg, ncol(matches), ncol(peak_mat)))
+      log_progress(sprintf("  %s (%d motifs x %d cells)...", bg, ncol(matches), ncol(peak_mat)))
     }
 
     chunks <- split(seq_len(ncol(peak_mat)), ceiling(seq_len(ncol(peak_mat)) / chunk_size))
@@ -266,7 +267,7 @@ add_deviations_matrix.MarchRProject <- function(
     for (i in seq_along(chunks)) {
       cols <- chunks[[i]]
       if (verbose && length(chunks) > 1L) {
-        message(sprintf("  Cells %d-%d of %d...", cols[1], cols[length(cols)], ncol(peak_mat)))
+        log_progress(sprintf("  Cells %d-%d of %d...", cols[1], cols[length(cols)], ncol(peak_mat)))
       }
       out <- if (analytic) {
         .deviations_analytic(bgd, matches_aligned, peak_mat[, cols], row_map,
@@ -292,8 +293,8 @@ add_deviations_matrix.MarchRProject <- function(
     proj$datasets[[ds]]$matrices[[z_name]]   <- .build_integration_matrix(z_parts, z_path)
 
     if (verbose) {
-      message(sprintf("  Stored '%s' and '%s' on dataset '%s'",
-                       dev_name, z_name, ds))
+      log_progress(sprintf("  Stored '%s' and '%s' on dataset '%s'",
+                           dev_name, z_name, ds))
     }
     unlink(scratch, recursive = TRUE, expand = FALSE)
   }

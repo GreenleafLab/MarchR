@@ -84,7 +84,7 @@
 #' @param threads (integer) Parallelism over replicates. Default 1L.
 #' @param seed (integer) Random seed. Default 1L.
 #' @param overwrite (logical) Replace existing entry. Default FALSE.
-#' @param verbose (logical) Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Unused.
 #'
 #' @return Modified MarchRProject with `proj$kmer_bias[[group_by]]` populated.
@@ -114,9 +114,10 @@ add_kmer_bias.MarchRProject <- function(
   threads      = 1L,
   seed         = 1L,
   overwrite    = FALSE,
-  verbose      = TRUE,
+  verbose      = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   reps <- proj$group_coverages[[group_by]]
   if (is.null(reps) || length(reps) == 0L) {
@@ -126,7 +127,7 @@ add_kmer_bias.MarchRProject <- function(
     ))
   }
   if (!is.null(proj$kmer_bias[[group_by]]) && !overwrite) {
-    if (verbose) message(sprintf(
+    if (verbose) log_progress(sprintf(
       "kmer_bias[['%s']] already populated. Use overwrite = TRUE to recompute.", group_by
     ))
     return(proj)
@@ -145,7 +146,7 @@ add_kmer_bias.MarchRProject <- function(
     }
   }
 
-  if (verbose) message("Computing expected k-mer frequencies (genome-wide)...")
+  if (verbose) log_progress("Computing expected k-mer frequencies (genome-wide)...")
   chrs <- if (methods::is(bsgenome, "BSgenome")) {
     GenomicRanges::seqnames(bsgenome)
   } else {
@@ -159,7 +160,7 @@ add_kmer_bias.MarchRProject <- function(
   # Lock name order to .kmers(k) so downstream sweep() against observed aligns by index.
   expected <- expected[.kmers(k)]
 
-  if (verbose) message(sprintf(
+  if (verbose) log_progress(sprintf(
     "Computing observed k-mers for %d replicates...", length(rep_cells)
   ))
   set.seed(seed)
@@ -196,7 +197,7 @@ add_kmer_bias.MarchRProject <- function(
     date          = Sys.Date()
   )
 
-  if (verbose) message(sprintf(
+  if (verbose) log_progress(sprintf(
     "Stored kmer_bias[['%s']]: %d k-mers x %d replicates",
     group_by, nrow(observed), ncol(observed)
   ))
@@ -286,7 +287,7 @@ get_kmer_bias.MarchRProject <- function(proj, group_by = character(0), ...) {
 #'   proj$genome$sequence. Ignored when norm_method = "none".
 #' @param min_chrom_distance (integer) bp from chrom edge required beyond flank.
 #'   Default 50L.
-#' @param verbose (logical) Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Unused.
 #'
 #' @return SummarizedExperiment with one assay per motif, two stacked channels
@@ -320,9 +321,10 @@ get_footprints.MarchRProject <- function(
   dataset_name       = NULL,
   bsgenome           = NULL,
   min_chrom_distance = 50L,
-  verbose            = TRUE,
+  verbose            = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   norm_method <- match.arg(norm_method)
 
@@ -416,7 +418,7 @@ get_footprints.MarchRProject <- function(
   assays <- list()
   for (motif_name in names(positions)) {
     gr <- positions[[motif_name]]
-    if (verbose) message(sprintf(
+    if (verbose) log_progress(sprintf(
       "Footprint for motif '%s' (%d positions)...", motif_name, length(gr)
     ))
     # Pass a tibble instead of GRanges so BPCells does not require GenomeInfoDb

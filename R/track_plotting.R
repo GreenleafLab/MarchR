@@ -157,7 +157,7 @@ gene_region <- function(transcripts, gene_symbol,
 #' @param colors (character or NULL) Color vector for groups. \code{NULL}
 #'   uses BPCells' default palette.
 #' @param title (character or NULL) Plot title.
-#' @param verbose (logical) Print progress messages.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #'
 #' @return A \code{patchwork} ggplot object with stacked tracks.
 #'
@@ -227,8 +227,9 @@ plot_browser_track <- function(
   combine = c("patchwork", "bpcells", "none"),
   colors = NULL,
   title = NULL,
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   assert_is_character(group_by)
   assert_len(group_by, 1)

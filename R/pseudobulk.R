@@ -130,7 +130,7 @@ pseudobulk_fragments <- function(proj, ...) {
 #'   gating. Default `NULL`.
 #' @param on_low_depth (character) Response when a group falls below `min_fragments`.
 #'   One of `"warn"`, `"abort"`, `"drop"`. Default `"warn"`.
-#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @export
 pseudobulk_fragments.MarchRProject <- function(
   proj,
@@ -141,9 +141,10 @@ pseudobulk_fragments.MarchRProject <- function(
   exclude_chr = c("chrM"),
   min_fragments = NULL,
   on_low_depth = c("warn", "abort", "drop"),
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   on_low_depth <- match.arg(on_low_depth)
   dataset_names <- select_dataset_names(proj, dataset_names)
@@ -193,7 +194,7 @@ pseudobulk_fragments.MarchRProject <- function(
         abort = rlang::abort(msg),
         warn = rlang::warn(msg),
         drop = {
-          if (verbose) message(msg)
+          if (verbose) log_progress(msg)
           fragments <- fragments[setdiff(names(fragments), failing)]
         }
       )
@@ -317,7 +318,7 @@ print.MarchRPseudobulk <- function(x, ...) {
 #' @param dir (character) Output directory. Files land in `<dir>/fragments/`.
 #' @param append_5th_column (logical) Write a 5th column. BPCells fills it with a
 #'   literal `0`, not a duplicate count. Default `FALSE`.
-#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #'
 #' @return `pb` with a `fragments_path` column added to its manifest.
 #'
@@ -332,14 +333,15 @@ write_pseudobulk_fragments <- function(
   pb,
   dir,
   append_5th_column = FALSE,
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", TRUE)
 ) {
+  .start_log_clock()
   assert_for(pb, "MarchRPseudobulk")
   out_dir <- .pseudobulk_subdir(dir, "fragments")
 
   paths <- vapply(names(pb$fragments), function(grp) {
     path <- file.path(out_dir, paste0(.sanitize_group_name(grp), ".tsv.gz"))
-    if (verbose) message(sprintf("  Writing fragments for group '%s'", grp))
+    if (verbose) log_progress(sprintf("  Writing fragments for group '%s'", grp))
     write_fragments_10x(
       pb$fragments[[grp]],
       path,
@@ -373,7 +375,7 @@ write_pseudobulk_fragments <- function(
 #' @param shift_end (integer) Basepairs to shift fragment ends. Default `0L`.
 #' @param chrom_sizes (data.frame or NULL) Chromosome sizes for clipping tiles.
 #'   Default `NULL`.
-#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #'
 #' @return `pb` with a `coverage_path` column added to its manifest.
 #'
@@ -396,8 +398,9 @@ write_pseudobulk_coverage <- function(
   shift_start = 0L,
   shift_end = 0L,
   chrom_sizes = NULL,
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", TRUE)
 ) {
+  .start_log_clock()
   assert_for(pb, "MarchRPseudobulk")
   insertion_mode <- match.arg(insertion_mode)
   normalization <- match.arg(normalization)
@@ -415,7 +418,7 @@ write_pseudobulk_coverage <- function(
   )
 
   if (verbose) {
-    message(sprintf(
+    log_progress(sprintf(
       "Writing insertion coverage for %d groups in one pass", nlevels(cell_groups)
     ))
   }
@@ -494,7 +497,7 @@ write_pseudobulk_chrom_sizes <- function(pb, dir, chrom_sizes) {
 #' @param executable (character) Path or name of the converter. Default
 #'   `"bedGraphToBigWig"`.
 #' @param keep_bedgraph (logical) Retain the source bedGraphs. Default `TRUE`.
-#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #'
 #' @return `pb` with a `bigwig_path` column added to its manifest, `NA` for any group
 #'   whose conversion was skipped or failed.
@@ -512,8 +515,9 @@ write_pseudobulk_bigwig <- function(
   chrom_sizes,
   executable = "bedGraphToBigWig",
   keep_bedgraph = TRUE,
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", TRUE)
 ) {
+  .start_log_clock()
   assert_for(pb, "MarchRPseudobulk")
   if (!"coverage_path" %in% names(pb$manifest)) {
     rlang::abort(
@@ -543,7 +547,7 @@ write_pseudobulk_bigwig <- function(
       if (is.na(bedgraph)) return(NA_character_)
       bigwig <- sub("\\.bedGraph$", ".bw", bedgraph)
       if (verbose) {
-        message(sprintf("  Converting '%s' to bigWig", pb$manifest$group[[i]]))
+        log_progress(sprintf("  Converting '%s' to bigWig", pb$manifest$group[[i]]))
       }
       status <- system2(executable, c(bedgraph, sizes_path, bigwig))
       if (!identical(as.integer(status), 0L)) {
@@ -573,7 +577,7 @@ write_pseudobulk_bigwig <- function(
 #' @param dir (character) Output directory. Files land in `<dir>/peaks/`.
 #' @param scope (character) Which peak sets to write. One of `"both"`, `"group"`,
 #'   `"union"`. Default `"both"`.
-#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #'
 #' @return `pb` with a `peaks_path` column added to its manifest.
 #'
@@ -587,8 +591,9 @@ write_pseudobulk_peaks <- function(
   pb,
   dir,
   scope = c("both", "group", "union"),
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", TRUE)
 ) {
+  .start_log_clock()
   assert_for(pb, "MarchRPseudobulk")
   scope <- match.arg(scope)
   out_dir <- .pseudobulk_subdir(dir, "peaks")
@@ -617,7 +622,7 @@ write_pseudobulk_peaks <- function(
     peaks <- pb$group_peak_sets[[grp]]
     if (is.null(peaks) || nrow(peaks) == 0) return(NA_character_)
     path <- file.path(out_dir, paste0(.sanitize_group_name(grp), ".narrowPeak"))
-    if (verbose) message(sprintf("  Writing peaks for group '%s'", grp))
+    if (verbose) log_progress(sprintf("  Writing peaks for group '%s'", grp))
     .write_narrowpeak(peaks, path, grp)
     path
   }, character(1))
@@ -954,7 +959,7 @@ write_sce2g_inputs <- function(pb, dir, rna = NULL, model = NULL, verbose = TRUE
   na_idx <- is.na(groups)
   if (any(na_idx)) {
     if (verbose) {
-      message(sprintf("Removing %d cells with NA group assignments.", sum(na_idx)))
+      log_progress(sprintf("Removing %d cells with NA group assignments.", sum(na_idx)))
     }
     groups <- groups[!na_idx]
   }

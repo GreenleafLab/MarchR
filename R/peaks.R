@@ -53,7 +53,7 @@
 #'   or Python venv), pass the full path explicitly:
 #'   \code{macs_executable = "/path/to/bin/macs3"}.
 #' @param threads (integer) Threads for parallel MACS execution. Default 1.
-#' @param verbose (logical) Print progress. Default \code{TRUE}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Additional arguments.
 #'
 #' @return The modified MarchRProject with the peak set stored in
@@ -132,9 +132,10 @@ add_reproducible_peak_set.MarchRProject <- function(
   dataset_names = character(0),
   macs_executable = NULL,
   threads = get_threads(),
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   peak_method <- match.arg(peak_method)
   assert_for(proj, "MarchRProject")
   dataset_names <- select_dataset_names(proj, dataset_names)
@@ -188,7 +189,7 @@ add_reproducible_peak_set.MarchRProject <- function(
   on.exit(unlink(peak_dir, recursive = TRUE), add = TRUE)
 
   # Call peaks per replicate
-  if (verbose) message("Calling peaks per replicate...")
+  if (verbose) log_progress("Calling peaks per replicate...")
 
   all_peaks <- .call_peaks_per_replicate(
     merged_frags = merged_frags,
@@ -213,7 +214,7 @@ add_reproducible_peak_set.MarchRProject <- function(
   all_peaks$end <- all_peaks$summit_pos + extend_summits + 1L
 
   # Build reproducible peak set
-  if (verbose) message("Filtering for reproducible peaks...")
+  if (verbose) log_progress("Filtering for reproducible peaks...")
 
   reproducible <- .build_reproducible_peak_set(
     all_peaks = all_peaks,
@@ -236,11 +237,11 @@ add_reproducible_peak_set.MarchRProject <- function(
   peak_set <- .annotate_peaks(proj, peak_set, promoter_region)
 
   if (verbose) {
-    message(sprintf("Final peak set: %d peaks", nrow(peak_set)))
+    log_progress(sprintf("Final peak set: %d peaks", nrow(peak_set)))
     if ("peakType" %in% names(peak_set)) {
       type_counts <- table(peak_set$peakType)
       for (tp in names(type_counts)) {
-        message(sprintf("  %s: %d", tp, type_counts[[tp]]))
+        log_progress(sprintf("  %s: %d", tp, type_counts[[tp]]))
       }
     }
   }
@@ -306,7 +307,7 @@ get_peak_set <- function(proj) {
 #' @param blacklist (logical or data.frame) Blacklist filtering for fragments.
 #' @param exclude_chr (character) Chromosomes to exclude from fragments.
 #' @param overwrite (logical) Overwrite existing assay. Default \code{FALSE}.
-#' @param verbose (logical) Print progress. Default \code{TRUE}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Additional arguments.
 #'
 #' @return The modified MarchRProject with a \code{PeakMatrix} assay added to
@@ -349,9 +350,10 @@ add_peak_matrix.MarchRProject <- function(
   blacklist = TRUE,
   exclude_chr = c("chrM", "chrY"),
   overwrite = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   mode <- match.arg(mode)
   assert_for(proj, "MarchRProject")
   dataset_names <- select_dataset_names(proj, dataset_names)
@@ -378,7 +380,7 @@ add_peak_matrix.MarchRProject <- function(
   # Resolve blacklist once
   bl <- resolve_blacklist(proj, blacklist)
 
-  if (verbose) message("Creating peak matrix...")
+  if (verbose) log_progress("Creating peak matrix...")
 
   for (dataset_name in dataset_names) {
     if (!frags_name %in% get_fragment_names(proj, dataset_name)) next
@@ -419,7 +421,7 @@ add_peak_matrix.MarchRProject <- function(
     }
 
     if (verbose) {
-      message(sprintf(
+      log_progress(sprintf(
         "  %s: %d peaks x %d cells",
         dataset_name, nrow(mat), ncol(mat)
       ))
@@ -440,7 +442,7 @@ add_peak_matrix.MarchRProject <- function(
   rownames(peak_metadata) <- peak_names
   proj$feature_metadata[[output_assay_name]] <- peak_metadata
 
-  if (verbose) message("Done.")
+  if (verbose) log_progress("Done.")
   return(proj)
 }
 
@@ -473,7 +475,7 @@ add_peak_matrix.MarchRProject <- function(
       rep_label <- paste0(group_name, "_", rep_name)
 
       if (verbose) {
-        message(sprintf("  %s: %d cells", rep_label, length(cells)))
+        log_progress(sprintf("  %s: %d cells", rep_label, length(cells)))
       }
 
       # Subset fragments to this replicate's cells (lazy)
@@ -492,8 +494,8 @@ add_peak_matrix.MarchRProject <- function(
         )
       }, error = function(e) {
         if (verbose) {
-          message(sprintf("    Warning: peak calling failed for %s: %s",
-                          rep_label, conditionMessage(e)))
+          log_progress(sprintf("    Warning: peak calling failed for %s: %s",
+                               rep_label, conditionMessage(e)))
         }
         tibble::tibble()
       })
@@ -550,7 +552,7 @@ add_peak_matrix.MarchRProject <- function(
 
     if (n_cells < min_cells) {
       if (verbose) {
-        message(sprintf(
+        log_progress(sprintf(
           "  Skipping group '%s': %d cells < min_cells (%d)",
           group_name, n_cells, min_cells
         ))
@@ -620,7 +622,7 @@ add_peak_matrix.MarchRProject <- function(
     group_peaks_list <- c(group_peaks_list, list(candidates))
 
     if (verbose) {
-      message(sprintf(
+      log_progress(sprintf(
         "  Group '%s': %d reproducible peaks (from %d replicates)",
         group_name, nrow(candidates), n_replicates
       ))
@@ -1002,7 +1004,7 @@ add_peak_matrix.MarchRProject <- function(
 #'   (set via `set_genome_sequence()`).
 #' @param overwrite (logical) Whether to recompute when `gc` already exists.
 #'   Default `FALSE`.
-#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Currently unused.
 #'
 #' @return The modified MarchRProject with `peak_set$gc` and `peak_set$idx`
@@ -1032,16 +1034,17 @@ add_peak_gc.MarchRProject <- function(
   proj,
   bsgenome = NULL,
   overwrite = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
     rlang::abort("Project has no peak set. Run add_reproducible_peak_set() first.")
   }
 
   if (!is.null(proj$peak_set$gc) && !overwrite) {
-    if (verbose) message("peak_set$gc already populated. Use overwrite = TRUE to replace.")
+    if (verbose) log_progress("peak_set$gc already populated. Use overwrite = TRUE to replace.")
     if (is.null(proj$peak_set$idx)) {
       proj$peak_set$idx <- seq_len(nrow(proj$peak_set))
     }
@@ -1072,7 +1075,7 @@ add_peak_gc.MarchRProject <- function(
     ))
   }
 
-  if (verbose) message("Computing peak GC content...")
+  if (verbose) log_progress("Computing peak GC content...")
   chr_groups <- split(seq_len(nrow(proj$peak_set)), proj$peak_set$chr)
   gc <- numeric(nrow(proj$peak_set))
   for (chr in names(chr_groups)) {
@@ -1095,8 +1098,8 @@ add_peak_gc.MarchRProject <- function(
   proj$peak_set$gc  <- gc
   proj$peak_set$idx <- seq_len(nrow(proj$peak_set))
   if (verbose) {
-    message(sprintf("  GC mean: %.3f, range: [%.3f, %.3f]",
-                    mean(gc), min(gc), max(gc)))
+    log_progress(sprintf("  GC mean: %.3f, range: [%.3f, %.3f]",
+                         mean(gc), min(gc), max(gc)))
   }
   proj
 }
@@ -1118,7 +1121,7 @@ add_peak_gc.MarchRProject <- function(
 #' @param name (character) Name of the annotation. Default `"Region"`.
 #' @param overwrite (logical) Overwrite existing annotation with the same
 #'   name. Default `FALSE`.
-#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Currently unused.
 #'
 #' @return The modified MarchRProject with the annotation stored at
@@ -1151,9 +1154,10 @@ add_peak_annotations.MarchRProject <- function(
   regions,
   name = "Region",
   overwrite = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   assert_for(name, "character")
   assertthat::assert_that(length(name) == 1, msg = "`name` must be a single character string.")
@@ -1171,7 +1175,7 @@ add_peak_annotations.MarchRProject <- function(
   peak_gr    <- .peak_set_to_granges(proj$peak_set)
 
   if (verbose) {
-    message(sprintf(
+    log_progress(sprintf(
       "Computing overlaps: %d peaks x %d annotation regions",
       length(peak_gr), length(region_grl)
     ))
@@ -1194,7 +1198,7 @@ add_peak_annotations.MarchRProject <- function(
 
   keep <- Matrix::colSums(m) > 0
   if (verbose && sum(keep) < length(region_grl)) {
-    message(sprintf(
+    log_progress(sprintf(
       "  Dropping %d annotation%s with zero peak overlaps",
       length(region_grl) - sum(keep),
       ifelse(length(region_grl) - sum(keep) == 1, "", "s")
@@ -1211,7 +1215,7 @@ add_peak_annotations.MarchRProject <- function(
   )
 
   if (verbose) {
-    message(sprintf(
+    log_progress(sprintf(
       "  Stored '%s' (%d annotations, %d non-zero entries)",
       name, ncol(m), Matrix::nnzero(m)
     ))
@@ -1253,7 +1257,7 @@ add_peak_annotations.MarchRProject <- function(
 #'   (set via `set_genome_sequence()`).
 #' @param overwrite (logical) Overwrite existing annotation with the same
 #'   name. Default `FALSE`.
-#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Currently unused.
 #'
 #' @return The modified `MarchRProject` with the motif annotation stored at
@@ -1304,9 +1308,10 @@ add_motif_annotations.MarchRProject <- function(
   pwm_version  = 2L,
   bsgenome     = NULL,
   overwrite    = FALSE,
-  verbose      = TRUE,
+  verbose      = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   motif_set <- match.arg(motif_set)
   assert_for(proj, "MarchRProject")
   assert_for(anno_name, "character")
@@ -1341,7 +1346,7 @@ add_motif_annotations.MarchRProject <- function(
   #   - motif_pwms non-NULL: pass user-supplied PWMatrixList through.
   #   - motif_set == "JASPAR2020": load via TFBSTools::getMatrixSet.
   #   - motif_set in {"cisbp","encode","homer"}: load chromVARmotifs data file.
-  if (verbose) message("Resolving PWMs...")
+  if (verbose) log_progress("Resolving PWMs...")
   if (!is.null(motif_pwms)) {
     raw_pwms <- motif_pwms
   } else if (identical(motif_set, "JASPAR2020")) {
@@ -1405,11 +1410,11 @@ add_motif_annotations.MarchRProject <- function(
     raw_pwms <- e[[data_name]]
   }
   pwms <- .summarize_chromvar_motifs(raw_pwms)
-  if (verbose) message(sprintf("  %d motifs to scan", length(pwms)))
+  if (verbose) log_progress(sprintf("  %d motifs to scan", length(pwms)))
 
   # Run motifmatchr to get positions.
   peak_gr <- .peak_set_to_granges(proj$peak_set)
-  if (verbose) message("Scanning motifs against peaks...")
+  if (verbose) log_progress("Scanning motifs against peaks...")
   motif_positions <- motifmatchr::matchMotifs(
     pwms     = pwms,
     subject  = peak_gr,
@@ -1426,7 +1431,7 @@ add_motif_annotations.MarchRProject <- function(
     rlang::abort("No motif hits found in any peak. Lower `cutoff` or check inputs.")
   }
   if (verbose && sum(hit_counts == 0) > 0) {
-    message(sprintf(
+    log_progress(sprintf(
       "  Dropping %d motifs with zero peak hits", sum(hit_counts == 0)
     ))
   }
@@ -1478,7 +1483,7 @@ add_motif_annotations.MarchRProject <- function(
   )
 
   if (verbose) {
-    message(sprintf(
+    log_progress(sprintf(
       "  Stored '%s' (%d motifs, %d non-zero entries)",
       anno_name, ncol(m), Matrix::nnzero(m)
     ))

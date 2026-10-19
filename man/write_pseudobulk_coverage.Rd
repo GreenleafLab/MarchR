@@ -13,7 +13,7 @@ write_pseudobulk_coverage(
   shift_start = 0L,
   shift_end = 0L,
   chrom_sizes = NULL,
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", TRUE)
 )
 }
 \arguments{
@@ -37,7 +37,7 @@ write_pseudobulk_coverage(
 \item{chrom_sizes}{(data.frame or NULL) Chromosome sizes for clipping tiles.
 Default \code{NULL}.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 }
 \value{
 \code{pb} with a \code{coverage_path} column added to its manifest.

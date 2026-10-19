@@ -15,7 +15,7 @@
   max_replicates = 5L,
   sample_ratio = 0.8,
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 )
 
@@ -30,7 +30,7 @@
   max_replicates = 5L,
   sample_ratio = 0.8,
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 )
 }
@@ -62,7 +62,7 @@ has fewer than \code{min_cells * min_replicates} cells. Default is 0.8
 
 \item{seed}{(integer) Random seed for reproducibility. Default is 1.}
 
-\item{verbose}{(logical) Print progress. Default is \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 
 \item{group_by}{(character or named character vector) Either a metadata
 column name (e.g., \code{"clusters"}) or a named character vector of

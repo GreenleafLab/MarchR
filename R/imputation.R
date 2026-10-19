@@ -49,7 +49,7 @@
 #' @param n_rep (integer) Number of imputation replicates to average.
 #'   Default is 2.
 #' @param seed (integer) Random seed. Default is 1.
-#' @param verbose (logical) Whether to print progress. Default is TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #'
 #' @return The MarchRProject with imputation weights stored in
 #'   `proj$impute_weights`.
@@ -75,8 +75,9 @@ add_impute_weights <- function(
   sample_cells = 5000L,
   n_rep = 2L,
   seed = 1L,
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", TRUE)
 ) {
+  .start_log_clock()
   assert_that(inherits(proj, "MarchRProject"))
   td <- as.integer(td)
   ka <- as.integer(ka)
@@ -86,6 +87,7 @@ add_impute_weights <- function(
   assert_that(is.numeric(epsilon), epsilon >= 0)
   assert_that(is.integer(n_rep), n_rep >= 1L)
   assert_that(is.function(knn_method))
+  knn_method <- partial_apply(knn_method, verbose = verbose, .missing_args_error = FALSE)
 
   # Resolve which dimensionality reduction to use for building the KNN graph
   embedding_name <- select_embedding_name(proj, embedding_name)
@@ -121,14 +123,14 @@ add_impute_weights <- function(
   dir.create(weight_dir, recursive = TRUE)
 
   if (verbose) {
-    message(sprintf(
+    log_progress(sprintf(
       "Computing MAGIC imputation weights (td=%d, ka=%d, blocks~%d cells, %d reps)",
       td, ka, bin_size, n_rep
     ))
   }
 
   weight_list <- lapply(seq_len(n_rep), function(rep_i) {
-    if (verbose) message(sprintf("  Replicate %d of %d", rep_i, n_rep))
+    if (verbose) log_progress(sprintf("  Replicate %d of %d", rep_i, n_rep))
 
     idx <- sample(seq_len(n_cells), n_cells)
     blocks <- split(cell_names[idx], ceiling(seq_along(idx) / bin_size))
@@ -173,7 +175,7 @@ add_impute_weights <- function(
     )
   )
 
-  if (verbose) message("Completed MAGIC imputation weights.")
+  if (verbose) log_progress("Completed MAGIC imputation weights.")
 
   return(proj)
 }
@@ -206,7 +208,7 @@ get_impute_weights <- function(proj) {
 #'
 #' @param mat (matrix, dgCMatrix, or IterableMatrix) Feature-by-cell matrix to impute.
 #' @param impute_weights Impute weights object from `get_impute_weights()`.
-#' @param verbose (logical) Whether to print progress. Default is FALSE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #'
 #' @return A dense matrix (features x cells) with imputed values.
 #'
@@ -227,8 +229,9 @@ get_impute_weights <- function(proj) {
 impute_matrix <- function(
   mat,
   impute_weights,
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_that(!is.null(impute_weights))
   assert_that("weights" %in% names(impute_weights))
 
@@ -243,7 +246,7 @@ impute_matrix <- function(
   )
 
   impute_mat <- lapply(seq_along(weight_list), function(rep_i) {
-    if (verbose) message(sprintf("Imputing replicate %d of %d", rep_i, length(weight_list)))
+    if (verbose) log_progress(sprintf("Imputing replicate %d of %d", rep_i, length(weight_list)))
 
     blocks <- weight_list[[rep_i]]
     assert_that(is.list(blocks), length(blocks) > 0L,

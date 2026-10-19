@@ -28,7 +28,7 @@ add_peak2gene_links(proj, ...)
   n_perm = 100L,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   overwrite = FALSE,
   ...
 )
@@ -77,7 +77,7 @@ dim reduction.}
 
 \item{seed}{(integer) Random seed for metacell sampling and p-value resampling. Default 1L.}
 
-\item{verbose}{(logical) Print progress messages. Default TRUE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 
 \item{overwrite}{(logical) Replace an existing \code{peak2gene_links} result. Default FALSE.}
 }

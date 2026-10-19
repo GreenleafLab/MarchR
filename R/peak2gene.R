@@ -91,7 +91,7 @@ add_peak2gene_links <- function(proj, ...) {
 #' @param n_perm (integer) Permutations for `add_permuted_pval`. Default 100L.
 #' @param knn_method (function) KNN engine (BPCells partial-application). Default `knn_hnsw()`.
 #' @param seed (integer) Random seed for metacell sampling and p-value resampling. Default 1L.
-#' @param verbose (logical) Print progress messages. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param overwrite (logical) Replace an existing `peak2gene_links` result. Default FALSE.
 #'
 #' @return `proj` with `proj$peak2gene_links` populated as a data.frame with columns
@@ -148,12 +148,13 @@ add_peak2gene_links.MarchRProject <- function(
     n_perm = 100L,
     knn_method = knn_hnsw(),
     seed = 1L,
-    verbose = TRUE,
+    verbose = getOption("MarchR.verbose", TRUE),
     overwrite = FALSE,
     ...) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   if (!is.null(proj$peak2gene_links) && !overwrite) {
-    if (verbose) message("peak2gene_links exists; set overwrite = TRUE to recompute.")
+    if (verbose) log_progress("peak2gene_links exists; set overwrite = TRUE to recompute.")
     return(proj)
   }
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
@@ -197,7 +198,7 @@ add_peak2gene_links.MarchRProject <- function(
     ]
     cell_sets <- c(cell_sets, list(score_cells))
   } else if (verbose) {
-    message("No 'predictedScore' column found; skipping prediction_cutoff filtering.")
+    log_progress("No 'predictedScore' column found; skipping prediction_cutoff filtering.")
   }
 
   keep_cells <- Reduce(intersect, cell_sets)

@@ -144,11 +144,16 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
                                          use_all = FALSE, dof = 250L, spar = 1,
                                          knn_method = knn_hnsw(k = 3L),
                                          force = FALSE, seed = 1L) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   assert_for(trajectory, "character")
   assert_for(name, "character")
   assert_for(group_by, "character")
   assertthat::assert_that(is.function(knn_method))
+  verbose_opt <- getOption("MarchR.verbose")
+  if (!is.null(verbose_opt)) {
+    knn_method <- partial_apply(knn_method, verbose = verbose_opt, .missing_args_error = FALSE)
+  }
   assertthat::assert_that(
     is.numeric(pre_filter_quantile), length(pre_filter_quantile) == 1,
     pre_filter_quantile >= 0, pre_filter_quantile <= 1,
@@ -608,7 +613,7 @@ plot_trajectory_heatmap <- function(se_trajectory, var_cutoff = 0.9, max_feature
   # Impute over the full cell set the weights were built on, then select `cells`;
   # subsetting before imputation would drop cells the weights reference.
   if (!is.null(impute_weights)) {
-    dense <- impute_matrix(fmat[col_name, , drop = FALSE], impute_weights)
+    dense <- impute_matrix(fmat[col_name, , drop = FALSE], impute_weights, verbose = FALSE)
     vals <- as.numeric(dense[1, cells])
   } else {
     vals <- as.numeric(as.matrix(fmat[col_name, cells, drop = FALSE]))

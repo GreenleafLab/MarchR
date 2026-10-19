@@ -8,7 +8,7 @@ write_pseudobulk_peaks(
   pb,
   dir,
   scope = c("both", "group", "union"),
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", TRUE)
 )
 }
 \arguments{
@@ -19,7 +19,7 @@ write_pseudobulk_peaks(
 \item{scope}{(character) Which peak sets to write. One of \code{"both"}, \code{"group"},
 \code{"union"}. Default \code{"both"}.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 }
 \value{
 \code{pb} with a \code{peaks_path} column added to its manifest.

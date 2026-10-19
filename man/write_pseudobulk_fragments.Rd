@@ -4,7 +4,12 @@
 \alias{write_pseudobulk_fragments}
 \title{Write one fragment file per pseudobulk group}
 \usage{
-write_pseudobulk_fragments(pb, dir, append_5th_column = FALSE, verbose = TRUE)
+write_pseudobulk_fragments(
+  pb,
+  dir,
+  append_5th_column = FALSE,
+  verbose = getOption("MarchR.verbose", TRUE)
+)
 }
 \arguments{
 \item{pb}{(MarchRPseudobulk) Output of \code{pseudobulk_fragments()}.}
@@ -14,7 +19,7 @@ write_pseudobulk_fragments(pb, dir, append_5th_column = FALSE, verbose = TRUE)
 \item{append_5th_column}{(logical) Write a 5th column. BPCells fills it with a
 literal \code{0}, not a duplicate count. Default \code{FALSE}.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 }
 \value{
 \code{pb} with a \code{fragments_path} column added to its manifest.

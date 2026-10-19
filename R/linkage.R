@@ -15,7 +15,7 @@
 #'   \code{floor(overlap_cutoff * k)} cells with any accepted group. Default 0.8.
 #' @param knn_method (function) KNN engine (BPCells partial-app). Default \code{knn_hnsw()}.
 #' @param seed (integer) Random seed for anchor sampling. Default 1L.
-#' @param verbose (logical) Print progress. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #'
 #' @details Mirrors ArchR's random-KNN aggregation (\code{.computeKNN} +
 #'   \code{determineOverlapCpp}); uses BPCells \code{knn_hnsw} (approximate NN)
@@ -25,7 +25,8 @@
 #' @export
 make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
                                  overlap_cutoff = 0.8, knn_method = knn_hnsw(),
-                                 seed = 1L, verbose = TRUE) {
+                                 seed = 1L, verbose = getOption("MarchR.verbose", TRUE)) {
+  .start_log_clock()
   assert_for(embedding, "matrix")
   if (is.null(rownames(embedding))) {
     rlang::abort("`embedding` must have cell names as rownames.")
@@ -45,8 +46,8 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
 
   keep <- .overlap_dedup(idx, floor(overlap_cutoff * k))
   if (verbose) {
-    message(sprintf("Kept %d of %d KNN groups after overlap pruning.",
-                    length(keep), nrow(idx)))
+    log_progress(sprintf("Kept %d of %d KNN groups after overlap pruning.",
+                         length(keep), nrow(idx)))
   }
   cell_names <- rownames(embedding)
   lapply(keep, function(i) cell_names[idx[i, ]])

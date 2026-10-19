@@ -19,7 +19,7 @@ project_doublets(
   seed = 1,
   batch = TRUE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -54,7 +54,7 @@ See the function \code{umap} in the \code{uwot} package.}
 
 \item{threads}{(integer) Per-call override of \code{set_threads()}, as in \code{\link[=add_doublet_scores]{add_doublet_scores()}}. Default NULL.}
 
-\item{verbose}{(logical) Print progress messages. Default FALSE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 A Named list with following elements:

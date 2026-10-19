@@ -14,7 +14,7 @@
   exclude_chr = c("chrM"),
   min_fragments = NULL,
   on_low_depth = c("warn", "abort", "drop"),
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 )
 }
@@ -41,7 +41,7 @@ gating. Default \code{NULL}.}
 \item{on_low_depth}{(character) Response when a group falls below \code{min_fragments}.
 One of \code{"warn"}, \code{"abort"}, \code{"drop"}. Default \code{"warn"}.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 
 \item{...}{Passed to methods.}
 }

@@ -71,7 +71,7 @@ add_umap <- function(x, ...) {
 #' @param seed (integer) Random seed for reproducibility.
 #' @param batch (logical) Use uwot's deterministic batch optimization. Default \code{TRUE}.
 #' @param threads (integer) Number of threads.
-#' @param verbose (logical) Whether to print progress messages.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param umap_params (list) Additional parameters passed to \code{uwot::umap2()}.
 #'   These override any other arguments when there is a conflict.
 #' @param return_model (logical) For matrix inputs, return the fitted uwot
@@ -90,11 +90,12 @@ add_umap.default <- function(
   seed = 1L,
   batch = TRUE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   umap_params = list(),
   return_model = FALSE,
   ...
 ) {
+  .start_log_clock()
   assert_has_package("uwot")
   threads <- .resolve_threads(threads)
   assert_for(batch, "logical")
@@ -202,10 +203,11 @@ add_umap.MarchRDataset <- function(
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   umap_params = list(),
   ...
 ) {
+  .start_log_clock()
   assert_for(x, "MarchRDataset")
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)
@@ -329,11 +331,12 @@ add_umap.MarchRProject <- function(
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   umap_params = list(),
   return_model = TRUE,
   ...
 ) {
+  .start_log_clock()
   assert_for(x, "MarchRProject")
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)
@@ -589,7 +592,7 @@ add_tsne <- function(x, ...) {
 #' @param n_components (integer) Number of t-SNE dimensions. Default is 2.
 #' @param seed (integer) Random seed for reproducibility.
 #' @param threads (integer) Number of threads.
-#' @param verbose (logical) Whether to print progress messages.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param tsne_params (list) Additional parameters passed to
 #'   \code{Rtsne::Rtsne()}. These override any other arguments when there is
 #'   a conflict.
@@ -603,10 +606,11 @@ add_tsne.default <- function(
   n_components = 2L,
   seed = 1L,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   tsne_params = list(),
   ...
 ) {
+  .start_log_clock()
   assert_has_package("Rtsne")
 
   # BPCells stores as features x cells; uwot/Rtsne expect cells x dims
@@ -691,10 +695,11 @@ add_tsne.MarchRDataset <- function(
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   tsne_params = list(),
   ...
 ) {
+  .start_log_clock()
   assert_for(x, "MarchRDataset")
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)
@@ -811,10 +816,11 @@ add_tsne.MarchRProject <- function(
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   tsne_params = list(),
   ...
 ) {
+  .start_log_clock()
   assert_for(x, "MarchRProject")
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)

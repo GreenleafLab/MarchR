@@ -30,7 +30,7 @@
 #'   used when `method = "bpcells"`).
 #' @param overwrite (logical) Replace existing background_peaks. Default FALSE
 #'   keeps the stored background, warning if it was built with another `method`.
-#' @param verbose (logical) Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param dataset_names (character or NULL) Reference datasets whose PeakMatrix
 #'   counts are pooled for background matching and deviation expectations.
 #'   NULL (default) uses all datasets with a PeakMatrix. An explicit selection
@@ -90,10 +90,11 @@ add_background_peaks.MarchRProject <- function(
   seed         = 1L,
   knn_ef       = 200L,
   overwrite    = FALSE,
-  verbose      = TRUE,
+  verbose      = getOption("MarchR.verbose", TRUE),
   dataset_names = NULL,
   ...
 ) {
+  .start_log_clock()
   method <- match.arg(method)
   assert_for(proj, "MarchRProject")
   if (method == "betterChromVAR" && bin_size^2 > 1e5) {
@@ -120,7 +121,7 @@ add_background_peaks.MarchRProject <- function(
         stored_method, method
       ))
     } else if (verbose) {
-      message("background_peaks already populated. Use overwrite = TRUE to recompute.")
+      log_progress("background_peaks already populated. Use overwrite = TRUE to recompute.")
     }
     return(proj)
   }
@@ -135,7 +136,7 @@ add_background_peaks.MarchRProject <- function(
     chromVAR = .background_peaks_chromvar(row_sums, gc, proj$peak_set,
                                            n_iterations, w, bin_size, seed),
     bpcells  = .background_peaks_bpcells(row_sums, gc, len, n_iterations,
-                                          seed, knn_ef),
+                                          seed, knn_ef, verbose),
     betterChromVAR = structure(
       .background_bins(row_sums, gc, bs = c(bin_size, bin_size), w = w),
       class = "MarchRBinBackground"
@@ -159,11 +160,11 @@ add_background_peaks.MarchRProject <- function(
 
   if (verbose) {
     if (inherits(bgd, "MarchRBinBackground")) {
-      message(sprintf("  Stored background_peaks: %d peaks in %d bias bins (method = %s)",
-                      length(bgd$peak2bin), length(bgd$bin_density), method))
+      log_progress(sprintf("  Stored background_peaks: %d peaks in %d bias bins (method = %s)",
+                           length(bgd$peak2bin), length(bgd$bin_density), method))
     } else {
-      message(sprintf("  Stored background_peaks: %d peaks x %d iterations (method = %s)",
-                      nrow(bgd), ncol(bgd), method))
+      log_progress(sprintf("  Stored background_peaks: %d peaks x %d iterations (method = %s)",
+                           nrow(bgd), ncol(bgd), method))
     }
   }
   proj
@@ -198,7 +199,7 @@ add_background_peaks.MarchRProject <- function(
 }
 
 # Path B: BPCells knn_hnsw on quantile-normalized (log10(rowSums+1), gc, length).
-.background_peaks_bpcells <- function(row_sums, gc, len, n_iter, seed, knn_ef = 200L) {
+.background_peaks_bpcells <- function(row_sums, gc, len, n_iter, seed, knn_ef = 200L, verbose) {
   bias_mat <- cbind(
     qnorm(rank(log10(row_sums + 1)) / (length(row_sums) + 1)),
     qnorm(rank(gc)                  / (length(gc)       + 1)),
@@ -206,7 +207,7 @@ add_background_peaks.MarchRProject <- function(
   )
   set.seed(seed)
   knn <- suppressWarnings(BPCells::knn_hnsw(
-    bias_mat, k = n_iter + 1L, ef = knn_ef
+    bias_mat, k = n_iter + 1L, ef = knn_ef, verbose = verbose
   )$idx)
   t(vapply(seq_len(nrow(knn)), function(i) {
     neighbors <- knn[i, ]
@@ -443,7 +444,7 @@ get_background_peaks.MarchRProject <- function(proj, ...) {
 #' @param background (character) `"all"` (whole peak set) or
 #'   `"background_peaks"` (GC/accessibility-matched peers via
 #'   `add_background_peaks()`).
-#' @param verbose (logical) Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Unused.
 #'
 #' @return Long `tibble` with one row per (group x annotation) pair.
@@ -472,9 +473,10 @@ peak_annotation_enrichment.MarchRProject <- function(
   matches    = NULL,
   cutoff     = "p_val_adj <= 0.1 & log2_fc >= 0.5",
   background = c("all", "background_peaks"),
-  verbose    = TRUE,
+  verbose    = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   background <- match.arg(background)
 
@@ -489,8 +491,8 @@ peak_annotation_enrichment.MarchRProject <- function(
   fg_groups <- split(results_df, results_df$foreground)
 
   if (verbose) {
-    message(sprintf("Running enrichment: %d groups x %d annotations",
-                    length(fg_groups), ncol(matches)))
+    log_progress(sprintf("Running enrichment: %d groups x %d annotations",
+                         length(fg_groups), ncol(matches)))
   }
 
   if (background == "background_peaks") {

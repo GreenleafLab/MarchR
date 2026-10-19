@@ -15,7 +15,7 @@ add_impute_weights(
   sample_cells = 5000L,
   n_rep = 2L,
   seed = 1L,
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", TRUE)
 )
 }
 \arguments{
@@ -52,7 +52,7 @@ Default is 2.}
 
 \item{seed}{(integer) Random seed. Default is 1.}
 
-\item{verbose}{(logical) Whether to print progress. Default is TRUE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 }
 \value{
 The MarchRProject with imputation weights stored in

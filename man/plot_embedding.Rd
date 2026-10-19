@@ -41,7 +41,7 @@ plot_embedding(x, ...)
   legend_position = "bottom",
   legend_text_size = 5,
   legend_title = NULL,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 )
 
@@ -79,7 +79,7 @@ plot_embedding(x, ...)
   legend_position = "bottom",
   legend_text_size = 5,
   legend_title = NULL,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 )
 }
@@ -157,7 +157,7 @@ plotting. NULL plots all cells. Default NULL.}
 
 \item{legend_title}{(character) Legend title. NULL for auto.}
 
-\item{verbose}{(logical) Print progress. Default TRUE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 
 \item{color_by}{(character) \code{"cell_metadata"} or matrix assay name.}
 

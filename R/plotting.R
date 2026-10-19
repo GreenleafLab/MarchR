@@ -393,7 +393,7 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 #' @param legend_position (character) Legend position. Default \code{"bottom"}.
 #' @param legend_text_size (numeric) Legend text size. Default 5.
 #' @param legend_title (character) Legend title. NULL for auto.
-#' @param verbose (logical) Print progress. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Additional arguments (unused).
 #' @return A ggplot object, or named list of ggplot objects for multiple features.
 #'
@@ -445,9 +445,10 @@ plot_embedding.default <- function(
   legend_position = "bottom",
   legend_text_size = 5,
   legend_title = NULL,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_that(is.matrix(embedding), ncol(embedding) == 2)
 
   # Auto-derive axis labels from embedding column names
@@ -691,9 +692,10 @@ plot_embedding.MarchRProject <- function(
   legend_position = "bottom",
   legend_text_size = 5,
   legend_title = NULL,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_that(inherits(x, "MarchRProject"))
 
   cell_meta <- get_cell_metadata(x)
@@ -764,7 +766,7 @@ plot_embedding.MarchRProject <- function(
 #' @param log_transform (logical) Apply \code{log2(x + 1)}. Default TRUE.
 #' @param limits Absolute value clipping: \code{c(min, max)} or \code{"range"}.
 #' @param patchwork (logical) Returns multi-gene output as patchwork object if TRUE. Default FALSE.
-#' @param verbose (logical) Print progress. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Passed to \code{\link{plot_embedding}} (e.g. \code{plot_as},
 #'   \code{colors_continuous}, \code{size}, \code{rastr}, \code{quant_cut}).
 #' @return A named list of ggplot objects, keyed by gene name.
@@ -794,9 +796,10 @@ plot_gene_scores.MarchRProject <- function(
   log_transform = TRUE,
   limits = NULL,
   patchwork = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_that(inherits(x, "MarchRProject"))
   assert_that(is.character(genes), length(genes) >= 1)
   assert_that(is.logical(patchwork), length(patchwork) == 1, !is.na(patchwork))
@@ -817,8 +820,10 @@ plot_gene_scores.MarchRProject <- function(
   if (length(available_genes) == 0) rlang::abort("None of the requested genes were found.")
 
   if (impute && !is.null(x$impute_weights)) {
-    if (verbose) message("Imputing gene scores with MAGIC weights")
-    mat <- impute_matrix(gene_score_mat[available_genes, , drop = FALSE], x$impute_weights)
+    if (verbose) log_progress("Imputing gene scores with MAGIC weights")
+    mat <- impute_matrix(
+      gene_score_mat[available_genes, , drop = FALSE], x$impute_weights, verbose = FALSE
+    )
   } else {
     if (impute && is.null(x$impute_weights)) {
       rlang::warn("Impute weights not found, plotting raw scores. Run add_impute_weights() first.")
@@ -1279,7 +1284,7 @@ plot_enrichment_heatmap <- function(enrichment, n = 10L, cutoff = 20, ...) {
 #' @param dataset_name (character) For MarchRProject only.
 #' @param plot (character) One or more of \code{"enrichment"}, \code{"score"},
 #'   \code{"density"}. Default plots all.
-#' @param verbose (logical) Print progress. Default FALSE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param ... Passed to \code{\link{plot_embedding}} for enrichment/score panels.
 #' @return ggplot object or patchwork composition.
 #' @export
@@ -1292,9 +1297,10 @@ plot_doublet_scores <- function(x, ...) {
 plot_doublet_scores.MarchRDataset <- function(
   x,
   plot = c("enrichment", "score", "density"),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
   plot <- match.arg(plot, several.ok = TRUE)
 
   if (is.null(x$doublet_data) || is.null(x$doublet_data$scores)) {
@@ -1397,9 +1403,10 @@ plot_doublet_scores.MarchRProject <- function(
   x,
   dataset_name = character(0),
   plot = c("enrichment", "score", "density"),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
   dataset_name <- select_dataset_name(x, dataset_name)
   plot_doublet_scores(
     x$datasets[[dataset_name]],

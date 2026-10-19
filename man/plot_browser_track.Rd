@@ -33,7 +33,7 @@ plot_browser_track(
   combine = c("patchwork", "bpcells", "none"),
   colors = NULL,
   title = NULL,
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 }
 \arguments{
@@ -141,7 +141,7 @@ uses BPCells' default palette.}
 
 \item{title}{(character or NULL) Plot title.}
 
-\item{verbose}{(logical) Print progress messages.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 A \code{patchwork} ggplot object with stacked tracks.

@@ -404,3 +404,34 @@ test_that("add_clusters.MarchRProject with Seurat clustering", {
   expect_true("seurat_clusters" %in% colnames(meta))
   expect_true(all(!is.na(meta$seurat_clusters)))
 })
+
+test_that("add_clusters forwards verbose to knn_method and accepts methods without verbose", {
+  skip_if_not_installed("RcppHNSW")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+  seen <- logical(0)
+  spy_knn <- function(data, query = NULL, threads = 1L, verbose = TRUE) {
+    seen <<- c(seen, verbose)
+    knn_hnsw(data, query, k = 10L, threads = threads, verbose = FALSE)
+  }
+
+  suppressMessages(
+    add_clusters(embedding, knn_method = spy_knn, n_outlier = 0L, seed = 1L, verbose = TRUE)
+  )
+  expect_identical(seen, TRUE)
+
+  two_groups <- function(mat, ...) factor(rep(c("A", "B"), c(nrow(mat) - 2L, 2L)))
+  seen <- logical(0)
+  suppressMessages(add_clusters(embedding, knn_method = spy_knn, cluster_graph_method = two_groups,
+                                n_outlier = 5L, seed = 1L, verbose = TRUE))
+  expect_identical(seen, c(TRUE, TRUE))
+  seen <- logical(0)
+  add_clusters(embedding, knn_method = spy_knn, cluster_graph_method = two_groups,
+               n_outlier = 5L, seed = 1L, verbose = FALSE)
+  expect_identical(seen, c(FALSE, FALSE))
+
+  expect_no_error(
+    add_clusters(embedding, knn_method = knn_annoy(k = 10L), n_outlier = 0L, seed = 1L, verbose = FALSE)
+  )
+})

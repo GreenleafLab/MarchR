@@ -113,7 +113,7 @@ add_combined_dims.MarchRProject <- function(
 #' @param feature_type (character) 10x feature type to keep. Default `"Gene Expression"`.
 #' @param genes_to_exclude (character; optional) Features to drop after import, matched by ID or symbol.
 #' @param overwrite (logical) Overwrite an existing assay named `matrix_name`. Default FALSE.
-#' @param verbose (logical) Print progress. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param ... Passed to methods.
 #'
 #' @return The MarchRProject with the RNA assay added to `dataset_name`, both
@@ -149,9 +149,10 @@ import_feature_matrix_10x.MarchRProject <- function(
   feature_type = "Gene Expression",
   genes_to_exclude = NULL,
   overwrite = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(x, "MarchRProject")
   assert_is_character(input)
   assert_len(input, 1)

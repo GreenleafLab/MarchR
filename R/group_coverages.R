@@ -37,7 +37,7 @@
 #'   labels. NULL on the project method uses dataset membership; NULL on the
 #'   default method disables label-aware assignment. Default NULL.
 #' @param seed (integer) Random seed for reproducibility. Default is 1.
-#' @param verbose (logical) Print progress. Default is \code{TRUE}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #'
 #' @return
 #' \itemize{
@@ -103,9 +103,10 @@ add_group_coverages.default <- function(
   max_replicates = 5L,
   sample_ratio = 0.8,
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assertthat::assert_that(
     !is.null(names(proj)),
     msg = "Input must be a named vector (names = cell names, values = group labels)."
@@ -153,9 +154,10 @@ add_group_coverages.MarchRProject <- function(
   max_replicates = 5L,
   sample_ratio = 0.8,
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(proj, dataset_names)
@@ -216,7 +218,7 @@ add_group_coverages.MarchRProject <- function(
       ))
     }
     if (length(extra_cells) > 0 && verbose) {
-      message(sprintf(
+      log_progress(sprintf(
         "Ignoring %d cells in group_by that are not in the project.",
         length(extra_cells)
       ))
@@ -228,7 +230,7 @@ add_group_coverages.MarchRProject <- function(
   na_idx <- is.na(groups)
   if (any(na_idx)) {
     if (verbose) {
-      message(sprintf("Removing %d cells with NA group assignments.", sum(na_idx)))
+      log_progress(sprintf("Removing %d cells with NA group assignments.", sum(na_idx)))
     }
     groups <- groups[!na_idx]
   }
@@ -359,7 +361,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
   set.seed(seed)
 
   if (verbose) {
-    message(sprintf(
+    log_progress(sprintf(
       "Creating pseudobulk replicates for %d groups",
       length(unique_groups)
     ))
@@ -384,7 +386,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
     )
 
     if (verbose) {
-      message(sprintf(
+      log_progress(sprintf(
         "  Group '%s': %d cells -> %d replicates (%s cells each)",
         grp, n_cells, length(reps),
         paste(vapply(reps, length, integer(1)), collapse = ", ")

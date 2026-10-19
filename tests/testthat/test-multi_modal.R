@@ -137,7 +137,7 @@ test_that("import_feature_matrix_10x intersects barcodes and stays aligned", {
   proj <- make_atac_proj(atac_bc)
 
   expect_message(
-    proj <- import_feature_matrix_10x(proj, h5, dataset_name = "sampleA"),
+    proj <- import_feature_matrix_10x(proj, h5, dataset_name = "sampleA", verbose = TRUE),
     "Barcode intersection"
   )
 

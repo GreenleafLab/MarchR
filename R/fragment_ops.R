@@ -83,7 +83,7 @@ resolve_blacklist <- function(source, blacklist, keep_chr = NULL) {
   if (!is.null(bl)) {
     merged_frags <- select_regions(merged_frags, bl, invert_selection = TRUE)
   } else if (isTRUE(blacklist) && verbose) {
-    message("No blacklist found in project genome. Skipping blacklist filtering.")
+    log_progress("No blacklist found in project genome. Skipping blacklist filtering.")
   }
 
   if (length(exclude_chr) > 0) {

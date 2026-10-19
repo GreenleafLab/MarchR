@@ -79,7 +79,7 @@ as.data.frame.MarkerResult <- function(x, ...) {
 #' @param scale_to (numeric) Column-sum normalization target. Default 1e4.
 #' @param knn_method (function) BPCells KNN method. Default \code{knn_hnsw()}.
 #' @param seed (integer) Random seed. Default 1L.
-#' @param verbose (logical) Print progress. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param overwrite (logical) If TRUE, overwrite existing marker result for
 #'   this assay. Default FALSE. (MarchRProject method only.)
 #' @param dataset_names (character) Datasets to include. Default all.
@@ -120,7 +120,7 @@ add_marker_features <- function(
   scale_to = 1e4,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
   UseMethod("add_marker_features")
@@ -144,9 +144,10 @@ add_marker_features.default <- function(
   scale_to = 1e4,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   ...
 ) {
+  .start_log_clock()
   mat <- proj
   groups <- group_by
 
@@ -166,7 +167,7 @@ add_marker_features.default <- function(
   assertthat::assert_that(is.function(knn_method),
     msg = "knn_method must be a function (e.g., knn_hnsw()).")
 
-  if (verbose) message("Matching bias cell groups...")
+  if (verbose) log_progress("Matching bias cell groups...")
 
   cells_with_groups <- intersect(names(groups), rownames(cell_metadata))
   cell_metadata <- cell_metadata[cells_with_groups, , drop = FALSE]
@@ -179,7 +180,7 @@ add_marker_features.default <- function(
     k = as.integer(k),
     max_cells = as.integer(max_cells),
     buffer_ratio = buffer_ratio,
-    knn_method = knn_method,
+    knn_method = partial_apply(knn_method, verbose = verbose, .missing_args_error = FALSE),
     seed = as.integer(seed)
   )
 
@@ -200,19 +201,20 @@ add_marker_features.default <- function(
   }
 
   use_groups <- names(match_obj)
-  if (verbose) message(sprintf("Testing %d groups with bias-matched backgrounds...", length(use_groups)))
+  if (verbose) log_progress(sprintf("Testing %d groups with bias-matched backgrounds...",
+                                    length(use_groups)))
 
   results <- lapply(use_groups, function(grp) {
     fg_cells <- match_obj[[grp]]$fg_cells
     bg_cells <- match_obj[[grp]]$bg_cells
 
     if (length(fg_cells) == 0 || length(bg_cells) == 0) {
-      if (verbose) message(sprintf("  Skipping group '%s': insufficient matched cells", grp))
+      if (verbose) log_progress(sprintf("  Skipping group '%s': insufficient matched cells", grp))
       return(NULL)
     }
 
     if (verbose) {
-      message(sprintf("  Group '%s': %d fg, %d bg cells", grp, length(fg_cells), length(bg_cells)))
+      log_progress(sprintf("  Group '%s': %d fg, %d bg cells", grp, length(fg_cells), length(bg_cells)))
     }
 
     all_cells <- c(fg_cells, bg_cells)
@@ -260,10 +262,11 @@ add_marker_features.MarchRProject <- function(
   scale_to = 1e4,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", TRUE),
   overwrite = FALSE,
   ...
 ) {
+  .start_log_clock()
   assay_name <- select_assay_name(proj, assay_name)
   dataset_names <- select_dataset_names(proj, dataset_names = dataset_names)
 

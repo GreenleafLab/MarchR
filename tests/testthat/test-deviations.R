@@ -713,7 +713,7 @@ test_that("add_deviations_matrix gives the same result in chunks of cells", {
                                    overwrite = TRUE, verbose = FALSE)
     expect_message(
       add_deviations_matrix(p, "TestMotif", matrix_name = "Progress", chunk_size = 3L,
-                            overwrite = TRUE),
+                            overwrite = TRUE, verbose = TRUE),
       "Cells 1-3 of 8"
     )
     for (size in c(3L, 7L)) {

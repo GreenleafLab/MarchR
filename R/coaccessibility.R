@@ -30,7 +30,7 @@ add_co_accessibility <- function(proj, ...) {
 #' @param log2_norm (logical) Apply log2(x + 1) after depth normalization. Default TRUE.
 #' @param knn_method (function) KNN engine (BPCells partial-application). Default `knn_hnsw()`.
 #' @param seed (integer) Random seed for metacell sampling. Default 1L.
-#' @param verbose (logical) Print progress messages. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #' @param overwrite (logical) Replace an existing `co_accessibility` result. Default FALSE.
 #'
 #' @return `proj` with `proj$co_accessibility` populated as a data.frame with columns
@@ -59,12 +59,13 @@ add_co_accessibility.MarchRProject <- function(
     log2_norm = TRUE,
     knn_method = knn_hnsw(),
     seed = 1L,
-    verbose = TRUE,
+    verbose = getOption("MarchR.verbose", TRUE),
     overwrite = FALSE,
     ...) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   if (!is.null(proj$co_accessibility) && !overwrite) {
-    if (verbose) message("co_accessibility exists; set overwrite = TRUE to recompute.")
+    if (verbose) log_progress("co_accessibility exists; set overwrite = TRUE to recompute.")
     return(proj)
   }
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {

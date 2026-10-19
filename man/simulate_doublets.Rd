@@ -10,7 +10,7 @@ simulate_doublets(
   n_trials = NULL,
   sample_ratio = 0.5,
   seed = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -28,7 +28,7 @@ independently to each side of the pair before summing. Default 0.5.}
 \item{seed}{(integer) Reproducibility seed for both the cell-pair draws
 and the Bernoulli downsampling. Default 1L.}
 
-\item{verbose}{(logical) Print progress messages. Default is FALSE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 A lazy IterableMatrix chain (bernoulli + bernoulli + add) with

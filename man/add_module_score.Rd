@@ -16,7 +16,7 @@
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 
@@ -31,7 +31,7 @@
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -64,7 +64,7 @@ columns with the same name. Default is \code{FALSE}.}
 \item{threads}{(integer) Threads for the \code{matrix_stats()} pass. Default \code{1L}; not read from
 \code{set_threads()}.}
 
-\item{verbose}{(logical) Print progress messages. Default is \code{FALSE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Additional arguments passed to methods.}
 

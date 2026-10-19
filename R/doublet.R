@@ -53,7 +53,7 @@
 #' @param threads (integer) Per-call override of `set_threads()`. Default NULL uses [get_threads()]
 #'   for the LSI SVD and UMAP, and single-threads IterativeLSI clustering KNN.
 #'   Note that an explicit value also threads clustering, which makes doublet scores non-deterministic.
-#' @param verbose (logical) Print progress messages. Default is FALSE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param ... Additional arguments passed to methods.
 #'
 #' @return The modified MarchRDataset or MarchRProject with a
@@ -101,7 +101,7 @@ add_doublet_scores <- function(
   seed = 1,
   batch = TRUE,
   threads = NULL,
-  verbose=FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   UseMethod("add_doublet_scores")
@@ -129,9 +129,10 @@ add_doublet_scores.MarchRDataset <- function(
   seed = 1,
   batch = TRUE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
   assert_is_character(assay_name)
   assert_that(is.list(lsi_params))
   assay_name <- select_assay_name(x, assay_name)
@@ -218,9 +219,10 @@ add_doublet_scores.MarchRProject <- function(
   seed = 1,
   batch = TRUE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
   assert_is_character(assay_name)
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
@@ -231,10 +233,12 @@ add_doublet_scores.MarchRProject <- function(
 
   # Replicates must be merged before doublet scoring so cross-sample doublets are detectable
   if (combine && length(dataset_names) > 1) {
-    log_progress(sprintf(
-      "Processing dataset(s): %s as replicates",
-      paste(dataset_names, collapse = ", ")
-    ))
+    if (verbose) {
+      log_progress(sprintf(
+        "Processing dataset(s): %s as replicates",
+        paste(dataset_names, collapse = ", ")
+      ))
+    }
 
     input_mats <- lapply(seq_along(dataset_names), function(i) {
       ds <- dataset_names[i]
@@ -282,10 +286,12 @@ add_doublet_scores.MarchRProject <- function(
     # TODO parallelize this (based on threads)
     for (i in seq_along(dataset_names)) {
       ds <- dataset_names[i]
-      log_progress(sprintf(
-        "Processing dataset %d of %d: %s",
-        i, n_datasets, ds
-      ))
+      if (verbose) {
+        log_progress(sprintf(
+          "Processing dataset %d of %d: %s",
+          i, n_datasets, ds
+        ))
+      }
 
       x$datasets[[ds]] <- add_doublet_scores(
         x$datasets[[ds]],
@@ -336,7 +342,7 @@ add_doublet_scores.MarchRProject <- function(
 #'   independently to each side of the pair before summing. Default 0.5.
 #' @param seed (integer) Reproducibility seed for both the cell-pair draws
 #'   and the Bernoulli downsampling. Default 1L.
-#' @param verbose (logical) Print progress messages. Default is FALSE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @returns A lazy IterableMatrix chain (bernoulli + bernoulli + add) with
 #'   dimensions `(features x (n_doublets x n_trials))`. Downstream callers
 #'   materialize it via \code{write_matrix_dir()} (e.g. inside
@@ -348,7 +354,7 @@ simulate_doublets <- function(
   n_trials = NULL,
   sample_ratio = 0.5,
   seed = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
   ) {
   if (rlang::is_missing(mat)) {
@@ -364,8 +370,9 @@ simulate_doublets.default <- function(
   n_trials = NULL,
   sample_ratio = 0.5,
   seed = 1L,
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_greater_than_zero(n_doublets)
   assert_true(
     is.numeric(sample_ratio) && length(sample_ratio) == 1 &&
@@ -498,7 +505,7 @@ simulate_doublets.default <- function(
     }
   }
 
-  log_progress(sprintf("UMAP Re-projection Correlation: R^2 = %.3f", R_squared))
+  if (verbose) log_progress(sprintf("UMAP Re-projection Correlation: R^2 = %.3f", R_squared))
 
   return(umap_model)
 }
@@ -535,7 +542,7 @@ simulate_doublets.default <- function(
 #' @param seed (integer) UMAP RNG seed
 #' @param batch (logical) Use uwot's batch UMAP optimizations. Default TRUE.
 #' @param threads (integer) Per-call override of `set_threads()`, as in [add_doublet_scores()]. Default NULL.
-#' @param verbose (logical) Print progress messages. Default FALSE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' 
 #' @return A Named list with following elements:
 #'   \describe{
@@ -560,7 +567,7 @@ project_doublets <- function(
   seed = 1,
   batch = TRUE,
   threads = NULL,
-  verbose= FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   if (rlang::is_missing(sim_doublets)) {
@@ -585,8 +592,9 @@ project_doublets.default <- function(
   seed = 1,
   batch = TRUE,
   threads = NULL,
-  verbose= FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_is_mat(mat)
   assert_is_mat(sim_doublets)
   assert_that(is.list(lsi_params))
@@ -680,7 +688,7 @@ project_doublets.default <- function(
 #' @param knn_method (function) KNN method. Default
 #'   \code{knn_hnsw(k = 10L, metric = "euclidean", ef = 200L)}. Put KNN-specific
 #'   arguments such as \code{k} or \code{metric} inside the partial function.
-#' @param verbose (logical) Default FALSE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #'
 #' @return A list with one row per real cell:
 #'   \describe{
@@ -692,7 +700,7 @@ score_doublets <- function(
   project_res,
   scoring_method = c("UMAP", "LSI"),
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   UseMethod("score_doublets")
@@ -703,8 +711,9 @@ score_doublets.default <- function(
   project_res,
   scoring_method = c("UMAP", "LSI"),
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
 
   .run_knn <- function(cells_embed, doublets_embed, knn_method) {
 
@@ -748,6 +757,7 @@ score_doublets.default <- function(
 
   scoring_method <- match.arg(scoring_method)
   assert_that(is.function(knn_method))
+  knn_method <- partial_apply(knn_method, verbose = verbose, .missing_args_error = FALSE)
 
   lsi_cells <- as.matrix(project_res$lsi_cells)
   lsi_doublets <- as.matrix(project_res$lsi_doublets)
@@ -803,7 +813,7 @@ score_doublets.default <- function(
 #'   percentages of doublets because they were run with different cell loading concentrations.
 #'   The higher the `filter_ratio`, the greater the number of cells potentially removed as doublets.
 #' @param clear_doublet_data (logical) Remove all stale doublet data from project (UMAPs, doublet scores & enrichments). Default is TRUE.
-#' @param verbose (logical) Print progress messages. Default is FALSE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param ... Additional arguments passed to methods.
 #' 
 #' @return MarchRProject or MarchRDataset modified to have doublets removed from matrices/fragments/cell_metadata
@@ -815,7 +825,7 @@ filter_doublets <- function(
   score_cutoff = -Inf,
   filter_ratio = 1,
   clear_doublet_data = TRUE,
-  verbose=FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   UseMethod("filter_doublets")
@@ -828,8 +838,9 @@ filter_doublets.MarchRDataset <- function(
   score_cutoff = -Inf,
   filter_ratio = 1,
   clear_doublet_data = TRUE,
-  verbose=FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   if (!is.null(proj$filtered_doublets) && proj$filtered_doublets == TRUE) {
     warning("filter_doublets() has already been run on this dataset. Skipping...")
     return(proj)
@@ -904,12 +915,13 @@ filter_doublets.MarchRProject <- function(
   score_cutoff = -Inf,
   filter_ratio = 1,
   clear_doublet_data = TRUE,
-  verbose=FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(proj, dataset_names)
 
-  if (verbose) message(sprintf(
+  if (verbose) log_progress(sprintf(
     "Filtering doublets in %d dataset(s): %s",
     length(dataset_names),
     paste(dataset_names, collapse = ", ")

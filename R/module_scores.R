@@ -69,7 +69,7 @@ add_module_score <- function(proj, ...) {
 #'   columns with the same name. Default is \code{FALSE}.
 #' @param threads (integer) Threads for the `matrix_stats()` pass. Default `1L`; not read from
 #'   `set_threads()`.
-#' @param verbose (logical) Print progress messages. Default is \code{FALSE}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #'
 #' @return The modified MarchRDataset with module score columns added to cell
 #'   metadata.
@@ -84,9 +84,10 @@ add_module_score.MarchRDataset <- function(
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRDataset")
   assertthat::assert_that(
     is.list(features),
@@ -242,9 +243,10 @@ add_module_score.MarchRProject <- function(
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
   assert_for(proj, "MarchRProject")
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(proj, dataset_names)
