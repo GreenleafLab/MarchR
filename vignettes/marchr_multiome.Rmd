@@ -1,0 +1,286 @@
+---
+title: "MarchR Multiome (ATAC + RNA) Tutorial (WIP)"
+author: "Eric Liu"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2
+vignette: >
+  %\VignetteIndexEntry{MarchR Multiome (ATAC + RNA) Tutorial (WIP)}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = FALSE)
+
+# Collect each chunk's printed output, messages, and warnings into a single
+# collapsible "Output" box rendered after the code, keeping code and logs
+# visually separate.
+local({
+  buf <- new.env(parent = emptyenv())
+  buf$txt <- character(0)
+  collect <- function(x, options) {
+    buf$txt <- c(buf$txt, x)
+    ""
+  }
+  esc <- function(x) {
+    x <- gsub("&", "&amp;", x, fixed = TRUE)
+    x <- gsub("<", "&lt;", x, fixed = TRUE)
+    gsub(">", "&gt;", x, fixed = TRUE)
+  }
+  default_chunk <- knitr::knit_hooks$get("chunk")
+  knitr::knit_hooks$set(
+    output = collect,
+    message = collect,
+    warning = collect,
+    chunk = function(x, options) {
+      out <- default_chunk(x, options)
+      if (length(buf$txt)) {
+        body <- esc(paste(buf$txt, collapse = ""))
+        buf$txt <- character(0)
+        out <- paste0(
+          out, "\n\n```{=html}\n",
+          "<details class=\"marchr-log\"><summary>Output</summary>",
+          "<pre class=\"marchr-log-body\"><code>", body, "</code></pre></details>\n",
+          "```\n\n"
+        )
+      }
+      out
+    }
+  )
+})
+```
+
+```{css, echo=FALSE}
+details.marchr-log {
+  background-color: #eef4fb;
+  border: 1px solid #cfe0f3;
+  border-left: 4px solid #4f88c6;
+  border-radius: 4px;
+  margin: 0.5em 0 1em 0;
+  padding: 0.4em 0.8em;
+}
+details.marchr-log > summary {
+  cursor: pointer;
+  color: #2c5c8f;
+  font-weight: 600;
+  font-size: 0.85em;
+  list-style: none;
+}
+details.marchr-log > summary::-webkit-details-marker { display: none; }
+details.marchr-log > summary::before { content: "\25B6  "; }
+details.marchr-log[open] > summary::before { content: "\25BC  "; }
+details.marchr-log .marchr-log-body {
+  background: transparent;
+  border: none;
+  margin: 0.4em 0 0 0;
+  padding: 0;
+  font-size: 0.85em;
+  white-space: pre-wrap;
+}
+```
+
+## Introduction
+
+This is a brief MarchR multiome tutorial, based upon the
+[ArchR "Analyze Multiome" tutorial](https://greenleaflab.github.io/ArchR_2020/Ex-Analyze-Multiome.html).
+It uses the 10x Genomics PBMC unsorted 10k Multiome sample (hg38), which measures scATAC-seq and
+scRNA-seq in the same nuclei.
+**Importantly, this tutorial assumes that you are running MarchR locally.** It downloads a ~2.9 GB
+fragments file and a ~150 MB RNA HDF5.
+
+## Setup
+
+First, load MarchR. If this fails, we recommend [revisiting the MarchR installation instructions](https://github.com/GreenleafLab/MarchR/blob/main/README.md#installation).
+
+```{r message=FALSE}
+library(MarchR)
+```
+
+`set_threads()` sets a session-wide thread count for operations that benefit from parallelization
+(Certain functions will remain single-threaded).
+
+```{r}
+set_threads(4)
+```
+
+Downloads and references are cached in `cache_dir` so they are reused
+across runs; the project itself is written to a temporary directory.
+
+```{r}
+sample_name <- "PBMC_10k"
+cache_dir <- path.expand("~/.cache/marchr_multiome")
+data_dir <- file.path(cache_dir, "data")
+ref_dir <- file.path(cache_dir, "references")
+project_dir <- file.path(tempdir(), "marchr_project")
+```
+
+## Download Data
+
+Both modalities come from the same 10x Multiome sample: the ATAC fragments and the RNA
+feature-barcode HDF5. Files already in `data_dir` are not downloaded again.
+
+```{r}
+url_base <- "https://cf.10xgenomics.com/samples/cell-arc/2.0.0/pbmc_unsorted_10k/pbmc_unsorted_10k_"
+atac_gz <- file.path(data_dir, "pbmc_10k_atac_fragments.tsv.gz")
+rna_h5 <- file.path(data_dir, "pbmc_10k_filtered_feature_bc_matrix.h5")
+
+dir.create(data_dir, recursive = TRUE, showWarnings = FALSE)
+options(timeout = 3600)
+if (!file.exists(atac_gz)) {
+  download.file(paste0(url_base, "atac_fragments.tsv.gz"), atac_gz, mode = "wb")
+}
+if (!file.exists(rna_h5)) {
+  download.file(paste0(url_base, "filtered_feature_bc_matrix.h5"), rna_h5, mode = "wb")
+}
+```
+
+## Initialize a MarchRProject
+
+The ATAC fragments become a single `MarchRDataset`; the RNA modality is added to the same
+dataset later.
+
+```{r}
+proj <- MarchRProject(dir = project_dir)
+frags <- open_fragments_10x(atac_gz) %>%
+  write_fragments_dir(file.path(project_dir, "fragments", sample_name))
+proj <- add_fragments(proj, frags, frags_name = "ATAC", dataset_name = sample_name)
+proj
+```
+
+## Genome Annotations
+
+The sample is aligned to hg38. Transcripts are used for TSS enrichment QC.
+
+```{r}
+proj <- set_gene_annotations(
+  proj,
+  annotation_type = "transcripts",
+  name = "transcripts",
+  dir_name = ref_dir,
+  release = "44",
+  transcript_choice = "all",
+  annotation_set = "comprehensive"
+)
+proj <- set_blacklist(proj, genome = "hg38", dir_name = ref_dir)
+proj <- set_chrom_sizes(proj, genome = "hg38", dir_name = ref_dir)
+```
+
+## Quality Control
+
+Filter cells on fragment count and TSS enrichment with `qc_fragments()`.
+
+```{r}
+proj <- qc_fragments(proj, frags_name = "ATAC", n_frags = 1000, tss_enrichment = 4)
+```
+
+## Tile Matrix
+
+Build a genome-wide 500bp tile matrix, then `align_cells()` reconciles the fragments and matrix
+onto a single, consistent set of cells.
+
+```{r}
+proj <- add_tile_matrix(proj, frags_name = "ATAC")
+proj <- align_cells(proj)
+```
+
+## Doublet Scoring and Filtering
+
+`add_doublet_scores()` simulates synthetic doublets and scores each real cell by its local
+doublet enrichment; `filter_doublets()` removes the highest-enrichment predicted doublets.
+
+```{r}
+proj <- add_doublet_scores(proj, assay_name = "TileMatrix", verbose = TRUE)
+proj <- filter_doublets(proj, verbose = TRUE)
+```
+
+## Import RNA
+
+`import_feature_matrix_10x()` adds the Gene Expression features as a `GeneExpressionMatrix`
+assay **in the existing ATAC dataset**, keeping only barcodes shared by both modalities.
+Rows are Ensembl IDs, with gene symbols stored in the feature metadata.
+
+```{r}
+proj <- import_feature_matrix_10x(proj, input = rna_h5)
+proj <- align_cells(proj)
+head(get_feature_metadata(proj, assay_names = "GeneExpressionMatrix"))
+```
+
+## Iterative LSI
+
+Each modality is reduced separately with `IterativeLSI()`. ATAC uses the defaults; RNA uses
+non-binarized counts and selects 2,500 variable genes from the first iteration.
+
+```{r}
+proj <- IterativeLSI(
+  proj,
+  assay_name = "TileMatrix",
+  output_assay_name = "LSI_ATAC",
+  dim_reduction_name = "LSI_ATAC",
+  verbose = TRUE
+)
+proj <- IterativeLSI(
+  proj,
+  assay_name = "GeneExpressionMatrix",
+  output_assay_name = "LSI_RNA",
+  dim_reduction_name = "LSI_RNA",
+  binarize = FALSE,
+  first_selection = "var",
+  feature_selection_method = select_features_variance(num_feats = 2500L),
+  verbose = TRUE
+)
+```
+
+## Combining Modalities
+
+`add_combined_dims()` variance-normalizes each modality's reduction and concatenates them into
+a single joint embedding.
+
+```{r}
+proj <- add_combined_dims(
+  proj,
+  embedding_names = c("LSI_ATAC", "LSI_RNA"),
+  output_name = "LSI_Combined"
+)
+```
+
+## Clustering
+
+Call clusters on the joint embedding with `add_clusters()`; raise `resolution` for finer clusters.
+
+```{r}
+proj <- add_clusters(
+  proj,
+  embedding_name = "LSI_Combined",
+  cluster_graph_method = cluster_graph_leiden(resolution = 0.4),
+  verbose = TRUE
+)
+table(get_cell_metadata(proj)$clusters)
+```
+
+## UMAP Embedding
+
+Compute a UMAP for each modality and for the joint embedding.
+
+```{r}
+for (emb in c("ATAC", "RNA", "Combined")) {
+  proj <- add_umap(
+    proj,
+    embedding_name = paste0("LSI_", emb),
+    output_assay_name = paste0("UMAP_", emb),
+    min_dist = 0.8,
+    verbose = TRUE
+  )
+}
+```
+
+All three embeddings, colored by the joint clusters:
+
+```{r fig.width=15, fig.height=6}
+plot_embedding(proj, embedding = "UMAP_ATAC", title = "ATAC") +
+  plot_embedding(proj, embedding = "UMAP_RNA", title = "RNA") +
+  plot_embedding(proj, embedding = "UMAP_Combined", title = "Combined") +
+  patchwork::plot_layout(guides = "collect")
+```

@@ -65,6 +65,8 @@ navbar:
         href: articles/marchr_hematopoiesis.html
       - text: ChromBPNet Export
         href: articles/marchr_chrombpnet.html
+      - text: Multiome
+        href: articles/marchr_multiome.html
 repo:
   url:
     home: https://github.com/GreenleafLab/MarchR
@@ -75,6 +77,7 @@ articles:
   contents:
   - marchr_hematopoiesis
   - marchr_chrombpnet
+  - marchr_multiome
 reference:
 - title: All Functions
 - subtitle: Package Overview
@@ -86,6 +89,7 @@ reference:
 - subtitle: Project & Dataset Management
   contents:
   - create_example_project
+  - get_tutorial_data
   - insert_dataset
   - select_dataset
   - load_project
@@ -134,6 +138,7 @@ reference:
   - IterativeLSI
   - marchRproject-dimreduction-methods
   - add_combined_dims
+  - project_bulk_atac
 - subtitle: Integration
   contents:
   - run_harmony
@@ -192,11 +197,22 @@ reference:
   - add_peak_matrix
   - add_peak_gc
   - get_peak_set
+- subtitle: Pseudobulk Export
+  contents:
+  - pseudobulk_fragments
+  - write_pseudobulk_fragments
+  - write_pseudobulk_coverage
+  - write_pseudobulk_bigwig
+  - write_pseudobulk_peaks
+  - write_pseudobulk_chrom_sizes
+  - write_pseudobulk_manifest
 - subtitle: Peak & Motif Annotations
   contents:
   - add_peak_annotations
   - get_peak_annotation
   - add_motif_annotations
+  - get_motifs
+  - plot_motif_logo
   - peak_annotation_enrichment
   - custom_enrichment
   - get_matches

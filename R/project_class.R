@@ -323,8 +323,9 @@ validate_MarchRProject <- function(x) {
   # Check background_peaks
   if ("background_peaks" %in% names(x) && !is.null(x$background_peaks)) {
     assertthat::assert_that(
-      is.matrix(x$background_peaks),
-      msg = "background_peaks must be a matrix or NULL"
+      is.matrix(x$background_peaks) ||
+        inherits(x$background_peaks, "MarchRBinBackground"),
+      msg = "background_peaks must be a matrix, a MarchRBinBackground, or NULL"
     )
   }
 
@@ -382,7 +383,8 @@ validate_MarchRProject <- function(x) {
 #' @param group_coverages A named list of pseudobulk group coverages.
 #' @param peak_set A peak-set data frame or `NULL`.
 #' @param peak_annotations A named list of peak annotations.
-#' @param background_peaks A background-peak matrix or `NULL`.
+#' @param background_peaks A background-peak matrix, a `MarchRBinBackground`
+#'   bins list, or `NULL`.
 #' @param kmer_bias A named list of k-mer bias results.
 #' @param impute_weights Imputation weights or `NULL`.
 #' @param co_accessibility A co-accessibility result data frame or `NULL`.
@@ -663,12 +665,20 @@ print_peak_annotations_section <- function(x) {
 # Helper function to print background peaks information.
 print_background_peaks_section <- function(x) {
   if (!is.null(x$background_peaks)) {
-    method <- attr(x$background_peaks, "method") %||% "?"
-    n_iter <- attr(x$background_peaks, "n_iter") %||% ncol(x$background_peaks)
-    cat(sprintf(
-      "Background Peaks: %d peaks x %d iter (method = %s)\n",
-      nrow(x$background_peaks), n_iter, method
-    ))
+    bgd    <- x$background_peaks
+    method <- attr(bgd, "method") %||% "?"
+    if (inherits(bgd, "MarchRBinBackground")) {
+      cat(sprintf(
+        "Background Peaks: %d peaks in %d bias bins (method = %s)\n",
+        length(bgd$peak2bin), length(bgd$bin_density), method
+      ))
+    } else {
+      n_iter <- attr(bgd, "n_iter") %||% ncol(bgd)
+      cat(sprintf(
+        "Background Peaks: %d peaks x %d iter (method = %s)\n",
+        nrow(bgd), n_iter, method
+      ))
+    }
   }
 }
 

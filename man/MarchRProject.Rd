@@ -45,7 +45,8 @@ MarchRProject(
 
 \item{peak_annotations}{A named list of peak annotations.}
 
-\item{background_peaks}{A background-peak matrix or \code{NULL}.}
+\item{background_peaks}{A background-peak matrix, a \code{MarchRBinBackground}
+bins list, or \code{NULL}.}
 
 \item{kmer_bias}{A named list of k-mer bias results.}
 
