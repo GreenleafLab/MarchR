@@ -67,6 +67,8 @@ navbar:
         href: articles/marchr_chrombpnet.html
       - text: Multiome
         href: articles/marchr_multiome.html
+      - text: scE2G Export
+        href: articles/marchr_scE2G.html
 repo:
   url:
     home: https://github.com/GreenleafLab/MarchR
@@ -78,7 +80,7 @@ articles:
   - marchr_hematopoiesis
   - marchr_chrombpnet
   - marchr_multiome
-  - scE2G
+  - marchr_scE2G
 reference:
 - title: All Functions
 - subtitle: Package Overview
