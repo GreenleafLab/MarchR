@@ -731,7 +731,7 @@ write_pseudobulk_manifest <- function(pb, dir) {
 #'   \code{proj[["RNA", by_dataset = FALSE]]}. `NULL` for ATAC-only. Default `NULL`.
 #' @param model (character) scE2G model folder names under its `models/` directory. Default
 #'   `"multiome_powerlaw_v3"` when `rna` is given, else `"scATAC_powerlaw_v3"`.
-#' @param verbose (logical) Print progress. Default `TRUE`.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
 #'
 #' @return `pb` with `fragments_path` (and `rna_path` when `rna` is given) added to its
 #'   manifest, and `params$sce2g_config_path` set to the cluster table.
@@ -762,7 +762,9 @@ write_pseudobulk_manifest <- function(pb, dir) {
 #' }
 #'
 #' @export
-write_sce2g_inputs <- function(pb, dir, rna = NULL, model = NULL, verbose = TRUE) {
+write_sce2g_inputs <- function(pb, dir, rna = NULL, model = NULL,
+                               verbose = getOption("MarchR.verbose", TRUE)) {
+  .start_log_clock()
   assert_for(pb, "MarchRPseudobulk")
   if (!requireNamespace("Rsamtools", quietly = TRUE)) {
     rlang::abort(
@@ -831,7 +833,7 @@ write_sce2g_inputs <- function(pb, dir, rna = NULL, model = NULL, verbose = TRUE
       file.path(rna_dir, paste0(.sanitize_group_name(groups), ".h5ad")), groups
     )
     purrr::iwalk(rna_paths, function(path, grp) {
-      if (verbose) message(sprintf("  Writing RNA counts for group '%s'", grp))
+      if (verbose) log_progress(sprintf("  Writing RNA counts for group '%s'", grp))
       unlink(path)
       write_matrix_anndata_hdf5(rna[, names(pb$cell_groups)[pb$cell_groups == grp]], path)
     })
@@ -854,7 +856,7 @@ write_sce2g_inputs <- function(pb, dir, rna = NULL, model = NULL, verbose = TRUE
   utils::write.table(config, config_path, sep = "\t", quote = FALSE, row.names = FALSE)
   config_path <- normalizePath(config_path)
 
-  if (verbose) message("Run scE2G with --config cell_clusters=", config_path)
+  if (verbose) log_progress(paste0("Run scE2G with --config cell_clusters=", config_path))
   pb$params$sce2g_config_path <- config_path
   pb
 }

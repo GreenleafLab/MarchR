@@ -1496,7 +1496,7 @@ div.tocify {
 
 
 
-<h1 class="title toc-ignore">Exporting Pseudobulks for ChromBPNet with MarchR</h1>
+<h1 class="title toc-ignore">Exporting Pseudobulks for ChromBPNet with MarchR (WIP)</h1>
 <h4 class="author">Eric Liu</h4>
 
 </div>
@@ -1647,57 +1647,61 @@ proj</code></pre>
     &quot;-p 0.01&quot;
   )
 )</code></pre>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## Creating pseudobulk replicates for 11 groups
-##   Group &#39;C8&#39;: 2546 cells -&gt; 2 replicates (500, 500 cells each)
-##   Group &#39;C4&#39;: 434 cells -&gt; 2 replicates (255, 173 cells each)
-##   Group &#39;C2&#39;: 1352 cells -&gt; 2 replicates (500, 67 cells each)
-##   Group &#39;C6&#39;: 378 cells -&gt; 2 replicates (189, 189 cells each)
-##   Group &#39;C5&#39;: 322 cells -&gt; 2 replicates (168, 145 cells each)
-##   Group &#39;C10&#39;: 1188 cells -&gt; 2 replicates (500, 343 cells each)
-##   Group &#39;C1&#39;: 862 cells -&gt; 2 replicates (500, 279 cells each)
-##   Group &#39;C9&#39;: 876 cells -&gt; 2 replicates (500, 201 cells each)
-##   Group &#39;C3&#39;: 574 cells -&gt; 2 replicates (500, 48 cells each)
-##   Group &#39;C7&#39;: 446 cells -&gt; 2 replicates (358, 88 cells each)
-##   Group &#39;C11&#39;: 1293 cells -&gt; 2 replicates (500, 143 cells each)
-## Calling peaks per replicate...
-##   C8_Rep1: 500 cells
-##   C8_Rep2: 500 cells
-##   C4_Rep1: 255 cells
-##   C4_Rep2: 173 cells
-##   C2_Rep1: 500 cells
-##   C2_Rep2: 67 cells
-##   C6_Rep1: 189 cells
-##   C6_Rep2: 189 cells
-##   C5_Rep1: 168 cells
-##   C5_Rep2: 145 cells
-##   C10_Rep1: 500 cells
-##   C10_Rep2: 343 cells
-##   C1_Rep1: 500 cells
-##   C1_Rep2: 279 cells
-##   C9_Rep1: 500 cells
-##   C9_Rep2: 201 cells
-##   C3_Rep1: 500 cells
-##   C3_Rep2: 48 cells
-##   C7_Rep1: 358 cells
-##   C7_Rep2: 88 cells
-##   C11_Rep1: 500 cells
-##   C11_Rep2: 143 cells
-## Filtering for reproducible peaks...
-##   Group &#39;C8&#39;: 72869 reproducible peaks (from 2 replicates)
-##   Group &#39;C4&#39;: 86125 reproducible peaks (from 2 replicates)
-##   Group &#39;C2&#39;: 57013 reproducible peaks (from 2 replicates)
-##   Group &#39;C6&#39;: 95956 reproducible peaks (from 2 replicates)
-##   Group &#39;C5&#39;: 95402 reproducible peaks (from 2 replicates)
-##   Group &#39;C10&#39;: 99365 reproducible peaks (from 2 replicates)
-##   Group &#39;C1&#39;: 77834 reproducible peaks (from 2 replicates)
-##   Group &#39;C9&#39;: 91391 reproducible peaks (from 2 replicates)
-##   Group &#39;C3&#39;: 38690 reproducible peaks (from 2 replicates)
-##   Group &#39;C7&#39;: 70884 reproducible peaks (from 2 replicates)
-##   Group &#39;C11&#39;: 70714 reproducible peaks (from 2 replicates)
-## Final peak set: 306316 peaks
-##   Distal: 114959
-##   Intronic: 164432
-##   Promoter: 26925
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## ###########
+## 2026-10-18 21:19:42 Creating pseudobulk replicates for 11 groups, 0.000 mins elapsed.
+## ###########
+## 2026-10-18 21:19:42   Group &#39;C8&#39;: 2546 cells -&gt; 2 replicates (500, 500 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C4&#39;: 434 cells -&gt; 2 replicates (255, 173 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C2&#39;: 1352 cells -&gt; 2 replicates (500, 67 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C6&#39;: 378 cells -&gt; 2 replicates (189, 189 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C5&#39;: 322 cells -&gt; 2 replicates (168, 145 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C10&#39;: 1188 cells -&gt; 2 replicates (500, 343 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C1&#39;: 862 cells -&gt; 2 replicates (500, 279 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C9&#39;: 876 cells -&gt; 2 replicates (500, 201 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C3&#39;: 574 cells -&gt; 2 replicates (500, 48 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C7&#39;: 446 cells -&gt; 2 replicates (358, 88 cells each), 0.000 mins elapsed.
+## 2026-10-18 21:19:42   Group &#39;C11&#39;: 1293 cells -&gt; 2 replicates (500, 143 cells each), 0.000 mins elapsed.
+## ###########
+## 2026-10-18 21:19:42 Calling peaks per replicate, 0.000 mins elapsed.
+## ###########
+## 2026-10-18 21:19:42   C8_Rep1: 500 cells, 0.000 mins elapsed.
+## 2026-10-18 21:20:06   C8_Rep2: 500 cells, 0.408 mins elapsed.
+## 2026-10-18 21:20:27   C4_Rep1: 255 cells, 0.758 mins elapsed.
+## 2026-10-18 21:21:17   C4_Rep2: 173 cells, 1.598 mins elapsed.
+## 2026-10-18 21:22:08   C2_Rep1: 500 cells, 2.436 mins elapsed.
+## 2026-10-18 21:23:24   C2_Rep2: 67 cells, 3.714 mins elapsed.
+## 2026-10-18 21:23:47   C6_Rep1: 189 cells, 4.083 mins elapsed.
+## 2026-10-18 21:24:37   C6_Rep2: 189 cells, 4.918 mins elapsed.
+## 2026-10-18 21:25:28   C5_Rep1: 168 cells, 5.772 mins elapsed.
+## 2026-10-18 21:26:23   C5_Rep2: 145 cells, 6.696 mins elapsed.
+## 2026-10-18 21:26:56   C10_Rep1: 500 cells, 7.235 mins elapsed.
+## 2026-10-18 21:27:23   C10_Rep2: 343 cells, 7.695 mins elapsed.
+## 2026-10-18 21:27:56   C1_Rep1: 500 cells, 8.237 mins elapsed.
+## 2026-10-18 21:28:26   C1_Rep2: 279 cells, 8.744 mins elapsed.
+## 2026-10-18 21:29:17   C9_Rep1: 500 cells, 9.595 mins elapsed.
+## 2026-10-18 21:29:43   C9_Rep2: 201 cells, 10.017 mins elapsed.
+## 2026-10-18 21:30:39   C3_Rep1: 500 cells, 10.954 mins elapsed.
+## 2026-10-18 21:31:02   C3_Rep2: 48 cells, 11.342 mins elapsed.
+## 2026-10-18 21:31:17   C7_Rep1: 358 cells, 11.594 mins elapsed.
+## 2026-10-18 21:32:32   C7_Rep2: 88 cells, 12.847 mins elapsed.
+## 2026-10-18 21:32:53   C11_Rep1: 500 cells, 13.198 mins elapsed.
+## 2026-10-18 21:33:17   C11_Rep2: 143 cells, 13.589 mins elapsed.
+## 2026-10-18 21:34:00 Filtering for reproducible peaks, 14.302 mins elapsed.
+## 2026-10-18 21:34:12   Group &#39;C8&#39;: 72869 reproducible peaks (from 2 replicates), 14.506 mins elapsed.
+## 2026-10-18 21:35:35   Group &#39;C4&#39;: 86125 reproducible peaks (from 2 replicates), 15.885 mins elapsed.
+## 2026-10-18 21:36:58   Group &#39;C2&#39;: 57013 reproducible peaks (from 2 replicates), 17.277 mins elapsed.
+## 2026-10-18 21:38:29   Group &#39;C6&#39;: 95956 reproducible peaks (from 2 replicates), 18.789 mins elapsed.
+## 2026-10-18 21:39:41   Group &#39;C5&#39;: 95402 reproducible peaks (from 2 replicates), 19.990 mins elapsed.
+## 2026-10-18 21:40:06   Group &#39;C10&#39;: 99365 reproducible peaks (from 2 replicates), 20.405 mins elapsed.
+## 2026-10-18 21:41:03   Group &#39;C1&#39;: 77834 reproducible peaks (from 2 replicates), 21.358 mins elapsed.
+## 2026-10-18 21:42:10   Group &#39;C9&#39;: 91391 reproducible peaks (from 2 replicates), 22.477 mins elapsed.
+## 2026-10-18 21:42:22   Group &#39;C3&#39;: 38690 reproducible peaks (from 2 replicates), 22.668 mins elapsed.
+## 2026-10-18 21:44:02   Group &#39;C7&#39;: 70884 reproducible peaks (from 2 replicates), 24.342 mins elapsed.
+## 2026-10-18 21:44:30   Group &#39;C11&#39;: 70714 reproducible peaks (from 2 replicates), 24.803 mins elapsed.
+## 2026-10-18 21:44:38 Final peak set: 306316 peaks, 24.934 mins elapsed.
+## 2026-10-18 21:44:38   Distal: 114959, 24.934 mins elapsed.
+## 2026-10-18 21:44:38   Intronic: 164432, 24.934 mins elapsed.
+## 2026-10-18 21:44:38   Promoter: 26925, 24.934 mins elapsed.
 </code></pre></details>
 </div>
 <div id="grouping-fragments-by-cluster" class="section level2">
@@ -1730,17 +1734,19 @@ pb</code></pre>
 <h2>Writing Fragment Files</h2>
 <p><code>write_pseudobulk_fragments()</code> writes one gzipped, 10x-style fragment file per cluster to <code>export_dir/fragments/</code>. These are the <code>-ifrag</code> inputs.</p>
 <pre class="r"><code>pb &lt;- write_pseudobulk_fragments(pb, export_dir)</code></pre>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>##   Writing fragments for group &#39;C8&#39;
-##   Writing fragments for group &#39;C4&#39;
-##   Writing fragments for group &#39;C2&#39;
-##   Writing fragments for group &#39;C6&#39;
-##   Writing fragments for group &#39;C5&#39;
-##   Writing fragments for group &#39;C10&#39;
-##   Writing fragments for group &#39;C1&#39;
-##   Writing fragments for group &#39;C9&#39;
-##   Writing fragments for group &#39;C3&#39;
-##   Writing fragments for group &#39;C7&#39;
-##   Writing fragments for group &#39;C11&#39;
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## ###########
+## 2026-10-18 21:44:39   Writing fragments for group &#39;C8&#39;, 0.000 mins elapsed.
+## ###########
+## 2026-10-18 21:44:43   Writing fragments for group &#39;C4&#39;, 0.072 mins elapsed.
+## 2026-10-18 21:44:44   Writing fragments for group &#39;C2&#39;, 0.092 mins elapsed.
+## 2026-10-18 21:44:46   Writing fragments for group &#39;C6&#39;, 0.127 mins elapsed.
+## 2026-10-18 21:44:47   Writing fragments for group &#39;C5&#39;, 0.146 mins elapsed.
+## 2026-10-18 21:44:48   Writing fragments for group &#39;C10&#39;, 0.165 mins elapsed.
+## 2026-10-18 21:44:52   Writing fragments for group &#39;C1&#39;, 0.218 mins elapsed.
+## 2026-10-18 21:44:54   Writing fragments for group &#39;C9&#39;, 0.263 mins elapsed.
+## 2026-10-18 21:44:56   Writing fragments for group &#39;C3&#39;, 0.298 mins elapsed.
+## 2026-10-18 21:44:58   Writing fragments for group &#39;C7&#39;, 0.329 mins elapsed.
+## 2026-10-18 21:45:00   Writing fragments for group &#39;C11&#39;, 0.350 mins elapsed.
 </code></pre></details>
 <pre class="r"><code>read.delim(pb$manifest$fragments_path[[1]], header = FALSE, nrows = 5)</code></pre>
 <details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>##     V1     V2     V3                                V4
@@ -1758,17 +1764,19 @@ pb</code></pre>
 <p><code>write_pseudobulk_peaks()</code> writes each cluster’s peaks to <code>export_dir/peaks/</code>. <code>scope = &quot;group&quot;</code> skips the merged peak set; the default, <code>&quot;both&quot;</code>, also writes it as <code>union.narrowPeak</code>.</p>
 <pre class="r"><code>pb &lt;- write_pseudobulk_peaks(pb, export_dir, scope = &quot;group&quot;)</code></pre>
 <pre class="r"><code>read.delim(pb$manifest$peaks_path[[1]], header = FALSE, nrows = 5)</code></pre>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>##   Writing peaks for group &#39;C8&#39;
-##   Writing peaks for group &#39;C4&#39;
-##   Writing peaks for group &#39;C2&#39;
-##   Writing peaks for group &#39;C6&#39;
-##   Writing peaks for group &#39;C5&#39;
-##   Writing peaks for group &#39;C10&#39;
-##   Writing peaks for group &#39;C1&#39;
-##   Writing peaks for group &#39;C9&#39;
-##   Writing peaks for group &#39;C3&#39;
-##   Writing peaks for group &#39;C7&#39;
-##   Writing peaks for group &#39;C11&#39;
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## ###########
+## 2026-10-18 21:45:02   Writing peaks for group &#39;C8&#39;, 0.000 mins elapsed.
+## ###########
+## 2026-10-18 21:45:03   Writing peaks for group &#39;C4&#39;, 0.003 mins elapsed.
+## 2026-10-18 21:45:03   Writing peaks for group &#39;C2&#39;, 0.007 mins elapsed.
+## 2026-10-18 21:45:03   Writing peaks for group &#39;C6&#39;, 0.010 mins elapsed.
+## 2026-10-18 21:45:03   Writing peaks for group &#39;C5&#39;, 0.014 mins elapsed.
+## 2026-10-18 21:45:03   Writing peaks for group &#39;C10&#39;, 0.018 mins elapsed.
+## 2026-10-18 21:45:04   Writing peaks for group &#39;C1&#39;, 0.023 mins elapsed.
+## 2026-10-18 21:45:04   Writing peaks for group &#39;C9&#39;, 0.027 mins elapsed.
+## 2026-10-18 21:45:04   Writing peaks for group &#39;C3&#39;, 0.031 mins elapsed.
+## 2026-10-18 21:45:04   Writing peaks for group &#39;C7&#39;, 0.033 mins elapsed.
+## 2026-10-18 21:45:05   Writing peaks for group &#39;C11&#39;, 0.036 mins elapsed.
 ##      V1        V2        V3   V4   V5 V6      V7      V8 V9 V10
 ## 1 chr14  77234591  77235092 C8_1 1000  . 314.012 314.012 -1 250
 ## 2  chr2  64977998  64978499 C8_2 1000  . 211.867 211.867 -1 250

@@ -4,7 +4,13 @@
 \alias{write_sce2g_inputs}
 \title{Write pseudobulk inputs for the scE2G enhancer-gene pipeline}
 \usage{
-write_sce2g_inputs(pb, dir, rna = NULL, model = NULL, verbose = TRUE)
+write_sce2g_inputs(
+  pb,
+  dir,
+  rna = NULL,
+  model = NULL,
+  verbose = getOption("MarchR.verbose", TRUE)
+)
 }
 \arguments{
 \item{pb}{(MarchRPseudobulk) Output of \code{pseudobulk_fragments()}, built with
@@ -19,7 +25,7 @@ and \verb{<dir>/config_cell_clusters.tsv}.}
 \item{model}{(character) scE2G model folder names under its \verb{models/} directory. Default
 \code{"multiome_powerlaw_v3"} when \code{rna} is given, else \code{"scATAC_powerlaw_v3"}.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
 }
 \value{
 \code{pb} with \code{fragments_path} (and \code{rna_path} when \code{rna} is given) added to its
