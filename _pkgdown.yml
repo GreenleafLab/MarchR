@@ -63,6 +63,8 @@ navbar:
       menu:
       - text: Hematopoiesis
         href: articles/marchr_hematopoiesis.html
+      - text: ChromBPNet Export
+        href: articles/marchr_chrombpnet.html
       - text: Multiome
         href: articles/marchr_multiome.html
 repo:
@@ -74,6 +76,7 @@ articles:
 - title: Tutorials
   contents:
   - marchr_hematopoiesis
+  - marchr_chrombpnet
   - marchr_multiome
 reference:
 - title: All Functions

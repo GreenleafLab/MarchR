@@ -1,0 +1,432 @@
+---
+title: "Exporting Pseudobulks for ChromBPNet with MarchR (WIP)"
+author: "Eric Liu"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2
+vignette: >
+  %\VignetteIndexEntry{Exporting Pseudobulks for ChromBPNet with MarchR}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(collapse = FALSE)
+
+# Collect each chunk's printed output, messages, and warnings into a single
+# collapsible "Output" box rendered after the code, keeping code and logs
+# visually separate.
+local({
+  buf <- new.env(parent = emptyenv())
+  buf$txt <- character(0)
+  collect <- function(x, options) {
+    buf$txt <- c(buf$txt, x)
+    ""
+  }
+  esc <- function(x) {
+    x <- gsub("&", "&amp;", x, fixed = TRUE)
+    x <- gsub("<", "&lt;", x, fixed = TRUE)
+    gsub(">", "&gt;", x, fixed = TRUE)
+  }
+  default_chunk <- knitr::knit_hooks$get("chunk")
+  knitr::knit_hooks$set(
+    output = collect,
+    message = collect,
+    warning = collect,
+    chunk = function(x, options) {
+      out <- default_chunk(x, options)
+      if (length(buf$txt)) {
+        body <- esc(paste(buf$txt, collapse = ""))
+        buf$txt <- character(0)
+        out <- paste0(
+          out, "\n\n```{=html}\n",
+          "<details class=\"marchr-log\"><summary>Output</summary>",
+          "<pre class=\"marchr-log-body\"><code>", body, "</code></pre></details>\n",
+          "```\n\n"
+        )
+      }
+      out
+    }
+  )
+})
+```
+
+```{css, echo=FALSE}
+details.marchr-log {
+  background-color: #eef4fb;
+  border: 1px solid #cfe0f3;
+  border-left: 4px solid #4f88c6;
+  border-radius: 4px;
+  margin: 0.5em 0 1em 0;
+  padding: 0.4em 0.8em;
+}
+details.marchr-log > summary {
+  cursor: pointer;
+  color: #2c5c8f;
+  font-weight: 600;
+  font-size: 0.85em;
+  list-style: none;
+}
+details.marchr-log > summary::-webkit-details-marker { display: none; }
+details.marchr-log > summary::before { content: "\25B6  "; }
+details.marchr-log[open] > summary::before { content: "\25BC  "; }
+details.marchr-log .marchr-log-body {
+  background: transparent;
+  border: none;
+  margin: 0.4em 0 0 0;
+  padding: 0;
+  font-size: 0.85em;
+  white-space: pre-wrap;
+}
+```
+
+## Introduction
+
+[ChromBPNet](https://github.com/kundajelab/chrombpnet) learns base-resolution chromatin accessibility
+from DNA sequence while factoring out Tn5 sequence bias.
+It trains one model per pseudobulk, and for single-cell data it is suggested to aggregate the
+fragments by cluster instead of sample to train cluster-specific ChromBPNet models.
+
+This tutorial provides instructions to setup your single-cell ATAC datasets from your MarchRProject
+directly for ChromBPNet model training.
+It continues from the end of the [MarchR Hematopoiesis tutorial](marchr_hematopoiesis.html) and
+exports the files that the ChromBPNet pipeline reads.
+**We highly recommend you read the [ChromBPNet Wiki](https://github.com/kundajelab/chrombpnet/wiki)
+prior to starting this tutorial.**
+
+| ChromBPNet input | Flag | Source |
+|---|---|---|
+| Fragments per cluster | `-ifrag` | `write_pseudobulk_fragments()` |
+| Peaks per cluster (10-column narrowPeak) | `-p` | `write_pseudobulk_peaks()` |
+| Chromosome sizes | `-c` | `write_pseudobulk_chrom_sizes()` |
+| Blacklist | `-br` (`prep nonpeaks`) | `get_blacklist()` |
+| Reference genome FASTA | `-g` | Downloaded |
+| Train / validation / test chromosome folds | `-fl` | `chrombpnet prep splits` |
+| GC-matched background regions | `-n` | `chrombpnet prep nonpeaks` |
+| Bias model | `-b` | Pre-trained, or `chrombpnet bias pipeline` |
+
+The last three come from ChromBPNet's own tools, so they always match the ChromBPNet release you
+train with.
+**Training needs a GPU and is not run in this tutorial**; the shell commands are shown for reference.
+
+## Setup
+
+Load MarchR and set the session thread count.
+
+```{r message=FALSE}
+library(MarchR)
+set_threads(4)
+```
+
+The Hematopoiesis tutorial saved its project to `cache_dir`.
+The export is written next to it, in `export_dir`.
+
+```{r}
+cache_dir <- path.expand("~/.cache/marchr_hematopoiesis")
+export_dir <- file.path(cache_dir, "chrombpnet_tutorial")
+proj <- load_project(file.path(cache_dir, "saved_project"))
+proj
+```
+
+## Calling Peaks per Cluster
+
+ChromBPNet trains each cluster's model on that cluster's own peaks.
+`add_group_coverages()` builds pseudobulk replicates for each cluster, and
+`add_reproducible_peak_set()` calls peaks on them with [MACS3](https://github.com/macs3-project/MACS).
+It stores the merged peak set in `proj$peak_set` and each cluster's reproducible peaks in
+`proj$group_peak_sets`, which is what gets exported below.
+
+ChromBPNet
+[recommends relaxed peak calls](https://github.com/kundajelab/chrombpnet/wiki/Preprocessing#peak-calling)
+("MACS2 with p-value parameter threshold set to 0.01"), so `-p 0.01` is appended to the default MACS
+arguments.
+
+```{r}
+proj <- add_group_coverages(proj, group_by = "atac_clusters")
+proj <- add_reproducible_peak_set(
+  proj,
+  group_by = "atac_clusters",
+  additional_params = paste(
+    "--call-summits --keep-dup all --shift -75 --extsize 150 --nomodel --nolambda",
+    "-p 0.01"
+  )
+)
+```
+
+## Grouping Fragments by Cluster
+
+Each of the `atac_clusters` from the Hematopoiesis tutorial becomes one pseudobulk, one fragment
+file, and one ChromBPNet model.
+
+```{r fig.width=7, fig.height=6}
+plot_embedding(proj, col_name = "atac_clusters", title = "UMAP - Clusters")
+```
+
+`pseudobulk_fragments()` groups cells by a metadata column and returns one lazy fragment set per group.
+Fragments are pooled across the three datasets and pass through the same blacklist and chromosome
+filters as peak calling, so the exported fragments and peaks cover the same regions.
+
+```{r}
+pb <- pseudobulk_fragments(proj, group_by = "atac_clusters")
+pb
+```
+
+The manifest reports cells, fragments, and median TSS enrichment for each cluster.
+Each ChromBPNet model learns its own count scale, so clusters do not need matched depth.
+To leave shallow clusters out of the export, set `min_fragments` with `on_low_depth = "drop"`.
+ChromBPNet does not publish a minimum depth, so pick the floor for your own data.
+
+## Writing Fragment Files
+
+`write_pseudobulk_fragments()` writes one gzipped, 10x-style fragment file per cluster to
+`export_dir/fragments/`.
+These are the `-ifrag` inputs.
+
+```{r}
+pb <- write_pseudobulk_fragments(pb, export_dir)
+```
+
+```{r}
+read.delim(pb$manifest$fragments_path[[1]], header = FALSE, nrows = 5)
+```
+
+The columns are chromosome, start, end, and cell barcode.
+ChromBPNet reads only the first three: its
+[fragment reader](https://github.com/kundajelab/chrombpnet/blob/master/chrombpnet/helpers/preprocessing/auto_shift_detect.py)
+expects "tsv with columns chr, start, end and optionally more columns", so Cell Ranger's fifth
+duplicate-count column is not needed.
+Coordinates are written unshifted, because ChromBPNet estimates and corrects the Tn5 shift itself;
+its guide notes that "you do not need to worry about pre-shifting the fragments".
+
+ArchR's `getGroupFragments()` writes the same four columns.
+One difference is that MarchR has already removed fragments in blacklisted regions and on chrM.
+
+## Writing Peaks
+
+`write_pseudobulk_peaks()` writes each cluster's peaks to `export_dir/peaks/`.
+`scope = "group"` skips the merged peak set; the default, `"both"`, also writes it as
+`union.narrowPeak`.
+
+```{r}
+pb <- write_pseudobulk_peaks(pb, export_dir, scope = "group")
+read.delim(pb$manifest$peaks_path[[1]], header = FALSE, nrows = 5)
+```
+
+ChromBPNet's `-p` takes a "10 column bed file of peaks" and centers each training window at start
+(column 2) plus summit (column 10).
+MarchR peaks are 501 bp wide around the MACS summit, and column 10 holds the stored summit offset.
+
+`plot_browser_track()` shows the signal each cluster's model will learn.
+At the CD14 locus, nearby gene promoters are open in every cluster, while several distal peaks are
+open mainly in C8, so each cluster's model trains on a different accessibility profile.
+The peaks track shows the merged peak set.
+
+```{r fig.width=8, fig.height=6}
+region <- gene_region(
+  get_gene_annotations(proj, "genes"),
+  gene_symbol = "CD14",
+  upstream = 50000L,
+  downstream = 50000L
+)
+
+plot_browser_track(
+  proj,
+  region = region,
+  group_by = "atac_clusters",
+  frags_name = "ATAC",
+  tracks = c("coverage", "peaks", "gene"),
+  bins = 400L,
+  norm_method = "ReadsInTSS",
+  title = "CD14"
+)
+```
+
+## Chromosome Sizes and Blacklist
+
+`chrombpnet prep splits` assigns every chromosome in the chromosome sizes file to a fold, so the file
+should list only the chromosomes to train on.
+This project's chromosome sizes already cover just chr1-22, chrX, and chrY, the same set the
+ChromBPNet tutorial uses.
+
+```{r}
+pb <- write_pseudobulk_chrom_sizes(pb, export_dir, get_chrom_sizes(proj))
+readLines(pb$params$chrom_sizes_path, n = 3)
+```
+
+ChromBPNet uses the blacklist twice: to filter peaks and to keep background regions out of
+blacklisted sequence.
+Writing the project's own blacklist keeps it consistent with the fragment filtering above.
+
+```{r}
+blacklist <- get_blacklist(proj)
+write.table(
+  blacklist[, c("chr", "start", "end")],
+  file.path(export_dir, "blacklist.bed"),
+  sep = "\t", quote = FALSE, row.names = FALSE, col.names = FALSE
+)
+```
+
+## Writing the Manifest
+
+`write_pseudobulk_manifest()` writes `manifest.tsv`, which works as a samplesheet for workflow
+managers, and `manifest.json`, which also records the export parameters and package versions.
+Each writer above added its file paths to the manifest as a new column.
+
+```{r}
+write_pseudobulk_manifest(pb, export_dir)
+colnames(pb$manifest)
+```
+
+```{r}
+list.files(export_dir, recursive = TRUE)
+```
+
+If you train your own bias model (below), use a deep cluster so the model sees as many background
+reads as possible.
+The deepest cluster here is:
+
+```{r}
+pb$manifest$group[which.max(pb$manifest$n_fragments)]
+```
+
+## Preparing ChromBPNet Inputs
+
+The remaining steps run in a shell where ChromBPNet is
+[installed](https://github.com/kundajelab/chrombpnet/wiki/Installation), and follow its
+[Preprocessing](https://github.com/kundajelab/chrombpnet/wiki/Preprocessing),
+[Bias model training](https://github.com/kundajelab/chrombpnet/wiki/Bias-model-training), and
+[ChromBPNet training](https://github.com/kundajelab/chrombpnet/wiki/ChromBPNet-training) pages.
+**The tutorial fragments are aligned to hg19, so every reference below is hg19**, whereas the
+ChromBPNet tutorial uses hg38.
+
+```{bash eval=FALSE}
+DATA=~/.cache/marchr_hematopoiesis/chrombpnet_tutorial
+mkdir -p $DATA/downloads
+
+wget https://hgdownload.soe.ucsc.edu/goldenPath/hg19/bigZips/hg19.fa.gz -O $DATA/downloads/hg19.fa.gz
+gunzip $DATA/downloads/hg19.fa.gz
+```
+
+ChromBPNet reads 2,114 bp of sequence around each summit, so peaks must also stay clear of the
+blacklist "extended by 1057 bp on both sides":
+
+```{bash eval=FALSE}
+bedtools slop -i $DATA/blacklist.bed -g $DATA/chrom.sizes -b 1057 > $DATA/blacklist_slop1057.bed
+
+mkdir -p $DATA/peaks_no_blacklist
+for peaks in $DATA/peaks/*.narrowPeak; do
+  bedtools intersect -v -a $peaks -b $DATA/blacklist_slop1057.bed \
+    > $DATA/peaks_no_blacklist/$(basename $peaks)
+done
+```
+
+Split chromosomes into training, validation, and test sets.
+This is fold 0 of the standard ENCODE folds used by the ChromBPNet tutorial:
+
+```{bash eval=FALSE}
+mkdir -p $DATA/splits
+chrombpnet prep splits -c $DATA/chrom.sizes -tcr chr1 chr3 chr6 -vcr chr8 chr20 \
+  -op $DATA/splits/fold_0
+```
+
+Generate GC-matched background regions for each cluster.
+Each run writes `nonpeaks/<cluster>/output_negatives.bed`:
+
+```{bash eval=FALSE}
+for peaks in $DATA/peaks_no_blacklist/*.narrowPeak; do
+  group=$(basename $peaks .narrowPeak)
+  mkdir -p $DATA/nonpeaks/$group
+  chrombpnet prep nonpeaks \
+    -g $DATA/downloads/hg19.fa \
+    -p $peaks \
+    -c $DATA/chrom.sizes \
+    -fl $DATA/splits/fold_0.json \
+    -br $DATA/blacklist.bed \
+    -o $DATA/nonpeaks/$group/output
+done
+```
+
+## Choosing a Bias Model
+
+The bias model captures Tn5 sequence preference so the main model can learn TF activity apart from it.
+There are two options.
+
+**Pre-trained.**
+ChromBPNet's [FAQ](https://github.com/kundajelab/chrombpnet/wiki/FAQ) advises picking
+"a pre-trained bias model that is similar in experimental setting to the current dataset".
+The ChromBPNet tutorial's ATAC bias model is:
+
+```{bash eval=FALSE}
+mkdir -p $DATA/bias_model
+wget https://storage.googleapis.com/chrombpnet_data/input_files/bias_models/ATAC/ENCSR868FGK_bias_fold_0.h5 \
+  -O $DATA/bias_model/ENCSR868FGK_bias_fold_0.h5
+BIAS=$DATA/bias_model/ENCSR868FGK_bias_fold_0.h5
+```
+
+**Trained on one cluster.**
+Train a single bias model on a deep cluster and reuse it for every cluster, as the
+[HDMA atlas](https://github.com/GreenleafLab/HDMA/tree/main/code/03-chrombpnet) does.
+`-b` is the bias threshold factor, for which ChromBPNet recommends starting at 0.5 for ATAC.
+
+```{bash eval=FALSE}
+BIAS_GROUP=C8
+mkdir -p $DATA/bias_model/$BIAS_GROUP
+chrombpnet bias pipeline \
+  -ifrag $DATA/fragments/$BIAS_GROUP.tsv.gz \
+  -d "ATAC" \
+  -g $DATA/downloads/hg19.fa \
+  -c $DATA/chrom.sizes \
+  -p $DATA/peaks_no_blacklist/$BIAS_GROUP.narrowPeak \
+  -n $DATA/nonpeaks/$BIAS_GROUP/output_negatives.bed \
+  -fl $DATA/splits/fold_0.json \
+  -b 0.5 \
+  -o $DATA/bias_model/$BIAS_GROUP/
+BIAS=$DATA/bias_model/$BIAS_GROUP/models/bias.h5
+```
+
+Read `evaluation/overall_report.html` before using a trained bias model.
+It should learn the expected Tn5 bias motif and no TF motifs; the FAQ explains how to tune `-b` when
+it does not.
+
+## Training ChromBPNet per Cluster
+
+Train one bias-factorized model per cluster.
+Each run is a GPU job, so on a cluster submit one job per cluster instead of running the loop as
+written.
+
+```{bash eval=FALSE}
+for frag in $DATA/fragments/*.tsv.gz; do
+  group=$(basename $frag .tsv.gz)
+  mkdir -p $DATA/chrombpnet_model/$group
+  chrombpnet pipeline \
+    -ifrag $frag \
+    -d "ATAC" \
+    -g $DATA/downloads/hg19.fa \
+    -c $DATA/chrom.sizes \
+    -p $DATA/peaks_no_blacklist/$group.narrowPeak \
+    -n $DATA/nonpeaks/$group/output_negatives.bed \
+    -fl $DATA/splits/fold_0.json \
+    -b $BIAS \
+    -o $DATA/chrombpnet_model/$group/
+done
+```
+
+Each model's `evaluation/overall_report.html` is its quality check.
+The bias-corrected model, `models/chrombpnet_nobias.h5`, should learn the expected TF motifs and no
+enzyme bias.
+For production models, the FAQ recommends training all five folds and averaging the predictions and
+contribution scores across them.
+
+## Optional: Coverage Tracks
+
+ChromBPNet builds its own signal tracks from the fragment files, so no coverage file is needed for
+training.
+To view observed signal next to model predictions in a genome browser, MarchR can write per-cluster
+insertion coverage in a single pass over the fragments:
+
+```{r eval=FALSE}
+pb <- write_pseudobulk_coverage(pb, export_dir)
+pb <- write_pseudobulk_bigwig(pb, export_dir, get_chrom_sizes(proj))
+```
