@@ -89,17 +89,38 @@ selection_index <- function(selection, dim_len, dimnames) {
   }
 }
 
-# Function which prints a message using shell echo.
-# Useful for printing messages from inside mclapply when running in Rstudio.
-log_progress <- function(msg, add_timestamp = TRUE) {
-  if (add_timestamp) {
-    msg <- add_timestamp(msg)
+.log_clock <- new.env(parent = emptyenv())
+
+# Starts the verbose=True run clock enclosing MarchR function calls.
+.start_log_clock <- function(envir = parent.frame()) {
+  opt <- getOption("MarchR.verbose")
+  if (!is.null(opt) && !rlang::is_bool(opt)) {
+    rlang::abort(
+      c("`options(MarchR.verbose)` must be TRUE, FALSE, or NULL.", x = paste("Got:", deparse1(opt))),
+      call = envir
+    )
   }
-  if (.Platform$GUI == "RStudio") {
-    system(sprintf('echo "%s"', paste0(msg, collapse = "")))
-  } else {
-    message(msg)
+  if (!is.null(.log_clock$start)) {
+    return(invisible())
   }
+  do.call(on.exit, list(quote(.log_clock$start <- NULL), add = TRUE), envir = envir)
+  .log_clock$start <- Sys.time()
+  .log_clock$new_run <- TRUE
+}
+
+# Messages with header = TRUE is framed by hashmarks.
+log_progress <- function(msg, header = FALSE) {
+  if (!is.null(.log_clock$start)) {
+    mins <- as.numeric(difftime(Sys.time(), .log_clock$start, units = "mins"))
+    msg <- sprintf("%s, %.3f mins elapsed.", sub("\\.+$", "", msg), mins)
+    header <- header || .log_clock$new_run
+    .log_clock$new_run <- FALSE
+  }
+  msg <- add_timestamp(msg)
+  if (header) {
+    msg <- paste("###########", msg, "###########", sep = "\n")
+  }
+  message(msg)
 }
 
 ########################################################################
