@@ -48,6 +48,7 @@ Other pseudobulk:
 \code{\link{write_pseudobulk_coverage}()},
 \code{\link{write_pseudobulk_fragments}()},
 \code{\link{write_pseudobulk_manifest}()},
-\code{\link{write_pseudobulk_peaks}()}
+\code{\link{write_pseudobulk_peaks}()},
+\code{\link{write_sce2g_inputs}()}
 }
 \concept{pseudobulk}

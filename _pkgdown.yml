@@ -67,6 +67,8 @@ navbar:
         href: articles/marchr_chrombpnet.html
       - text: Multiome
         href: articles/marchr_multiome.html
+      - text: scE2G Export
+        href: articles/marchr_scE2G.html
 repo:
   url:
     home: https://github.com/GreenleafLab/MarchR
@@ -78,6 +80,7 @@ articles:
   - marchr_hematopoiesis
   - marchr_chrombpnet
   - marchr_multiome
+  - marchr_scE2G
 reference:
 - title: All Functions
 - subtitle: Package Overview
@@ -133,6 +136,7 @@ reference:
   contents: 
   - DimReduction
   - project
+  - project_bulk_atac
   - PCA
   - LSI
   - IterativeLSI
@@ -217,6 +221,8 @@ reference:
   - custom_enrichment
   - get_matches
   - get_positions
+  - get_motifs
+  - plot_motif_logo
 - subtitle: Motif Deviations
   contents:
   - add_deviations_matrix
@@ -233,6 +239,16 @@ reference:
   - add_peak2gene_links
   - get_peak2gene_links
   - make_knn_pseudobulks
+- subtitle: Pseudobulk Export
+  contents:
+  - pseudobulk_fragments
+  - write_pseudobulk_fragments
+  - write_pseudobulk_coverage
+  - write_pseudobulk_bigwig
+  - write_pseudobulk_chrom_sizes
+  - write_pseudobulk_peaks
+  - write_pseudobulk_manifest
+  - write_sce2g_inputs
 - subtitle: Doublet Detection
   contents:
   - add_doublet_scores

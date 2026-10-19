@@ -449,3 +449,108 @@ test_that("print.MarchRPseudobulk summarizes groups and depths", {
   expect_output(print(pb), "MarchRPseudobulk")
   expect_output(print(pb), "2 groups")
 })
+
+
+########################################################################
+# write_sce2g_inputs()
+########################################################################
+
+sce2g_test_pb <- function(proj) {
+  pseudobulk_fragments(
+    proj, group_by = pseudobulk_test_groups(proj), blacklist = FALSE, verbose = FALSE
+  )
+}
+
+test_that("write_sce2g_inputs writes indexed 5-column fragments, h5ad RNA, and the cluster table", {
+  skip_if_not_installed("Rsamtools")
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- sce2g_test_pb(proj)
+  rna <- proj[["RNA", by_dataset = FALSE]]
+  out <- withr::local_tempdir()
+
+  pb <- write_sce2g_inputs(pb, out, rna = rna, verbose = FALSE)
+
+  frag <- pb$manifest$fragments_path[pb$manifest$group == "A"]
+  expect_true("chr1" %in% Rsamtools::headerTabix(frag)$seqnames)
+  expect_length(strsplit(readLines(gzfile(frag), n = 1L), "\t")[[1]], 5L)
+  sorted_key <- function(d) sort(paste(d$chr, d$start, d$end, d$cell_id))
+  written <- as.data.frame(open_fragments_10x(frag, comment = ""))
+  expect_equal(sorted_key(written), sorted_key(as.data.frame(pb$fragments$A)))
+
+  h5ad <- open_matrix_anndata_hdf5(pb$manifest$rna_path[pb$manifest$group == "A"])
+  expect_setequal(colnames(h5ad), cellNames(pb$fragments$A))
+  expect_equal(
+    as.matrix(as(h5ad, "dgCMatrix")),
+    as.matrix(as(rna[, colnames(h5ad)], "dgCMatrix"))
+  )
+
+  config <- utils::read.delim(pb$params$sce2g_config_path, colClasses = "character")
+  expect_named(config, c(
+    "cluster", "rna_matrix_file", "atac_frag_file", "HiC_file", "HiC_type",
+    "HiC_resolution", "alt_TSS", "alt_genes", "model_dir"
+  ))
+  expect_setequal(config$cluster, c("A", "B"))
+  expect_equal(config$model_dir, rep("models/multiome_powerlaw_v3", 2))
+  expect_equal(config$atac_frag_file[config$cluster == "A"], normalizePath(frag))
+})
+
+test_that("write_sce2g_inputs defaults to the ATAC-only model without RNA", {
+  skip_if_not_installed("Rsamtools")
+  proj <- create_test_project(include_fragments = TRUE)
+  out <- withr::local_tempdir()
+
+  pb <- write_sce2g_inputs(sce2g_test_pb(proj), out, verbose = FALSE)
+
+  config <- utils::read.delim(pb$params$sce2g_config_path, colClasses = "character")
+  expect_equal(config$model_dir, rep("models/scATAC_powerlaw_v3", 2))
+  expect_equal(config$rna_matrix_file, rep("", 2))
+  expect_false("rna_path" %in% names(pb$manifest))
+})
+
+test_that("write_sce2g_inputs rejects inputs scE2G cannot use", {
+  skip_if_not_installed("Rsamtools")
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- sce2g_test_pb(proj)
+  rna <- proj[["RNA", by_dataset = FALSE]]
+  out <- withr::local_tempdir()
+
+  expect_error(
+    write_sce2g_inputs(pb, out, model = "multiome_powerlaw_v3", verbose = FALSE),
+    "need an RNA matrix"
+  )
+  expect_error(
+    write_sce2g_inputs(pb, out, rna = rna[, colnames(rna)[-1]], verbose = FALSE),
+    "missing from the columns of `rna`"
+  )
+  dup <- rna
+  rownames(dup) <- rep(rownames(rna)[1], nrow(rna))
+  expect_error(write_sce2g_inputs(pb, out, rna = dup, verbose = FALSE), "unique gene names")
+
+  ensembl_style <- pb
+  chrNames(ensembl_style$fragments_all) <- sub("^chr", "", chrNames(pb$fragments_all))
+  expect_error(write_sce2g_inputs(ensembl_style, out, verbose = FALSE), "UCSC chromosome names")
+})
+
+test_that("write_sce2g_inputs warns only for multiome clusters scE2G will subsample", {
+  skip_if_not_installed("Rsamtools")
+  proj <- create_test_project(include_fragments = TRUE)
+  pb <- sce2g_test_pb(proj)
+  pb$manifest$n_cells[pb$manifest$group == "A"] <- 20001
+  rna <- proj[["RNA", by_dataset = FALSE]]
+  out <- withr::local_tempdir()
+
+  expect_warning(write_sce2g_inputs(pb, out, rna = rna, verbose = FALSE), "20,000-cell")
+  expect_no_warning(write_sce2g_inputs(pb, out, verbose = FALSE))
+})
+
+test_that("write_sce2g_inputs warns when fragments were blacklist-filtered", {
+  skip_if_not_installed("Rsamtools")
+  proj <- create_test_project(include_fragments = TRUE)
+  bl <- data.frame(chr = "chr1", start = 0L, end = 10L)
+  pb <- pseudobulk_fragments(
+    proj, group_by = pseudobulk_test_groups(proj), blacklist = bl, verbose = FALSE
+  )
+  out <- withr::local_tempdir()
+
+  expect_warning(write_sce2g_inputs(pb, out, verbose = FALSE), "blacklist = FALSE")
+})
