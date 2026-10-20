@@ -175,8 +175,6 @@ add_impute_weights <- function(
     )
   )
 
-  if (verbose) log_progress("Completed MAGIC imputation weights.")
-
   return(proj)
 }
 

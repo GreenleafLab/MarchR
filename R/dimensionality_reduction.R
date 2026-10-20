@@ -1545,9 +1545,6 @@ IterativeLSI.default <- function(
       threads = 1L
     )
   }
-  if (verbose) {
-    log_progress("Finished running Iterative LSI")
-  }
 
   # Apply scale_dims to final embeddings so the stored result is ready for
   # direct use by downstream functions (clustering, UMAP, imputation)
@@ -2056,10 +2053,6 @@ PCA.default <- function(
   pc_embeddings <- multiply_cols(svd_result$v, svd_result$d)
   rownames(pc_embeddings) <- colnames(x)
   colnames(pc_embeddings) <- paste0("PC_", 1:n_dimensions)
-
-  if (verbose) {
-    log_progress("PCA complete")
-  }
 
   # Get the actual variable feature names after selection
   variable_feature_names <- if (!is.null(rownames(x))) {

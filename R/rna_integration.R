@@ -349,7 +349,6 @@ add_gene_integration_matrix.MarchRProject <- function(
                             overwrite = overwrite)
     }
   }
-  if (verbose) log_progress("Done.")
   proj
 }
 

@@ -941,8 +941,6 @@ filter_doublets.MarchRProject <- function(
       clear_doublet_data = clear_doublet_data,
       verbose = verbose
     )
-
-    if (verbose) log_progress("doublet filtering complete.")
   }
   return(proj)
 }

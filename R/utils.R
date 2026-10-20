@@ -103,19 +103,25 @@ selection_index <- function(selection, dim_len, dimnames) {
   if (!is.null(.log_clock$start)) {
     return(invisible())
   }
-  do.call(on.exit, list(quote(.log_clock$start <- NULL), add = TRUE), envir = envir)
+  exit_expr <- quote(.end_log_run(returnValue(.log_clock), environment()))
+  do.call(on.exit, list(exit_expr, add = TRUE), envir = envir)
   .log_clock$start <- Sys.time()
-  .log_clock$new_run <- TRUE
+  .log_clock$printed <- FALSE
+}
+
+# Clears the run clock. returnValue() gives back .log_clock itself when the run ended in an error.
+.end_log_run <- function(returned, envir) {
+  start <- .log_clock$start
+  .log_clock$start <- NULL
+  if (!identical(returned, .log_clock) && isTRUE(.log_clock$printed) &&
+      isTRUE(get0("verbose", envir = envir, inherits = FALSE))) {
+    log_progress(sprintf("Finished (%.1fs)", as.numeric(difftime(Sys.time(), start, units = "secs"))))
+  }
 }
 
 # Messages with header = TRUE is framed by hashmarks.
 log_progress <- function(msg, header = FALSE) {
-  if (!is.null(.log_clock$start)) {
-    mins <- as.numeric(difftime(Sys.time(), .log_clock$start, units = "mins"))
-    msg <- sprintf("%s, %.3f mins elapsed.", sub("\\.+$", "", msg), mins)
-    header <- header || .log_clock$new_run
-    .log_clock$new_run <- FALSE
-  }
+  .log_clock$printed <- TRUE
   msg <- add_timestamp(msg)
   if (header) {
     msg <- paste("###########", msg, "###########", sep = "\n")

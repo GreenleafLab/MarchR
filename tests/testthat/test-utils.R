@@ -7,29 +7,44 @@ test_that(".get_quantiles matches trunc(rank(v))/length(v) and handles ties", {
   expect_equal(.get_quantiles(numeric(0)), numeric(0))
 })
 
-test_that("log_progress prints a timestamp and no elapsed time without a run clock", {
+test_that("log_progress prints a timestamp and the message", {
   expect_null(.log_clock$start)
   msgs <- capture_messages(log_progress("Computing LSI"))
   expect_match(msgs, "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} Computing LSI\n$", perl = TRUE)
 })
 
-test_that("log_progress adds elapsed minutes, and a header on the first message of a run", {
+test_that("messages inside a run carry only a timestamp", {
   run <- function() {
     .start_log_clock()
     log_progress("Calling peaks...")
-    log_progress("Filtering peaks")
-    log_progress("Running LSI (1 of 2)", header = TRUE)
   }
   msgs <- capture_messages(run())
+  expect_match(msgs, "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} Calling peaks\\.\\.\\.\n$", perl = TRUE)
+})
+
+test_that("a verbose run that printed something reports its total time on a normal return", {
+  run <- function(verbose, say = TRUE, fail = FALSE) {
+    .start_log_clock()
+    if (say) log_progress("Working")
+    if (fail) rlang::abort("boom")
+    invisible(NULL)
+  }
+  outer <- function(verbose) {
+    .start_log_clock()
+    run(verbose = TRUE)
+  }
+
+  msgs <- capture_messages(run(verbose = TRUE))
+  expect_length(msgs, 2)
   expect_match(
-    msgs[1], "^###########\n[^\n]+ Calling peaks, [0-9]+\\.[0-9]{3} mins elapsed\\.\n###########\n$",
-    perl = TRUE
+    msgs[2], "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} Finished \\([0-9]+\\.[0-9]s\\)\n$", perl = TRUE
   )
-  expect_match(msgs[2], "^[^#][^\n]+ Filtering peaks, [0-9.]+ mins elapsed\\.\n$", perl = TRUE)
-  expect_match(
-    msgs[3], "^###########\n[^\n]+ Running LSI \\(1 of 2\\), [0-9.]+ mins elapsed\\.\n###########\n$",
-    perl = TRUE
-  )
+  expect_length(capture_messages(run(verbose = FALSE)), 1)
+  expect_length(capture_messages(run(verbose = TRUE, say = FALSE)), 0)
+  expect_length(capture_messages(try(run(verbose = TRUE, fail = TRUE), silent = TRUE)), 1)
+  expect_length(capture_messages(outer(verbose = TRUE)), 2)
+  expect_length(capture_messages(outer(verbose = FALSE)), 1)
+  expect_null(.log_clock$start)
 })
 
 test_that("nested calls share one run clock that is cleared on return and on error", {
@@ -56,7 +71,7 @@ test_that("nested calls share one run clock that is cleared on return and on err
   expect_null(.log_clock$start)
 })
 
-test_that("log_progress header = TRUE frames a message without a run clock", {
+test_that("log_progress header = TRUE frames a message", {
   msgs <- capture_messages(log_progress("Running LSI (1 of 2)", header = TRUE))
   expect_match(msgs, "^###########\n[^\n]+ Running LSI \\(1 of 2\\)\n###########\n$", perl = TRUE)
 })

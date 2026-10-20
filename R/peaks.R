@@ -442,7 +442,6 @@ add_peak_matrix.MarchRProject <- function(
   rownames(peak_metadata) <- peak_names
   proj$feature_metadata[[output_assay_name]] <- peak_metadata
 
-  if (verbose) log_progress("Done.")
   return(proj)
 }
 
