@@ -171,3 +171,16 @@ create_test_linkage_project <- function(seed = 1L, n_cells = 120L) {
                                 "predictedScore")
   proj
 }
+
+# Tiny fragment-backed project for add_tile_matrix(): 5 cells, 6 tiles of 10 bp on chr1.
+.tile_ranges <- data.frame(chr = "chr1", start = 0, end = 60, tile_width = 10)
+
+.tile_test_project <- function(env = parent.frame()) {
+  frags <- create_test_dataset(include_fragments = TRUE)$fragments$fragments
+  proj <- MarchRProject(dir = withr::local_tempdir(.local_envir = env))
+  add_fragments(proj, frags, frags_name = "ATAC", dataset_name = "d1")
+}
+
+.add_test_tiles <- function(x, ...) {
+  add_tile_matrix(x, ranges = .tile_ranges, blacklist = FALSE, ...)
+}
