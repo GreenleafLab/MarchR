@@ -1079,12 +1079,109 @@ test_that("PCA removes its on-disk normalization cache", {
   expect_equal(ncol(pca_res$cell_embeddings), 5)
 })
 
-test_that("LSI reports its total time and leaves no run clock behind", {
+test_that("LSI reports its fit and dropped components, then its result", {
+  withr::local_options(rlib_message_verbosity = "verbose")
   set.seed(1)
-  counts <- matrix(rpois(100 * 200, lambda = 2), nrow = 100,
+  scale <- seq(0.2, 3, length.out = 200)
+  counts <- matrix(rpois(100 * 200, lambda = rep(2 * scale, each = 100)), nrow = 100,
                    dimnames = list(paste0("f", 1:100), paste0("c", 1:200)))
   mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
-  msgs <- capture_messages(LSI(mat, n_dimensions = 5, verbose = TRUE))
-  expect_equal(sum(grepl("Finished \\([0-9]+\\.[0-9]s\\)", msgs)), 1L)
+
+  msgs <- capture_messages(LSI(mat, n_dimensions = 5, corr_cutoff = 0.5, threads = 1L, verbose = TRUE))
+  expect_match(msgs[c(1, length(msgs))], "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} ", perl = TRUE)
+  lines <- .strip_log(msgs)
+  expect_length(lines, 4)
+  expect_identical(lines[1], "LSI: 200 cells, 100 features, 5 dims, 1 thread")
+  expect_identical(lines[2], "Fit LSI on 191 cells, projected 9 depth outliers [Xs]")
+  expect_match(lines[3], "^Dropped LSI component 1 \\(r = [0-9.]+ with total counts\\)$", perl = TRUE)
+  expect_identical(lines[4], "LSI finished [Xs]: 200 x 4 embedding")
   expect_null(.log_clock$start)
+
+  depth <- structure(stats::setNames(colSums(counts), colnames(counts)), label = "nFrags")
+  lines <- .strip_log(capture_messages(
+    LSI(mat, n_dimensions = 5, corr_cutoff = 0.5, depth = depth, threads = 1L, verbose = TRUE)
+  ))
+  expect_match(lines[3], " with log10\\(nFrags\\)\\)$", perl = TRUE)
+  expect_no_message(LSI(mat, n_dimensions = 5, corr_cutoff = 0.5, threads = 1L, verbose = FALSE))
+
+  lines <- .strip_log(capture_messages(
+    LSI(mat, n_dimensions = 5, corr_cutoff = 0.05, threads = 1L, verbose = TRUE)
+  ))
+  expect_match(
+    lines[3], "^Dropped LSI components [0-9, ]+ \\(r = [0-9., ]+ with total counts\\)$", perl = TRUE
+  )
+})
+
+test_that("LSI on a project prints one setup and one finished line naming the dim reduction", {
+  proj <- create_test_project()
+  lines <- .strip_log(capture_messages(
+    proj <- LSI(proj, dim_reduction_name = "test_lsi", n_dimensions = 5, threads = 1L, verbose = TRUE)
+  ))
+  expect_match(lines[1], "^LSI: [0-9,]+ cells, [0-9,]+ features, 5 dims, 1 thread$", perl = TRUE)
+  expect_match(
+    lines[length(lines)],
+    "^LSI finished \\[Xs\\]: added dim reduction 'test_lsi' \\([0-9,]+ x [0-9]+\\)$",
+    perl = TRUE
+  )
+  expect_equal(sum(grepl("^LSI: ", lines)), 1L)
+  expect_equal(sum(grepl("^LSI finished", lines)), 1L)
+  expect_false(any(grepl("Finished \\[", lines)))
+})
+
+test_that("IterativeLSI reports each iteration's steps and silences the KNN search", {
+  skip_if_not_installed("RcppHNSW")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  set.seed(1)
+  mat <- matrix(runif(50000), nrow = 500, ncol = 100) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat) <- paste0("feat", seq_len(500))
+  colnames(mat) <- paste0("cell", seq_len(100))
+
+  msgs <- capture_messages(IterativeLSI(
+    mat, n_iterations = 2, n_dimensions = 10L, first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 250L),
+    binarize = FALSE, outlier_quantiles = NULL, threads = 1L, verbose = TRUE
+  ))
+  expect_false(any(grepl("HNSW", msgs)))
+  lines <- .strip_log(msgs)
+  dropped <- grepl("Dropped LSI component", lines)
+  expect_true(all(grepl("^  Dropped LSI components? [0-9, ]+ \\(r = [0-9., ]+ with total counts\\)$",
+                        lines[dropped])))
+  patterns <- c(
+    "^Iterative LSI: 100 cells, 2 iterations, 10 dims, 1 thread$",
+    "^\\[Iteration 1/2\\]$",
+    "^  Selected 250 variable features \\[Xs\\]$",
+    "^  Fit LSI on 100 cells \\[Xs\\]$",
+    "^  Found [0-9]+ clusters?(, merged to [0-9]+)? \\[Xs\\]$",
+    "^  Pseudobulked [0-9]+ clusters? \\[Xs\\]$",
+    "^  Iteration finished \\[Xs\\]$",
+    "^\\[Iteration 2/2\\]$",
+    "^  Selected 250 variable features \\[Xs\\]$",
+    "^  Fit LSI on 100 cells \\[Xs\\]$",
+    "^  Iteration finished \\[Xs\\]$",
+    "^Iterative LSI finished \\[Xs\\]: 100 x 10 embedding$"
+  )
+  core <- lines[!dropped]
+  expect_length(core, length(patterns))
+  for (k in seq_along(patterns)) expect_match(core[k], patterns[k], perl = TRUE)
+  expect_no_message(IterativeLSI(
+    mat, n_iterations = 2, n_dimensions = 10L, first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 250L),
+    binarize = FALSE, outlier_quantiles = NULL, threads = 1L, verbose = FALSE
+  ))
+})
+
+test_that("IterativeLSI on a project prints one setup and one finished line", {
+  proj <- create_test_project(nrow = 50, ncol1 = 100, ncol2 = 0)
+  lines <- .strip_log(capture_messages(proj <- IterativeLSI(
+    proj, n_iterations = 1, n_dimensions = 5L, binarize = FALSE, threads = 1L, verbose = TRUE
+  )))
+  expect_match(lines[1], "^Iterative LSI: [0-9,]+ cells, 1 iteration, 5 dims, 1 thread$", perl = TRUE)
+  expect_match(lines[3], "^  Selected [0-9,]+ features \\(top accessible\\) \\[Xs\\]$", perl = TRUE)
+  expect_match(lines[length(lines)],
+    "^Iterative LSI finished \\[Xs\\]: added dim reduction 'IterativeLSI' \\([0-9,]+ x [0-9]+\\)$",
+    perl = TRUE)
+  expect_equal(sum(grepl("^Iterative LSI", lines)), 2L)
+  expect_false(any(grepl("Finished \\[", lines)))
 })

@@ -1,4 +1,5 @@
 #include <Rcpp.h>
+#include <chrono>
 #include <vector>
 #include "cpp/selections/selection_masks.cpp"
 using namespace Rcpp;
@@ -20,6 +21,13 @@ List rcpp_hello_world() {
     NumericVector y = NumericVector::create(0.0, 1.0);
     List z = List::create(x, y);
     return z;
+}
+
+// Seconds on a monotonic clock, so log durations never go negative when the wall clock is stepped.
+// [[Rcpp::export]]
+double steady_clock_seconds_rcpp() {
+    auto now = std::chrono::steady_clock::now().time_since_epoch();
+    return std::chrono::duration<double>(now).count();
 }
 
 // Get the selections for each matrix

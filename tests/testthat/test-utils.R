@@ -37,7 +37,7 @@ test_that("a verbose run that printed something reports its total time on a norm
   msgs <- capture_messages(run(verbose = TRUE))
   expect_length(msgs, 2)
   expect_match(
-    msgs[2], "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} Finished \\([0-9]+\\.[0-9]s\\)\n$", perl = TRUE
+    msgs[2], "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} Finished \\[[0-9]+\\.[0-9]s\\]\n$", perl = TRUE
   )
   expect_length(capture_messages(run(verbose = FALSE)), 1)
   expect_length(capture_messages(run(verbose = TRUE, say = FALSE)), 0)
@@ -57,7 +57,7 @@ test_that("nested calls share one run clock that is cleared on return and on err
     list(start = .log_clock$start, inner_start = inner(), after_inner = .log_clock$start)
   }
   res <- outer()
-  expect_s3_class(res$start, "POSIXct")
+  expect_type(res$start, "double")
   expect_identical(res$inner_start, res$start)
   expect_identical(res$after_inner, res$start)
   expect_null(.log_clock$start)
@@ -84,10 +84,12 @@ test_that("the MarchR.verbose option overrides function defaults in both directi
   emb <- matrix(rnorm(200 * 5), nrow = 200, dimnames = list(paste0("cell_", 1:200), NULL))
 
   withr::local_options(MarchR.verbose = TRUE)
-  expect_match(capture_messages(LSI(mat, n_dimensions = 5)), "Starting LSI", all = FALSE)
+  expect_match(capture_messages(LSI(mat, n_dimensions = 5)), "LSI: 200 cells", all = FALSE)
   withr::local_options(MarchR.verbose = FALSE)
   expect_no_message(make_knn_pseudobulks(emb, knn_iteration = 50L, k = 20L))
-  expect_match(capture_messages(LSI(mat, n_dimensions = 5, verbose = TRUE)), "Starting LSI", all = FALSE)
+  expect_match(
+    capture_messages(LSI(mat, n_dimensions = 5, verbose = TRUE)), "LSI: 200 cells", all = FALSE
+  )
 })
 
 test_that("an invalid MarchR.verbose option is rejected when a run starts", {
@@ -101,4 +103,101 @@ test_that("an invalid MarchR.verbose option is rejected when a run starts", {
   withr::local_options(MarchR.verbose = NULL)
   expect_no_error(starts_run())
   expect_null(.log_clock$start)
+})
+
+test_that("an owner run prints a timestamped setup line, plain steps, and a timestamped finish", {
+  widget <- function(verbose = TRUE) {
+    .start_log_clock()
+    run <- .log_start("Widget", "3 cells")
+    .log_step("Counted 3 cells", since = run$start)
+    .log_finish(run, "added nothing")
+    invisible(NULL)
+  }
+  msgs <- capture_messages(widget())
+  stamp <- "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} "
+  expect_length(msgs, 3)
+  expect_match(msgs[c(1, 3)], stamp, perl = TRUE)
+  expect_no_match(msgs[2], stamp, perl = TRUE)
+  expect_identical(.strip_log(msgs), c(
+    "Widget: 3 cells",
+    "Counted 3 cells [Xs]",
+    "Widget finished [Xs]: added nothing"
+  ))
+})
+
+test_that("nested runs indent without timestamps; compact and same-title runs log only steps", {
+  child <- function(title, compact = FALSE) {
+    .start_log_clock()
+    run <- .log_start(title, "child setup", compact = compact)
+    .log_step("Child step")
+    .log_finish(run, "child done")
+  }
+  parent <- function(title, compact = FALSE, verbose = TRUE) {
+    .start_log_clock()
+    run <- .log_start("Parent", "parent setup")
+    pass <- .log_pass("Iteration 1/1", "Iteration")
+    child(title, compact)
+    .log_pass_end(pass)
+    .log_finish(run, "parent done")
+    invisible(NULL)
+  }
+
+  msgs <- capture_messages(parent("Child"))
+  expect_no_match(msgs[2:6], "^[0-9]{4}-", perl = TRUE)
+  expect_identical(.strip_log(msgs), c(
+    "Parent: parent setup",
+    "[Iteration 1/1]",
+    "  Child: child setup",
+    "    Child step",
+    "  Child finished [Xs]: child done",
+    "  Iteration finished [Xs]",
+    "Parent finished [Xs]: parent done"
+  ))
+  steps_only <- c(
+    "Parent: parent setup",
+    "[Iteration 1/1]",
+    "  Child step",
+    "  Iteration finished [Xs]",
+    "Parent finished [Xs]: parent done"
+  )
+  expect_identical(.strip_log(capture_messages(parent("Child", compact = TRUE))), steps_only)
+  expect_identical(.strip_log(capture_messages(parent("Parent"))), steps_only)
+})
+
+test_that("an error inside a nested run restores the indentation", {
+  failing <- function() {
+    .start_log_clock()
+    .log_start("Child", "child setup")
+    rlang::abort("boom")
+  }
+  parent <- function(verbose = TRUE) {
+    .start_log_clock()
+    run <- .log_start("Parent", "parent setup")
+    pass <- .log_pass("Iteration 1/1", "Iteration")
+    try(failing(), silent = TRUE)
+    open_after <- .log_clock$open
+    .log_pass_end(pass)
+    .log_step("After the child")
+    .log_finish(run, "parent done")
+    open_after
+  }
+  msgs <- capture_messages(open_after <- parent())
+  expect_identical(open_after, "Parent")
+  expect_identical(.strip_log(msgs), c(
+    "Parent: parent setup",
+    "[Iteration 1/1]",
+    "  Child: child setup",
+    "  Iteration finished [Xs]",
+    "After the child",
+    "Parent finished [Xs]: parent done"
+  ))
+  expect_null(.log_clock$start)
+  expect_identical(.log_clock$depth, 0L)
+})
+
+test_that("log durations come from a monotonic clock in seconds", {
+  t0 <- steady_clock_seconds_rcpp()
+  expect_type(t0, "double")
+  expect_gte(steady_clock_seconds_rcpp(), t0)
+  expect_match(.log_secs(t0 - 2), "^\\[2\\.[0-9]s\\]$", perl = TRUE)
 })

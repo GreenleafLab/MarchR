@@ -89,7 +89,7 @@ selection_index <- function(selection, dim_len, dimnames) {
   }
 }
 
-.log_clock <- new.env(parent = emptyenv())
+.log_clock <- list2env(list(depth = 0L, open = character(0)), parent = emptyenv())
 
 # Starts the verbose=True run clock enclosing MarchR function calls.
 .start_log_clock <- function(envir = parent.frame()) {
@@ -105,18 +105,91 @@ selection_index <- function(selection, dim_len, dimnames) {
   }
   exit_expr <- quote(.end_log_run(returnValue(.log_clock), environment()))
   do.call(on.exit, list(exit_expr, add = TRUE), envir = envir)
-  .log_clock$start <- Sys.time()
+  .log_clock$start <- steady_clock_seconds_rcpp()
   .log_clock$printed <- FALSE
+  .log_clock$owner <- envir
+  .log_clock$depth <- 0L
+  .log_clock$open <- character(0)
+  .log_clock$reported <- FALSE
 }
 
 # Clears the run clock. returnValue() gives back .log_clock itself when the run ended in an error.
 .end_log_run <- function(returned, envir) {
   start <- .log_clock$start
   .log_clock$start <- NULL
+  .log_clock$owner <- NULL
+  .log_clock$depth <- 0L
+  .log_clock$open <- character(0)
   if (!identical(returned, .log_clock) && isTRUE(.log_clock$printed) &&
-      isTRUE(get0("verbose", envir = envir, inherits = FALSE))) {
-    log_progress(sprintf("Finished (%.1fs)", as.numeric(difftime(Sys.time(), start, units = "secs"))))
+      !isTRUE(.log_clock$reported) && isTRUE(get0("verbose", envir = envir, inherits = FALSE))) {
+    log_progress(paste("Finished", .log_secs(start)))
   }
+}
+
+.log_secs <- function(since) {
+  sprintf("[%.1fs]", steady_clock_seconds_rcpp() - since)
+}
+
+.log_count <- function(n) formatC(n, format = "f", digits = 0, big.mark = ",")
+
+.log_plural <- function(n, word) paste(.log_count(n), if (isTRUE(n == 1)) word else paste0(word, "s"))
+
+# Only the setup and finished lines of the outermost call carry a timestamp.
+.log_line <- function(msg, timestamp = FALSE) {
+  if (timestamp) return(log_progress(msg))
+  .log_clock$printed <- TRUE
+  message(paste0(strrep("  ", .log_clock$depth), msg))
+}
+
+# Opens a run's block. A nested run prints untimestamped and indents its contents; a compact run, or
+# one nested directly in an open run with the same title, prints nothing and logs only its steps.
+.log_start <- function(title, details, compact = FALSE, envir = parent.frame()) {
+  owner <- identical(envir, .log_clock$owner) && !length(.log_clock$open)
+  merged <- identical(.log_clock$open[length(.log_clock$open)], title)
+  shown <- owner || !(compact || merged)
+  run <- list(
+    title = title, start = steady_clock_seconds_rcpp(), owner = owner, shown = shown,
+    depth = .log_clock$depth, open = .log_clock$open
+  )
+  if (shown) {
+    .log_line(paste0(title, ": ", details), timestamp = owner)
+    .log_clock$open <- c(.log_clock$open, title)
+    if (!owner) .log_clock$depth <- .log_clock$depth + 1L
+  }
+  restore <- bquote({
+    .log_clock$depth <- .(run$depth)
+    .log_clock$open <- .(run$open)
+  })
+  do.call(on.exit, list(restore, add = TRUE, after = FALSE), envir = envir)
+  invisible(run)
+}
+
+.log_step <- function(msg, since = NULL) {
+  .log_line(if (is.null(since)) msg else paste(msg, .log_secs(since)))
+}
+
+.log_pass <- function(label, kind) {
+  .log_line(paste0("[", label, "]"))
+  pass <- list(kind = kind, start = steady_clock_seconds_rcpp(), depth = .log_clock$depth)
+  .log_clock$depth <- .log_clock$depth + 1L
+  invisible(pass)
+}
+
+.log_pass_end <- function(pass) {
+  .log_line(paste(pass$kind, "finished", .log_secs(pass$start)))
+  .log_clock$depth <- pass$depth
+}
+
+.log_finish <- function(run, summary = NULL) {
+  if (!run$shown) {
+    return(invisible())
+  }
+  .log_clock$depth <- run$depth
+  .log_clock$open <- run$open
+  msg <- paste(run$title, "finished", .log_secs(run$start))
+  if (!is.null(summary)) msg <- paste0(msg, ": ", summary)
+  .log_line(msg, timestamp = run$owner)
+  if (run$owner) .log_clock$reported <- TRUE
 }
 
 # Messages with header = TRUE is framed by hashmarks.

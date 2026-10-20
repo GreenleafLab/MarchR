@@ -52,7 +52,7 @@
 requires the optional Seurat package.}
 
 \item{n_outlier}{(integer) Minimum cluster size; smaller clusters are
-reassigned via KNN. Default 5.}
+reassigned via KNN; errors if every cluster is smaller. Default 5.}
 
 \item{max_clusters}{(integer) Maximum clusters; excess merged via
 hierarchical clustering on centroids. Default 25. \code{NULL} to disable.}
