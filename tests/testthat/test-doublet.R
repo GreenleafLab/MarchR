@@ -239,3 +239,18 @@ test_that("simulate_doublets validates sample_ratio bounds", {
     sample_ratio = -0.1, seed = 1L
   ))
 })
+
+test_that("add_doublet_scores gives the same scores for row- and column-major input", {
+  run <- function(mat) {
+    ds <- add_matrix(MarchRDataset(), mat, mat_name = "TileMatrix")
+    suppressWarnings(add_doublet_scores(
+      ds, assay_name = "TileMatrix", n_doublets = 20L, n_trials = 1L, n_dimensions = 5L,
+      lsi_params = list(
+        cluster_method = function(x, ...) factor(rep(c("A", "B"), length.out = nrow(x))),
+        feature_selection_method = select_features_variance(num_feats = 20L)
+      ),
+      umap_params = list(n_neighbors = 10), force = TRUE
+    ))$doublet_data$scores
+  }
+  expect_equal(run(transpose_storage_order(.doublet_test_mat)), run(.doublet_test_mat))
+})

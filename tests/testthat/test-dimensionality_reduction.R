@@ -1078,3 +1078,36 @@ test_that("PCA removes its on-disk normalization cache", {
   expect_identical(after, before)
   expect_equal(ncol(pca_res$cell_embeddings), 5)
 })
+
+test_that("IterativeLSI gives the same result for row- and column-major input", {
+  col_mat <- .lsi_zero_fixture()
+  row_mat <- transpose_storage_order(col_mat)
+  expect_equal(storage_order(row_mat), "row")
+
+  run <- function(mat) {
+    IterativeLSI(
+      mat, n_iterations = 2, n_dimensions = 5, first_selection = "var",
+      feature_selection_method = select_features_variance(num_feats = 20L),
+      outlier_quantiles = NULL, drop_zero_cells = FALSE,
+      cluster_method = function(x, ...) factor(rep(c("A", "B"), length.out = nrow(x)))
+    )$cell_embeddings
+  }
+  expect_equal(run(row_mat), run(col_mat), tolerance = 1e-6)
+})
+
+test_that("LSI feature means after dropping zero-count and outlier cells match a re-read", {
+  counts <- .lsi_zero_fixture()
+  for (binary in c(TRUE, FALSE)) {
+    mat <- if (binary) binarize(counts) else counts
+    depth <- matrix_stats(mat, col_stats = "mean")$col_stats["mean", ] * nrow(mat)
+    cells <- which(depth > 0)
+    q <- quantile(depth[cells], c(0.1, 0.9))
+    cells <- cells[depth[cells] > q[1] & depth[cells] < q[2]]
+    expected <- matrix_stats(mat[, cells], row_stats = "mean")$row_stats["mean", ]
+    expected <- expected[expected > 0]
+
+    res <- suppressWarnings(LSI(mat, n_dimensions = 5, outlier_quantiles = c(0.1, 0.9)))
+    means <- res$dim_reduction$fitted_params$feature_means
+    if (binary) expect_identical(means, expected) else expect_equal(means, expected)
+  }
+})

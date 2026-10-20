@@ -798,10 +798,13 @@ LSI.default <- function(
   if (verbose) {
     log_progress("Starting LSI")
   }
-  original_x <- if (!is.null(outlier_quantiles)) x else NULL
-
   mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean")
-  read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+  cell_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+  read_depth <- cell_depth
+  # Cells removed below are subtracted from these totals instead of re-reading x
+  kept <- seq_along(cell_depth)
+  feature_nonzero <- mat_stats$row_stats["nonzero", ]
+  feature_sums <- .feature_sums(mat_stats$row_stats, ncol(x), x)
 
   # Filter outlier cells before SVD
   zero_cells <- which(read_depth == 0)
@@ -812,9 +815,8 @@ LSI.default <- function(
         length(zero_cells), ncol(x)
       ))
       x <- x[, -zero_cells]
-      if (!is.null(original_x)) original_x <- x
-      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean")
-      read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+      kept <- kept[-zero_cells]
+      read_depth <- cell_depth[kept]
     } else {
       read_depth[zero_cells] <- 1
     }
@@ -833,17 +835,20 @@ LSI.default <- function(
         ))
       }
       outlier_cells <- colnames(x)[outlier_idx]
+      all_cells <- colnames(x)
+      outlier_x <- x[, outlier_idx]
+      outlier_stats <- matrix_stats(outlier_x, row_stats = "mean")$row_stats
+      feature_nonzero <- feature_nonzero - outlier_stats["nonzero", ]
+      feature_sums <- feature_sums - .feature_sums(outlier_stats, length(outlier_idx), x)
       x <- x[, -outlier_idx]
-      mat_stats <- matrix_stats(x, row_stats = "mean", col_stats = "mean")
-      read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+      kept <- kept[-outlier_idx]
+      read_depth <- cell_depth[kept]
     }
   }
 
-  zero_feats <- mat_stats$row_stats["mean", ] == 0
-  if (any(zero_feats)) {
-    x <- x[!zero_feats, ]
-    mat_stats$row_stats <- mat_stats$row_stats[, !zero_feats, drop = FALSE]
-  }
+  zero_feats <- feature_nonzero == 0
+  if (any(zero_feats)) x <- x[!zero_feats, ]
+  feature_means <- feature_sums[!zero_feats] / ncol(x)
 
   # Normalization
   if (verbose) {
@@ -851,7 +856,8 @@ LSI.default <- function(
   }
   mat <- normalize_tfidf(
     x = x,
-    feature_means = mat_stats$row_stats["mean", ],
+    feature_means = feature_means,
+    read_depth = cell_depth[kept],
     scale_factor = scale_factor,
     lsi_method = lsi_method
   )
@@ -897,7 +903,7 @@ LSI.default <- function(
   fitted_params <- list(
     scale_factor = scale_factor,
     lsi_method = lsi_method,
-    feature_means = mat_stats$row_stats["mean", ],
+    feature_means = feature_means,
     pcs_to_keep = pca_feats_to_keep,
     feature_loadings = svd_attr$u,
     n_dimensions = ncol(pca_res),
@@ -912,9 +918,7 @@ LSI.default <- function(
   # Re-project outlier cells that were excluded from SVD
   if (length(outlier_cells) > 0) {
     if (verbose) log_progress("Re-projecting outlier cells into LSI space")
-    outlier_proj <- project.LSI(dim_reduction, original_x[, outlier_cells],
-                                drop_zero_cells = drop_zero_cells)
-    all_cells <- colnames(original_x)
+    outlier_proj <- project.LSI(dim_reduction, outlier_x, drop_zero_cells = drop_zero_cells)
     assertthat::assert_that(
       !anyNA(match(all_cells, c(rownames(pca_res), rownames(outlier_proj)))),
       msg = "Outlier re-projection lost cells - all original cells must be present"
@@ -933,6 +937,13 @@ LSI.default <- function(
     cell_embeddings = pca_res,
     dim_reduction = dim_reduction
   ))
+}
+
+# Per-feature sums from matrix_stats() row means. Integer matrices have integer sums, so rounding
+# removes the floating-point error of mean * n and keeps the subtractions in LSI.default() exact.
+.feature_sums <- function(row_stats, n_cells, mat) {
+  sums <- row_stats["mean", ] * n_cells
+  if (is(mat, "IterableMatrix") && matrix_type(mat) == "uint32_t") round(sums) else sums
 }
 
 
@@ -1149,6 +1160,9 @@ project_test <- function(mat, ...) {
 #'   uses uniform sampling. Default NULL.
 #' @param seed (numeric) Seed for the subsample draw (only for this subsample). Default 1.
 #' @param drop_zero_cells (logical) Passed to `LSI()`; drop 0-count cells before LSI. Default TRUE.
+#' @param feature_means (numeric or NULL) For `IterativeLSI.default()`: per-feature means of `x` after
+#'   binarization (when `binarize = TRUE`), named like `rownames(x)`. NULL computes them with a full
+#'   pass over `x`. the MarchRProject method supplies them from stored per-feature totals. Default NULL.
 #' @param threads (integer) Per-call override of `set_threads()`. Default NULL threads each SVD with
 #'   `get_threads()` and clusters single-threaded. Note that an explicit value also threads the clustering
 #'   KNN, which makes results non-deterministic.
@@ -1326,11 +1340,16 @@ IterativeLSI.default <- function(
   sample_group = NULL,
   seed = 1,
   drop_zero_cells = TRUE,
+  feature_means = NULL,
   threads = NULL,
   verbose = FALSE
 ) {
   assert_has_package("RcppHNSW")
   assert_is_mat(x)
+  if (!is.null(feature_means)) {
+    assert_is_numeric(feature_means)
+    assert_len(feature_means, nrow(x))
+  }
   assert_greater_than_zero(n_iterations)
   assert_is_wholenumber(n_iterations)
   knn_threads <- .resolve_threads(threads, default = 1L)
@@ -1382,7 +1401,7 @@ IterativeLSI.default <- function(
     total_features = total_features,
     filter_top_features = filter_top_features,
     pseudobulk_format = pseudobulk_format,
-    feature_means = matrix_stats(x, row_stats = "mean")$row_stats["mean", ],
+    feature_means = feature_means %||% matrix_stats(x, row_stats = "mean")$row_stats["mean", ],
     iterations = n_iterations,
     iter_info = tibble::tibble(
       iteration = integer(),
@@ -1769,6 +1788,14 @@ IterativeLSI.MarchRProject <- function(
   # Get matrices from all specified datasets
   input_mat <- x[[assay_name, dataset_names]]
 
+  # Stored per-feature totals stand in for the full pass that computes feature means
+  feature_means <- NULL
+  if (binarize) {
+    stored <- .stored_feature_means(x, assay_name, dataset_names)
+    x <- stored$proj
+    feature_means <- stats::setNames(stored$means, rownames(input_mat))
+  }
+
   # Stratify pre-iteration subsampling by dataset of origin when not supplied
   if (is.null(sample_group)) {
     cell_dataset <- unlist(lapply(dataset_names, function(dname) {
@@ -1804,6 +1831,7 @@ IterativeLSI.MarchRProject <- function(
     sample_group = sample_group,
     seed = seed,
     drop_zero_cells = drop_zero_cells,
+    feature_means = feature_means,
     threads = threads,
     verbose = verbose
   )

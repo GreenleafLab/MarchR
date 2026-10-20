@@ -76,8 +76,8 @@ the same name. Default: \code{TRUE}.}
 \item{binarize}{(logical) If \code{TRUE}, binarize the tile matrix to 0/1.
 Default: \code{FALSE}.}
 
-\item{return_matrix}{(logical) If \code{TRUE}, returns the \code{IterableMatrix}
-instead of adding it to the object.}
+\item{return_matrix}{(logical) If \code{TRUE}, returns the lazy
+\code{IterableMatrix} computed from fragments, without writing it.}
 
 \item{...}{Additional arguments passed to \code{BPCells::tile_matrix()}.}
 
@@ -85,13 +85,15 @@ instead of adding it to the object.}
 datasets with fragments.}
 }
 \value{
-Modified object with tile matrix assay, or an \code{IterableMatrix}
-if \code{return_matrix = TRUE}.
+Modified object with the tile matrix assay stored on disk, or the lazy
+\code{IterableMatrix} if \code{return_matrix = TRUE}.
 }
 \description{
 Add a tile matrix from fragment data
 }
 \details{
 Wraps \code{BPCells::tile_matrix()} to produce a tiles x cells
-count matrix from fragment data.
+count matrix from fragment data. The matrix is written column-major (each
+cell stored contiguously) with \code{BPCells::transpose_storage_order()}.
+Writing needs temporary disk space next to the output, about the size of the matrix.
 }

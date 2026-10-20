@@ -138,13 +138,15 @@ resolve_chrom_sizes <- function(source, chrom_sizes, exclude_chr = character(0))
 #'   \code{c("chrM", "chrY")}.
 #' @param tile_size (numeric) Tile width in base pairs. Default: 500.
 #' @param mode (character) One of \code{"insertions"} or \code{"fragments"}.
-#' @param return_matrix (logical) If \code{TRUE}, returns the \code{IterableMatrix}
-#'   instead of adding it to the object.
+#' @param return_matrix (logical) If \code{TRUE}, returns the lazy
+#'   \code{IterableMatrix} computed from fragments, without writing it.
 #' @param ... Additional arguments passed to \code{BPCells::tile_matrix()}.
-#' @return Modified object with tile matrix assay, or an \code{IterableMatrix}
-#'   if \code{return_matrix = TRUE}.
+#' @return Modified object with the tile matrix assay stored on disk, or the lazy
+#'   \code{IterableMatrix} if \code{return_matrix = TRUE}.
 #' @details Wraps \code{BPCells::tile_matrix()} to produce a tiles x cells
-#'   count matrix from fragment data.
+#'   count matrix from fragment data. The matrix is written column-major (each
+#'   cell stored contiguously) with \code{BPCells::transpose_storage_order()}.
+#'   Writing needs temporary disk space next to the output, about the size of the matrix.
 #' @name add_tile_matrix
 NULL
 
@@ -233,13 +235,17 @@ add_tile_matrix.MarchRDataset <- function(
   if (return_matrix) {
     return(tile_matrix)
   }
+  if (!overwrite && output_assay_name %in% names(proj$matrices)) {
+    rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
+  }
+  tile_matrix <- .write_tile_matrix(tile_matrix, tempfile(paste0(output_assay_name, "_")))
   proj <- add_matrix(
     proj,
     tile_matrix,
-    assay_name = output_assay_name,
     mat_name = output_assay_name,
     overwrite = overwrite
   )
+  proj$feature_totals[[output_assay_name]] <- .compute_feature_totals(tile_matrix, tempdir())
   return(proj)
 }
 
@@ -301,6 +307,14 @@ add_tile_matrix.MarchRProject <- function(
       return_mats[[dataset_name]] <- tile_matrix
       next
     }
+    if (!overwrite && output_assay_name %in% names(proj$datasets[[dataset_name]]$matrices)) {
+      rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
+    }
+    # Prefixed before writing, so the stored directory already holds the final cell names.
+    tile_matrix <- .write_tile_matrix(
+      .prefix_cell_names_matrix(tile_matrix, dataset_name),
+      file.path(proj$dir, "datasets", dataset_name, "matrices", output_assay_name)
+    )
     proj <- add_matrix(
       proj,
       tile_matrix,
@@ -308,11 +322,20 @@ add_tile_matrix.MarchRProject <- function(
       mat_name = output_assay_name,
       overwrite = overwrite
     )
+    proj$datasets[[dataset_name]]$feature_totals[[output_assay_name]] <- .compute_feature_totals(
+      tile_matrix, file.path(proj$dir, "datasets", dataset_name, "feature_totals", output_assay_name)
+    )
   }
   if (return_matrix) {
     return(return_mats)
   }
   return(proj)
+}
+
+# Column-major optimization
+.write_tile_matrix <- function(tile_matrix, out_dir) {
+  unlink(out_dir, recursive = TRUE, expand = FALSE)
+  BPCells::transpose_storage_order(tile_matrix, outdir = out_dir, tmpdir = dirname(out_dir))
 }
 
 ########################################################################

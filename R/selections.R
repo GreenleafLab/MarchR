@@ -36,11 +36,13 @@ subset_cells.MarchRDataset <- function(
     return(proj)
   }
   # logic for matrices
+  before <- proj
   for (matrix_name in names(proj$matrices)) {
     mat <- proj$matrices[[matrix_name]]
     mat <- mat[, cell_subset, drop = FALSE]
     proj$matrices[[matrix_name]] <- mat
   }
+  if (!values_only) proj <- .update_feature_totals(proj, before)
   # ops that are only done if we're returning more than matrix values
   # fragment subsetting
   if (subset_fragments) {

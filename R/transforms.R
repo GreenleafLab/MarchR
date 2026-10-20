@@ -291,6 +291,7 @@ normalize_log.MarchRProject <- function(
 #' @param feature_means (numeric, optional) Pre-calculated means of the features to normalize by (`rowMeans(mat)` by default).
 #' If `feature_means` has names and `mat` has row names, match values by name.
 #' Otherwise, assume `feature_means` has the same length and ordering as the matrix rows.
+#' @param read_depth (numeric, optional) Pre-calculated per-cell totals in column order (`colSums(mat)` by default).
 #' @param lsi_method (integer or character) Method for TF-IDF normalization to match ArchR's LSIMethod parameter:
 #'   - `1` or `"tf-logidf"`: Term frequency multiplied by log(inverse document frequency) - (Adapted from Cusanovich et al. 2018)
 #'   - `2` or `"log(tf-idf)"`: Log of (term frequency x inverse document frequency) - `ArchR Default` (Adapted Stuart et al. 2019)
@@ -314,6 +315,7 @@ normalize_log.MarchRProject <- function(
 normalize_tfidf <- function(
   x,
   feature_means = NULL,
+  read_depth = NULL,
   scale_factor = 1e4,
   lsi_method = 2,
   threads = 1L,
@@ -329,6 +331,7 @@ normalize_tfidf <- function(
 normalize_tfidf.Matrix <- function(
   x,
   feature_means = NULL,
+  read_depth = NULL,
   scale_factor = 1e4,
   lsi_method = 2,
   threads = 1L
@@ -336,6 +339,10 @@ normalize_tfidf.Matrix <- function(
   BPCells:::assert_greater_than_zero(scale_factor)
   assert_is_wholenumber(threads)
   assert_is_mat(x)
+  if (!is.null(read_depth)) {
+    assert_is_numeric(read_depth)
+    assert_len(read_depth, ncol(x))
+  }
 
   # Validate and normalize lsi_method parameter
   # Convert character method names to numeric codes
@@ -363,7 +370,7 @@ normalize_tfidf.Matrix <- function(
       threads = threads
     )
     feature_means <- mat_stats$row_stats["mean", ]
-    read_depth <- mat_stats$col_stats["mean", ] * nrow(x)
+    read_depth <- read_depth %||% (mat_stats$col_stats["mean", ] * nrow(x))
   } else {
     assert_is_numeric(feature_means)
     if (!is.null(names(feature_means)) && !is.null(rownames(x))) {
@@ -375,12 +382,11 @@ normalize_tfidf.Matrix <- function(
     } else {
       assert_len(feature_means, nrow(x))
     }
-    read_depth <- matrix_stats(
+    read_depth <- read_depth %||% (matrix_stats(
       x,
       col_stats = "mean",
       threads = threads
-    )$col_stats["mean", ] *
-      nrow(x)
+    )$col_stats["mean", ] * nrow(x))
   }
 
   # Calculate term frequency (TF) and inverse document frequency (IDF)
