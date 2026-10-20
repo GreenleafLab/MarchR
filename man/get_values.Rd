@@ -2,15 +2,17 @@
 % Please edit documentation in R/matrices.R
 \name{get_values}
 \alias{get_values}
-\title{Retrieve the concatenated matrix values for a given project or dataset.}
+\title{Retrieve one assay's matrix from a project or dataset.}
 \arguments{
-\item{proj}{(MarchRProject or MarchRDataset) The project or dataset to retrieve values from.}
+\item{proj}{(MarchRProject or MarchRDataset) The project or dataset to retrieve values from. Each
+dataset must hold a single assay; select it first, e.g. with \code{proj[["TileMatrix", ]]}.}
 
 \item{...}{Additional arguments passed to specific methods.}
 }
 \value{
-(IterableMatrix) A matrix containing the concatenated values from all matrices in the project or dataset.
+(IterableMatrix) The dataset's matrix or, for a project, the datasets' matrices for that
+assay concatenated by cells.
 }
 \description{
-Retrieve the concatenated matrix values for a given project or dataset.
+Retrieve one assay's matrix from a project or dataset.
 }

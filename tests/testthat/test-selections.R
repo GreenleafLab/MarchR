@@ -306,16 +306,12 @@ test_that("Single bracket operator works", {
 test_that("Double bracket operator works", {
   dataset <- test_dataset
 
-  # Use double bracket operator
-  result <- dataset[[c("RNA", "ATAC"), ]]
+  result <- dataset[["RNA", ]]
+  expect_true(inherits(result, "IterableMatrix"))
+  expect_equal(dim(result), dim(dataset$matrices[["RNA"]]))
 
-  # Check result is concatenated matrices
-  expect_true(is.matrix(result) || inherits(result, "IterableMatrix"))
-  expect_equal(
-    nrow(result),
-    nrow(dataset$matrices[["RNA"]]) + nrow(dataset$matrices[["ATAC"]])
-  )
-  expect_equal(ncol(result), ncol(dataset$matrices[["RNA"]]))
+  # Stacking different assays into one matrix is not supported
+  expect_error(dataset[[c("RNA", "ATAC"), ]], "single assay")
 
   # Test with cell subsetting
   result <- dataset[[c("RNA"), c("cell_1", "cell_2")]]
