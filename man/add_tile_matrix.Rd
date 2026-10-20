@@ -94,8 +94,6 @@ Add a tile matrix from fragment data
 \details{
 Wraps \code{BPCells::tile_matrix()} to produce a tiles x cells
 count matrix from fragment data. The matrix is written column-major (each
-cell stored contiguously) with \code{BPCells::transpose_storage_order()}, to
-\code{<proj$dir>/datasets/<dataset>/matrices/<output_assay_name>} for a
-MarchRProject or to a temporary directory for a MarchRDataset. Writing needs
-temporary disk space next to the output, about the size of the matrix.
+cell stored contiguously) with \code{BPCells::transpose_storage_order()}.
+Writing needs temporary disk space next to the output, about the size of the matrix.
 }

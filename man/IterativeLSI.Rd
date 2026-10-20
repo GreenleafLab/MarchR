@@ -174,7 +174,7 @@ uses uniform sampling. Default NULL.}
 
 \item{feature_means}{(numeric or NULL) For \code{IterativeLSI.default()}: per-feature means of \code{x} after
 binarization (when \code{binarize = TRUE}), named like \code{rownames(x)}. NULL computes them with a full
-pass over \code{x}; the MarchRProject method supplies them from stored per-feature totals. Default NULL.}
+pass over \code{x}. the MarchRProject method supplies them from stored per-feature totals. Default NULL.}
 
 \item{threads}{(integer) Per-call override of \code{set_threads()}. Default NULL threads each SVD with
 \code{get_threads()} and clusters single-threaded. Note that an explicit value also threads the clustering

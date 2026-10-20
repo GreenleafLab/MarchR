@@ -4,14 +4,13 @@
 \alias{get_values}
 \title{Retrieve one assay's matrix from a project or dataset.}
 \arguments{
-\item{proj}{(MarchRProject or MarchRDataset) The project or dataset to retrieve values from. Each
-dataset must hold a single assay; select it first, e.g. with \code{proj[["TileMatrix", ]]}.}
+\item{proj}{(MarchRProject or MarchRDataset) The project or dataset to retrieve values from.
+Each dataset must hold a single assay.}
 
 \item{...}{Additional arguments passed to specific methods.}
 }
 \value{
-(IterableMatrix) The dataset's matrix or, for a project, the datasets' matrices for that
-assay concatenated by cells.
+(IterableMatrix) The dataset's matrix or, for a project, the datasets' matrices for that assay
 }
 \description{
 Retrieve one assay's matrix from a project or dataset.
