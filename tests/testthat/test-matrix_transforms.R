@@ -473,3 +473,17 @@ test_that("normalize_tfidf on MarchRProject with single dataset in dataset_names
     tolerance = 1e-6
   )
 })
+
+test_that("normalize_tfidf uses a supplied read_depth", {
+  set.seed(3)
+  mat <- create_small_matrix(nrow = 20, ncol = 6, val_method = "pois")
+  stats <- matrix_stats(mat, row_stats = "mean", col_stats = "mean")
+  depth <- stats$col_stats["mean", ] * nrow(mat)
+  plain <- as.matrix(normalize_tfidf(mat))
+
+  expect_identical(
+    as.matrix(normalize_tfidf(mat, feature_means = stats$row_stats["mean", ], read_depth = depth)), plain
+  )
+  expect_false(identical(as.matrix(normalize_tfidf(mat, read_depth = 2 * depth)), plain))
+  expect_error(normalize_tfidf(mat, read_depth = depth[-1]))
+})

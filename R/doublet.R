@@ -137,6 +137,15 @@ add_doublet_scores.MarchRDataset <- function(
   assay_name <- select_assay_name(x, assay_name)
   input_mat <- x[[assay_name]]
 
+  # Stored per-feature totals stand in for the doublet LSI's own pass over the matrix
+  totals <- x$feature_totals[[assay_name]]
+  if (binarize && !isFALSE(lsi_params$binarize) && is.null(lsi_params$feature_means) &&
+        .feature_totals_valid(totals, input_mat)) {
+    lsi_params$feature_means <- stats::setNames(
+      .read_feature_counts(totals) / ncol(input_mat), rownames(input_mat)
+    )
+  }
+
   scoring_method <- match.arg(scoring_method)
   assert_that(is.function(knn_method))
 
@@ -873,10 +882,12 @@ filter_doublets.MarchRDataset <- function(
       ))
     }
     # Remove doublet cells from the primary assay, then propagate via align_cells to all assays/fragments
+    before <- proj
     assay_name <- get_assay_names(proj)[1]
     mat <- proj$matrices[[assay_name]]
     proj$matrices[[assay_name]] <- mat[, !colnames(mat) %in% remove_cells, drop = FALSE]
     proj <- align_cells(proj, how = "intersect")
+    proj <- .update_feature_totals(proj, before)
 
     # Metadata must be synced separately since align_cells only handles matrices and fragments
     proj$cell_metadata <- proj$cell_metadata[

@@ -44,6 +44,7 @@
 \method{normalize_tfidf}{Matrix}(
   x,
   feature_means = NULL,
+  read_depth = NULL,
   scale_factor = 10000,
   lsi_method = 2,
   threads = 1L
@@ -52,6 +53,7 @@
 \method{normalize_tfidf}{matrix}(
   x,
   feature_means = NULL,
+  read_depth = NULL,
   scale_factor = 10000,
   lsi_method = 2,
   threads = 1L
@@ -60,6 +62,7 @@
 \method{normalize_tfidf}{IterableMatrix}(
   x,
   feature_means = NULL,
+  read_depth = NULL,
   scale_factor = 10000,
   lsi_method = 2,
   threads = 1L
