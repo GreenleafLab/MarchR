@@ -133,6 +133,7 @@ add_doublet_scores.MarchRDataset <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_is_character(assay_name)
   assert_that(is.list(lsi_params))
   assay_name <- select_assay_name(x, assay_name)
@@ -140,12 +141,19 @@ add_doublet_scores.MarchRDataset <- function(
 
   scoring_method <- match.arg(scoring_method)
   assert_that(is.function(knn_method))
+  if (verbose) {
+    run <- .log_start("Doublet scoring", sprintf(
+      "%s, %s", .log_plural(ncol(input_mat), "cell"), .log_plural(.resolve_threads(threads), "thread")
+    ))
+  }
 
   # Re-orient input matrix if transposed
+  t0 <- steady_clock_seconds_rcpp()
   if (input_mat@transpose) {
     src_dir <- tempfile("doublet_src_")
     on.exit(unlink(src_dir, recursive = TRUE, expand = FALSE), add = TRUE)
     input_mat <- transpose_storage_order(input_mat, src_dir)
+    if (verbose) .log_step(sprintf("Transposed %s storage order", assay_name), since = t0)
   }
 
   sim_doublets <- simulate_doublets(
@@ -192,6 +200,7 @@ add_doublet_scores.MarchRDataset <- function(
     lsi_cells = project_res$lsi_cells
   )
 
+  if (verbose) .log_finish(run, sprintf("added doublet scores (%s)", .log_plural(nrow(scores), "cell")))
   return(x)
 }
 
@@ -223,6 +232,7 @@ add_doublet_scores.MarchRProject <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_is_character(assay_name)
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
@@ -230,16 +240,20 @@ add_doublet_scores.MarchRProject <- function(
 
   scoring_method <- match.arg(scoring_method)
   assert_that(is.function(knn_method))
+  combined <- combine && length(dataset_names) > 1
+  if (verbose) {
+    n_cells <- sum(purrr::map_int(dataset_names, function(ds) {
+      ncol(get_matrix(x, assay_name = assay_name, dataset_name = ds))
+    }))
+    run <- .log_start("Doublet scoring", sprintf(
+      "%s%s, %s, %s", .log_plural(length(dataset_names), "dataset"),
+      if (combined) " combined as replicates" else "", .log_plural(n_cells, "cell"),
+      .log_plural(.resolve_threads(threads), "thread")
+    ))
+  }
 
   # Replicates must be merged before doublet scoring so cross-sample doublets are detectable
-  if (combine && length(dataset_names) > 1) {
-    if (verbose) {
-      log_progress(sprintf(
-        "Processing dataset(s): %s as replicates",
-        paste(dataset_names, collapse = ", ")
-      ))
-    }
-
+  if (combined) {
     input_mats <- lapply(seq_along(dataset_names), function(i) {
       ds <- dataset_names[i]
       mat <- get_matrix(x, assay_name = assay_name, dataset_name = ds)
@@ -259,6 +273,7 @@ add_doublet_scores.MarchRProject <- function(
       prefix_cells = FALSE
     )
 
+    if (verbose) pass <- .log_pass(new_dataset_name, "Dataset")
     x$datasets[[new_dataset_name]] <- add_doublet_scores(
       x$datasets[[new_dataset_name]],
       assay_name = assay_name,
@@ -281,18 +296,11 @@ add_doublet_scores.MarchRProject <- function(
       threads = threads,
       verbose = verbose
     )
+    if (verbose) .log_pass_end(pass)
   } else {
-    n_datasets <- length(dataset_names)
     # TODO parallelize this (based on threads)
-    for (i in seq_along(dataset_names)) {
-      ds <- dataset_names[i]
-      if (verbose) {
-        log_progress(sprintf(
-          "Processing dataset %d of %d: %s",
-          i, n_datasets, ds
-        ))
-      }
-
+    for (ds in dataset_names) {
+      if (verbose) pass <- .log_pass(ds, "Dataset")
       x$datasets[[ds]] <- add_doublet_scores(
         x$datasets[[ds]],
         assay_name = assay_name,
@@ -315,9 +323,15 @@ add_doublet_scores.MarchRProject <- function(
         threads = threads,
         verbose = verbose
       )
+      if (verbose) .log_pass_end(pass)
     }
   }
 
+  if (verbose) {
+    target <- if (combined) sprintf("dataset '%s'", new_dataset_name) else
+      .log_plural(length(dataset_names), "dataset")
+    .log_finish(run, sprintf("added doublet scores to %s (%s)", target, .log_plural(n_cells, "cell")))
+  }
   return(x)
 }
 
@@ -373,6 +387,7 @@ simulate_doublets.default <- function(
   verbose = getOption("MarchR.verbose", FALSE)
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_greater_than_zero(n_doublets)
   assert_true(
     is.numeric(sample_ratio) && length(sample_ratio) == 1 &&
@@ -389,9 +404,10 @@ simulate_doublets.default <- function(
 
   n_total <- n_doublets * n_trials
   if (verbose) {
-    log_progress(sprintf(
-      "Simulating %d synthetic doublets (%d doublets x %d trials)",
-      n_total, n_doublets, n_trials
+    run <- .log_start("Doublet simulation", .log_plural(n_cells, "cell"), compact = TRUE)
+    .log_step(sprintf(
+      "Simulated %s (%s x %s)", .log_plural(n_total, "doublet"), .log_count(n_doublets),
+      .log_plural(n_trials, "trial")
     ))
   }
 
@@ -404,7 +420,9 @@ simulate_doublets.default <- function(
   left  <- sample_bernoulli(.repeating_col_select(mat_u32, idx1_all), sample_ratio, seed = seed)
   right <- sample_bernoulli(.repeating_col_select(mat_u32, idx2_all), sample_ratio, seed = seed + 1L)
   colnames(right) <- colnames(left)
-  left + right
+  doublets <- left + right
+  if (verbose) .log_finish(run, .log_plural(n_total, "simulated doublet"))
+  doublets
 }
 
 #' Lazy column selection that permits duplicates
@@ -456,10 +474,7 @@ simulate_doublets.default <- function(
   threads = get_threads(),
   verbose = FALSE
 ) {
-  if (verbose) {
-    log_progress("Running UMAP fitting on LSI matrix")
-  }
-
+  t0 <- steady_clock_seconds_rcpp()
   umap_defaults <- c(
     list(
       X = as.matrix(lsi_cells),
@@ -468,7 +483,7 @@ simulate_doublets.default <- function(
       metric       = "euclidean",
       ret_nn       = TRUE,
       ret_model    = TRUE,
-      verbose      = verbose
+      verbose      = FALSE
     ),
     .umap2_defaults(seed = seed, batch = batch, threads = threads)
   )
@@ -476,15 +491,12 @@ simulate_doublets.default <- function(
   umap_model <- do.call(uwot::umap2, umap_args)
   umap_cells <- umap_model$embedding
 
-  if (verbose) {
-    log_progress("Validating re-projection Pearson correlation")
-  }
   umap_reprojected <- uwot::umap_transform(
     as.matrix(lsi_cells),
     umap_model,
     n_threads = threads,
     n_sgd_threads = .umap_sgd_threads(umap_model),
-    verbose = verbose
+    verbose = FALSE
   )
 
   corr_projection <- c(
@@ -494,18 +506,30 @@ simulate_doublets.default <- function(
   R_squared = round(mean(corr_projection)^2, 5)
   projection_ok <- R_squared >= min_corr_threshold
 
-  if (!projection_ok) {
-    log_progress(sprintf("Projection R^2 is below minimum threshold: R^2 = %.4f, min = %.2f. Population may be too homogeneous for reliable doublet scoring.",
-                                R_squared, min_corr_threshold))
-    if (force) {
-      warning(" Proceeding anyway (force = TRUE).")
+  if (verbose) {
+    fit <- if (projection_ok) {
+      sprintf("Fit UMAP, re-projection R^2 = %.3f", R_squared)
     } else {
-      warning(" Returning NULL UMAP model. Use force = TRUE to override.")
+      sprintf(
+        "Fit UMAP, re-projection R^2 = %.4f (below %.2f), %s", R_squared, min_corr_threshold,
+        if (force) "proceeding (force = TRUE)" else "scoring in LSI instead"
+      )
+    }
+    .log_step(fit, since = t0)
+  }
+
+  if (!projection_ok) {
+    below <- sprintf(paste(
+      "Projection R^2 = %.4f is below %.2f; the population may be too homogeneous for reliable",
+      "doublet scoring."
+    ), R_squared, min_corr_threshold)
+    if (force) {
+      warning(paste(below, "Proceeding anyway (force = TRUE)."), call. = FALSE)
+    } else {
+      warning(paste(below, "Returning NULL UMAP model; use force = TRUE to override."), call. = FALSE)
       return(NULL)
     }
   }
-
-  if (verbose) log_progress(sprintf("UMAP Re-projection Correlation: R^2 = %.3f", R_squared))
 
   return(umap_model)
 }
@@ -595,14 +619,18 @@ project_doublets.default <- function(
   verbose = getOption("MarchR.verbose", FALSE)
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_is_mat(mat)
   assert_is_mat(sim_doublets)
   assert_that(is.list(lsi_params))
   # `threads` stays unresolved for IterativeLSI(), which threads its clustering only when the
   # value was given explicitly
   umap_threads <- .resolve_threads(threads)
-
-  if (verbose) log_progress("Running Iterative LSI on input matrix")
+  if (verbose) {
+    run <- .log_start("Doublet projection", sprintf(
+      "%s, %s", .log_plural(ncol(mat), "cell"), .log_plural(ncol(sim_doublets), "doublet")
+    ), compact = TRUE)
+  }
 
   # Compute IterativeLSI given input matrix
   # ArchR defaults to LSIMethod = 1 (tf-logidf) for doublet inference
@@ -626,11 +654,14 @@ project_doublets.default <- function(
   lsi_dimred <- lsi_result$dim_reduction
   lsi_cells <- lsi_result$cell_embeddings
 
-  if (verbose) log_progress("Projecting simulated doublets on LSI space")
+  t0 <- steady_clock_seconds_rcpp()
   lsi_doublets <- project(
     lsi_dimred,
     sim_doublets
   )
+  if (verbose) {
+    .log_step(sprintf("Projected %s into LSI", .log_plural(nrow(lsi_doublets), "doublet")), since = t0)
+  }
 
   # UMAP provides a 2D space where doublet proximity is more interpretable than high-dim LSI
   umap_model <- .run_umap_projections(
@@ -648,15 +679,19 @@ project_doublets.default <- function(
     umap_cells <- umap_model$embedding
 
     # Project simulated doublets into the fitted UMAP space
-    if (verbose) log_progress("Projecting simulated doublets on UMAP space")
-
+    t0 <- steady_clock_seconds_rcpp()
     umap_doublets <- uwot::umap_transform(
       as.matrix(lsi_doublets),
       umap_model,
       n_threads = umap_threads,
       n_sgd_threads = .umap_sgd_threads(umap_model),
-      verbose = verbose
+      verbose = FALSE
     )
+    if (verbose) {
+      .log_step(
+        sprintf("Projected %s into UMAP", .log_plural(nrow(umap_doublets), "doublet")), since = t0
+      )
+    }
     colnames(umap_cells) <- c("UMAP1", "UMAP2")
     colnames(umap_doublets) <- c("UMAP1", "UMAP2")
   } else {
@@ -664,6 +699,12 @@ project_doublets.default <- function(
     umap_doublets <- NULL
   }
 
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "%s embeddings for %s and %s", if (is.null(umap_model)) "LSI" else "LSI and UMAP",
+      .log_plural(nrow(lsi_cells), "cell"), .log_plural(nrow(lsi_doublets), "doublet")
+    ))
+  }
   list(
     lsi_cells = lsi_cells,
     lsi_doublets = lsi_doublets,
@@ -714,6 +755,7 @@ score_doublets.default <- function(
   verbose = getOption("MarchR.verbose", FALSE)
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
 
   .run_knn <- function(cells_embed, doublets_embed, knn_method) {
 
@@ -757,15 +799,21 @@ score_doublets.default <- function(
 
   scoring_method <- match.arg(scoring_method)
   assert_that(is.function(knn_method))
-  knn_method <- partial_apply(knn_method, verbose = verbose, .missing_args_error = FALSE)
+  knn_method <- partial_apply(knn_method, verbose = FALSE, .missing_args_error = FALSE)
 
   lsi_cells <- as.matrix(project_res$lsi_cells)
   lsi_doublets <- as.matrix(project_res$lsi_doublets)
 
   # Fall back to LSI space when UMAP projection failed (NULL model) or user explicitly chose LSI
-  if (scoring_method == "LSI" || (is.null(project_res$umap_cells))) {
+  space <- if (scoring_method == "LSI" || is.null(project_res$umap_cells)) "LSI" else "UMAP"
+  if (verbose) {
+    run <- .log_start("Doublet neighbor scoring", sprintf(
+      "%s in %s", .log_plural(nrow(lsi_cells), "cell"), space
+    ), compact = TRUE)
+  }
+  t0 <- steady_clock_seconds_rcpp()
+  if (space == "LSI") {
     # Use higher-dimensional LSI embedding for KNN doublet scoring
-    if (verbose) log_progress("Compute doublet scores and enrichments from LSI")
     scores <- .run_knn(
       cells_embed = lsi_cells,
       doublets_embed = lsi_doublets,
@@ -778,7 +826,6 @@ score_doublets.default <- function(
     umap_doublets <- as.matrix(project_res$umap_doublets)
 
     # UMAP preserves local structure, making KNN doublet detection more sensitive
-    if (verbose) log_progress("Compute doublet scores and enrichments from UMAP")
     scores <- .run_knn(
       cells_embed = umap_cells,
       doublets_embed = umap_doublets,
@@ -791,6 +838,12 @@ score_doublets.default <- function(
   # BPCells knn_hnsw strips rownames from results, so restore cell IDs for downstream joins
   rownames(scores) <- cell_ids
 
+  if (verbose) {
+    .log_step(sprintf(
+      "Scored %s by doublet neighbors in %s", .log_plural(nrow(scores), "cell"), space
+    ), since = t0)
+    .log_finish(run, sprintf("scores for %s", .log_plural(nrow(scores), "cell")))
+  }
   return(scores)
 }
 
@@ -841,6 +894,7 @@ filter_doublets.MarchRDataset <- function(
   verbose = getOption("MarchR.verbose", FALSE)
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   if (!is.null(proj$filtered_doublets) && proj$filtered_doublets == TRUE) {
     warning("filter_doublets() has already been run on this dataset. Skipping...")
     return(proj)
@@ -851,6 +905,12 @@ filter_doublets.MarchRDataset <- function(
   }
 
   scores <- proj$doublet_data$scores
+  if (verbose) {
+    run <- .log_start("Doublet filtering", sprintf(
+      "%s (%s)", .log_plural(nrow(scores), "cell"),
+      .doublet_cutoffs(enrich_cutoff, score_cutoff, filter_ratio)
+    ))
+  }
 
   # Rank cells by enrichment so the most doublet-like cells are removed first up to the cap
   n <- nrow(scores)
@@ -873,16 +933,7 @@ filter_doublets.MarchRDataset <- function(
   }
   n_remove <- length(remove_cells)
 
-  if (n_remove == 0) {
-    if (verbose) log_progress("Doublet filtering has removed no cells.")
-
-  } else {
-    if (verbose) {
-      log_progress(sprintf(
-        "Filtering %d doublets from %d cells (%.1f%%)",
-        n_remove, n, (100 * n_remove / n)
-      ))
-    }
+  if (n_remove > 0) {
     # Remove doublet cells from the primary assay, then propagate via align_cells to all assays/fragments
     assay_name <- get_assay_names(proj)[1]
     mat <- proj$matrices[[assay_name]]
@@ -896,14 +947,17 @@ filter_doublets.MarchRDataset <- function(
 
     # Prevent accidental double-filtering by marking this dataset as already processed
     proj$filtered_doublets <- TRUE
-    if (verbose) log_progress("Dataset successfully filtered.")
   }
 
   if (clear_doublet_data) {
-    if (verbose) log_progress("Removing stale doublet data")
     proj$doublet_data <- NULL
   }
 
+  if (verbose) {
+    .log_finish(run, paste0(
+      .doublet_removed(n_remove, n), if (clear_doublet_data) ", cleared doublet data"
+    ))
+  }
   return(proj)
 }
 
@@ -918,20 +972,30 @@ filter_doublets.MarchRProject <- function(
   verbose = getOption("MarchR.verbose", FALSE)
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(proj, dataset_names)
 
-  if (verbose) log_progress(sprintf(
-    "Filtering doublets in %d dataset(s): %s",
-    length(dataset_names),
-    paste(dataset_names, collapse = ", ")
-  ))
+  # Counts the primary-assay matrix, which is the matrix the dataset method filters
+  count_cells <- function(ds) {
+    dataset <- proj$datasets[[ds]]
+    if (length(dataset$matrices) == 0) 0L else ncol(dataset$matrices[[get_assay_names(dataset)[1]]])
+  }
+  if (verbose) {
+    n_cells <- sum(purrr::map_int(dataset_names, count_cells))
+    n_removed <- 0L
+    n_processed <- 0L
+    run <- .log_start("Doublet filtering", sprintf(
+      "%s, %s (%s)", .log_plural(length(dataset_names), "dataset"), .log_plural(n_cells, "cell"),
+      .doublet_cutoffs(enrich_cutoff, score_cutoff, filter_ratio)
+    ))
+  }
 
   for (ds in dataset_names) {
-    if (verbose) log_progress(sprintf(
-      "filtering dataset: %s.",
-      ds
-    ))
+    already_filtered <- isTRUE(proj$datasets[[ds]]$filtered_doublets)
+    if (verbose && already_filtered) .log_step(paste0(ds, ": already filtered, skipped"))
+    t0 <- steady_clock_seconds_rcpp()
+    if (verbose) n_before <- count_cells(ds)
 
     proj$datasets[[ds]] <- filter_doublets(
       proj$datasets[[ds]],
@@ -939,10 +1003,39 @@ filter_doublets.MarchRProject <- function(
       score_cutoff = score_cutoff,
       filter_ratio = filter_ratio,
       clear_doublet_data = clear_doublet_data,
-      verbose = verbose
+      verbose = FALSE
     )
+
+    if (verbose && !already_filtered) {
+      n_ds_removed <- n_before - count_cells(ds)
+      n_removed <- n_removed + n_ds_removed
+      n_processed <- n_processed + 1L
+      .log_step(paste0(ds, ": ", .doublet_removed(n_ds_removed, n_before)), since = t0)
+    }
+  }
+
+  if (verbose) {
+    .log_finish(run, paste0(
+      .doublet_removed(n_removed, n_cells),
+      if (clear_doublet_data && n_processed > 0) ", cleared doublet data"
+    ))
   }
   return(proj)
+}
+
+.doublet_cutoffs <- function(enrich_cutoff, score_cutoff, filter_ratio) {
+  paste(c(
+    if (!is.null(enrich_cutoff)) paste("enrichment >=", enrich_cutoff),
+    if (!is.null(score_cutoff) && is.finite(score_cutoff)) paste("score >=", score_cutoff),
+    paste("filter ratio", filter_ratio)
+  ), collapse = ", ")
+}
+
+.doublet_removed <- function(k, n) {
+  sprintf(
+    "removed %s of %s (%s)", .log_count(k), .log_plural(n, "cell"),
+    if (n > 0) sprintf("%.1f%%", 100 * k / n) else "0.0%"
+  )
 }
 
 ########################################################################

@@ -55,6 +55,16 @@ add_umap <- function(x, ...) {
   if (isTRUE(model$batch)) "auto" else 0L
 }
 
+# Finished-line summary of what an embedding run added.
+.embedding_added_summary <- function(coords, assay = NULL, model = NULL) {
+  paste0(
+    "added cell metadata ", if (ncol(coords) == 1) "column " else "columns ",
+    paste0("'", colnames(coords), "'", collapse = ", "),
+    if (!is.null(assay)) sprintf(", assay '%s'", assay),
+    if (!is.null(model)) sprintf(", embedding model '%s'", model)
+  )
+}
+
 #' @describeIn add_umap Compute UMAP on a cells x dimensions matrix
 #'
 #' @param x (matrix, dgCMatrix, IterableMatrix) An embedding matrix.
@@ -96,6 +106,7 @@ add_umap.default <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_has_package("uwot")
   threads <- .resolve_threads(threads)
   assert_for(batch, "logical")
@@ -103,7 +114,7 @@ add_umap.default <- function(
 
   # BPCells stores as features x cells; uwot/Rtsne expect cells x dims
   if (is(x, "IterableMatrix")) {
-    x <- as.matrix(t(x))
+    x <- rlang::with_options(as.matrix(t(x)), rlib_message_verbosity = "quiet")
   }
   # Sparse matrices need densification for uwot/Rtsne
   if (is(x, "dgCMatrix")) {
@@ -119,14 +130,20 @@ add_umap.default <- function(
     nrow(x) >= 2,
     msg = "Input matrix must have at least 2 cells."
   )
+  if (verbose) {
+    run <- .log_start("UMAP", sprintf(
+      "%s, %s, %s", .log_plural(nrow(x), "cell"), .log_plural(ncol(x), "dim"),
+      .log_plural(threads, "thread")
+    ))
+  }
 
   # uwot requires n_neighbors < nrow; cap to avoid errors on small datasets
   max_neighbors <- nrow(x) - 1
   if (n_neighbors > max_neighbors) {
     if (verbose) {
-      log_progress(sprintf(
-        "Reducing n_neighbors from %d to %d (must be < number of cells)",
-        n_neighbors, max_neighbors
+      .log_step(sprintf(
+        "Reduced n_neighbors from %s to %s (%s)", n_neighbors, max_neighbors,
+        .log_plural(nrow(x), "cell")
       ))
     }
     n_neighbors <- max_neighbors
@@ -139,7 +156,7 @@ add_umap.default <- function(
       min_dist = min_dist,
       metric = metric,
       n_components = n_components,
-      verbose = verbose
+      verbose = FALSE
     ),
     .umap2_defaults(seed = seed, batch = batch, threads = threads)
   )
@@ -148,7 +165,14 @@ add_umap.default <- function(
     umap_args$X <- x
     umap_args$ret_model <- TRUE
   }
+  t0 <- steady_clock_seconds_rcpp()
   umap_result <- do.call(uwot::umap2, umap_args)
+  if (verbose) {
+    .log_step(sprintf(
+      "Fit %dD UMAP (%s neighbors, min_dist %s, %s)", umap_args$n_components, umap_args$n_neighbors,
+      umap_args$min_dist, paste(names(umap_args$metric) %||% umap_args$metric, collapse = "+")
+    ), since = t0)
+  }
 
   # uwot returns either a bare matrix or a list with $embedding depending on ret_model
   if (is.list(umap_result)) {
@@ -159,6 +183,9 @@ add_umap.default <- function(
 
   rownames(umap_coords) <- rownames(x)
   colnames(umap_coords) <- paste0("UMAP_", seq_len(ncol(umap_coords)))
+  if (verbose) {
+    .log_finish(run, sprintf("%s x %d embedding", .log_count(nrow(umap_coords)), ncol(umap_coords)))
+  }
 
   if (return_model) {
     effective_params <- umap_args[setdiff(names(umap_args), c("X", "ret_model"))]
@@ -208,6 +235,7 @@ add_umap.MarchRDataset <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(x, "MarchRDataset")
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)
@@ -234,12 +262,14 @@ add_umap.MarchRDataset <- function(
   }
 
   # BPCells stores embeddings as features x cells; transpose to cells x dims for uwot/Rtsne
-  embedding <- as.matrix(t(x$matrices[[embedding_name]]))
-
+  embedding <- rlang::with_options(
+    as.matrix(t(x$matrices[[embedding_name]])),
+    rlib_message_verbosity = "quiet"
+  )
   if (verbose) {
-    log_progress(sprintf(
-      "Computing UMAP from '%s' (%d cells, %d dimensions)",
-      embedding_name, nrow(embedding), ncol(embedding)
+    run <- .log_start("UMAP", sprintf(
+      "%s on '%s' (%s), %s", .log_plural(nrow(embedding), "cell"), embedding_name,
+      .log_plural(ncol(embedding), "dim"), .log_plural(.resolve_threads(threads), "thread")
     ))
   }
 
@@ -282,6 +312,12 @@ add_umap.MarchRDataset <- function(
       mat_name = output_assay_name,
       overwrite = overwrite
     )
+  }
+
+  if (verbose) {
+    .log_finish(run, .embedding_added_summary(
+      umap_coords, assay = if (store_as_matrix) output_assay_name
+    ))
   }
 
   return(x)
@@ -337,6 +373,7 @@ add_umap.MarchRProject <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(x, "MarchRProject")
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)
@@ -393,12 +430,12 @@ add_umap.MarchRProject <- function(
   }
 
   # Pull the shared embedding across datasets in an explicit feature order.
-  if (verbose) {
-    log_progress(sprintf("Extracting embedding '%s'", embedding_name))
-  }
-  embedding_matrices <- lapply(dataset_names, function(dset) {
-    as.matrix(x$datasets[[dset]]$matrices[[embedding_name]])
-  })
+  embedding_matrices <- rlang::with_options(
+    lapply(dataset_names, function(dset) {
+      as.matrix(x$datasets[[dset]]$matrices[[embedding_name]])
+    }),
+    rlib_message_verbosity = "quiet"
+  )
   canonical_features <- rownames(embedding_matrices[[1]])
   if (is.null(canonical_features)) {
     rlang::abort("Embedding assays must have feature names before computing UMAP.")
@@ -424,14 +461,14 @@ add_umap.MarchRProject <- function(
       "Cell names must be globally unique across selected datasets before computing UMAP."
     )
   }
-
-  # Compute UMAP on the concatenated embedding so coordinates are comparable across datasets
   if (verbose) {
-    log_progress(sprintf(
-      "Computing UMAP on %d cells with %d dimensions",
-      nrow(embedding), ncol(embedding)
+    run <- .log_start("UMAP", sprintf(
+      "%s on '%s' (%s), %s", .log_plural(nrow(embedding), "cell"), embedding_name,
+      .log_plural(ncol(embedding), "dim"), .log_plural(.resolve_threads(threads), "thread")
     ))
   }
+
+  # Compute UMAP on the concatenated embedding so coordinates are comparable across datasets
   umap_result <- add_umap.default(
     embedding,
     n_neighbors = n_neighbors,
@@ -482,7 +519,9 @@ add_umap.MarchRProject <- function(
     if (overwrite && file.exists(model_file)) {
       unlink(model_file)
     }
+    t0 <- steady_clock_seconds_rcpp()
     uwot::save_uwot(umap_result$model, model_file, unload = TRUE)
+    if (verbose) .log_step("Saved UMAP model", since = t0)
     model_file <- normalizePath(model_file, mustWork = TRUE)
   }
 
@@ -530,9 +569,10 @@ add_umap.MarchRProject <- function(
   }
 
   if (verbose) {
-    log_progress(sprintf(
-      "Added UMAP embedding as '%s' (%d components)",
-      output_assay_name, n_components
+    .log_finish(run, .embedding_added_summary(
+      umap_coords,
+      assay = if (store_as_matrix) output_assay_name,
+      model = if (return_model) output_assay_name
     ))
   }
 
@@ -611,11 +651,13 @@ add_tsne.default <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_has_package("Rtsne")
+  threads <- .resolve_threads(threads)
 
   # BPCells stores as features x cells; uwot/Rtsne expect cells x dims
   if (is(x, "IterableMatrix")) {
-    x <- as.matrix(t(x))
+    x <- rlang::with_options(as.matrix(t(x)), rlib_message_verbosity = "quiet")
   }
   # Sparse matrices need densification for uwot/Rtsne
   if (is(x, "dgCMatrix")) {
@@ -631,14 +673,20 @@ add_tsne.default <- function(
     nrow(x) >= 2,
     msg = "Input matrix must have at least 2 cells."
   )
+  if (verbose) {
+    run <- .log_start("t-SNE", sprintf(
+      "%s, %s, %s", .log_plural(nrow(x), "cell"), .log_plural(ncol(x), "dim"),
+      .log_plural(threads, "thread")
+    ))
+  }
 
   # Rtsne requires perplexity < n/3; cap to avoid errors on small datasets
   max_perplexity <- floor((nrow(x) - 1) / 3)
   if (perplexity > max_perplexity) {
     if (verbose) {
-      log_progress(sprintf(
-        "Reducing perplexity from %d to %d (must be < nrow / 3)",
-        perplexity, max_perplexity
+      .log_step(sprintf(
+        "Reduced perplexity from %s to %s (%s)", perplexity, max_perplexity,
+        .log_plural(nrow(x), "cell")
       ))
     }
     perplexity <- max_perplexity
@@ -652,16 +700,23 @@ add_tsne.default <- function(
     perplexity = perplexity,
     max_iter = max_iterations,
     num_threads = threads,
-    verbose = verbose,
+    verbose = FALSE,
     pca = FALSE,
     check_duplicates = FALSE
   )
   tsne_args <- modifyList(tsne_defaults, tsne_params)
+  t0 <- steady_clock_seconds_rcpp()
   tsne_result <- do.call(Rtsne::Rtsne, tsne_args)
+  if (verbose) {
+    .log_step(sprintf("Fit %dD t-SNE (perplexity %s)", tsne_args$dims, tsne_args$perplexity), since = t0)
+  }
 
   tsne_coords <- tsne_result$Y
   rownames(tsne_coords) <- rownames(x)
   colnames(tsne_coords) <- paste0("TSNE_", seq_len(ncol(tsne_coords)))
+  if (verbose) {
+    .log_finish(run, sprintf("%s x %d embedding", .log_count(nrow(tsne_coords)), ncol(tsne_coords)))
+  }
 
   return(tsne_coords)
 }
@@ -700,6 +755,7 @@ add_tsne.MarchRDataset <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(x, "MarchRDataset")
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)
@@ -726,12 +782,14 @@ add_tsne.MarchRDataset <- function(
   }
 
   # BPCells stores embeddings as features x cells; transpose to cells x dims for uwot/Rtsne
-  embedding <- as.matrix(t(x$matrices[[embedding_name]]))
-
+  embedding <- rlang::with_options(
+    as.matrix(t(x$matrices[[embedding_name]])),
+    rlib_message_verbosity = "quiet"
+  )
   if (verbose) {
-    log_progress(sprintf(
-      "Computing t-SNE from '%s' (%d cells, %d dimensions)",
-      embedding_name, nrow(embedding), ncol(embedding)
+    run <- .log_start("t-SNE", sprintf(
+      "%s on '%s' (%s), %s", .log_plural(nrow(embedding), "cell"), embedding_name,
+      .log_plural(ncol(embedding), "dim"), .log_plural(.resolve_threads(threads), "thread")
     ))
   }
 
@@ -772,6 +830,12 @@ add_tsne.MarchRDataset <- function(
       mat_name = output_assay_name,
       overwrite = overwrite
     )
+  }
+
+  if (verbose) {
+    .log_finish(run, .embedding_added_summary(
+      tsne_coords, assay = if (store_as_matrix) output_assay_name
+    ))
   }
 
   return(x)
@@ -821,6 +885,7 @@ add_tsne.MarchRProject <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(x, "MarchRProject")
   assert_is_character(output_assay_name)
   assert_len(output_assay_name, 1)
@@ -866,18 +931,18 @@ add_tsne.MarchRProject <- function(
   }
 
   # Pull the shared embedding across datasets; BPCells returns features x cells
+  embedding <- rlang::with_options(
+    as.matrix(t(x[[embedding_name, dataset_names]])),
+    rlib_message_verbosity = "quiet"
+  )
   if (verbose) {
-    log_progress(sprintf("Extracting embedding '%s'", embedding_name))
-  }
-  embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
-
-  # Compute t-SNE on the concatenated embedding so coordinates are comparable across datasets
-  if (verbose) {
-    log_progress(sprintf(
-      "Computing t-SNE on %d cells with %d dimensions",
-      nrow(embedding), ncol(embedding)
+    run <- .log_start("t-SNE", sprintf(
+      "%s on '%s' (%s), %s", .log_plural(nrow(embedding), "cell"), embedding_name,
+      .log_plural(ncol(embedding), "dim"), .log_plural(.resolve_threads(threads), "thread")
     ))
   }
+
+  # Compute t-SNE on the concatenated embedding so coordinates are comparable across datasets
   tsne_coords <- add_tsne.default(
     embedding,
     perplexity = perplexity,
@@ -917,9 +982,8 @@ add_tsne.MarchRProject <- function(
   }
 
   if (verbose) {
-    log_progress(sprintf(
-      "Added t-SNE embedding as '%s' (%d components)",
-      output_assay_name, n_components
+    .log_finish(run, .embedding_added_summary(
+      tsne_coords, assay = if (store_as_matrix) output_assay_name
     ))
   }
 
