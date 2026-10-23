@@ -17,7 +17,7 @@
   blacklist = TRUE,
   exclude_chr = c("chrM", "chrY"),
   overwrite = FALSE,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -52,7 +52,7 @@ each fragment end separately (0, 1, or 2 per fragment; matching ArchR),
 
 \item{overwrite}{(logical) Overwrite existing assay. Default \code{FALSE}.}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Additional arguments.}
 }

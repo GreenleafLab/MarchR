@@ -37,7 +37,7 @@
 #'   labels. NULL on the project method uses dataset membership; NULL on the
 #'   default method disables label-aware assignment. Default NULL.
 #' @param seed (integer) Random seed for reproducibility. Default is 1.
-#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #'
 #' @return
 #' \itemize{
@@ -103,10 +103,11 @@ add_group_coverages.default <- function(
   max_replicates = 5L,
   sample_ratio = 0.8,
   seed = 1L,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assertthat::assert_that(
     !is.null(names(proj)),
     msg = "Input must be a named vector (names = cell names, values = group labels)."
@@ -124,7 +125,13 @@ add_group_coverages.default <- function(
     labels <- sample_labels[all_cells]
   }
 
-  .build_group_coverages(
+  if (verbose) {
+    run <- .log_start("Group coverages", sprintf(
+      "%s in %s", .log_plural(length(all_cells), "cell"), .log_plural(length(unique(groups)), "group")
+    ))
+  }
+
+  cell_groups <- .build_group_coverages(
     groups = groups,
     all_cells = all_cells,
     labels = labels,
@@ -136,6 +143,14 @@ add_group_coverages.default <- function(
     seed = seed,
     verbose = verbose
   )
+
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "%s, %s", .log_plural(length(cell_groups), "group"),
+      .log_plural(sum(lengths(cell_groups)), "replicate")
+    ))
+  }
+  cell_groups
 }
 
 #' @describeIn add_group_coverages Create pseudobulk replicates for a
@@ -154,10 +169,11 @@ add_group_coverages.MarchRProject <- function(
   max_replicates = 5L,
   sample_ratio = 0.8,
   seed = 1L,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(proj, "MarchRProject")
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(proj, dataset_names)
@@ -168,6 +184,7 @@ add_group_coverages.MarchRProject <- function(
   if (is.character(group_by) && length(group_by) == 1 && is.null(names(group_by))) {
     # Column name — extract from metadata
     group_by_name <- group_by
+    extra_cells <- character(0)
     all_cell_names <- unlist(
       lapply(dataset_names, function(ds) cell_names(proj$datasets[[ds]])),
       use.names = FALSE
@@ -217,28 +234,33 @@ add_group_coverages.MarchRProject <- function(
         length(missing_cells)
       ))
     }
-    if (length(extra_cells) > 0 && verbose) {
-      log_progress(sprintf(
-        "Ignoring %d cells in group_by that are not in the project.",
-        length(extra_cells)
-      ))
-      groups <- groups[intersect(names(groups), all_cell_names)]
-    }
+    groups <- groups[intersect(names(groups), all_cell_names)]
   }
 
   # Drop cells with missing group assignments
   na_idx <- is.na(groups)
-  if (any(na_idx)) {
-    if (verbose) {
-      log_progress(sprintf("Removing %d cells with NA group assignments.", sum(na_idx)))
-    }
-    groups <- groups[!na_idx]
-  }
+  groups <- groups[!na_idx]
 
   # Resolve sample-of-origin labels for replicate-aware assignment
   labels <- .resolve_sample_labels(proj, sample_labels, dataset_names)
 
   all_cells <- names(groups)
+
+  if (verbose) {
+    run <- .log_start("Group coverages", sprintf(
+      "%s in %s by '%s', %s", .log_plural(length(all_cells), "cell"),
+      .log_plural(length(unique(groups)), "group"), group_by_name,
+      .log_plural(length(setdiff(labels[all_cells], NA)), "sample")
+    ))
+    if (any(na_idx)) {
+      .log_step(sprintf("Dropped %s with NA group labels", .log_plural(sum(na_idx), "cell")))
+    }
+    if (length(extra_cells) > 0) {
+      .log_step(sprintf(
+        "Ignored %s not in the project", .log_plural(length(extra_cells), "group_by cell")
+      ))
+    }
+  }
 
   cell_groups <- .build_group_coverages(
     groups = groups,
@@ -256,6 +278,12 @@ add_group_coverages.MarchRProject <- function(
   # Attach the replicate assignments to the project for downstream peak calling
   proj$group_coverages[[group_by_name]] <- cell_groups
 
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "added group coverages '%s' (%s, %s)", group_by_name, .log_plural(length(cell_groups), "group"),
+      .log_plural(sum(lengths(cell_groups)), "replicate")
+    ))
+  }
   return(proj)
 }
 
@@ -357,15 +385,9 @@ get_group_coverages <- function(proj, group_by = character(0)) {
   seed,
   verbose
 ) {
+  t0 <- steady_clock_seconds_rcpp()
   unique_groups <- unique(groups)
   set.seed(seed)
-
-  if (verbose) {
-    log_progress(sprintf(
-      "Creating pseudobulk replicates for %d groups",
-      length(unique_groups)
-    ))
-  }
 
   cell_groups <- lapply(purrr::set_names(unique_groups), function(grp) {
     grp_cells <- all_cells[groups == grp]
@@ -385,19 +407,23 @@ get_group_coverages <- function(proj, group_by = character(0)) {
       sample_ratio = sample_ratio
     )
 
-    if (verbose) {
-      log_progress(sprintf(
-        "  Group '%s': %d cells -> %d replicates (%s cells each)",
-        grp, n_cells, length(reps),
-        paste(vapply(reps, length, integer(1)), collapse = ", ")
-      ))
-    }
-
     reps
   })
 
   # Remove NULL groups (empty)
-  Filter(Negate(is.null), cell_groups)
+  cell_groups <- Filter(Negate(is.null), cell_groups)
+
+  if (verbose && length(cell_groups) > 0) {
+    sizes <- lengths(unlist(cell_groups, recursive = FALSE, use.names = FALSE))
+    rng <- unique(range(sizes))
+    span <- .log_plural(rng[length(rng)], "cell")
+    if (length(rng) == 2) span <- paste0(.log_count(rng[1]), "-", span)
+    .log_step(sprintf(
+      "Split %s into %s (%s each)", .log_plural(length(cell_groups), "group"),
+      .log_plural(length(sizes), "replicate"), span
+    ), since = t0)
+  }
+  cell_groups
 }
 
 

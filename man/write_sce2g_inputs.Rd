@@ -9,7 +9,7 @@ write_sce2g_inputs(
   dir,
   rna = NULL,
   model = NULL,
-  verbose = getOption("MarchR.verbose", TRUE)
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 }
 \arguments{
@@ -25,7 +25,7 @@ and \verb{<dir>/config_cell_clusters.tsv}.}
 \item{model}{(character) scE2G model folder names under its \verb{models/} directory. Default
 \code{"multiome_powerlaw_v3"} when \code{rna} is given, else \code{"scATAC_powerlaw_v3"}.}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 \code{pb} with \code{fragments_path} (and \code{rna_path} when \code{rna} is given) added to its

@@ -96,7 +96,10 @@ test_that("add_peak_gc respects overwrite = FALSE", {
   proj <- create_test_project_with_peaks()
   proj <- add_peak_gc(proj, bsg, verbose = FALSE)
   proj$peak_set$gc[1] <- 0.999  # corrupt sentinel
-  proj <- add_peak_gc(proj, bsg, overwrite = FALSE, verbose = FALSE)
+  expect_warning(
+    proj <- add_peak_gc(proj, bsg, overwrite = FALSE, verbose = FALSE),
+    "already exists"
+  )
   expect_equal(proj$peak_set$gc[1], 0.999)
 })
 
@@ -121,6 +124,38 @@ test_that("add_peak_gc matches direct Biostrings computation", {
     BSgenome::getSeq(bsg, gr), "GC", as.prob = TRUE
   ))
   expect_equal(proj$peak_set$gc, expected)
+})
+
+test_that("add_peak_gc reports GC content", {
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg19")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  bsg <- BSgenome.Hsapiens.UCSC.hg19::BSgenome.Hsapiens.UCSC.hg19
+  proj <- create_test_project_with_peaks()
+
+  lines <- .strip_log(capture_messages(result <- add_peak_gc(proj, bsg, verbose = TRUE)))
+  gc <- result$peak_set$gc
+  expect_length(lines, 3)
+  expect_identical(lines, c(
+    "Peak GC: 10 peaks on 2 chromosomes",
+    sprintf("Computed GC content (mean %.3f, range %.3f-%.3f) [Xs]", mean(gc), min(gc), max(gc)),
+    "Peak GC finished [Xs]: added peak_set columns 'gc', 'idx'"
+  ))
+  expect_no_message(add_peak_gc(proj, bsg, verbose = FALSE))
+})
+
+test_that("add_peak_gc warns and keeps an existing gc column without logging", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_project_with_peaks()
+  proj$peak_set$gc <- 0.5
+
+  expect_no_message(expect_warning(
+    result <- add_peak_gc(proj, verbose = TRUE),
+    "peak_set$gc already exists; set overwrite = TRUE to recompute.",
+    fixed = TRUE
+  ))
+  expect_equal(result$peak_set$gc, rep(0.5, 10))
+  expect_equal(result$peak_set$idx, 1:10)
+  expect_warning(add_peak_gc(proj, verbose = FALSE), "already exists")
 })
 
 test_that("add_peak_annotations errors when project has no peak set", {
@@ -219,6 +254,33 @@ test_that("add_peak_annotations match matrix matches manual findOverlaps", {
   m <- proj$peak_annotations[["Manual"]]$matches
   observed_rows <- unname(sort(which(Matrix::rowSums(m) > 0)))
   expect_equal(observed_rows, expected_rows)
+})
+
+test_that("add_peak_annotations reports matched pairs and dropped region sets", {
+  skip_if_not_installed("GenomicRanges")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_project_with_peaks()
+  grl <- GenomicRanges::GRangesList(
+    A    = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1003000)),
+    B    = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2003000)),
+    Miss = GenomicRanges::GRanges("chr1", IRanges::IRanges(5000000, 5001000))
+  )
+
+  lines <- .strip_log(capture_messages(add_peak_annotations(proj, grl, verbose = TRUE)))
+  expect_length(lines, 3)
+  expect_identical(lines, c(
+    "Peak annotation: 'Region', 10 peaks x 3 region sets",
+    "Matched 8 peak-region pairs, dropped 1 region set with no overlaps [Xs]",
+    "Peak annotation finished [Xs]: added peak annotation 'Region' (2 region sets)"
+  ))
+
+  lines <- .strip_log(capture_messages(add_peak_annotations(proj, grl["A"], verbose = TRUE)))
+  expect_identical(lines, c(
+    "Peak annotation: 'Region', 10 peaks x 1 region set",
+    "Matched 4 peak-region pairs [Xs]",
+    "Peak annotation finished [Xs]: added peak annotation 'Region' (1 region set)"
+  ))
+  expect_no_message(add_peak_annotations(proj, grl, verbose = FALSE))
 })
 
 test_that("names(proj$peak_annotations) returns the names of stored annotations", {
@@ -544,6 +606,52 @@ test_that("add_motif_annotations retains motif profiles aligned with positions",
   expect_false(is.null(anno$pwms))
   expect_equal(names(anno$pwms), names(anno$positions))
   expect_equal(names(anno$pwms), colnames(anno$matches))
+})
+
+test_that("add_motif_annotations reports loaded, scanned and dropped motifs", {
+  skip_if_not_installed("motifmatchr")
+  skip_if_not_installed("TFBSTools")
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg19")
+  withr::local_options(rlib_message_verbosity = "verbose")
+
+  proj <- create_test_project_with_peaks()
+  bsg <- BSgenome.Hsapiens.UCSC.hg19::BSgenome.Hsapiens.UCSC.hg19
+  bases <- c("A", "C", "G", "T")
+  no_hit <- matrix(1, 4, 8, dimnames = list(bases, NULL))
+  no_hit[cbind(match(strsplit("ACGTTGCA", "")[[1]], bases), 1:8)] <- 97
+  pwms <- TFBSTools::PFMatrixList(
+    MOTIF_A = TFBSTools::PFMatrix(
+      ID = "MA9001", name = "MOTIF_A",
+      profileMatrix = matrix(
+        c(40, 10, 10, 10,
+          10, 40, 10, 10,
+          10, 10, 40, 10,
+          10, 10, 10, 40),
+        nrow = 4L, byrow = TRUE,
+        dimnames = list(bases, NULL)
+      )
+    ),
+    NO_HIT = TFBSTools::PFMatrix(ID = "MA9002", name = "NO_HIT", profileMatrix = no_hit)
+  )
+  add_motifs <- function(verbose) {
+    add_motif_annotations(proj, motif_pwms = pwms, bsgenome = bsg, verbose = verbose)
+  }
+
+  lines <- .strip_log(capture_messages(result <- add_motifs(TRUE)))
+  anno <- get_peak_annotation(result, "Motif")
+  expect_identical(colnames(anno$matches), "MOTIF_A_1")
+  expect_length(lines, 5)
+  expect_identical(lines, c(
+    "Motif annotation: 'Motif', 10 peaks, user (p.cutoff 5e-05, w 7)",
+    "Loaded 2 motifs [Xs]",
+    sprintf("Scanned 2 motifs, found %d motif sites [Xs]", length(anno$positions[[1]])),
+    "Dropped 1 motif with no peak hits",
+    sprintf(
+      "Motif annotation finished [Xs]: added peak annotation 'Motif' (1 motif, %d matches)",
+      Matrix::nnzero(anno$matches)
+    )
+  ))
+  expect_no_message(add_motifs(FALSE))
 })
 
 test_that("get_motifs returns the stored profiles", {

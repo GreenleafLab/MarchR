@@ -134,6 +134,11 @@ selection_index <- function(selection, dim_len, dimnames) {
 
 .log_plural <- function(n, word) paste(.log_count(n), if (isTRUE(n == 1)) word else paste0(word, "s"))
 
+.log_names <- function(x, max = 5L) {
+  if (length(x) > max) x <- c(x[seq_len(max)], sprintf("and %s more", .log_count(length(x) - max)))
+  paste(x, collapse = ", ")
+}
+
 # Only the setup and finished lines of the outermost call carry a timestamp.
 .log_line <- function(msg, timestamp = FALSE) {
   if (timestamp) return(log_progress(msg))

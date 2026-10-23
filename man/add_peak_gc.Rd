@@ -9,7 +9,7 @@
   proj,
   bsgenome = NULL,
   overwrite = FALSE,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -23,7 +23,7 @@ sequences. When \code{NULL} (default), resolved from \code{proj$genome$sequence}
 \item{overwrite}{(logical) Whether to recompute when \code{gc} already exists.
 Default \code{FALSE}.}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Currently unused.}
 }

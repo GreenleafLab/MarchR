@@ -62,7 +62,7 @@ resolve_blacklist <- function(source, blacklist, keep_chr = NULL) {
   frags_name,
   blacklist = TRUE,
   exclude_chr = character(0),
-  verbose = TRUE
+  verbose
 ) {
   all_frags <- lapply(dataset_names, function(ds) {
     if (frags_name %in% get_fragment_names(proj, ds)) {
@@ -83,7 +83,7 @@ resolve_blacklist <- function(source, blacklist, keep_chr = NULL) {
   if (!is.null(bl)) {
     merged_frags <- select_regions(merged_frags, bl, invert_selection = TRUE)
   } else if (isTRUE(blacklist) && verbose) {
-    log_progress("No blacklist found in project genome. Skipping blacklist filtering.")
+    .log_step("Skipped blacklist filtering (no blacklist in project genome)")
   }
 
   if (length(exclude_chr) > 0) {

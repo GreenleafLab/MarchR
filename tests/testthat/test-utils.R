@@ -201,3 +201,12 @@ test_that("log durations come from a monotonic clock in seconds", {
   expect_gte(steady_clock_seconds_rcpp(), t0)
   expect_match(.log_secs(t0 - 2), "^\\[2\\.[0-9]s\\]$", perl = TRUE)
 })
+
+test_that(".log_names shows the first five names and counts the rest", {
+  ids <- paste0("C", 1:8)
+  expect_identical(.log_names(character(0)), "")
+  expect_identical(.log_names(ids[1]), "C1")
+  expect_identical(.log_names(ids[1:5]), "C1, C2, C3, C4, C5")
+  expect_identical(.log_names(ids[1:6]), "C1, C2, C3, C4, C5, and 1 more")
+  expect_identical(.log_names(ids), "C1, C2, C3, C4, C5, and 3 more")
+})

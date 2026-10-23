@@ -8,7 +8,7 @@ write_pseudobulk_fragments(
   pb,
   dir,
   append_5th_column = FALSE,
-  verbose = getOption("MarchR.verbose", TRUE)
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 }
 \arguments{
@@ -19,7 +19,7 @@ write_pseudobulk_fragments(
 \item{append_5th_column}{(logical) Write a 5th column. BPCells fills it with a
 literal \code{0}, not a duplicate count. Default \code{FALSE}.}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 \code{pb} with a \code{fragments_path} column added to its manifest.

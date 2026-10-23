@@ -217,6 +217,26 @@ test_that("add_group_coverages.default handles multiple groups", {
   expect_equal(sort(names(result)), c("A", "B", "C"))
 })
 
+test_that("add_group_coverages.default reports its split", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  groups <- setNames(rep(c("A", "B"), each = 50), paste0("cell_", 1:100))
+
+  lines <- .strip_log(capture_messages(add_group_coverages(groups, verbose = TRUE)))
+  expect_length(lines, 3)
+  expect_identical(lines, c(
+    "Group coverages: 100 cells in 2 groups",
+    "Split 2 groups into 4 replicates (40 cells each) [Xs]",
+    "Group coverages finished [Xs]: 2 groups, 4 replicates"
+  ))
+  expect_no_message(add_group_coverages(groups, verbose = FALSE))
+
+  tiny <- setNames(rep(c("A", "B"), each = 2), paste0("cell_", 1:4))
+  lines <- .strip_log(capture_messages(
+    add_group_coverages(tiny, min_cells = 1L, max_cells = 1L, verbose = TRUE)
+  ))
+  expect_identical(lines[2], "Split 2 groups into 4 replicates (1 cell each) [Xs]")
+})
+
 ########################################################################
 # add_group_coverages.MarchRProject tests
 ########################################################################
@@ -333,15 +353,15 @@ test_that("add_group_coverages.MarchRProject warns and ignores extra cells in na
     c(all_cells, paste0("extra_", 1:5))
   )
 
-  expect_message(
+  msgs <- capture_messages(
     proj2 <- add_group_coverages(
       proj,
       group_by = extra_groups,
 ,
       verbose = TRUE
-    ),
-    "Ignoring"
+    )
   )
+  expect_match(msgs, "Ignored 5 group_by cells not in the project", all = FALSE)
 
   expect_s3_class(proj2, "MarchRProject")
 })
@@ -358,17 +378,76 @@ test_that("add_group_coverages.MarchRProject handles NAs in groups", {
     all_cells
   )
 
-  expect_message(
+  msgs <- capture_messages(
     proj2 <- add_group_coverages(
       proj,
       group_by = groups_with_na,
 ,
       verbose = TRUE
-    ),
-    "Removing.*NA"
+    )
   )
+  expect_match(msgs, "Dropped 10 cells with NA group labels", all = FALSE)
 
   expect_true("custom_groups" %in% names(proj2$group_coverages))
+})
+
+test_that("add_group_coverages.MarchRProject drops extra group_by cells when not verbose", {
+  proj <- create_gc_test_project(n_cells = c(50, 50))
+  all_cells <- unlist(cell_names(proj), use.names = FALSE)
+  groups <- c(setNames(rep("A", 100), all_cells), setNames(rep("Z", 5), paste0("extra_", 1:5)))
+
+  cov <- add_group_coverages(proj, group_by = groups, verbose = FALSE)$group_coverages$custom_groups
+  expect_identical(names(cov), "A")
+  expect_true(all(unlist(cov) %in% all_cells))
+})
+
+test_that("add_group_coverages.MarchRProject logs all-NA group_by without warnings", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_gc_test_project(n_cells = c(50, 50))
+  groups <- setNames(rep(NA_character_, 100), unlist(cell_names(proj), use.names = FALSE))
+
+  expect_no_warning(lines <- .strip_log(capture_messages(
+    add_group_coverages(proj, group_by = groups, verbose = TRUE)
+  )))
+  expect_identical(lines, c(
+    "Group coverages: 0 cells in 0 groups by 'custom_groups', 0 samples",
+    "Dropped 100 cells with NA group labels",
+    "Group coverages finished [Xs]: added group coverages 'custom_groups' (0 groups, 0 replicates)"
+  ))
+})
+
+test_that("add_group_coverages.MarchRProject reports dropped cells and its split", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_gc_test_project(n_cells = c(50, 50))
+  all_cells <- unlist(cell_names(proj), use.names = FALSE)
+  groups <- setNames(rep(c("A", "B"), each = 50), all_cells)
+  groups[1:10] <- NA
+  groups <- c(groups, setNames(rep("A", 5), paste0("extra_", 1:5)))
+
+  lines <- .strip_log(capture_messages(
+    add_group_coverages(proj, group_by = groups, min_cells = 10L, verbose = TRUE)
+  ))
+  expect_length(lines, 5)
+  expect_identical(lines, c(
+    "Group coverages: 90 cells in 2 groups by 'custom_groups', 2 samples",
+    "Dropped 10 cells with NA group labels",
+    "Ignored 5 group_by cells not in the project",
+    "Split 2 groups into 4 replicates (20-25 cells each) [Xs]",
+    paste0(
+      "Group coverages finished [Xs]: added group coverages 'custom_groups' ",
+      "(2 groups, 4 replicates)"
+    )
+  ))
+  expect_no_message(add_group_coverages(proj, group_by = groups, min_cells = 10L, verbose = FALSE))
+
+  lines <- .strip_log(capture_messages(
+    add_group_coverages(proj, group_by = "clusters", min_cells = 10L, verbose = TRUE)
+  ))
+  expect_identical(lines, c(
+    "Group coverages: 100 cells in 3 groups by 'clusters', 2 samples",
+    "Split 3 groups into 6 replicates (16-17 cells each) [Xs]",
+    "Group coverages finished [Xs]: added group coverages 'clusters' (3 groups, 6 replicates)"
+  ))
 })
 
 test_that("add_group_coverages.MarchRProject works with single dataset", {
