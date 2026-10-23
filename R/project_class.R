@@ -118,6 +118,7 @@ new_MarchRDataset <- function(
     qc_frags = qc_frags,
     qc_matrices = qc_matrices,
     doublet_data = doublet_data,
+    feature_totals = list(),
     cells_matching = TRUE
   )
   return(structure(dataset_object, class = c("MarchRDataset")))

@@ -32,6 +32,7 @@
   sample_group = NULL,
   seed = 1,
   drop_zero_cells = TRUE,
+  feature_means = NULL,
   threads = NULL,
   verbose = getOption("MarchR.verbose", FALSE)
 )
@@ -170,6 +171,10 @@ uses uniform sampling. Default NULL.}
 \item{seed}{(numeric) Seed for the subsample draw (only for this subsample). Default 1.}
 
 \item{drop_zero_cells}{(logical) Passed to \code{LSI()}; drop 0-count cells before LSI. Default TRUE.}
+
+\item{feature_means}{(numeric or NULL) For \code{IterativeLSI.default()}: per-feature means of \code{x} after
+binarization (when \code{binarize = TRUE}), named like \code{rownames(x)}. NULL computes them with a full
+pass over \code{x}. the MarchRProject method supplies them from stored per-feature totals. Default NULL.}
 
 \item{threads}{(integer) Per-call override of \code{set_threads()}. Default NULL threads each SVD with
 \code{get_threads()} and clusters single-threaded. Note that an explicit value also threads the clustering

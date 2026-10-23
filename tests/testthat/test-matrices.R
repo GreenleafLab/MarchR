@@ -274,3 +274,12 @@ test_that("zero_fill_matrix preserves the input matrix type", {
   expect_true(all(as(filled_rows["feat_5", , drop = FALSE], "dgCMatrix") == 0))
   expect_identical(colnames(filled_rows), colnames(mat))
 })
+
+test_that("add_matrix keeps one storage order per assay across datasets", {
+  proj <- MarchRProject()
+  proj <- add_matrix(proj, create_small_matrix(nrow = 4, ncol = 3), mat_name = "A", dataset_name = "d1")
+  row_mat <- transpose_storage_order(create_small_matrix(nrow = 4, ncol = 3))
+
+  expect_error(add_matrix(proj, row_mat, mat_name = "A", dataset_name = "d2"), "storage order")
+  expect_no_error(add_matrix(proj, row_mat, mat_name = "B", dataset_name = "d2"))
+})

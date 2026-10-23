@@ -231,6 +231,14 @@ get_matrix_qc.MarchRProject <- function(
     convert_matrix_type(type)
 }
 
+# BPCells cannot cbind or rbind matrices with different storage orders.
+.zero_iterable_like <- function(mat, nrow, ncol) {
+  if (storage_order(mat) == "row") {
+    return(t(.zero_iterable(ncol, nrow, matrix_type(mat))))
+  }
+  .zero_iterable(nrow, ncol, matrix_type(mat))
+}
+
 zero_fill_matrix <- function(mat, all_feats, all_cells) {
   assert_for(mat, "IterableMatrix")
   if (!rlang::is_missing(all_cells)) {
@@ -238,7 +246,7 @@ zero_fill_matrix <- function(mat, all_feats, all_cells) {
     # Ensure all cells are in the matrix
     missing_cells <- setdiff(all_cells, colnames(mat))
     if (length(missing_cells) > 0) {
-      zeros <- .zero_iterable(nrow(mat), length(missing_cells), matrix_type(mat))
+      zeros <- .zero_iterable_like(mat, nrow(mat), length(missing_cells))
       colnames(zeros) <- missing_cells
       mat <- cbind(mat, zeros)
     }
@@ -251,7 +259,7 @@ zero_fill_matrix <- function(mat, all_feats, all_cells) {
     # Ensure all features are in the matrix
     missing_feats <- setdiff(all_feats, rownames(mat))
     if (length(missing_feats) > 0) {
-      zeros <- .zero_iterable(length(missing_feats), ncol(mat), matrix_type(mat))
+      zeros <- .zero_iterable_like(mat, length(missing_feats), ncol(mat))
       rownames(zeros) <- missing_feats
       mat <- rbind(mat, zeros)
     }
@@ -474,6 +482,7 @@ add_matrix.MarchRDataset <- function(
     ))
   }
   proj$matrices[[mat_name]] <- mat
+  proj$feature_totals[[mat_name]] <- NULL
   # Check to see all matrices have the same cells, then set cells_matching
   if (!validate_cell_alignment(proj)) {
     proj$cells_matching <- FALSE
@@ -514,6 +523,22 @@ add_matrix.MarchRProject <- function(
     dataset_name <- dataset_name
     proj <- insert_dataset(proj, dataset_name = dataset_name)
   }
+  # One storage order per assay
+  other_orders <- unlist(lapply(
+    proj$datasets[setdiff(names(proj$datasets), dataset_name)],
+    function(ds) if (mat_name %in% names(ds$matrices)) storage_order(ds$matrices[[mat_name]])
+  ))
+  if (any(other_orders != storage_order(mat))) {
+    rlang::abort(c(
+      sprintf("Assay '%s' must use one storage order across datasets.", mat_name),
+      x = sprintf(
+        "The matrix for dataset '%s' is %s-major; dataset(s) %s hold it %s-major.",
+        dataset_name, storage_order(mat), paste(names(other_orders), collapse = ", "),
+        other_orders[[1]]
+      ),
+      i = "Convert it with BPCells::transpose_storage_order() before adding it."
+    ))
+  }
   if (prefix_cells) {
     mat <- .prefix_cell_names_matrix(mat, dataset_name)
   }
@@ -539,10 +564,11 @@ add_matrix.MarchRProject <- function(
 # get_values() method definition
 ########################################################################
 
-#' Retrieve the concatenated matrix values for a given project or dataset.
+#' Retrieve one assay's matrix from a project or dataset.
 #' @param proj (MarchRProject or MarchRDataset) The project or dataset to retrieve values from.
+#' Each dataset must hold a single assay.
 #' @param ... Additional arguments passed to specific methods.
-#' @return (IterableMatrix) A matrix containing the concatenated values from all matrices in the project or dataset.
+#' @return (IterableMatrix) The dataset's matrix or, for a project, the datasets' matrices for that assay
 #' @name get_values
 NULL
 
@@ -553,20 +579,21 @@ get_values <- function(proj, ...) {
 }
 #' @export
 get_values.MarchRDataset <- function(proj) {
-  # Concatenate all matrices in the dataset
   if (length(proj$matrices) == 0) {
     rlang::abort("No matrices found in dataset.")
+  }
+  if (length(proj$matrices) > 1) {
+    rlang::abort(c(
+      "Select a single assay: matrices of different assays cannot be combined.",
+      i = sprintf("This dataset holds: %s.", paste(names(proj$matrices), collapse = ", "))
+    ))
   }
   if (!validate_cell_alignment(proj)) {
     rlang::abort(
       "Matrices in dataset are not aligned. Please run `align_cells()` first."
     )
   }
-  values <- do.call(
-    rbind,
-    proj$matrices
-  )
-  return(values)
+  proj$matrices[[1]]
 }
 #' @export
 get_values.MarchRProject <- function(proj) {

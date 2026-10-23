@@ -254,8 +254,8 @@ test_that("simulate_doublets validates sample_ratio bounds", {
 
 test_that("add_doublet_scores reports each dataset's steps", {
   withr::local_options(rlib_message_verbosity = "verbose")
-  one <- add_matrix(MarchRProject(), .doublet_test_mat, dataset_name = "A", mat_name = "TileMatrix")
   transposed <- transpose_storage_order(.doublet_test_mat, withr::local_tempfile())
+  one <- add_matrix(MarchRProject(), transposed, dataset_name = "A", mat_name = "TileMatrix")
   proj <- add_matrix(one, transposed, dataset_name = "B", mat_name = "TileMatrix")
 
   lines <- .strip_log(capture_messages(.score_test_doublets(proj, verbose = TRUE)))
@@ -278,9 +278,7 @@ test_that("add_doublet_scores reports each dataset's steps", {
     hits <- purrr::map_int(steps, function(pattern) grep(pattern, block)[1])
     expect_false(anyNA(hits), info = ds)
     expect_false(is.unsorted(hits, strictly = TRUE), info = ds)
-    expect_identical(
-      any(block == "  Transposed TileMatrix storage order [Xs]"), ds == "B", info = ds
-    )
+    expect_true(any(block == "  Transposed TileMatrix storage order [Xs]"), info = ds)
   }
   expect_match(
     lines[length(lines)],
@@ -460,4 +458,19 @@ test_that(".run_umap_projections explains a failed re-projection check", {
   )
   expect_false(is.null(res))
   expect_match(.strip_log(msgs), "\\(below 1.01\\), proceeding \\(force = TRUE\\) \\[Xs\\]$")
+})
+
+test_that("add_doublet_scores gives the same scores for row- and column-major input", {
+  run <- function(mat) {
+    ds <- add_matrix(MarchRDataset(), mat, mat_name = "TileMatrix")
+    suppressWarnings(add_doublet_scores(
+      ds, assay_name = "TileMatrix", n_doublets = 20L, n_trials = 1L, n_dimensions = 5L,
+      lsi_params = list(
+        cluster_method = function(x, ...) factor(rep(c("A", "B"), length.out = nrow(x))),
+        feature_selection_method = select_features_variance(num_feats = 20L)
+      ),
+      umap_params = list(n_neighbors = 10), force = TRUE
+    ))$doublet_data$scores
+  }
+  expect_equal(run(transpose_storage_order(.doublet_test_mat)), run(.doublet_test_mat))
 })

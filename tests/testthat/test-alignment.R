@@ -138,3 +138,29 @@ test_that("zero-fill represents empty fragment cells without inventing fragments
   expect_identical(cellNames(persisted), cells)
   expect_setequal(unique(as.data.frame(persisted)$cell_id), cells[1:2])
 })
+
+test_that("zero_fill_matrix pads a row-major matrix in its own storage order", {
+  mat <- transpose_storage_order(create_small_matrix(nrow = 4, ncol = 3))
+  expect_equal(storage_order(mat), "row")
+
+  out <- zero_fill_matrix(mat, all_cells = c(colnames(mat), "cell_new"))
+  expect_equal(storage_order(out), "row")
+  expect_equal(colnames(out), c(colnames(mat), "cell_new"))
+  expect_equal(as.matrix(out)[, colnames(mat)], as.matrix(mat))
+  expect_equal(unname(as.matrix(out)[, "cell_new"]), rep(0, 4))
+
+  out <- zero_fill_matrix(mat, all_feats = c(rownames(mat), "feat_new"))
+  expect_equal(storage_order(out), "row")
+  expect_equal(unname(as.matrix(out)["feat_new", ]), rep(0, 3))
+})
+
+test_that("align_cells zero_fill pads a row-major matrix", {
+  ds <- MarchRDataset()
+  ds <- add_matrix(ds, transpose_storage_order(create_small_matrix(nrow = 4, ncol = 3)), mat_name = "A")
+  ds <- add_matrix(ds, create_small_matrix(nrow = 4, ncol = 5), mat_name = "B")
+
+  out <- align_cells(ds, how = "zero_fill")
+  expect_equal(colnames(out$matrices$A), colnames(out$matrices$B))
+  expect_equal(storage_order(out$matrices$A), "row")
+  expect_equal(unname(as.matrix(out$matrices$A)[, c("cell_4", "cell_5")]), matrix(0, 4, 2))
+})
