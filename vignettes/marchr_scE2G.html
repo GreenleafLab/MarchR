@@ -1532,7 +1532,8 @@ proj &lt;- load_project(file.path(cache_dir, &quot;saved_project&quot;))</code><
   # Keep blacklisted regions. scE2G removes blacklisted candidate regions itself and then adds
   # gene promoters back, so fragments filtered out here would leave any promoter inside a
   # blacklisted region with no signal.
-  blacklist = FALSE
+  blacklist = FALSE,
+  verbose = TRUE
 )
 pb</code></pre>
 <p>Each group becomes one scE2G cell cluster. For multiome data, scE2G computes its RNA-accessibility correlation on a random sample of 20,000 cells from any larger cluster, and <code>write_sce2g_inputs()</code> warns when that applies.</p>
@@ -1540,7 +1541,7 @@ pb</code></pre>
 <div id="write-sce2g-inputs" class="section level2">
 <h2>Write scE2G Inputs</h2>
 <pre class="r"><code>input_dir &lt;- file.path(cache_dir, &quot;scE2G_inputs&quot;)
-pb &lt;- write_sce2g_inputs(pb, dir = input_dir)</code></pre>
+pb &lt;- write_sce2g_inputs(pb, dir = input_dir, verbose = TRUE)</code></pre>
 <p>This writes:</p>
 <ul>
 <li><code>fragments/&lt;cluster&gt;.tsv.gz</code>: one fragment file per cluster, compressed with bgzip and indexed with tabix (a <code>.tbi</code> file alongside).</li>
@@ -1560,7 +1561,8 @@ Rsamtools::indexTabix(&quot;fragments.bgz.tsv.gz&quot;, format = &quot;bed&quot;
 <pre class="r"><code>pb &lt;- write_sce2g_inputs(
   pb,
   dir = input_dir,
-  rna = proj[[&quot;RNA&quot;, by_dataset = FALSE]]  # raw RNA counts assay
+  rna = proj[[&quot;RNA&quot;, by_dataset = FALSE]],  # raw RNA counts assay
+  verbose = TRUE
 )</code></pre>
 <p>RNA is written per cluster as <code>rna/&lt;cluster&gt;.h5ad</code>:</p>
 <ul>

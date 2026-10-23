@@ -1574,7 +1574,7 @@ frags &lt;- open_fragments_10x(atac_gz) %&gt;%
 proj &lt;- add_fragments(proj, frags, frags_name = &quot;ATAC&quot;, dataset_name = sample_name)
 proj</code></pre>
 <details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## MarchRProject Object
-## Directory: /tmp/RtmpKpXPaN/marchr_project
+## Directory: /tmp/RtmpLETOrO/marchr_project
 ## 1 Dataset:
 ##   PBMC_10k:
 ##     671397 cells: PBMC_10k#GTAGGTGCATAACGGG-1, PBMC_10k#CCAACCCGTGGAAGGC-1, PBMC_10k#ACGGGAAGTTTACGTC-1, PBMC_10k#TAGGTTGGTTTGTGGA-1 ... PBMC_10k#GTTTCCTCACCTACGG-1
@@ -1614,104 +1614,44 @@ proj &lt;- align_cells(proj)</code></pre>
 <p><code>add_doublet_scores()</code> simulates synthetic doublets and scores each real cell by its local doublet enrichment; <code>filter_doublets()</code> removes the highest-enrichment predicted doublets.</p>
 <pre class="r"><code>proj &lt;- add_doublet_scores(proj, assay_name = &quot;TileMatrix&quot;, verbose = TRUE)</code></pre>
 <pre class="r"><code>proj &lt;- filter_doublets(proj, verbose = TRUE)</code></pre>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## ###########
-## 2026-10-18 21:47:18 Processing dataset 1 of 1: PBMC_10k, 0.003 mins elapsed.
-## ###########
-## 2026-10-18 21:47:33 Simulating 65000 synthetic doublets (1000 doublets x 65 trials), 0.254 mins elapsed.
-## 2026-10-18 21:47:33 Running Iterative LSI on input matrix, 0.254 mins elapsed.
-## 2026-10-18 21:47:35 Starting Iterative LSI, 0.295 mins elapsed.
-## 2026-10-18 21:47:35 Starting Iterative LSI iteration 1 of 2, 0.295 mins elapsed.
-## 2026-10-18 21:47:35 Selecting features, 0.295 mins elapsed.
-## 2026-10-18 21:47:38 Running LSI, 0.334 mins elapsed.
-## 2026-10-18 21:47:38 Starting LSI, 0.336 mins elapsed.
-## 2026-10-18 21:47:39 Normalizing matrix, 0.360 mins elapsed.
-## Warning: Matrix compression performs poorly with non-integers.
-## • Consider calling convert_matrix_type if a compressed integer matrix is intended.
-## 2026-10-18 21:47:42 Calculating SVD, 0.397 mins elapsed.
-## 
-## 2026-10-18 21:47:48 Clustering LSI results, 0.512 mins elapsed.
-## 
-## 21:47:48 Building HNSW index with metric &#39;euclidean&#39; ef = 200 M = 16 using 1 threads
-## 
-## 21:47:49 Finished building index
-## 
-## 21:47:49 Searching HNSW index with ef = 100 and 1 threads
-## 
-## 21:47:50 Finished searching
-## 
-## This message is displayed once every 8 hours.
-## Warning in .fn(threads = 1L, verbose = TRUE, k = 20L, metric = &quot;euclidean&quot;, :
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## 2026-10-23 00:12:40 Doublet scoring: 1 dataset, 13,164 cells, 4 threads
+## [PBMC_10k]
+##   Transposed TileMatrix storage order [16.5s]
+##   Simulated 65,000 doublets (1,000 x 65 trials)
+##   Iterative LSI: 13,164 cells, 2 iterations, 30 dims, 4 threads
+##     [Iteration 1/2]
+##       Selected 25,000 features (top accessible) [2.4s]
+##       Fit LSI on 10,000 cells [10.8s]
+## Warning in .fn(threads = 1L, verbose = FALSE, k = 20L, metric = &quot;euclidean&quot;, :
 ## KNN search didn&#39;t find self-neighbor for 371 datapoints. Try higher ef value
-## 2026-10-18 21:47:50 Merging 29 clusters down to 6 via hierarchical clustering, 0.539 mins elapsed.
-## 2026-10-18 21:47:50 Pseudobulking matrix, 0.539 mins elapsed.
-## 2026-10-18 21:47:52 Starting Iterative LSI iteration 2 of 2, 0.565 mins elapsed.
-## 2026-10-18 21:47:52 Selecting features, 0.565 mins elapsed.
-## 2026-10-18 21:47:53 Running LSI, 0.586 mins elapsed.
-## 2026-10-18 21:47:53 Starting LSI, 0.586 mins elapsed.
-## 2026-10-18 21:47:54 Normalizing matrix, 0.607 mins elapsed.
-## 2026-10-18 21:47:57 Calculating SVD, 0.647 mins elapsed.
-## 2026-10-18 21:48:04 Finished running Iterative LSI, 0.766 mins elapsed.
-## 2026-10-18 21:48:04 Projecting simulated doublets on LSI space, 0.766 mins elapsed.
-## 2026-10-18 21:48:54 Running UMAP fitting on LSI matrix, 1.602 mins elapsed.
-## 21:48:54 Using HNSW for nearest neighbor search
-## 21:48:54 UMAP embedding parameters a = 0.7669 b = 1.223
-## 21:48:54 Setting random seed 1
-## 21:48:54 Read 13164 rows and found 30 numeric columns
-## 21:48:54 Building HNSW index with metric &#39;l2&#39; ef = 200 M = 16 using 1 threads
-## 21:48:54 Finished building index
-## 21:48:54 Searching HNSW index with ef = 40 and 4 threads
-## 21:48:55 Finished searching
-## 21:48:56 Commencing smooth kNN distance calibration using 4 threads with target n_neighbors = 40
-## 21:48:57 Initializing from normalized Laplacian + noise (using RSpectra)
-## 21:48:57 Range-scaling initial input columns to 0-10
-## 21:48:57 Commencing optimization for 500 epochs, with 946616 positive edges using 4 threads
-## 21:48:57 Using rng type: pcg
-## 21:49:00 Optimization finished
-## 2026-10-18 21:49:00 Validating re-projection Pearson correlation, 1.705 mins elapsed.
-## 21:49:00 Setting model random seed 1
-## 21:49:00 Read 13164 rows and found 30 numeric columns
-## 21:49:00 Processing block 1 of 1
-## 21:49:00 Searching HNSW index with ef = 40 and 4 threads
-## 21:49:00 Finished searching
-## 21:49:00 Commencing smooth kNN distance calibration using 4 threads with target n_neighbors = 40
-## 21:49:00 Initializing by weighted average of neighbor coordinates using 4 threads
-## 21:49:00 Commencing optimization for 167 epochs, with 526560 positive edges using 4 threads
-## 21:49:01 Finished
-## 2026-10-18 21:49:01 UMAP Re-projection Correlation: R^2 = 0.902, 1.716 mins elapsed.
-## 2026-10-18 21:49:01 Projecting simulated doublets on UMAP space, 1.716 mins elapsed.
-## 21:49:01 Setting model random seed 1
-## 21:49:01 Read 65000 rows and found 30 numeric columns
-## 21:49:01 Processing block 1 of 1
-## 21:49:01 Searching HNSW index with ef = 40 and 4 threads
-## 21:49:01 Finished searching
-## 21:49:01 Commencing smooth kNN distance calibration using 4 threads with target n_neighbors = 40
-## 21:49:01 Initializing by weighted average of neighbor coordinates using 4 threads
-## 21:49:02 Commencing optimization for 167 epochs, with 2600000 positive edges using 4 threads
-## 21:49:04 Finished
-## 2026-10-18 21:49:04 Compute doublet scores and enrichments from UMAP, 1.771 mins elapsed.
-## 21:49:04 Building HNSW index with metric &#39;euclidean&#39; ef = 200 M = 16 using 1 threads
-## 21:49:04 Finished building index
-## 21:49:04 Searching HNSW index with ef = 200 and 1 threads
-## 21:49:06 Finished searching
-## ###########
-## 2026-10-18 21:49:07 Filtering doublets in 1 dataset(s): PBMC_10k, 0.000 mins elapsed.
-## ###########
-## 2026-10-18 21:49:07 filtering dataset: PBMC_10k, 0.000 mins elapsed.
-## 2026-10-18 21:49:07 Filtering 1732 doublets from 13164 cells (13.2%), 0.000 mins elapsed.
-## 2026-10-18 21:49:07 Dataset successfully filtered, 0.000 mins elapsed.
-## 2026-10-18 21:49:07 Removing stale doublet data, 0.000 mins elapsed.
-## 2026-10-18 21:49:07 doublet filtering complete, 0.000 mins elapsed.
+##       Found 29 clusters, merged to 6 [1.6s]
+##       Pseudobulked 6 clusters [2.1s]
+##       Iteration finished [17.0s]
+##     [Iteration 2/2]
+##       Selected 25,000 variable features [1.3s]
+##       Fit LSI on 13,164 cells [11.2s]
+##       Iteration finished [12.5s]
+##   Iterative LSI finished [32.1s]: 13,164 x 30 embedding
+##   Projected 65,000 doublets into LSI [54.4s]
+##   Fit UMAP, re-projection R^2 = 0.902 [7.6s]
+##   Projected 65,000 doublets into UMAP [3.3s]
+##   Scored 13,164 cells by doublet neighbors in UMAP [3.2s]
+##   Dataset finished [117.3s]
+## 2026-10-23 00:14:32 Doublet scoring finished [117.3s]: added doublet scores to 1 dataset (13,164 cells)
+## 2026-10-23 00:14:32 Doublet filtering: 1 dataset, 13,164 cells (enrichment &gt;= 1, filter ratio 1)
+## PBMC_10k: removed 1,732 of 13,164 cells (13.2%) [0.0s]
+## 2026-10-23 00:14:32 Doublet filtering finished [0.0s]: removed 1,732 of 13,164 cells (13.2%), cleared doublet data
 </code></pre></details>
 </div>
 <div id="import-rna" class="section level2">
 <h2>Import RNA</h2>
 <p><code>import_feature_matrix_10x()</code> adds the Gene Expression features as a <code>GeneExpressionMatrix</code> assay <strong>in the existing ATAC dataset</strong>, keeping only barcodes shared by both modalities. Rows are Ensembl IDs, with gene symbols stored in the feature metadata.</p>
-<pre class="r"><code>proj &lt;- import_feature_matrix_10x(proj, input = rna_h5)</code></pre>
+<pre class="r"><code>proj &lt;- import_feature_matrix_10x(proj, input = rna_h5, verbose = TRUE)</code></pre>
 <pre class="r"><code>proj &lt;- align_cells(proj)
 head(get_feature_metadata(proj, assay_names = &quot;GeneExpressionMatrix&quot;))</code></pre>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## ###########
-## 2026-10-18 21:49:07 Barcode intersection: 10010 shared, 1422 ATAC-only dropped, 2002 RNA-only dropped, 0.005 mins elapsed.
-## ###########
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## 2026-10-23 00:14:32 Feature import: &#39;pbmc_10k_filtered_feature_bc_matrix.h5&#39; (Gene Expression) into &#39;PBMC_10k&#39;
+## Matched 10,010 barcodes, dropped 1,422 ATAC-only and 2,002 RNA-only cells
+## 2026-10-23 00:14:32 Feature import finished [0.3s]: added assay &#39;GeneExpressionMatrix&#39; (36,601 features x 10,010 cells), feature metadata &#39;gene_symbol&#39;
 ##                 gene_symbol           assay_name
 ## ENSG00000243485 MIR1302-2HG GeneExpressionMatrix
 ## ENSG00000237613     FAM138A GeneExpressionMatrix
@@ -1741,64 +1681,34 @@ head(get_feature_metadata(proj, assay_names = &quot;GeneExpressionMatrix&quot;))
   feature_selection_method = select_features_variance(num_feats = 2500L),
   verbose = TRUE
 )</code></pre>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## ###########
-## 2026-10-18 21:49:16 Starting Iterative LSI, 0.149 mins elapsed.
-## ###########
-## 2026-10-18 21:49:16 Starting Iterative LSI iteration 1 of 2, 0.149 mins elapsed.
-## 2026-10-18 21:49:16 Selecting features, 0.149 mins elapsed.
-## 2026-10-18 21:49:19 Running LSI, 0.196 mins elapsed.
-## 2026-10-18 21:49:19 Starting LSI, 0.204 mins elapsed.
-## 2026-10-18 21:49:24 Filtering 401 outlier cells (colSum quantiles 0.02-0.98) before SVD, 0.278 mins elapsed.
-## 2026-10-18 21:49:27 Normalizing matrix, 0.340 mins elapsed.
-## 2026-10-18 21:49:36 Calculating SVD, 0.483 mins elapsed.
-## 2026-10-18 21:49:48 Dropping PCs 1 due to high correlation with sequencing depth, 0.685 mins elapsed.
-## 2026-10-18 21:49:48 Re-projecting outlier cells into LSI space, 0.685 mins elapsed.
-## 2026-10-18 21:49:57 Clustering LSI results, 0.837 mins elapsed.
-## 21:49:57 Building HNSW index with metric &#39;euclidean&#39; ef = 200 M = 16 using 1 threads
-## 21:49:58 Finished building index
-## 21:49:58 Searching HNSW index with ef = 100 and 1 threads
-## 21:49:58 Finished searching
-## Warning in .fn(threads = 1L, verbose = TRUE, k = 20L, metric = &quot;euclidean&quot;, :
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## 2026-10-23 00:14:32 Iterative LSI: 10,010 cells, 2 iterations, 30 dims, 4 threads
+## [Iteration 1/2]
+##   Selected 25,000 features (top accessible) [2.6s]
+##   Fit LSI on 9,599 cells, projected 401 depth outliers [39.3s]
+##   Dropped LSI component 1 (r = 0.95 with log10(nFrags))
+## Warning in .fn(threads = 1L, verbose = FALSE, k = 20L, metric = &quot;euclidean&quot;, :
 ## KNN search didn&#39;t find self-neighbor for 1 datapoints. Try higher ef value
-## 2026-10-18 21:49:58 Merging 22 clusters down to 6 via hierarchical clustering, 0.859 mins elapsed.
-## 2026-10-18 21:49:58 Pseudobulking matrix, 0.859 mins elapsed.
-## 2026-10-18 21:50:05 Starting Iterative LSI iteration 2 of 2, 0.967 mins elapsed.
-## 2026-10-18 21:50:05 Selecting features, 0.967 mins elapsed.
-## 2026-10-18 21:50:06 Running LSI, 0.977 mins elapsed.
-## 2026-10-18 21:50:06 Starting LSI, 0.977 mins elapsed.
-## 2026-10-18 21:50:09 Filtering 402 outlier cells (colSum quantiles 0.02-0.98) before SVD, 1.039 mins elapsed.
-## 2026-10-18 21:50:13 Normalizing matrix, 1.106 mins elapsed.
-## 2026-10-18 21:50:21 Calculating SVD, 1.235 mins elapsed.
-## 2026-10-18 21:50:28 Dropping PCs 1 due to high correlation with sequencing depth, 1.358 mins elapsed.
-## 2026-10-18 21:50:28 Re-projecting outlier cells into LSI space, 1.358 mins elapsed.
-## 2026-10-18 21:50:37 Finished running Iterative LSI, 1.495 mins elapsed.
-## ###########
-## 2026-10-18 21:51:01 Starting Iterative LSI, 0.405 mins elapsed.
-## ###########
-## 2026-10-18 21:51:01 Starting Iterative LSI iteration 1 of 2, 0.405 mins elapsed.
-## 2026-10-18 21:51:01 Selecting features, 0.405 mins elapsed.
-## 2026-10-18 21:51:24 Running LSI, 0.796 mins elapsed.
-## 2026-10-18 21:51:24 Starting LSI, 0.796 mins elapsed.
-## 2026-10-18 21:51:28 Filtering 402 outlier cells (colSum quantiles 0.02-0.98) before SVD, 0.848 mins elapsed.
-## 2026-10-18 21:51:31 Normalizing matrix, 0.899 mins elapsed.
-## 2026-10-18 21:51:36 Calculating SVD, 0.990 mins elapsed.
-## 2026-10-18 21:51:37 Re-projecting outlier cells into LSI space, 1.008 mins elapsed.
-## 2026-10-18 21:51:40 Clustering LSI results, 1.048 mins elapsed.
-## 21:51:40 Building HNSW index with metric &#39;euclidean&#39; ef = 200 M = 16 using 1 threads
-## 21:51:40 Finished building index
-## 21:51:40 Searching HNSW index with ef = 100 and 1 threads
-## 21:51:41 Finished searching
-## 2026-10-18 21:51:41 Merging 27 clusters down to 6 via hierarchical clustering, 1.068 mins elapsed.
-## 2026-10-18 21:51:41 Pseudobulking matrix, 1.068 mins elapsed.
-## 2026-10-18 21:51:44 Starting Iterative LSI iteration 2 of 2, 1.119 mins elapsed.
-## 2026-10-18 21:51:44 Selecting features, 1.119 mins elapsed.
-## 2026-10-18 21:51:44 Running LSI, 1.119 mins elapsed.
-## 2026-10-18 21:51:44 Starting LSI, 1.119 mins elapsed.
-## 2026-10-18 21:52:06 Filtering 402 outlier cells (colSum quantiles 0.02-0.98) before SVD, 1.496 mins elapsed.
-## 2026-10-18 21:52:29 Normalizing matrix, 1.868 mins elapsed.
-## 2026-10-18 21:53:13 Calculating SVD, 2.598 mins elapsed.
-## 2026-10-18 21:53:14 Re-projecting outlier cells into LSI space, 2.614 mins elapsed.
-## 2026-10-18 21:53:16 Finished running Iterative LSI, 2.663 mins elapsed.
+##   Found 22 clusters, merged to 6 [1.4s]
+##   Pseudobulked 6 clusters [6.6s]
+##   Iteration finished [50.0s]
+## [Iteration 2/2]
+##   Selected 25,000 variable features [0.6s]
+##   Fit LSI on 9,608 cells, projected 402 depth outliers [31.7s]
+##   Dropped LSI component 1 (r = 0.96 with log10(nFrags))
+##   Iteration finished [32.4s]
+## 2026-10-23 00:15:59 Iterative LSI finished [91.0s]: added dim reduction &#39;LSI_ATAC&#39; (10,010 x 29)
+## 2026-10-23 00:16:00 Iterative LSI: 10,010 cells, 2 iterations, 30 dims, 4 threads
+## [Iteration 1/2]
+##   Selected 2,500 variable features [24.3s]
+##   Fit LSI on 9,598 cells, projected 402 depth outliers [16.0s]
+##   Found 27 clusters, merged to 6 [1.3s]
+##   Pseudobulked 6 clusters [3.1s]
+##   Iteration finished [44.8s]
+## [Iteration 2/2]
+##   Selected 2,500 variable features [0.0s]
+##   Fit LSI on 9,608 cells, projected 402 depth outliers [96.3s]
+##   Iteration finished [96.4s]
+## 2026-10-23 00:18:39 Iterative LSI finished [166.0s]: added dim reduction &#39;LSI_RNA&#39; (10,010 x 30)
 </code></pre></details>
 </div>
 <div id="combining-modalities" class="section level2">
@@ -1809,9 +1719,6 @@ head(get_feature_metadata(proj, assay_names = &quot;GeneExpressionMatrix&quot;))
   embedding_names = c(&quot;LSI_ATAC&quot;, &quot;LSI_RNA&quot;),
   output_name = &quot;LSI_Combined&quot;
 )</code></pre>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## Warning: Converting to a dense matrix may use excessive memory
-## This message is displayed once every 8 hours.
-</code></pre></details>
 </div>
 <div id="clustering" class="section level2">
 <h2>Clustering</h2>
@@ -1823,18 +1730,11 @@ head(get_feature_metadata(proj, assay_names = &quot;GeneExpressionMatrix&quot;))
   verbose = TRUE
 )</code></pre>
 <pre class="r"><code>table(get_cell_metadata(proj)$clusters)</code></pre>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## ###########
-## 2026-10-18 21:53:17 Extracting embedding &#39;LSI_Combined&#39;, 0.000 mins elapsed.
-## ###########
-## 2026-10-18 21:53:17 Clustering 10010 cells with 59 dimensions, 0.000 mins elapsed.
-## 21:53:17 Building HNSW index with metric &#39;euclidean&#39; ef = 200 M = 16 using 1 threads
-## 21:53:17 Finished building index
-## 21:53:17 Searching HNSW index with ef = 100 and 1 threads
-## 21:53:18 Finished searching
-## Warning in .fn(threads = 1L, verbose = TRUE, k = 20L, metric = &quot;euclidean&quot;, :
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## 2026-10-23 00:18:39 Clustering: 10,010 cells on &#39;LSI_Combined&#39; (59 dims)
+## Warning in .fn(threads = 1L, verbose = FALSE, k = 20L, metric = &quot;euclidean&quot;, :
 ## KNN search didn&#39;t find self-neighbor for 2 datapoints. Try higher ef value
-## 2026-10-18 21:53:18 Found 16 clusters, 0.028 mins elapsed.
-## 2026-10-18 21:53:18 Added 16 clusters as &#39;clusters&#39; in cell metadata, 0.029 mins elapsed.
+## Found 16 clusters [2.0s]
+## 2026-10-23 00:18:41 Clustering finished [2.0s]: added cell metadata column &#39;clusters&#39; (16 clusters)
 ## 
 ##   C1  C10  C11  C12  C13  C14  C15  C16   C2   C3   C4   C5   C6   C7   C8   C9 
 ##  228 2852  477   98   34  338  364  401 1092 1143 1128  343  657  124  567  164
@@ -1852,63 +1752,18 @@ head(get_feature_metadata(proj, assay_names = &quot;GeneExpressionMatrix&quot;))
     verbose = TRUE
   )
 }</code></pre>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## ###########
-## 2026-10-18 21:53:18 Extracting embedding &#39;LSI_ATAC&#39;, 0.000 mins elapsed.
-## ###########
-## 2026-10-18 21:53:18 Computing UMAP on 10010 cells with 29 dimensions, 0.000 mins elapsed.
-## 21:53:18 Using HNSW for nearest neighbor search
-## 21:53:18 UMAP embedding parameters a = 0.2321 b = 1.681
-## 21:53:18 Setting random seed 1
-## 21:53:18 Read 10010 rows and found 29 numeric columns
-## 21:53:18 Building HNSW index with metric &#39;cosine&#39; ef = 200 M = 16 using 1 threads
-## 21:53:19 Finished building index
-## 21:53:19 Searching HNSW index with ef = 40 and 4 threads
-## 21:53:19 Finished searching
-## 21:53:20 Commencing smooth kNN distance calibration using 4 threads with target n_neighbors = 40
-## 21:53:21 Initializing from normalized Laplacian + noise (using RSpectra)
-## 21:53:21 Range-scaling initial input columns to 0-10
-## 21:53:21 Commencing optimization for 500 epochs, with 586026 positive edges using 4 threads
-## 21:53:21 Using rng type: pcg
-## 21:53:24 Optimization finished
-## 2026-10-18 21:53:24 Added UMAP embedding as &#39;UMAP_ATAC&#39; (2 components), 0.096 mins elapsed.
-## ###########
-## 2026-10-18 21:53:24 Extracting embedding &#39;LSI_RNA&#39;, 0.000 mins elapsed.
-## ###########
-## 2026-10-18 21:53:24 Computing UMAP on 10010 cells with 30 dimensions, 0.000 mins elapsed.
-## 21:53:24 Using HNSW for nearest neighbor search
-## 21:53:24 UMAP embedding parameters a = 0.2321 b = 1.681
-## 21:53:24 Setting random seed 1
-## 21:53:24 Read 10010 rows and found 30 numeric columns
-## 21:53:24 Building HNSW index with metric &#39;cosine&#39; ef = 200 M = 16 using 1 threads
-## 21:53:25 Finished building index
-## 21:53:25 Searching HNSW index with ef = 40 and 4 threads
-## 21:53:25 Finished searching
-## 21:53:26 Commencing smooth kNN distance calibration using 4 threads with target n_neighbors = 40
-## 21:53:27 Initializing from normalized Laplacian + noise (using RSpectra)
-## 21:53:27 Range-scaling initial input columns to 0-10
-## 21:53:27 Commencing optimization for 500 epochs, with 573228 positive edges using 4 threads
-## 21:53:27 Using rng type: pcg
-## 21:53:30 Optimization finished
-## 2026-10-18 21:53:30 Added UMAP embedding as &#39;UMAP_RNA&#39; (2 components), 0.095 mins elapsed.
-## ###########
-## 2026-10-18 21:53:30 Extracting embedding &#39;LSI_Combined&#39;, 0.000 mins elapsed.
-## ###########
-## 2026-10-18 21:53:30 Computing UMAP on 10010 cells with 59 dimensions, 0.000 mins elapsed.
-## 21:53:30 Using HNSW for nearest neighbor search
-## 21:53:30 UMAP embedding parameters a = 0.2321 b = 1.681
-## 21:53:30 Setting random seed 1
-## 21:53:30 Read 10010 rows and found 59 numeric columns
-## 21:53:30 Building HNSW index with metric &#39;cosine&#39; ef = 200 M = 16 using 1 threads
-## 21:53:31 Finished building index
-## 21:53:31 Searching HNSW index with ef = 40 and 4 threads
-## 21:53:31 Finished searching
-## 21:53:32 Commencing smooth kNN distance calibration using 4 threads with target n_neighbors = 40
-## 21:53:33 Initializing from normalized Laplacian + noise (using RSpectra)
-## 21:53:33 Range-scaling initial input columns to 0-10
-## 21:53:33 Commencing optimization for 500 epochs, with 587204 positive edges using 4 threads
-## 21:53:33 Using rng type: pcg
-## 21:53:35 Optimization finished
-## 2026-10-18 21:53:36 Added UMAP embedding as &#39;UMAP_Combined&#39; (2 components), 0.097 mins elapsed.
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code>## 2026-10-23 00:18:41 UMAP: 10,010 cells on &#39;LSI_ATAC&#39; (29 dims), 4 threads
+## Fit 2D UMAP (40 neighbors, min_dist 0.8, cosine) [5.4s]
+## Saved UMAP model [0.2s]
+## 2026-10-23 00:18:47 UMAP finished [5.6s]: added cell metadata columns &#39;UMAP_ATAC_1&#39;, &#39;UMAP_ATAC_2&#39;, embedding model &#39;UMAP_ATAC&#39;
+## 2026-10-23 00:18:47 UMAP: 10,010 cells on &#39;LSI_RNA&#39; (30 dims), 4 threads
+## Fit 2D UMAP (40 neighbors, min_dist 0.8, cosine) [5.1s]
+## Saved UMAP model [0.2s]
+## 2026-10-23 00:18:52 UMAP finished [5.3s]: added cell metadata columns &#39;UMAP_RNA_1&#39;, &#39;UMAP_RNA_2&#39;, embedding model &#39;UMAP_RNA&#39;
+## 2026-10-23 00:18:52 UMAP: 10,010 cells on &#39;LSI_Combined&#39; (59 dims), 4 threads
+## Fit 2D UMAP (40 neighbors, min_dist 0.8, cosine) [5.3s]
+## Saved UMAP model [0.2s]
+## 2026-10-23 00:18:56 UMAP finished [5.5s]: added cell metadata columns &#39;UMAP_Combined_1&#39;, &#39;UMAP_Combined_2&#39;, embedding model &#39;UMAP_Combined&#39;
 </code></pre></details>
 <p>All three embeddings, colored by the joint clusters:</p>
 <pre class="r"><code>plot_embedding(proj, embedding = &quot;UMAP_ATAC&quot;, title = &quot;ATAC&quot;) +

@@ -144,14 +144,15 @@ ChromBPNet
 arguments.
 
 ```{r}
-proj <- add_group_coverages(proj, group_by = "atac_clusters")
+proj <- add_group_coverages(proj, group_by = "atac_clusters", verbose = TRUE)
 proj <- add_reproducible_peak_set(
   proj,
   group_by = "atac_clusters",
   additional_params = paste(
     "--call-summits --keep-dup all --shift -75 --extsize 150 --nomodel --nolambda",
     "-p 0.01"
-  )
+  ),
+  verbose = TRUE
 )
 ```
 
@@ -169,7 +170,7 @@ Fragments are pooled across the three datasets and pass through the same blackli
 filters as peak calling, so the exported fragments and peaks cover the same regions.
 
 ```{r}
-pb <- pseudobulk_fragments(proj, group_by = "atac_clusters")
+pb <- pseudobulk_fragments(proj, group_by = "atac_clusters", verbose = TRUE)
 pb
 ```
 
@@ -185,7 +186,7 @@ ChromBPNet does not publish a minimum depth, so pick the floor for your own data
 These are the `-ifrag` inputs.
 
 ```{r}
-pb <- write_pseudobulk_fragments(pb, export_dir)
+pb <- write_pseudobulk_fragments(pb, export_dir, verbose = TRUE)
 ```
 
 ```{r}
@@ -210,7 +211,7 @@ One difference is that MarchR has already removed fragments in blacklisted regio
 `union.narrowPeak`.
 
 ```{r}
-pb <- write_pseudobulk_peaks(pb, export_dir, scope = "group")
+pb <- write_pseudobulk_peaks(pb, export_dir, scope = "group", verbose = TRUE)
 read.delim(pb$manifest$peaks_path[[1]], header = FALSE, nrows = 5)
 ```
 
