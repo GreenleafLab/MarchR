@@ -79,7 +79,7 @@ as.data.frame.MarkerResult <- function(x, ...) {
 #' @param scale_to (numeric) Column-sum normalization target. Default 1e4.
 #' @param knn_method (function) BPCells KNN method. Default \code{knn_hnsw()}.
 #' @param seed (integer) Random seed. Default 1L.
-#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param overwrite (logical) If TRUE, overwrite existing marker result for
 #'   this assay. Default FALSE. (MarchRProject method only.)
 #' @param dataset_names (character) Datasets to include. Default all.
@@ -120,7 +120,7 @@ add_marker_features <- function(
   scale_to = 1e4,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   UseMethod("add_marker_features")
@@ -144,16 +144,45 @@ add_marker_features.default <- function(
   scale_to = 1e4,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   mat <- proj
   groups <- group_by
 
+  if (!is.null(bias)) {
+    assertthat::assert_that(!is.null(cell_metadata),
+      msg = "cell_metadata is required when bias is not NULL.")
+    assertthat::assert_that(is.function(knn_method),
+      msg = "knn_method must be a function (e.g., knn_hnsw()).")
+  }
+
+  if (verbose) {
+    run <- .log_start("Marker features", sprintf(
+      "%s x %s, %s, %s", .log_plural(nrow(mat), "feature"), .log_plural(ncol(mat), "cell"),
+      .log_plural(length(unique(groups)), "group"),
+      if (is.null(bias)) "one-vs-all" else paste("bias-matched on", toString(bias))
+    ))
+  }
+
   if (is.null(bias)) {
-    result <- BPCells::marker_features(mat, groups, method = method)
+    t0 <- steady_clock_seconds_rcpp()
+    result <- rlang::with_options(
+      BPCells::marker_features(mat, groups, method = method),
+      rlib_message_verbosity = "quiet"
+    )
     result <- .annotate_markers(result, p_adjust_method)
+    if (verbose) {
+      .log_step(sprintf(
+        "Tested %s across %s", .log_plural(nrow(mat), "feature"),
+        .log_plural(length(unique(groups)), "group")
+      ), since = t0)
+      .log_finish(run, sprintf(
+        "%s x %s marker table", .log_count(nrow(mat)), .log_count(length(unique(result$foreground)))
+      ))
+    }
     return(MarkerResult(
       results = result,
       matrix = mat,
@@ -162,27 +191,9 @@ add_marker_features.default <- function(
     ))
   }
 
-  assertthat::assert_that(!is.null(cell_metadata),
-    msg = "cell_metadata is required when bias is not NULL.")
-  assertthat::assert_that(is.function(knn_method),
-    msg = "knn_method must be a function (e.g., knn_hnsw()).")
-
-  if (verbose) log_progress("Matching bias cell groups...")
-
   cells_with_groups <- intersect(names(groups), rownames(cell_metadata))
   cell_metadata <- cell_metadata[cells_with_groups, , drop = FALSE]
   groups <- groups[cells_with_groups]
-
-  match_obj <- .match_bias_cell_groups(
-    cell_metadata = cell_metadata,
-    groups = groups,
-    bias = bias,
-    k = as.integer(k),
-    max_cells = as.integer(max_cells),
-    buffer_ratio = buffer_ratio,
-    knn_method = partial_apply(knn_method, verbose = verbose, .missing_args_error = FALSE),
-    seed = as.integer(seed)
-  )
 
   # Compute per-cell normalization factors (lazy via multiply_cols)
   norm_factors <- NULL
@@ -192,7 +203,18 @@ add_marker_features.default <- function(
       names(vals) <- rownames(cell_metadata)
       norm_factors <- stats::median(vals) / vals
     } else {
+      if (!is.null(norm_by)) {
+        rlang::warn(sprintf(
+          "norm_by column '%s' not in cell metadata; normalized by column sums.", norm_by
+        ))
+      }
+      t0 <- steady_clock_seconds_rcpp()
       norm_factors <- scale_to / BPCells::colSums(mat)
+      if (verbose) {
+        .log_step(sprintf(
+          "Normalized %s to %s counts", .log_plural(ncol(mat), "cell"), .log_count(scale_to)
+        ), since = t0)
+      }
     }
   }
 
@@ -200,30 +222,43 @@ add_marker_features.default <- function(
     mat <- BPCells::multiply_cols(mat, norm_factors[colnames(mat)])
   }
 
+  t0 <- steady_clock_seconds_rcpp()
+  match_obj <- .match_bias_cell_groups(
+    cell_metadata = cell_metadata,
+    groups = groups,
+    bias = bias,
+    k = as.integer(k),
+    max_cells = as.integer(max_cells),
+    buffer_ratio = buffer_ratio,
+    knn_method = partial_apply(knn_method, verbose = FALSE, .missing_args_error = FALSE),
+    seed = as.integer(seed)
+  )
+  if (verbose) {
+    .log_step(paste("Matched bias backgrounds for", .log_plural(length(match_obj), "group")), since = t0)
+  }
+
   use_groups <- names(match_obj)
-  if (verbose) log_progress(sprintf("Testing %d groups with bias-matched backgrounds...",
-                                    length(use_groups)))
 
   results <- lapply(use_groups, function(grp) {
     fg_cells <- match_obj[[grp]]$fg_cells
     bg_cells <- match_obj[[grp]]$bg_cells
 
     if (length(fg_cells) == 0 || length(bg_cells) == 0) {
-      if (verbose) log_progress(sprintf("  Skipping group '%s': insufficient matched cells", grp))
+      if (verbose) .log_step(paste0(grp, ": no bias-matched background cells, skipped"))
       return(NULL)
     }
 
-    if (verbose) {
-      log_progress(sprintf("  Group '%s': %d fg, %d bg cells", grp, length(fg_cells), length(bg_cells)))
-    }
-
+    t0 <- steady_clock_seconds_rcpp()
     all_cells <- c(fg_cells, bg_cells)
     sub_groups <- stats::setNames(
       c(rep(grp, length(fg_cells)), rep("background", length(bg_cells))),
       all_cells
     )
 
-    sub_result <- BPCells::marker_features(mat[, all_cells], sub_groups, method = method)
+    sub_result <- rlang::with_options(
+      BPCells::marker_features(mat[, all_cells], sub_groups, method = method),
+      rlib_message_verbosity = "quiet"
+    )
     sub_result <- sub_result[sub_result$foreground == grp, ]
 
     # Foreground and background hold equal cell counts (n) from the paired bias
@@ -231,12 +266,23 @@ add_marker_features.default <- function(
     sub_result$log2_fc <- .archr_log2fc(
       sub_result$foreground_mean, sub_result$background_mean, length(fg_cells)
     )
+    if (verbose) {
+      .log_step(sprintf(
+        "%s: tested %s, %s vs %s cells", grp, .log_plural(nrow(sub_result), "feature"),
+        .log_count(length(fg_cells)), .log_count(length(bg_cells))
+      ), since = t0)
+    }
     sub_result
   })
 
   result <- dplyr::bind_rows(results)
   result <- .annotate_markers(result, p_adjust_method)
 
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "%s x %s marker table", .log_count(nrow(mat)), .log_count(length(unique(result$foreground)))
+    ))
+  }
   MarkerResult(
     results = result,
     matrix = mat,
@@ -262,11 +308,12 @@ add_marker_features.MarchRProject <- function(
   scale_to = 1e4,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   overwrite = FALSE,
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assay_name <- select_assay_name(proj, assay_name)
   dataset_names <- select_dataset_names(proj, dataset_names = dataset_names)
 
@@ -304,6 +351,15 @@ add_marker_features.MarchRProject <- function(
     combined_mat <- do.call(cbind, matrices)
   }
 
+  if (verbose) {
+    run <- .log_start("Marker features", sprintf(
+      "'%s' (%s), %s, %s, %s, %s", assay_name, .log_plural(nrow(combined_mat), "feature"),
+      .log_plural(length(available_dsets), "dataset"), .log_plural(ncol(combined_mat), "cell"),
+      .log_plural(length(unique(all_groups)), "group"),
+      if (is.null(bias)) "one-vs-all" else paste("bias-matched on", toString(bias))
+    ))
+  }
+
   combined_metadata <- if (!is.null(bias)) {
     do.call(rbind, purrr::map(available_dsets, function(ds) {
       .collect_bias_metadata_dataset(proj$datasets[[ds]])
@@ -333,6 +389,12 @@ add_marker_features.MarchRProject <- function(
   marker_result$params$assay_name <- assay_name
 
   proj$marker_results[[assay_name]] <- marker_result
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "added marker features '%s' (%s x %s)", assay_name, .log_plural(nrow(combined_mat), "feature"),
+      .log_plural(length(unique(marker_result$results$foreground)), "group")
+    ))
+  }
   return(proj)
 }
 

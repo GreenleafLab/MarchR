@@ -28,7 +28,8 @@ test_that("background consumers reject legacy and changed references", {
   proj <- add_background_peaks(proj, method = "bpcells", n_iterations = 3L, verbose = FALSE)
   bgd <- get_background_peaks(proj)
   expect_silent(MarchR:::.validate_background_reference(proj, bgd))
-  expect_silent(add_background_peaks(proj, method = "bpcells", verbose = FALSE))
+  expect_warning(add_background_peaks(proj, method = "bpcells", verbose = FALSE),
+                 "Background peaks already exist")
   legacy <- bgd
   attr(legacy, "reference") <- NULL
   expect_error(MarchR:::.validate_background_reference(proj, legacy), "Re-run add_background_peaks")
@@ -336,8 +337,10 @@ test_that("add_background_peaks warns when a method switch is ignored", {
   )
   expect_identical(attr(get_background_peaks(kept), "method"), "bpcells")
 
-  expect_no_warning(
-    add_background_peaks(proj, method = "bpcells", n_iterations = 5L, verbose = FALSE)
+  expect_warning(
+    add_background_peaks(proj, method = "bpcells", n_iterations = 5L, verbose = FALSE),
+    "Background peaks already exist; set overwrite = TRUE to recompute.",
+    fixed = TRUE
   )
 
   switched <- add_background_peaks(proj, method = "betterChromVAR", bin_size = 6L,

@@ -556,7 +556,7 @@ test_that(".match_bias_cell_groups returns matched cells from correct groups", {
     k = 50L,
     max_cells = 100L,
     buffer_ratio = 0.8,
-    knn_method = BPCells::knn_hnsw(k = 50L),
+    knn_method = BPCells::knn_hnsw(k = 50L, verbose = FALSE),
     seed = 1L
   )
 
@@ -595,7 +595,7 @@ test_that(".match_bias_cell_groups respects max_cells", {
     k = 50L,
     max_cells = 50L,
     buffer_ratio = 0.8,
-    knn_method = BPCells::knn_hnsw(k = 50L),
+    knn_method = BPCells::knn_hnsw(k = 50L, verbose = FALSE),
     seed = 1L
   )
 
@@ -653,6 +653,25 @@ test_that("add_marker_features with bias matching returns valid MarkerResult", {
   expect_true(all(is.finite(mr$results$log2_fc)))
 })
 
+test_that("add_marker_features warns when norm_by names a missing metadata column", {
+  skip_if_not_installed("RcppHNSW")
+  test_data <- create_bias_marker_test_project()
+  dataset <- test_data$proj$datasets[["demo"]]
+  mat <- get_matrix(dataset, assay_name = "GeneScoreMatrix")
+  groups <- MarchR:::.resolve_groups(dataset, "cluster")
+  cell_metadata <- MarchR:::.collect_bias_metadata_dataset(dataset)
+  run <- function(norm_by) {
+    add_marker_features(
+      mat, group_by = groups, cell_metadata = cell_metadata, norm_by = norm_by,
+      knn_method = BPCells::knn_hnsw(k = 50L), verbose = FALSE
+    )
+  }
+
+  expect_warning(run("not_a_column"), "norm_by column 'not_a_column' not in cell metadata")
+  expect_no_warning(run(NULL))
+  expect_no_warning(run("none"))
+})
+
 test_that("add_marker_features with bias=NULL gives one-vs-all behavior", {
   test_data <- create_bias_marker_test_project()
 
@@ -668,6 +687,96 @@ test_that("add_marker_features with bias=NULL gives one-vs-all behavior", {
   expect_true(all(c("A", "B", "C") %in% mr$results$foreground))
   # background column should be NA for one-vs-all
   expect_true(all(is.na(mr$results$background)))
+})
+
+test_that("add_marker_features.MarchRProject reports its setup, per-group tests and result", {
+  skip_if_not_installed("RcppHNSW")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  test_data <- create_bias_marker_test_project()
+  run <- function(verbose, bias = c("TSSEnrichment", "log10(nFrags)")) {
+    add_marker_features(
+      test_data$proj, group_by = "cluster", assay_name = "GeneScoreMatrix", bias = bias,
+      knn_method = BPCells::knn_hnsw(k = 50L), verbose = verbose
+    )
+  }
+  n_cells <- formatC(length(test_data$cluster_labels), format = "d", big.mark = ",")
+
+  lines <- .strip_log(capture_messages(run(TRUE)))
+  expect_length(lines, 7L)
+  expect_identical(lines[c(1:3, 7)], c(
+    paste0(
+      "Marker features: 'GeneScoreMatrix' (5 features), 1 dataset, ", n_cells, " cells, 3 groups, ",
+      "bias-matched on TSSEnrichment, log10(nFrags)"
+    ),
+    paste0("Normalized ", n_cells, " cells to 10,000 counts [Xs]"),
+    "Matched bias backgrounds for 3 groups [Xs]",
+    "Marker features finished [Xs]: added marker features 'GeneScoreMatrix' (5 features x 3 groups)"
+  ))
+  for (i in 1:3) {
+    expect_match(lines[3 + i], sprintf("^%s: tested 5 features, [0-9]+ vs [0-9]+ cells \\[Xs\\]$",
+                                       LETTERS[i]), perl = TRUE)
+  }
+  expect_false(any(grepl("HNSW", lines)))
+
+  expect_identical(.strip_log(capture_messages(run(TRUE, bias = NULL))), c(
+    paste0(
+      "Marker features: 'GeneScoreMatrix' (5 features), 1 dataset, ", n_cells, " cells, 3 groups, ",
+      "one-vs-all"
+    ),
+    "Tested 5 features across 3 groups [Xs]",
+    "Marker features finished [Xs]: added marker features 'GeneScoreMatrix' (5 features x 3 groups)"
+  ))
+
+  expect_no_message(run(FALSE))
+  expect_no_message(run(FALSE, bias = NULL))
+})
+
+test_that("add_marker_features.default reports per-group tests and skips unmatched groups", {
+  skip_if_not_installed("RcppHNSW")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  test_data <- create_bias_marker_test_project()
+  dataset <- test_data$proj$datasets[["demo"]]
+  # Column-major input makes BPCells::marker_features emit its transpose notices
+  mat <- BPCells::transpose_storage_order(
+    get_matrix(dataset, assay_name = "GeneScoreMatrix"), outdir = withr::local_tempfile()
+  )
+  groups <- MarchR:::.resolve_groups(dataset, "cluster")
+  groups[1] <- "D"
+  cell_metadata <- MarchR:::.collect_bias_metadata_dataset(dataset)
+  run <- function(verbose, bias = c("TSSEnrichment", "log10(nFrags)")) {
+    add_marker_features(
+      mat, group_by = groups, cell_metadata = cell_metadata, bias = bias,
+      knn_method = BPCells::knn_hnsw(k = 50L), verbose = verbose
+    )
+  }
+  n_cells <- formatC(ncol(mat), format = "d", big.mark = ",")
+
+  lines <- .strip_log(capture_messages(run(TRUE)))
+  expect_length(lines, 8L)
+  expect_identical(lines[c(1:3, 7:8)], c(
+    paste0(
+      "Marker features: 5 features x ", n_cells, " cells, 4 groups, ",
+      "bias-matched on TSSEnrichment, log10(nFrags)"
+    ),
+    paste0("Normalized ", n_cells, " cells to 10,000 counts [Xs]"),
+    "Matched bias backgrounds for 4 groups [Xs]",
+    "D: no bias-matched background cells, skipped",
+    "Marker features finished [Xs]: 5 x 3 marker table"
+  ))
+  for (i in 1:3) {
+    expect_match(lines[3 + i], sprintf("^%s: tested 5 features, [0-9]+ vs [0-9]+ cells \\[Xs\\]$",
+                                       LETTERS[i]), perl = TRUE)
+  }
+  expect_false(any(grepl("HNSW", lines)))
+
+  expect_identical(.strip_log(capture_messages(run(TRUE, bias = NULL))), c(
+    paste0("Marker features: 5 features x ", n_cells, " cells, 4 groups, one-vs-all"),
+    "Tested 5 features across 4 groups [Xs]",
+    "Marker features finished [Xs]: 5 x 4 marker table"
+  ))
+
+  expect_no_message(run(FALSE))
+  expect_no_message(run(FALSE, bias = NULL))
 })
 
 test_that("add_marker_features.default with bias matching works directly", {

@@ -30,8 +30,12 @@
     x = rep(1, length(row_map)),
     dims = c(length(bins$bin_density), length(row_map))
   )
-  bin_counts <- as.matrix(bin_membership %*% peak_mat)
-  bin_sumsq  <- as.matrix(bin_membership %*% (peak_mat^2))
+  bin_counts <- rlang::with_options(
+    as.matrix(bin_membership %*% peak_mat), rlib_message_verbosity = "quiet"
+  )
+  bin_sumsq <- rlang::with_options(
+    as.matrix(bin_membership %*% (peak_mat^2)), rlib_message_verbosity = "quiet"
+  )
 
   e_bin <- as.matrix(bins$bin_probs %*% bin_counts)
   v_bin <- as.matrix(bins$bin_probs %*% bin_sumsq) - e_bin^2
@@ -56,7 +60,9 @@
   )
   motif_bins <- Matrix::t(bin_membership %*% matches_aligned)
 
-  observed  <- as.matrix(BPCells::t(matches_aligned) %*% peak_mat)
+  observed <- rlang::with_options(
+    as.matrix(BPCells::t(matches_aligned) %*% peak_mat), rlib_message_verbosity = "quiet"
+  )
   bg_exp    <- as.matrix(motif_bins %*% moments$e)
   bg_sd     <- sqrt(pmax(0, as.matrix(motif_bins %*% moments$v)))
   residual  <- observed - bg_exp
@@ -72,7 +78,9 @@
 # Welford online mean/variance over iterations bounds RAM to two motif x cell accumulators.
 .deviations_sampled <- function(bgd, matches, matches_aligned, peak_mat, row_map,
                                 expectation, cell_depth) {
-  observed           <- as.matrix(BPCells::t(matches_aligned) %*% peak_mat)
+  observed <- rlang::with_options(
+    as.matrix(BPCells::t(matches_aligned) %*% peak_mat), rlib_message_verbosity = "quiet"
+  )
   motif_exp_per_peak <- as.numeric(BPCells::t(matches_aligned) %*% expectation)
   expected <- outer(motif_exp_per_peak, cell_depth)
   obs_dev  <- (observed - expected) / expected
@@ -83,7 +91,9 @@
     # Permute in peak_set space, where bgd's indices live, then gather onto the
     # matrix row order.
     M_k <- .permute_matches(matches, bgd[, k])[row_map, , drop = FALSE]
-    obs_k <- as.matrix(BPCells::t(M_k) %*% peak_mat)
+    obs_k <- rlang::with_options(
+      as.matrix(BPCells::t(M_k) %*% peak_mat), rlib_message_verbosity = "quiet"
+    )
     motif_exp_k <- as.numeric(BPCells::t(M_k) %*% expectation)
     exp_k <- outer(motif_exp_k, cell_depth)
     dev_k <- (obs_k - exp_k) / exp_k
@@ -114,7 +124,7 @@
 #'   reference population configured by `add_background_peaks()`.
 #' @param chunk_size (integer) Cells per chunk; bounds dense per-chunk memory. Default 20000.
 #' @param overwrite (logical) Replace existing matrices. Default FALSE.
-#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param ... Unused.
 #'
 #' @return Modified MarchRProject.
@@ -169,10 +179,11 @@ add_deviations_matrix.MarchRProject <- function(
   dataset_names = character(0),
   chunk_size    = 20000L,
   overwrite     = FALSE,
-  verbose       = getOption("MarchR.verbose", TRUE),
+  verbose       = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(proj, "MarchRProject")
   if (!is.numeric(chunk_size) || length(chunk_size) != 1L || !is.finite(chunk_size) ||
       chunk_size < 1 || chunk_size != round(chunk_size)) {
@@ -189,7 +200,6 @@ add_deviations_matrix.MarchRProject <- function(
       i = "Re-run add_peak_annotations() or add_motif_annotations() after changing the peak set."
     ))
   }
-  reference <- .validate_background_reference(proj, bgd)
   analytic <- inherits(bgd, "MarchRBinBackground")
   if (!analytic && ncol(bgd) < 2L) {
     rlang::abort("Deviations require at least two background iterations to estimate variance.")
@@ -198,43 +208,63 @@ add_deviations_matrix.MarchRProject <- function(
   dev_name <- paste0(matrix_name, "Deviations")
   z_name   <- paste0(matrix_name, "ZScore")
 
-  if (length(dataset_names) == 0L) {
-    dataset_names <- vapply(names(proj$datasets), function(ds) {
-      if ("PeakMatrix" %in% names(proj$datasets[[ds]]$matrices)) ds else NA_character_
-    }, character(1))
-    dataset_names <- dataset_names[!is.na(dataset_names)]
-  }
+  peak_datasets <- names(proj$datasets)[purrr::map_lgl(proj$datasets, function(ds) {
+    "PeakMatrix" %in% names(ds$matrices)
+  })]
+  if (length(dataset_names) == 0L) dataset_names <- peak_datasets
   if (length(dataset_names) == 0L) {
     rlang::abort("No dataset has a PeakMatrix. Run add_peak_matrix() first.")
   }
+  bad <- setdiff(dataset_names, peak_datasets)
+  if (length(bad) > 0L) {
+    rlang::abort(sprintf("Dataset(s) %s not found or without a PeakMatrix.",
+                         paste0("'", bad, "'", collapse = ", ")))
+  }
+  if (anyDuplicated(dataset_names)) {
+    rlang::abort("`dataset_names` must not contain duplicates.")
+  }
+  # Checked before the loop so an abort never leaves earlier datasets' outputs on disk.
+  existing <- Filter(function(ds) {
+    any(c(dev_name, z_name) %in% names(proj$datasets[[ds]]$matrices))
+  }, dataset_names)
+  if (length(existing) > 0L && !overwrite) {
+    rlang::abort(sprintf(
+      "Assay '%s' or '%s' already exists on dataset '%s'. Use overwrite = TRUE to replace.",
+      dev_name, z_name, existing[1]
+    ))
+  }
 
-  scratch <- NULL
-  on.exit(unlink(scratch, recursive = TRUE, expand = FALSE), add = TRUE)
+  if (verbose) {
+    n_cells <- sum(purrr::map_dbl(dataset_names, function(ds) {
+      ncol(proj$datasets[[ds]]$matrices[["PeakMatrix"]])
+    }))
+    run <- .log_start("Deviations", sprintf(
+      "'%s' (%s), %s, %s, %s", peak_annotation, .log_plural(ncol(matches), "motif"),
+      .log_plural(length(dataset_names), "dataset"), .log_plural(n_cells, "cell"),
+      if (analytic) {
+        sprintf("analytic background (%s)", .log_plural(length(bgd$bin_density), "bias bin"))
+      } else {
+        sprintf("sampled background (%s)", .log_plural(ncol(bgd), "iteration"))
+      }
+    ))
+  }
+
+  t0 <- steady_clock_seconds_rcpp()
+  reference <- .validate_background_reference(proj, bgd)
+  if (verbose) {
+    .log_step(sprintf(
+      "Validated background reference (%s)", .log_plural(length(reference$dataset_names), "dataset")
+    ), since = t0)
+  }
+
+  # Every dataset is checked before any is written.
+  t0 <- steady_clock_seconds_rcpp()
+  cell_depths <- list()
   for (ds in dataset_names) {
-    if (verbose) log_progress(sprintf("Computing deviations for dataset '%s'...", ds))
     peak_mat <- proj$datasets[[ds]]$matrices[["PeakMatrix"]]
-
-    if ((dev_name %in% names(proj$datasets[[ds]]$matrices) ||
-         z_name   %in% names(proj$datasets[[ds]]$matrices)) && !overwrite) {
-      rlang::abort(sprintf(
-        "Assay '%s' or '%s' already exists on dataset '%s'. Use overwrite = TRUE to replace.",
-        dev_name, z_name, ds
-      ))
-    }
-
-    # PeakMatrix rows are genomically sorted while peak_set (and therefore the
-    # match matrix and background indices) are score-sorted, so everything below
-    # is gathered onto the matrix row order before any positional arithmetic.
-    peak_keys <- .assert_peak_rows_match(proj$peak_set, peak_mat)
-    row_map   <- match(rownames(peak_mat), peak_keys)
-
-    # All output datasets use the same explicitly scoped, validated baseline.
-    # Cell depth is local, while peak accessibility is pooled over the reference.
-    peak_sums <- reference$row_sums[rownames(peak_mat)]
+    .assert_peak_rows_match(proj$peak_set, peak_mat)
     cell_depth <- BPCells::matrix_stats(peak_mat, col_stats = "mean")$col_stats["mean", ] *
                     nrow(peak_mat)
-    expectation <- peak_sums / sum(peak_sums)
-
     n_zero <- sum(cell_depth <= 0)
     if (n_zero > 0L) {
       rlang::abort(c(
@@ -243,6 +273,29 @@ add_deviations_matrix.MarchRProject <- function(
         i = "Deviations are undefined for them. Remove them with subset_cells() first."
       ))
     }
+    cell_depths[[ds]] <- cell_depth
+  }
+  if (verbose) {
+    .log_step(sprintf("Measured depth of %s", .log_plural(n_cells, "cell")), since = t0)
+  }
+
+  peak_keys <- .peak_set_keys(proj$peak_set)
+  scratch <- NULL
+  on.exit(unlink(scratch, recursive = TRUE, expand = FALSE), add = TRUE)
+  for (ds in dataset_names) {
+    if (verbose) pass <- .log_pass(ds, "Dataset")
+    peak_mat <- proj$datasets[[ds]]$matrices[["PeakMatrix"]]
+
+    # PeakMatrix rows are genomically sorted while peak_set (and therefore the
+    # match matrix and background indices) are score-sorted, so everything below
+    # is gathered onto the matrix row order before any positional arithmetic.
+    row_map <- match(rownames(peak_mat), peak_keys)
+
+    # All output datasets use the same explicitly scoped, validated baseline.
+    # Cell depth is local, while peak accessibility is pooled over the reference.
+    peak_sums <- reference$row_sums[rownames(peak_mat)]
+    cell_depth <- cell_depths[[ds]]
+    expectation <- peak_sums / sum(peak_sums)
 
     matches_aligned <- matches[row_map, , drop = FALSE]
 
@@ -250,25 +303,19 @@ add_deviations_matrix.MarchRProject <- function(
     dir.create(scratch, recursive = TRUE)
     # Column-major lets the multiplies stream cells instead of seeking each match.
     if (BPCells::storage_order(peak_mat) == "row") {
-      if (verbose) log_progress("  Transposing PeakMatrix to column-major...")
+      t0 <- steady_clock_seconds_rcpp()
       peak_mat <- BPCells::transpose_storage_order(
         peak_mat, outdir = file.path(scratch, "PeakMatrix"), tmpdir = scratch
       )
-    }
-    if (verbose) {
-      bg <- if (analytic) sprintf("Analytic background over %d bias bins", length(bgd$bin_density))
-            else sprintf("Sampled background over %d iterations", ncol(bgd))
-      log_progress(sprintf("  %s (%d motifs x %d cells)...", bg, ncol(matches), ncol(peak_mat)))
+      if (verbose) .log_step("Transposed PeakMatrix storage order", since = t0)
     }
 
     chunks <- split(seq_len(ncol(peak_mat)), ceiling(seq_len(ncol(peak_mat)) / chunk_size))
     dev_parts <- file.path(scratch, paste0("dev_", seq_along(chunks)))
     z_parts   <- file.path(scratch, paste0("z_", seq_along(chunks)))
     for (i in seq_along(chunks)) {
+      t0 <- steady_clock_seconds_rcpp()
       cols <- chunks[[i]]
-      if (verbose && length(chunks) > 1L) {
-        log_progress(sprintf("  Cells %d-%d of %d...", cols[1], cols[length(cols)], ncol(peak_mat)))
-      }
       out <- if (analytic) {
         .deviations_analytic(bgd, matches_aligned, peak_mat[, cols], row_map,
                              expectation, cell_depth[cols])
@@ -277,12 +324,24 @@ add_deviations_matrix.MarchRProject <- function(
         .deviations_sampled(bgd, matches, matches_aligned, peak_mat[, cols], row_map,
                             expectation, cell_depth[cols])
       }
-      BPCells::write_matrix_dir(as(out$deviations, "IterableMatrix"), dev_parts[i],
-                                compress = TRUE)
-      BPCells::write_matrix_dir(as(out$z, "IterableMatrix"), z_parts[i], compress = TRUE)
+      rlang::with_options({
+        BPCells::write_matrix_dir(as(out$deviations, "IterableMatrix"), dev_parts[i],
+                                  compress = TRUE)
+        BPCells::write_matrix_dir(as(out$z, "IterableMatrix"), z_parts[i], compress = TRUE)
+      }, rlib_message_verbosity = "quiet")
       rm(out)
+      if (verbose) {
+        .log_step(if (length(chunks) > 1L) {
+          sprintf("Cells %s-%s of %s: computed deviations", .log_count(cols[1]),
+                  .log_count(cols[length(cols)]), .log_count(ncol(peak_mat)))
+        } else {
+          sprintf("Computed deviations for %s x %s", .log_plural(ncol(matches), "motif"),
+                  .log_plural(ncol(peak_mat), "cell"))
+        }, since = t0)
+      }
     }
 
+    t0 <- steady_clock_seconds_rcpp()
     dev_path <- file.path(proj$dir, "datasets", ds, "matrices", dev_name)
     z_path   <- file.path(proj$dir, "datasets", ds, "matrices", z_name)
     if (overwrite) {
@@ -291,12 +350,17 @@ add_deviations_matrix.MarchRProject <- function(
     }
     proj$datasets[[ds]]$matrices[[dev_name]] <- .build_integration_matrix(dev_parts, dev_path)
     proj$datasets[[ds]]$matrices[[z_name]]   <- .build_integration_matrix(z_parts, z_path)
+    if (verbose) .log_step(sprintf("Wrote '%s' and '%s'", dev_name, z_name), since = t0)
 
-    if (verbose) {
-      log_progress(sprintf("  Stored '%s' and '%s' on dataset '%s'",
-                           dev_name, z_name, ds))
-    }
     unlink(scratch, recursive = TRUE, expand = FALSE)
+    if (verbose) .log_pass_end(pass)
+  }
+
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "added assays '%s', '%s' to %s (%s)", dev_name, z_name,
+      .log_plural(length(dataset_names), "dataset"), .log_plural(n_cells, "cell")
+    ))
   }
   proj
 }

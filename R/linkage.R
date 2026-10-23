@@ -15,7 +15,7 @@
 #'   \code{floor(overlap_cutoff * k)} cells with any accepted group. Default 0.8.
 #' @param knn_method (function) KNN engine (BPCells partial-app). Default \code{knn_hnsw()}.
 #' @param seed (integer) Random seed for anchor sampling. Default 1L.
-#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #'
 #' @details Mirrors ArchR's random-KNN aggregation (\code{.computeKNN} +
 #'   \code{determineOverlapCpp}); uses BPCells \code{knn_hnsw} (approximate NN)
@@ -25,8 +25,9 @@
 #' @export
 make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
                                  overlap_cutoff = 0.8, knn_method = knn_hnsw(),
-                                 seed = 1L, verbose = getOption("MarchR.verbose", TRUE)) {
+                                 seed = 1L, verbose = getOption("MarchR.verbose", FALSE)) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(embedding, "matrix")
   if (is.null(rownames(embedding))) {
     rlang::abort("`embedding` must have cell names as rownames.")
@@ -37,20 +38,31 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
   set.seed(seed)
   n_anchors <- min(as.integer(knn_iteration), n_cells)
   anchor_idx <- sample(n_cells, n_anchors)
+  if (verbose) {
+    run <- .log_start("KNN metacells", sprintf(
+      "%s, %s, %s x %s", .log_plural(n_cells, "cell"), .log_plural(ncol(embedding), "dim"),
+      .log_plural(n_anchors, "anchor"), .log_plural(k, "neighbor")
+    ), compact = TRUE)
+  }
 
+  t0 <- steady_clock_seconds_rcpp()
   # Override any k/verbose baked into knn_method
-  knn_call <- partial_apply(knn_method, k = k, verbose = verbose,
+  knn_call <- partial_apply(knn_method, k = k, verbose = FALSE,
                             .missing_args_error = FALSE)
   knn <- knn_call(data = embedding, query = embedding[anchor_idx, , drop = FALSE])
   idx <- knn$idx
 
   keep <- .overlap_dedup(idx, floor(overlap_cutoff * k))
   if (verbose) {
-    log_progress(sprintf("Kept %d of %d KNN groups after overlap pruning.",
-                         length(keep), nrow(idx)))
+    .log_step(sprintf(
+      "Kept %s of %s after overlap pruning", .log_count(length(keep)),
+      .log_plural(nrow(idx), "KNN group")
+    ), since = t0)
   }
   cell_names <- rownames(embedding)
-  lapply(keep, function(i) cell_names[idx[i, ]])
+  groups <- lapply(keep, function(i) cell_names[idx[i, ]])
+  if (verbose) .log_finish(run, .log_plural(length(groups), "metacell"))
+  groups
 }
 
 # Overlap pruning
@@ -85,7 +97,10 @@ make_knn_pseudobulks <- function(embedding, knn_iteration = 500L, k = 100L,
   colnames(agg_lazy) <- paste0("metacell_", seq_len(n_groups))
 
   agg <- if (!is.null(out_dir)) {
-    write_matrix_dir(convert_matrix_type(agg_lazy, "float"), out_dir, overwrite = TRUE)
+    rlang::with_options(
+      write_matrix_dir(convert_matrix_type(agg_lazy, "float"), out_dir, overwrite = TRUE),
+      rlib_message_verbosity = "quiet"
+    )
   } else {
     agg_lazy
   }

@@ -18,7 +18,7 @@
   dataset_name = NULL,
   bsgenome = NULL,
   min_chrom_distance = 50L,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -51,7 +51,7 @@ proj$genome$sequence. Ignored when norm_method = "none".}
 \item{min_chrom_distance}{(integer) bp from chrom edge required beyond flank.
 Default 50L.}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Unused.}
 }

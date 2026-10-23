@@ -30,7 +30,7 @@ add_co_accessibility <- function(proj, ...) {
 #' @param log2_norm (logical) Apply log2(x + 1) after depth normalization. Default TRUE.
 #' @param knn_method (function) KNN engine (BPCells partial-application). Default `knn_hnsw()`.
 #' @param seed (integer) Random seed for metacell sampling. Default 1L.
-#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param overwrite (logical) Replace an existing `co_accessibility` result. Default FALSE.
 #'
 #' @return `proj` with `proj$co_accessibility` populated as a data.frame with columns
@@ -59,13 +59,14 @@ add_co_accessibility.MarchRProject <- function(
     log2_norm = TRUE,
     knn_method = knn_hnsw(),
     seed = 1L,
-    verbose = getOption("MarchR.verbose", TRUE),
+    verbose = getOption("MarchR.verbose", FALSE),
     overwrite = FALSE,
     ...) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(proj, "MarchRProject")
   if (!is.null(proj$co_accessibility) && !overwrite) {
-    if (verbose) log_progress("co_accessibility exists; set overwrite = TRUE to recompute.")
+    rlang::warn("co_accessibility already exists; set overwrite = TRUE to recompute.")
     return(proj)
   }
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
@@ -74,14 +75,12 @@ add_co_accessibility.MarchRProject <- function(
   embedding_name <- select_embedding_name(proj, embedding_name)
   dataset_names <- select_dataset_names(proj, dataset_names)
 
-  emb <- as.matrix(t(proj[[embedding_name, dataset_names]]))
+  emb <- rlang::with_options(
+    as.matrix(t(proj[[embedding_name, dataset_names]])), rlib_message_verbosity = "quiet"
+  )
   if (!is.null(cells_to_use)) emb <- emb[cells_to_use, , drop = FALSE]
   dims_to_use <- intersect(dims_to_use, seq_len(ncol(emb)))
   emb <- emb[, dims_to_use, drop = FALSE]
-
-  groups <- make_knn_pseudobulks(emb, knn_iteration = knn_iteration, k = k,
-                                 overlap_cutoff = overlap_cutoff,
-                                 knn_method = knn_method, seed = seed, verbose = verbose)
 
   peak_mat <- proj[[atac_assay_name, dataset_names]]
   if (!is.null(cells_to_use)) peak_mat <- peak_mat[, cells_to_use]
@@ -92,6 +91,18 @@ add_co_accessibility.MarchRProject <- function(
       "PeakMatrix rownames do not reconcile with proj$peak_set coordinates."
     )
   }
+  if (verbose) {
+    run <- .log_start("Co-accessibility", sprintf(
+      "%s on '%s' (%s), %s, max distance %s bp", .log_plural(nrow(emb), "cell"), embedding_name,
+      .log_plural(ncol(emb), "dim"), .log_plural(nrow(peak_mat), "peak"), .log_count(max_dist)
+    ))
+  }
+
+  groups <- make_knn_pseudobulks(emb, knn_iteration = knn_iteration, k = k,
+                                 overlap_cutoff = overlap_cutoff,
+                                 knn_method = knn_method, seed = seed, verbose = verbose)
+
+  t0 <- steady_clock_seconds_rcpp()
   peaks <- proj$peak_set[ord, ]
   summit <- as.integer((peaks$start + peaks$end) / 2L)
   peak_gr <- GenomicRanges::GRanges(peaks$chr, IRanges::IRanges(summit, width = 1L))
@@ -102,13 +113,27 @@ add_co_accessibility.MarchRProject <- function(
   keep <- q < s
   if (!is.null(exclude_chr)) keep <- keep & !(peaks$chr[q] %in% exclude_chr)
   pairs <- data.frame(a = q[keep], b = s[keep])
+  if (verbose) {
+    .log_step(sprintf(
+      "Found %s within %s bp", .log_plural(nrow(pairs), "peak pair"), .log_count(max_dist)
+    ), since = t0)
+  }
 
+  t0 <- steady_clock_seconds_rcpp()
   agg_dir <- file.path(proj$dir %||% tempdir(), "coaccessibility_peaks")
   agg <- .aggregate_metacells(peak_mat, groups, scale_to = scale_to,
                               log2_norm = log2_norm, out_dir = agg_dir)
-  agg_dense <- as.matrix(agg$matrix)
+  agg_dense <- rlang::with_options(as.matrix(agg$matrix), rlib_message_verbosity = "quiet")
+  if (verbose) {
+    .log_step(sprintf(
+      "Aggregated %s into %s", .log_plural(nrow(peak_mat), "peak"),
+      .log_plural(length(groups), "metacell")
+    ), since = t0)
+  }
 
+  t0 <- steady_clock_seconds_rcpp()
   res <- .correlate_pairs(agg_dense, agg_dense, pairs, n = length(groups))
+  if (verbose) .log_step(sprintf("Correlated %s", .log_plural(nrow(pairs), "peak pair")), since = t0)
   query_hits <- if (nrow(res) > 0) ord[res$a] else integer(0)
   subject_hits <- if (nrow(res) > 0) ord[res$b] else integer(0)
   proj$co_accessibility <- data.frame(
@@ -124,6 +149,11 @@ add_co_accessibility.MarchRProject <- function(
     embedding_name = embedding_name
   )
   attr(proj$co_accessibility, "agg_path") <- agg$path
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "added co_accessibility (%s)", .log_plural(nrow(proj$co_accessibility), "peak pair")
+    ))
+  }
   proj
 }
 

@@ -14,7 +14,7 @@
   seed = 1L,
   knn_ef = 200L,
   overwrite = FALSE,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   dataset_names = NULL,
   ...
 )
@@ -47,7 +47,7 @@ used when \code{method = "bpcells"}).}
 \item{overwrite}{(logical) Replace existing background_peaks. Default FALSE
 keeps the stored background, warning if it was built with another \code{method}.}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{dataset_names}{(character or NULL) Reference datasets whose PeakMatrix
 counts are pooled for background matching and deviation expectations.

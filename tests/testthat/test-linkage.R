@@ -221,12 +221,22 @@ test_that(".make_linkage_loops returns an empty GRanges for zero-row links", {
   expect_equal(length(gr), 0L)
 })
 
-test_that("make_knn_pseudobulks reports overlap pruning through log_progress", {
+test_that("make_knn_pseudobulks reports its setup, pruning step and metacells", {
+  withr::local_options(rlib_message_verbosity = "verbose")
   set.seed(1)
   emb <- matrix(rnorm(200 * 5), nrow = 200, ncol = 5)
   rownames(emb) <- paste0("cell_", seq_len(200))
-  expect_message(
-    make_knn_pseudobulks(emb, knn_iteration = 50L, k = 20L, seed = 1L, verbose = TRUE),
-    "[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} Kept [0-9]+ of 50 KNN groups"
-  )
+  run <- function(verbose) {
+    make_knn_pseudobulks(emb, knn_iteration = 50L, k = 20L, seed = 1L, verbose = verbose)
+  }
+
+  lines <- .strip_log(capture_messages(groups <- run(TRUE)))
+  expect_length(lines, 3)
+  expect_identical(lines, c(
+    "KNN metacells: 200 cells, 5 dims, 50 anchors x 20 neighbors",
+    sprintf("Kept %d of 50 KNN groups after overlap pruning [Xs]", length(groups)),
+    sprintf("KNN metacells finished [Xs]: %d metacells", length(groups))
+  ))
+  expect_false(any(grepl("HNSW", lines)))
+  expect_no_message(run(FALSE))
 })

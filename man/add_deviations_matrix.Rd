@@ -12,7 +12,7 @@
   dataset_names = character(0),
   chunk_size = 20000L,
   overwrite = FALSE,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -33,7 +33,7 @@ reference population configured by \code{add_background_peaks()}.}
 
 \item{overwrite}{(logical) Replace existing matrices. Default FALSE.}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Unused.}
 }

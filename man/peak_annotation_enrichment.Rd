@@ -12,7 +12,7 @@
   matches = NULL,
   cutoff = "p_val_adj <= 0.1 & log2_fc >= 0.5",
   background = c("all", "background_peaks"),
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -34,7 +34,7 @@ to filter foreground peaks per group. Default
 \code{"background_peaks"} (GC/accessibility-matched peers via
 \code{add_background_peaks()}).}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Unused.}
 }
