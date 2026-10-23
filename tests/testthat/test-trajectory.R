@@ -92,6 +92,53 @@ test_that("add_trajectory embedding path agrees with reduced-dims ordering", {
   expect_gt(abs(cor(a[ok], b[ok], method = "spearman")), 0.7)
 })
 
+test_that("add_trajectory reports each step and its result", {
+  withr::local_options(rlib_message_verbosity = "verbose", MarchR.verbose = NULL)
+  f <- create_test_trajectory_project()
+  run <- function(proj = f$proj, trajectory = c("C1", "C2", "C3"), ...) {
+    add_trajectory(proj, trajectory = trajectory, dof = 20L, ...)
+  }
+
+  lines <- .strip_log(capture_messages(run(verbose = TRUE)))
+  expect_identical(lines, c(
+    "Trajectory: 3 groups (C1 -> C2 -> C3), 90 cells on 'IterativeLSI' (5 dims)",
+    "Kept 81 of 90 cells near group centroids",
+    "Fit 5 smoothing splines [Xs]",
+    "Aligned 90 cells to the spline, kept 81 [Xs]",
+    "Trajectory finished [Xs]: added cell metadata column 'trajectory' (81 cells with pseudotime)"
+  ))
+
+  lines <- .strip_log(capture_messages(proj <- run(use_all = TRUE, verbose = TRUE)))
+  expect_length(lines, 6)
+  kept <- sub("^Aligned 30 off-trajectory cells, kept ([0-9]+) \\[Xs\\]$", "\\1", lines[5])
+  expect_match(kept, "^[0-9]+$", perl = TRUE)
+  n_pt <- 81L + as.integer(kept)
+  expect_identical(lines[5:6], c(
+    sprintf("Aligned 30 off-trajectory cells, kept %s [Xs]", kept),
+    sprintf(
+      "Trajectory finished [Xs]: added cell metadata column 'trajectory' (%d cells with pseudotime)",
+      n_pt
+    )
+  ))
+  expect_identical(sum(!is.na(.restore_project_cell_metadata(proj)$trajectory)), n_pt)
+  expect_false(any(grepl("HNSW", lines)))
+
+  lines <- .strip_log(capture_messages(run(embedding = "UMAP", verbose = TRUE)))
+  expect_identical(lines[1], "Trajectory: 3 groups (C1 -> C2 -> C3), 90 cells on 'UMAP' (2 dims)")
+
+  fine <- paste0("G", ceiling(rank(f$latent, ties.method = "first") / 20))
+  proj <- add_cell_metadata_col(f$proj, stats::setNames(fine, names(f$latent)), "fine")
+  lines <- .strip_log(capture_messages(
+    run(proj, trajectory = paste0("G", 1:6), group_by = "fine", verbose = TRUE)
+  ))
+  expect_identical(
+    lines[1], "Trajectory: 6 groups (G1 -> ... -> G6), 120 cells on 'IterativeLSI' (5 dims)"
+  )
+
+  expect_no_message(run(verbose = FALSE))
+  expect_no_message(run())
+})
+
 test_that(".get_trajectory_group_matrix sums features per bin via streaming multiply", {
   f <- create_test_trajectory_project()
   proj <- f$proj
@@ -150,6 +197,50 @@ test_that("get_trajectory populates colData label via trajectory_label", {
   se <- get_trajectory(proj, assay_name = "GeneScoreMatrix", trajectory_label = "clusters")
   expect_true("label" %in% colnames(SummarizedExperiment::colData(se)))
   expect_true(all(SummarizedExperiment::colData(se)$label %in% c("C1","C2","C3")))
+})
+
+test_that("get_trajectory drops empty bins silently and warns on negative values or a missing label", {
+  skip_if_not_installed("SummarizedExperiment")
+  f <- create_test_trajectory_project()
+  proj <- add_trajectory(f$proj, trajectory = c("C1", "C2", "C3"), dof = 20L)
+  proj <- add_matrix(proj, proj[["GeneScoreMatrix"]] - 5, mat_name = "NegMatrix",
+                     dataset_name = "dataset_1", prefix_cells = FALSE)
+
+  expect_no_warning(se <- get_trajectory(proj))
+  expect_identical(S4Vectors::metadata(se)$Params$dropped_empty_bins, 19L)
+  expect_identical(ncol(se), 81L)
+  expect_warning(
+    get_trajectory(proj, assay_name = "NegMatrix", group_every = 10L, log2_norm = FALSE),
+    "Negative values present; skipping CPM scaling.", fixed = TRUE
+  )
+  expect_warning(
+    get_trajectory(proj, assay_name = "NegMatrix", group_every = 10L, scale_to = NULL),
+    "Negative values present; skipping log2 normalization.", fixed = TRUE
+  )
+  expect_warning(
+    get_trajectory(proj, group_every = 10L, trajectory_label = "nope"),
+    "trajectory_label 'nope' not found in metadata; skipping labels.", fixed = TRUE
+  )
+})
+
+test_that("get_trajectory and the trajectory plots muffle BPCells notices", {
+  skip_if_not_installed("SummarizedExperiment")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  f <- create_test_trajectory_project()
+  proj <- add_trajectory(f$proj, trajectory = c("C1", "C2", "C3"), dof = 20L)
+  expect_no_message(get_trajectory(proj, group_every = 10L))
+  expect_no_message(plot_trajectory(proj, embedding = "UMAP", color_by = "GeneScoreMatrix",
+                                    col_name = "gene_1", add_arrow = FALSE))
+  expect_no_message(plot_trajectory_profile(proj, color_by = "GeneScoreMatrix", col_name = "gene_1"))
+})
+
+test_that("plot_trajectory stays silent when MarchR.verbose is TRUE", {
+  f <- create_test_trajectory_project()
+  proj <- add_trajectory(f$proj, trajectory = c("C1", "C2", "C3"), dof = 20L)
+  withr::local_options(MarchR.verbose = TRUE)
+  expect_no_message(plot_trajectory(proj, add_arrow = FALSE))
+  expect_no_message(plot_trajectory(proj, color_by = "GeneScoreMatrix", col_name = "gene_1",
+                                    add_arrow = FALSE))
 })
 
 test_that("plot_trajectory_heatmap returns a Heatmap and orders rows by peak", {

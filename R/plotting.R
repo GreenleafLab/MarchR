@@ -393,7 +393,7 @@ palette_continuous <- function(set = "solarExtra", n = 256L) {
 #' @param legend_position (character) Legend position. Default \code{"bottom"}.
 #' @param legend_text_size (numeric) Legend text size. Default 5.
 #' @param legend_title (character) Legend title. NULL for auto.
-#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param ... Additional arguments (unused).
 #' @return A ggplot object, or named list of ggplot objects for multiple features.
 #'
@@ -445,11 +445,22 @@ plot_embedding.default <- function(
   legend_position = "bottom",
   legend_text_size = 5,
   legend_title = NULL,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_that(is.matrix(embedding), ncol(embedding) == 2)
+  is_mat <- is.matrix(x) || inherits(x, "IterableMatrix")
+  if (is_mat) {
+    assert_that(!is.null(features), msg = "features required when x is a matrix")
+    missing_features <- setdiff(features, rownames(x))
+    if (length(missing_features) > 0) {
+      rlang::warn(sprintf("Features not found in x: %s", paste(missing_features, collapse = ", ")))
+    }
+    features <- intersect(features, rownames(x))
+    if (length(features) == 0) rlang::abort("None of the requested features found in x.")
+  }
 
   # Auto-derive axis labels from embedding column names
   # Insert "Dimension" between prefix and number (e.g., "UMAP1" -> "UMAP Dimension 1")
@@ -457,11 +468,18 @@ plot_embedding.default <- function(
   if (is.null(xlabel)) xlabel <- .format_axis_label(col_nms[1])
   if (is.null(ylabel)) ylabel <- .format_axis_label(col_nms[2])
 
+  if (verbose) {
+    run <- .log_start("Embedding plots", sprintf(
+      "%s on '%s', %s", if (is_mat) .log_plural(length(features), "feature") else "values",
+      sub("_?[0-9]+$", "", col_nms[1]), .log_plural(nrow(embedding), "cell")
+    ))
+  }
+
   # Subsample cells for performance on large datasets
   if (!is.null(sample_cells) && sample_cells < nrow(embedding)) {
     keep <- sort(sample.int(nrow(embedding), sample_cells))
     embedding <- embedding[keep, , drop = FALSE]
-    if (is.matrix(x) || inherits(x, "IterableMatrix")) {
+    if (is_mat) {
       x <- x[, keep, drop = FALSE]
     } else {
       x <- x[keep]
@@ -474,11 +492,14 @@ plot_embedding.default <- function(
   }
 
   # Matrix source: produce one plot per feature
-  if (is.matrix(x) || inherits(x, "IterableMatrix")) {
-    assert_that(!is.null(features), msg = "features required when x is a matrix")
-    features <- intersect(features, rownames(x))
-    if (length(features) == 0) rlang::abort("None of the requested features found in x.")
-    mat <- as.matrix(x[features, , drop = FALSE])
+  if (is_mat) {
+    t0 <- steady_clock_seconds_rcpp()
+    mat <- rlang::with_options(as.matrix(x[features, , drop = FALSE]), rlib_message_verbosity = "quiet")
+    if (verbose) {
+      .log_step(sprintf(
+        "Fetched %s for %s", .log_plural(length(features), "feature"), .log_plural(ncol(mat), "cell")
+      ), since = t0)
+    }
     plots <- lapply(features, function(feat) {
       plot_embedding.default(
         x = mat[feat, ], embedding = embedding, features = NULL,
@@ -495,10 +516,11 @@ plot_embedding.default <- function(
         title = feat, xlabel = xlabel, ylabel = ylabel,
         extend = extend, legend_position = legend_position,
         legend_text_size = legend_text_size, legend_title = legend_title,
-        verbose = verbose, ...
+        verbose = FALSE, ...
       )
     })
     names(plots) <- features
+    if (verbose) .log_finish(run, .log_plural(length(plots), "plot"))
     if (length(plots) == 1) return(plots[[1]])
     return(plots)
   }
@@ -644,6 +666,7 @@ plot_embedding.default <- function(
     )
   }
 
+  if (verbose) .log_finish(run, "1 plot")
   gg
 }
 
@@ -692,14 +715,16 @@ plot_embedding.MarchRProject <- function(
   legend_position = "bottom",
   legend_text_size = 5,
   legend_title = NULL,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_that(inherits(x, "MarchRProject"))
 
   cell_meta <- get_cell_metadata(x)
   emb_mat <- .fetch_embedding(cell_meta, embedding)
+  emb_prefix <- gsub("_\\d+$", "", colnames(emb_mat)[1])
 
   # Resolve color source
   if (color_by == "cell_metadata") {
@@ -707,8 +732,9 @@ plot_embedding.MarchRProject <- function(
       rlang::abort(sprintf("Column '%s' not found in cell metadata.", col_name[1]))
     }
     source_data <- cell_meta[[col_name[1]]]
-    emb_prefix <- gsub("_\\d+$", "", colnames(emb_mat)[1])
     if (is.null(title)) title <- paste0(emb_prefix, " of ", col_name[1])
+    n_plots <- 1L
+    source_label <- sprintf("'%s'", col_name[1])
   } else {
     # Matrix assay source: retrieve concatenated features-by-cells matrix
     mat <- x[[color_by]]
@@ -723,12 +749,18 @@ plot_embedding.MarchRProject <- function(
     if (length(available) == 0) rlang::abort("None of the requested features found.")
     source_data <- mat[available, , drop = FALSE]
     if (is.null(title) && length(available) == 1) {
-      emb_prefix <- gsub("_\\d+$", "", colnames(emb_mat)[1])
       title <- paste0(emb_prefix, " of ", available[1])
     }
+    n_plots <- length(available)
+    source_label <- sprintf("%s from '%s'", .log_plural(n_plots, "feature"), color_by)
   }
 
-  plot_embedding.default(
+  if (verbose) {
+    run <- .log_start("Embedding plots", sprintf(
+      "%s on '%s', %s", source_label, emb_prefix, .log_plural(nrow(emb_mat), "cell")
+    ))
+  }
+  plots <- plot_embedding.default(
     x = source_data, embedding = emb_mat,
     features = if (color_by != "cell_metadata") available else NULL,
     colors_discrete = colors_discrete, colors_continuous = colors_continuous,
@@ -746,6 +778,8 @@ plot_embedding.MarchRProject <- function(
     legend_text_size = legend_text_size, legend_title = legend_title,
     verbose = verbose, ...
   )
+  if (verbose) .log_finish(run, .log_plural(n_plots, "plot"))
+  plots
 }
 
 
@@ -766,7 +800,7 @@ plot_embedding.MarchRProject <- function(
 #' @param log_transform (logical) Apply \code{log2(x + 1)}. Default TRUE.
 #' @param limits Absolute value clipping: \code{c(min, max)} or \code{"range"}.
 #' @param patchwork (logical) Returns multi-gene output as patchwork object if TRUE. Default FALSE.
-#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param ... Passed to \code{\link{plot_embedding}} (e.g. \code{plot_as},
 #'   \code{colors_continuous}, \code{size}, \code{rastr}, \code{quant_cut}).
 #' @return A named list of ggplot objects, keyed by gene name.
@@ -796,10 +830,11 @@ plot_gene_scores.MarchRProject <- function(
   log_transform = TRUE,
   limits = NULL,
   patchwork = FALSE,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_that(inherits(x, "MarchRProject"))
   assert_that(is.character(genes), length(genes) >= 1)
   assert_that(is.logical(patchwork), length(patchwork) == 1, !is.na(patchwork))
@@ -819,16 +854,34 @@ plot_gene_scores.MarchRProject <- function(
   }
   if (length(available_genes) == 0) rlang::abort("None of the requested genes were found.")
 
-  if (impute && !is.null(x$impute_weights)) {
-    if (verbose) log_progress("Imputing gene scores with MAGIC weights")
+  imputed <- impute && !is.null(x$impute_weights)
+  genes_label <- .log_plural(length(available_genes), "gene")
+  if (verbose) {
+    run <- .log_start("Gene score plots", sprintf(
+      "%s on '%s', %s, %s", genes_label, gsub("_\\d+$", "", colnames(emb_mat)[1]),
+      .log_plural(nrow(emb_mat), "cell"), if (imputed) "imputed" else "raw scores"
+    ))
+  }
+
+  t0 <- steady_clock_seconds_rcpp()
+  if (imputed) {
     mat <- impute_matrix(
       gene_score_mat[available_genes, , drop = FALSE], x$impute_weights, verbose = FALSE
     )
   } else {
-    if (impute && is.null(x$impute_weights)) {
+    if (impute) {
       rlang::warn("Impute weights not found, plotting raw scores. Run add_impute_weights() first.")
     }
-    mat <- as.matrix(gene_score_mat[available_genes, , drop = FALSE])
+    mat <- rlang::with_options(
+      as.matrix(gene_score_mat[available_genes, , drop = FALSE]),
+      rlib_message_verbosity = "quiet"
+    )
+  }
+  if (verbose) {
+    .log_step(sprintf(
+      if (imputed) "Imputed %s over %s" else "Fetched %s for %s", genes_label,
+      .log_plural(ncol(mat), "cell")
+    ), since = t0)
   }
 
   if (log_transform) mat <- log2(mat + 1)
@@ -851,21 +904,25 @@ plot_gene_scores.MarchRProject <- function(
 
   plots <- lapply(available_genes, function(gene) {
     do.call(plot_embedding.default, c(
-      list(x = mat[gene, ], embedding = emb_mat, title = gene),
+      list(x = mat[gene, ], embedding = emb_mat, title = gene, verbose = FALSE),
       dot_args
     ))
   })
   names(plots) <- available_genes
 
-  if (length(plots) == 1) return(plots[[1]])
-  if (patchwork) {
-    return(.combine_gene_score_plots(
+  res <- if (length(plots) == 1) {
+    plots[[1]]
+  } else if (patchwork) {
+    .combine_gene_score_plots(
       plots,
       colors_continuous = dot_args$colors_continuous,
       legend_title = dot_args$legend_title
-    ))
+    )
+  } else {
+    plots
   }
-  plots
+  if (verbose) .log_finish(run, .log_plural(length(plots), "plot"))
+  res
 }
 
 #' Assemble per-gene score plots into one shared-legend figure
@@ -1301,6 +1358,7 @@ plot_doublet_scores.MarchRDataset <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   plot <- match.arg(plot, several.ok = TRUE)
 
   if (is.null(x$doublet_data) || is.null(x$doublet_data$scores)) {
@@ -1314,6 +1372,7 @@ plot_doublet_scores.MarchRDataset <- function(
   }
   umap_cells <- as.matrix(cell_umap[, c("UMAP1", "UMAP2")])
   rownames(umap_cells) <- NULL
+  if (verbose) run <- .log_start("Doublet score plots", .log_plural(nrow(umap_cells), "cell"))
 
   # Default doublet plot style
   dot_args <- list(...)
@@ -1330,14 +1389,16 @@ plot_doublet_scores.MarchRDataset <- function(
   if ("enrichment" %in% plot) {
     panels$enrichment <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_enrichment, embedding = umap_cells,
-           title = "Simulated Doublet Enrichment", legend_title = "Enrichment (Quantile)"),
+           title = "Simulated Doublet Enrichment", legend_title = "Enrichment (Quantile)",
+           verbose = FALSE),
       dot_args
     ))
   }
   if ("score" %in% plot) {
     panels$score <- do.call(plot_embedding.default, c(
       list(x = scores$doublet_score, embedding = umap_cells,
-           title = "Doublet Score [-log10(P-adj)]", legend_title = "Score (Quantile)"),
+           title = "Doublet Score [-log10(P-adj)]", legend_title = "Score (Quantile)",
+           verbose = FALSE),
       dot_args
     ))
   }
@@ -1392,6 +1453,7 @@ plot_doublet_scores.MarchRDataset <- function(
     }
   }
 
+  if (verbose) .log_finish(run, .log_plural(length(panels), "plot"))
   if (length(panels) == 1) return(panels[[1]])
   if (!requireNamespace("patchwork", quietly = TRUE)) return(panels)
   patchwork::wrap_plots(panels, ncol = length(panels))
@@ -1407,11 +1469,18 @@ plot_doublet_scores.MarchRProject <- function(
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   dataset_name <- select_dataset_name(x, dataset_name)
-  plot_doublet_scores(
+  if (verbose) run <- .log_start("Doublet score plots", sprintf("'%s'", dataset_name))
+  p <- plot_doublet_scores(
     x$datasets[[dataset_name]],
-    plot = plot, verbose = verbose, ...
+    plot = plot, verbose = FALSE, ...
   )
+  if (verbose) {
+    n_plots <- if (inherits(p, "ggplot") && !inherits(p, "patchwork")) 1L else length(p)
+    .log_finish(run, .log_plural(n_plots, "plot"))
+  }
+  p
 }
 
 ########################################################################

@@ -230,6 +230,7 @@ plot_browser_track <- function(
   verbose = getOption("MarchR.verbose", FALSE)
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(proj, "MarchRProject")
   assert_is_character(group_by)
   assert_len(group_by, 1)
@@ -256,7 +257,6 @@ plot_browser_track <- function(
     region <- gene_region(transcripts, gene_symbol,
                           upstream = upstream, downstream = downstream,
                           extend_bp = extend_bp, strand_aware = TRUE)
-    if (verbose) log_progress(sprintf("Region for %s: %s", gene_symbol, region))
   }
 
   # Merge fragments across datasets
@@ -297,9 +297,16 @@ plot_browser_track <- function(
   # Subset fragments to cells that have group assignments
   merged_frags <- merged_frags %>% select_cells(names(groups))
 
+  if (verbose) {
+    run <- .log_start("Browser track", sprintf(
+      "%s%s, %s (%s)", if (is.null(gene_symbol)) "" else paste(gene_symbol, "at "), region,
+      .log_plural(nlevels(groups), "group"), .log_plural(length(groups), "cell")
+    ))
+  }
+
   # Build cell read counts
   cell_read_counts <- .get_cell_read_counts(
-    proj, dataset_names, frags_name, norm_method, names(groups), verbose
+    proj, dataset_names, frags_name, norm_method, names(groups)
   )
 
   # Assemble tracks
@@ -333,6 +340,7 @@ plot_browser_track <- function(
     if (!is.null(colors)) {
       coverage_args$colors <- colors
     }
+    t0 <- steady_clock_seconds_rcpp()
     coverage_plot <- do.call(trackplot_coverage, coverage_args)
     track_list$coverage <- .apply_archr_coverage_theme(
       coverage_plot,
@@ -341,6 +349,7 @@ plot_browser_track <- function(
       ylab_style = ylab_style,
       norm_method = norm_method
     )
+    if (verbose) .log_step(sprintf("Computed coverage in %s bins", .log_count(bins)), since = t0)
   }
 
   if ("peaks" %in% tracks) {
@@ -354,11 +363,12 @@ plot_browser_track <- function(
     }
     if (!is.null(peak_input)) {
       track_list$peaks <- .trackplot_peaks(peak_input, region, base_size = base_size)
-    } else if (verbose) {
-      log_progress("No peaks available for 'peaks' track; skipping.")
+    } else {
+      rlang::warn("No peak set; skipped the peaks track.")
     }
   }
 
+  if ("loop" %in% tracks && is.null(loops)) rlang::warn("No loops; skipped the loop track.")
   if ("loop" %in% tracks && !is.null(loops)) {
     if (loop_within_region) {
       # ArchR keeps only loops with both anchors inside the region.
@@ -463,6 +473,19 @@ plot_browser_track <- function(
   suffix <- if (!is.null(title)) title else (gene_symbol %||% "")
   full_title <- trimws(sprintf("%s %s", region, suffix))
 
+  if (combine == "patchwork" && !requireNamespace("patchwork", quietly = TRUE)) {
+    rlang::abort(c(
+      "Package 'patchwork' is required for the default combine method.",
+      i = 'Install: install.packages("patchwork")',
+      i = 'Or use combine = "bpcells" / combine = "none".'
+    ))
+  }
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "%s (%s)", .log_plural(length(track_list), "track"), paste(names(track_list), collapse = ", ")
+    ))
+  }
+
   if (combine == "none") {
     return(list(tracks = track_list, title = full_title, region = region))
   }
@@ -472,14 +495,6 @@ plot_browser_track <- function(
   }
 
   # Default: patchwork composition keeps the x-axis on the coverage track only.
-  if (!requireNamespace("patchwork", quietly = TRUE)) {
-    rlang::abort(c(
-      "Package 'patchwork' is required for the default combine method.",
-      i = 'Install: install.packages("patchwork")',
-      i = 'Or use combine = "bpcells" / combine = "none".'
-    ))
-  }
-
   for (nm in names(track_list)) {
     if (nm == "coverage") next
     track_list[[nm]] <- track_list[[nm]] +
@@ -508,7 +523,7 @@ plot_browser_track <- function(
 #' @keywords internal
 #' @noRd
 .get_cell_read_counts <- function(
-  proj, dataset_names, frags_name, norm_method, cell_names_ordered, verbose
+  proj, dataset_names, frags_name, norm_method, cell_names_ordered
 ) {
   if (norm_method == "nCells") {
     # Uniform weighting — all cells contribute equally
@@ -539,12 +554,10 @@ plot_browser_track <- function(
   # Warn about missing values
   n_missing <- sum(is.na(counts))
   if (n_missing > 0) {
-    if (verbose) {
-      warning(sprintf(
-        "%d cells missing QC data for '%s'. Using median as fallback.",
-        n_missing, col_name
-      ), call. = FALSE)
-    }
+    rlang::warn(sprintf(
+      "%d cells missing QC data for '%s'. Using median as fallback.",
+      n_missing, col_name
+    ))
     counts[is.na(counts)] <- stats::median(counts, na.rm = TRUE)
   }
 

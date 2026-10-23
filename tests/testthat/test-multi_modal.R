@@ -72,6 +72,12 @@ test_that("add_combined_dims validates inputs", {
   )
 })
 
+test_that("add_combined_dims prints no BPCells notices", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- make_embedding_proj()
+  expect_no_message(add_combined_dims(proj, c("LSI_ATAC", "LSI_RNA")))
+})
+
 test_that("add_umap consumes the combined embedding by name", {
   skip_if_not_installed("uwot")
   proj <- make_embedding_proj()
@@ -136,10 +142,7 @@ test_that("import_feature_matrix_10x intersects barcodes and stays aligned", {
   write_test_10x_h5(h5, rna_bc)
   proj <- make_atac_proj(atac_bc)
 
-  expect_message(
-    proj <- import_feature_matrix_10x(proj, h5, dataset_name = "sampleA", verbose = TRUE),
-    "Barcode intersection"
-  )
+  proj <- import_feature_matrix_10x(proj, h5, dataset_name = "sampleA")
 
   rna  <- proj[["GeneExpressionMatrix", "sampleA"]]
   atac <- proj[["TileMatrix", "sampleA"]]
@@ -215,4 +218,70 @@ test_that("import_feature_matrix_10x genes_to_exclude matches symbol or ID", {
   rna_id <- proj_id[["GeneExpressionMatrix", "sampleA"]]
   expect_equal(nrow(rna_id), 4L)                     # 5 genes - 1 dropped by ID
   expect_false("GENE1" %in% rownames(rna_id))
+})
+
+test_that("import_feature_matrix_10x reports its steps and what it added", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  h5 <- withr::local_tempfile(fileext = ".h5")
+  write_test_10x_h5(h5, paste0("bc_", 4:12))
+  proj <- make_atac_proj(paste0("bc_", 1:10))
+
+  lines <- .strip_log(capture_messages(import_feature_matrix_10x(
+    proj, h5, dataset_name = "sampleA", genes_to_exclude = c("GENE1", "GENE2"), verbose = TRUE
+  )))
+  expect_length(lines, 4)
+  expect_identical(lines, c(
+    sprintf("Feature import: '%s' (Gene Expression) into 'sampleA'", basename(h5)),
+    "Excluded 2 features matching genes_to_exclude",
+    "Matched 7 barcodes, dropped 3 ATAC-only and 2 RNA-only cells",
+    paste(
+      "Feature import finished [Xs]: added assay 'GeneExpressionMatrix' (3 features x 7 cells),",
+      "feature metadata 'gene_symbol'"
+    )
+  ))
+
+  lines <- .strip_log(capture_messages(import_feature_matrix_10x(
+    proj, h5, dataset_name = "sampleA", genes_to_exclude = "MISSING", verbose = TRUE
+  )))
+  expect_length(lines, 3)
+  expect_identical(lines[2], "Matched 7 barcodes, dropped 3 ATAC-only and 2 RNA-only cells")
+
+  expect_no_message(import_feature_matrix_10x(proj, h5, dataset_name = "sampleA", verbose = FALSE))
+})
+
+test_that("import_feature_matrix_10x warns when gene symbols are unreadable", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  bc <- paste0("bc_", 1:8)
+  h5 <- withr::local_tempfile(fileext = ".h5")
+  write_test_10x_h5(h5, bc)
+  list_objects <- BPCells:::hdf5_group_objnames_cpp
+  # BPCells' writer always writes features/name, so hide it to simulate a file without symbols.
+  testthat::local_mocked_bindings(
+    hdf5_group_objnames_cpp = function(path, group) {
+      objs <- list_objects(path, group)
+      if (group == "matrix/features") setdiff(objs, "name") else objs
+    },
+    .package = "BPCells"
+  )
+  fallback <- paste0(
+    "^Gene symbols unavailable; genes_to_exclude matched IDs only and no symbol metadata was added\\.$"
+  )
+
+  expect_warning(
+    lines <- .strip_log(capture_messages(
+      proj <- import_feature_matrix_10x(make_atac_proj(bc), h5, dataset_name = "sampleA", verbose = TRUE)
+    )),
+    fallback
+  )
+  expect_identical(lines, c(
+    sprintf("Feature import: '%s' (Gene Expression) into 'sampleA'", basename(h5)),
+    "Matched 8 barcodes, dropped 0 ATAC-only and 0 RNA-only cells",
+    "Feature import finished [Xs]: added assay 'GeneExpressionMatrix' (5 features x 8 cells)"
+  ))
+  fmeta <- get_feature_metadata(proj, assay_names = "GeneExpressionMatrix")
+  expect_false("gene_symbol" %in% colnames(fmeta))
+  expect_warning(
+    import_feature_matrix_10x(make_atac_proj(bc), h5, dataset_name = "sampleA", verbose = FALSE),
+    fallback
+  )
 })

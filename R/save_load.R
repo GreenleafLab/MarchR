@@ -49,7 +49,10 @@ new_ondisk_ref <- function(kind, path, relative) {
         target_dir
       ))
     }
-    handle <- writer(obj, target_dir, overwrite = overwrite)
+    handle <- rlang::with_options(
+      writer(obj, target_dir, overwrite = overwrite),
+      rlib_message_verbosity = "quiet"
+    )
     ref_path <- target_norm
   }
 

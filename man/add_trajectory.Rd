@@ -18,7 +18,8 @@ add_trajectory(
   spar = 1,
   knn_method = knn_hnsw(k = 3L),
   force = FALSE,
-  seed = 1L
+  seed = 1L,
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 }
 \arguments{
@@ -50,6 +51,8 @@ add_trajectory(
 \item{force}{(logical) Allow < 3 groups and overwrite existing column. Default FALSE.}
 
 \item{seed}{(integer) RNG seed. Default 1.}
+
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 The project with a 0-100 pseudotime column (\code{NA} off-trajectory).

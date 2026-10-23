@@ -15,7 +15,7 @@ import_feature_matrix_10x(x, ...)
   feature_type = "Gene Expression",
   genes_to_exclude = NULL,
   overwrite = FALSE,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -36,7 +36,7 @@ import_feature_matrix_10x(x, ...)
 
 \item{overwrite}{(logical) Overwrite an existing assay named \code{matrix_name}. Default FALSE.}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 The MarchRProject with the RNA assay added to \code{dataset_name}, both
@@ -47,15 +47,16 @@ Imports the RNA (feature) modality of a 10x multiome HDF5 file into an
 existing ATAC dataset, aligned by cell barcode.
 }
 \details{
-Barcodes are intersected between the RNA matrix and the target dataset, dropping
-non-shared cells from both sides with a message. The RNA assay is added into the
-existing dataset rather than creating a new one.
+Barcodes are intersected between the RNA matrix and the target dataset, and
+non-shared cells are dropped from both sides (counts are logged when \code{verbose = TRUE}).
+The RNA assay is added into the existing dataset rather than creating a new one.
 
 Feature IDs (the 10x \code{features/id} field, typically Ensembl IDs) are used as the
 assay row names, and gene symbols (\code{features/name}) are stored in the assay's
 feature metadata under \code{gene_symbol}. Accordingly, \code{genes_to_exclude} drops a
 feature when it matches either the ID or the symbol. When symbols cannot be read
-from the file, exclusion falls back to ID matching only.
+from the file, the function warns, matches \code{genes_to_exclude} by ID only, and adds
+no \code{gene_symbol} metadata.
 }
 \section{ArchR correspondence}{
 

@@ -242,3 +242,20 @@ test_that("save_project persists arbitrary on-disk iterables anywhere in the pro
   # Non-iterable fields survive untouched.
   expect_equal(loaded$marker_results[["GeneScoreMatrix"]]$params$assay_name, "GeneScoreMatrix")
 })
+
+test_that("save_project muffles BPCells write notices and keeps its own notices", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_project()
+  expect_no_message(save_project(proj, path = tempfile("saveproj")))
+
+  proj$datasets[["dataset_1"]]$matrices[["RNA"]] <- write_matrix_dir(
+    proj$datasets[["dataset_1"]]$matrices[["RNA"]], tempfile("ext_mat"), compress = FALSE
+  )
+  msgs <- capture_messages(save_project(proj, path = tempfile("saveproj"), copy = FALSE))
+  expect_match(
+    msgs[-length(msgs)], "^Writing '.*' into the project directory: it was not already stored on disk"
+  )
+  expect_match(
+    msgs[length(msgs)], "^Saved project references data outside its directory \\(not self-contained\\):"
+  )
+})

@@ -54,7 +54,7 @@
         reduced_dims
       ))
     }
-    coords <- as.matrix(t(proj[[reduced_dims]]))
+    coords <- rlang::with_options(as.matrix(t(proj[[reduced_dims]])), rlib_message_verbosity = "quiet")
   }
   storage.mode(coords) <- "double"
   coords
@@ -88,7 +88,10 @@
 # where G is a cells x bins 0/1 indicator with rows matching colnames(mat).
 # @noRd
 .get_trajectory_group_matrix <- function(mat, group_list) {
-  as.matrix(.aggregate_by_groups(mat, group_list, method = "sum"))
+  rlang::with_options(
+    as.matrix(.aggregate_by_groups(mat, group_list, method = "sum")),
+    rlib_message_verbosity = "quiet"
+  )
 }
 
 # rowData for a trajectory SE: use proj$feature_metadata[[assay_name]] when its
@@ -123,6 +126,7 @@
 #' @param knn_method (function) BPCells KNN partial. Default `knn_hnsw(k = 3L)`.
 #' @param force (logical) Allow < 3 groups and overwrite existing column. Default FALSE.
 #' @param seed (integer) RNG seed. Default 1.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @return The project with a 0-100 pseudotime column (`NA` off-trajectory).
 #' @details Ports ArchR's `addTrajectory`. Deviations: uses BPCells KNN instead of
 #'   `nabor::knn`; writes a full named vector over all cells so datasets with no
@@ -132,7 +136,8 @@ add_trajectory <- function(proj, trajectory, name = "trajectory", group_by = "cl
                            reduced_dims = "IterativeLSI", embedding = NULL,
                            pre_filter_quantile = 0.9, post_filter_quantile = 0.9,
                            use_all = FALSE, dof = 250L, spar = 1,
-                           knn_method = knn_hnsw(k = 3L), force = FALSE, seed = 1L) {
+                           knn_method = knn_hnsw(k = 3L), force = FALSE, seed = 1L,
+                           verbose = getOption("MarchR.verbose", FALSE)) {
   UseMethod("add_trajectory")
 }
 
@@ -143,17 +148,16 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
                                          pre_filter_quantile = 0.9, post_filter_quantile = 0.9,
                                          use_all = FALSE, dof = 250L, spar = 1,
                                          knn_method = knn_hnsw(k = 3L),
-                                         force = FALSE, seed = 1L) {
+                                         force = FALSE, seed = 1L,
+                                         verbose = getOption("MarchR.verbose", FALSE)) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(proj, "MarchRProject")
   assert_for(trajectory, "character")
   assert_for(name, "character")
   assert_for(group_by, "character")
   assertthat::assert_that(is.function(knn_method))
-  verbose_opt <- getOption("MarchR.verbose")
-  if (!is.null(verbose_opt)) {
-    knn_method <- partial_apply(knn_method, verbose = verbose_opt, .missing_args_error = FALSE)
-  }
+  knn_method <- partial_apply(knn_method, verbose = FALSE, .missing_args_error = FALSE)
   assertthat::assert_that(
     is.numeric(pre_filter_quantile), length(pre_filter_quantile) == 1,
     pre_filter_quantile >= 0, pre_filter_quantile <= 1,
@@ -186,6 +190,14 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
   traj_cells <- names(groups)[groups %in% trajectory]
   traj_coords <- coords[traj_cells, , drop = FALSE]
   traj_groups <- groups[traj_cells]
+  if (verbose) {
+    shown <- if (length(present) > 4) c(present[1], "...", present[length(present)]) else present
+    path <- sprintf("%s (%s)", .log_plural(length(present), "group"), paste(shown, collapse = " -> "))
+    run <- .log_start("Trajectory", sprintf(
+      "%s, %s on '%s' (%s)", path, .log_plural(length(traj_cells), "cell"),
+      if (is.null(embedding)) reduced_dims else embedding, .log_plural(ncol(coords), "dim")
+    ))
+  }
 
   # Per-group centroid outlier filter.
   keep <- unlist(lapply(trajectory, function(g) {
@@ -198,8 +210,15 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
   }), use.names = FALSE)
   mat_filter <- traj_coords[keep, , drop = FALSE]
   groups_filter <- traj_groups[keep]
+  if (verbose) {
+    .log_step(sprintf(
+      "Kept %s of %s cells near group centroids", .log_count(length(keep)),
+      .log_count(length(traj_cells))
+    ))
+  }
 
   # Initial time: distance to the next (or previous, for last) group centroid.
+  t0 <- steady_clock_seconds_rcpp()
   initial_time <- unlist(lapply(seq_along(trajectory), function(i) {
     g <- trajectory[i]
     gc <- names(groups_filter)[groups_filter == g]
@@ -227,8 +246,10 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
       df = dof, spar = spar
     )[[2]]
   }))
+  if (verbose) .log_step(paste("Fit", .log_plural(ncol(mat_filter), "smoothing spline")), since = t0)
 
   # KNN of every trajectory cell onto the spline point cloud.
+  t0 <- steady_clock_seconds_rcpp()
   knn_res <- knn_method(data = spline_pts, query = coords[traj_cells, , drop = FALSE])
   knn_idx <- knn_res$idx
   knn_dist <- knn_res$dist
@@ -244,11 +265,18 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
 
   keep_post <- traj_cells[nearest <= stats::quantile(nearest, post_filter_quantile)]
   distance_idx <- distance_idx[keep_post]
+  if (verbose) {
+    .log_step(sprintf(
+      "Aligned %s to the spline, kept %s", .log_plural(length(traj_cells), "cell"),
+      .log_count(length(keep_post))
+    ), since = t0)
+  }
 
   # Optionally align off-trajectory cells to the same spline.
   if (use_all) {
     other_cells <- setdiff(rownames(coords), traj_cells)
     if (length(other_cells) > 0) {
+      t0 <- steady_clock_seconds_rcpp()
       knn2 <- knn_method(data = spline_pts, query = coords[other_cells, , drop = FALSE])
       dir2 <- ifelse(knn2$idx[, 2] > knn2$idx[, 3], 1, -1)
       distq2 <- .get_quantiles(knn2$dist[, 1])
@@ -256,6 +284,12 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
       names(didx2) <- other_cells
       keep2 <- other_cells[knn2$dist[, 1] < max(nearest[keep_post])]
       distance_idx <- c(distance_idx, didx2[keep2])
+      if (verbose) {
+        .log_step(sprintf(
+          "Aligned %s, kept %s", .log_plural(length(other_cells), "off-trajectory cell"),
+          .log_count(length(keep2))
+        ), since = t0)
+      }
     }
   }
 
@@ -265,7 +299,14 @@ add_trajectory.MarchRProject <- function(proj, trajectory, name = "trajectory",
   values <- stats::setNames(rep(NA_real_, length(all_cells)), all_cells)
   values[names(pseudotime)] <- pseudotime
 
-  add_cell_metadata_col(proj, values = values, col_name = name, overwrite = force)
+  proj <- add_cell_metadata_col(proj, values = values, col_name = name, overwrite = force)
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "added cell metadata column '%s' (%s with pseudotime)", name,
+      .log_plural(length(pseudotime), "cell")
+    ))
+  }
+  proj
 }
 
 ########################################################################
@@ -341,16 +382,13 @@ get_trajectory.MarchRProject <- function(proj, name = "trajectory",
   })
   names(group_list) <- paste0("T.", breaks[-length(breaks)], "_", breaks[-1])
   empty <- lengths(group_list) == 0
-  if (any(empty)) {
-    message(sprintf("Dropping %d empty trajectory bin(s).", sum(empty)))
-    group_list <- group_list[!empty]
-  }
+  group_list <- group_list[!empty]
 
   group_mat <- .get_trajectory_group_matrix(mat, group_list)
 
   if (!is.null(scale_to)) {
     if (any(group_mat < 0)) {
-      message("Negative values present; skipping CPM scaling.")
+      rlang::warn("Negative values present; skipping CPM scaling.")
     } else {
       cs <- colSums(group_mat)
       if (any(cs == 0)) rlang::abort("A trajectory bin has zero total signal after filtering.")
@@ -359,7 +397,7 @@ get_trajectory.MarchRProject <- function(proj, name = "trajectory",
   }
   if (log2_norm) {
     if (any(group_mat < 0)) {
-      message("Negative values present; skipping log2 normalization.")
+      rlang::warn("Negative values present; skipping log2 normalization.")
     } else {
       group_mat <- log2(group_mat + 1)
     }
@@ -399,7 +437,9 @@ get_trajectory.MarchRProject <- function(proj, name = "trajectory",
       }, character(1))
       SummarizedExperiment::colData(se)$label <- labels
     } else {
-      message(sprintf("trajectory_label '%s' not found in metadata; skipping labels.", trajectory_label))
+      rlang::warn(sprintf(
+        "trajectory_label '%s' not found in metadata; skipping labels.", trajectory_label
+      ))
     }
   }
 
@@ -616,7 +656,10 @@ plot_trajectory_heatmap <- function(se_trajectory, var_cutoff = 0.9, max_feature
     dense <- impute_matrix(fmat[col_name, , drop = FALSE], impute_weights, verbose = FALSE)
     vals <- as.numeric(dense[1, cells])
   } else {
-    vals <- as.numeric(as.matrix(fmat[col_name, cells, drop = FALSE]))
+    vals <- as.numeric(rlang::with_options(
+      as.matrix(fmat[col_name, cells, drop = FALSE]),
+      rlib_message_verbosity = "quiet"
+    ))
   }
   if (is.null(log2_norm)) log2_norm <- tolower(color_by) == "genescorematrix"
   if (isTRUE(log2_norm)) vals <- log2(vals + 1)
@@ -680,7 +723,7 @@ plot_trajectory.MarchRProject <- function(proj, trajectory = "trajectory", embed
       colors_continuous = palette_continuous(continuous_set),
       colors_discrete = palette_discrete(discrete_set),
       quant_cut = if (clip) quant_cut else c(0, 1),
-      size = size, plot_as = plot_as, rastr = rastr
+      size = size, plot_as = plot_as, rastr = rastr, verbose = FALSE
     )
   } else {
     vals <- .trajectory_feature_values(
@@ -689,7 +732,7 @@ plot_trajectory.MarchRProject <- function(proj, trajectory = "trajectory", embed
     p <- plot_embedding.default(
       x = vals, embedding = emb,
       colors_continuous = palette_continuous(continuous_set),
-      quant_cut = quant_cut, size = size, plot_as = plot_as, rastr = rastr
+      quant_cut = quant_cut, size = size, plot_as = plot_as, rastr = rastr, verbose = FALSE
     )
   }
 
