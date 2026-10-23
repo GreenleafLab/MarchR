@@ -40,7 +40,7 @@ add_gene_integration_matrix(proj, ...)
   genes_use = NULL,
   threads = 1L,
   seed = 1L,
-  verbose = getOption("MarchR.verbose", TRUE),
+  verbose = getOption("MarchR.verbose", FALSE),
   overwrite = FALSE,
   ...
 )
@@ -120,7 +120,7 @@ not read from \code{set_threads()}.}
 
 \item{seed}{(integer) Random seed. Default 1.}
 
-\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{overwrite}{(logical) Overwrite existing columns / assay. Default FALSE.}
 }

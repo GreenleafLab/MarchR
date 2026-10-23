@@ -53,7 +53,7 @@
 #' @param threads (integer) Threads for the normalization and `matrix_stats()` passes. Default `1L`;
 #'   not read from `set_threads()`.
 #' @param seed (integer) Random seed. Default 1.
-#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", TRUE)}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param overwrite (logical) Overwrite existing columns / assay. Default FALSE.
 #' @param ... Passed to methods.
 #'
@@ -115,14 +115,17 @@ add_gene_integration_matrix.MarchRProject <- function(
   genes_use             = NULL,
   threads               = 1L,
   seed                  = 1L,
-  verbose               = getOption("MarchR.verbose", TRUE),
+  verbose               = getOption("MarchR.verbose", FALSE),
   overwrite             = FALSE,
   ...
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(proj, "MarchRProject")
   assert_for(reference_dataset_name, "character")
   assert_for(group_rna, "character")
+  assert_len(sample_cells_atac, 1)
+  assert_greater_than_zero(sample_cells_atac)
   method <- match.arg(method)
   if (identical(method, "seurat") && !requireNamespace("Seurat", quietly = TRUE)) {
     rlang::abort(
@@ -145,10 +148,10 @@ add_gene_integration_matrix.MarchRProject <- function(
       ))
     }
   }
-  if (identical(method, "marchr") && verbose &&
+  if (identical(method, "marchr") &&
       (!is.null(embedding_atac) || !identical(as.integer(sample_cells_atac), 10000L))) {
-    log_progress(paste0("method = 'marchr' integrates all cells at once; ",
-                        "sample_cells_atac and embedding_atac are ignored."))
+    rlang::warn(paste0("method = 'marchr' integrates all cells at once; ",
+                       "sample_cells_atac and embedding_atac are ignored."))
   }
 
   if (length(atac_dataset_names) == 0L) {
@@ -173,22 +176,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   )
   feature_set <- if (is.null(genes_use)) shared_genes else genes_use
 
-  if (verbose) {
-    log_progress(sprintf("Integrating %d ATAC dataset(s) against '%s' (%d shared genes)...",
-                         length(atac_dataset_names), reference_dataset_name, length(shared_genes)))
-  }
-
-  # A dense cast would allocate ~5 GB on a large reference; keep counts sparse.
-  if (identical(method, "seurat")) {
-    rna_counts <- as(rna_mat[shared_genes, ], "dgCMatrix")
-    rna_ids    <- colnames(rna_counts)
-    seurat_rna <- suppressWarnings(Seurat::CreateSeuratObject(counts = rna_counts))
-    seurat_rna$Group <- as.character(ref_meta[rna_ids, group_rna])
-    seurat_rna <- Seurat::NormalizeData(seurat_rna, verbose = FALSE)
-  } else {
-    rna_ids <- colnames(rna_mat)
-  }
-
+  rna_ids    <- colnames(rna_mat)
   atac_cells <- colnames(gene_score)
   weight_emb <- .get_weight_reduction(proj, reduced_dims, atac_dataset_names,
                                       dims_to_use, corr_cutoff, scale_dims)
@@ -198,6 +186,7 @@ add_gene_integration_matrix.MarchRProject <- function(
   } else {
     NULL
   }
+  constrained <- !is.null(group_list) || !is.null(group_atac)
   groups <- .build_integration_groups(
     atac_cells           = atac_cells,
     rna_cells            = rna_ids,
@@ -224,6 +213,42 @@ add_gene_integration_matrix.MarchRProject <- function(
     on.exit(unlink(staging_dir, recursive = TRUE), add = TRUE)
   }
 
+  if (identical(method, "seurat")) {
+    block_specs <- list()
+    for (gname in names(groups)) {
+      blocks <- .assign_integration_blocks(groups[[gname]]$ATAC, sample_cells_atac,
+                                           embedding_atac, seed)
+      rna_g <- groups[[gname]]$RNA
+      for (bi in seq_along(blocks)) {
+        rna_sample <- if (length(rna_g) <= sample_cells_rna) {
+          rna_g
+        } else {
+          .sample_rna_cells(rna_g, sample_cells_rna, embedding_rna, seed)
+        }
+        block_specs[[length(block_specs) + 1L]] <- list(
+          atac = blocks[[bi]], rna = rna_sample
+        )
+      }
+    }
+    n_blocks <- length(block_specs)
+  }
+
+  if (verbose) {
+    run <- .log_start("Gene integration", paste0(
+      sprintf(
+        "%s (%s) vs '%s' (%s), %s", .log_plural(length(atac_cells), "ATAC cell"),
+        .log_plural(length(atac_dataset_names), "dataset"), reference_dataset_name,
+        .log_plural(length(rna_ids), "cell"), .log_plural(length(shared_genes), "shared gene")
+      ),
+      if (constrained) paste0(", ", .log_plural(length(groups), "constrained group")),
+      if (identical(method, "seurat")) {
+        sprintf(", %s (~%s)", .log_plural(n_blocks, "block"),
+                .log_plural(ceiling(length(atac_cells) / n_blocks), "cell"))
+      },
+      sprintf(", method '%s'", method)
+    ))
+  }
+
   if (identical(method, "marchr")) {
     results <- .run_integration_marchr(
       gene_score       = gene_score,
@@ -244,35 +269,22 @@ add_gene_integration_matrix.MarchRProject <- function(
       embedding_rna    = embedding_rna,
       seed             = seed,
       threads          = threads,
+      constrained      = constrained,
       verbose          = verbose
     )
   } else {
-    block_specs <- list()
-    for (gname in names(groups)) {
-      blocks <- .assign_integration_blocks(groups[[gname]]$ATAC, sample_cells_atac,
-                                           embedding_atac, seed)
-      rna_g <- groups[[gname]]$RNA
-      for (bi in seq_along(blocks)) {
-        rna_sample <- if (length(rna_g) <= sample_cells_rna) {
-          rna_g
-        } else {
-          .sample_rna_cells(rna_g, sample_cells_rna, embedding_rna, seed)
-        }
-        block_specs[[length(block_specs) + 1L]] <- list(
-          atac = blocks[[bi]], rna = rna_sample
-        )
-      }
-    }
+    # A dense cast would allocate ~5 GB on a large reference; keep counts sparse.
+    rna_counts <- as(rna_mat[shared_genes, ], "dgCMatrix")
+    seurat_rna <- suppressWarnings(Seurat::CreateSeuratObject(counts = rna_counts))
+    seurat_rna$Group <- as.character(ref_meta[rna_ids, group_rna])
+    seurat_rna <- Seurat::NormalizeData(seurat_rna, verbose = FALSE)
 
     # Restrict every per-block step to the RNA reference subset's variable features
     # (~2k) so ScaleData / CCA / TransferData don't operate on the full shared set.
-    n_blocks <- length(block_specs)
     results <- lapply(seq_along(block_specs), function(i) {
+      t0          <- steady_clock_seconds_rcpp()
       spec        <- block_specs[[i]]
       block_cells <- spec$atac
-      if (verbose) {
-        log_progress(sprintf("  Block %d of %d (%d ATAC cells)", i, n_blocks, length(block_cells)))
-      }
 
       ref <- Seurat::FindVariableFeatures(seurat_rna[, spec$rna], nfeatures = n_genes,
                                           verbose = FALSE)
@@ -283,7 +295,9 @@ add_gene_integration_matrix.MarchRProject <- function(
       # Dense only when imputation needs the matmul; otherwise sparse keeps the
       # peak dominated by Seurat's scale.data instead of a duplicate dense input.
       if (isTRUE(use_imputation)) {
-        block_mat <- as.matrix(gene_score[use_features, block_cells])
+        block_mat <- rlang::with_options(
+          as.matrix(gene_score[use_features, block_cells]), rlib_message_verbosity = "quiet"
+        )
         block_mat <- .impute_block(block_mat, we, seed = seed)
       } else {
         block_mat <- as(gene_score[use_features, block_cells], "dgCMatrix")
@@ -313,6 +327,13 @@ add_gene_integration_matrix.MarchRProject <- function(
         res$matched_rna <- block_dir
         gc()
       }
+      if (verbose) {
+        .log_step(sprintf(
+          "Block %d/%d: transferred %s to %s", i, n_blocks,
+          if (isTRUE(add_matrix_to_project)) "labels and expression" else "labels",
+          .log_plural(length(block_cells), "cell")
+        ), since = t0)
+      }
       res
     })
   }
@@ -333,10 +354,13 @@ add_gene_integration_matrix.MarchRProject <- function(
   proj <- write_pred(proj, name_cell,  df_all$predicted_cell)
 
   if (isTRUE(add_matrix_to_project)) {
+    t0 <- steady_clock_seconds_rcpp()
     gim <- if (identical(method, "marchr")) {
       group_mats <- lapply(results, `[[`, "matched_rna")
       combined <- if (length(group_mats) == 1L) group_mats[[1]] else do.call(cbind, group_mats)
-      write_matrix_dir(combined, out_dir, compress = TRUE)
+      rlang::with_options(
+        write_matrix_dir(combined, out_dir, compress = TRUE), rlib_message_verbosity = "quiet"
+      )
       open_matrix_dir(out_dir)
     } else {
       block_paths <- vapply(results, `[[`, character(1), "matched_rna")
@@ -348,6 +372,17 @@ add_gene_integration_matrix.MarchRProject <- function(
                             dataset_name = d, prefix_cells = FALSE,
                             overwrite = overwrite)
     }
+    if (verbose) {
+      .log_step(sprintf("Wrote %s (%s x %s)", matrix_name, .log_plural(nrow(gim), "gene"),
+                        .log_plural(ncol(gim), "cell")), since = t0)
+    }
+  }
+  if (verbose) {
+    .log_finish(run, paste0(
+      "added cell metadata columns ",
+      paste0("'", c(name_group, name_score, name_cell), "'", collapse = ", "),
+      if (isTRUE(add_matrix_to_project)) sprintf(", assay '%s'", matrix_name)
+    ))
   }
   proj
 }
@@ -511,12 +546,12 @@ add_gene_integration_matrix.MarchRProject <- function(
   on.exit(unlink(c(ref_dir, query_dir), recursive = TRUE), add = TRUE)
 
   # Flushed because the operator re-reads both matrices on every Lanczos step.
-  ref_flushed <- write_matrix_dir(
+  ref_flushed <- rlang::with_options(write_matrix_dir(
     convert_matrix_type(ref_scaled, type = "float"), ref_dir, compress = TRUE
-  )
-  query_flushed <- write_matrix_dir(
+  ), rlib_message_verbosity = "quiet")
+  query_flushed <- rlang::with_options(write_matrix_dir(
     convert_matrix_type(query_scaled, type = "float"), query_dir, compress = TRUE
-  )
+  ), rlib_message_verbosity = "quiet")
 
   fit <- RSpectra::svds(
     A = function(w, args) as.numeric(t(args$ref) %*% as.numeric(args$query %*% w)),
@@ -594,7 +629,7 @@ add_gene_integration_matrix.MarchRProject <- function(
 .mutual_nearest_neighbors <- function(nn_ab, nn_ba, k_anchor = 5L) {
   k <- min(as.integer(k_anchor), ncol(nn_ab), ncol(nn_ba))
   if (k < k_anchor) {
-    message(sprintf("k_anchor = %d exceeds available neighbours; using %d.", k_anchor, k))
+    rlang::warn(sprintf("k_anchor = %d exceeds available neighbours; using %d.", k_anchor, k))
   }
   ab <- nn_ab[, seq_len(k), drop = FALSE]
   ba <- nn_ba[, seq_len(k), drop = FALSE]
@@ -645,14 +680,12 @@ add_gene_integration_matrix.MarchRProject <- function(
   b <- cca$query
 
   k <- min(max(as.integer(k_anchor), as.integer(k_score)), nrow(a), nrow(b))
-  knn_k <- partial_apply(knn_method, k = k, .overwrite = TRUE,
+  knn_k <- partial_apply(knn_method, k = k, verbose = FALSE, .overwrite = TRUE,
                          .missing_args_error = FALSE)
-  suppressMessages({
-    nn_aa <- knn_k(a)$idx
-    nn_bb <- knn_k(b)$idx
-    nn_ab <- knn_k(b, query = a)$idx
-    nn_ba <- knn_k(a, query = b)$idx
-  })
+  nn_aa <- knn_k(a)$idx
+  nn_bb <- knn_k(b)$idx
+  nn_ab <- knn_k(b, query = a)$idx
+  nn_ba <- knn_k(a, query = b)$idx
 
   anchors <- .mutual_nearest_neighbors(nn_ab, nn_ba, k_anchor = k_anchor)
   if (nrow(anchors) == 0L) {
@@ -663,7 +696,8 @@ add_gene_integration_matrix.MarchRProject <- function(
       i = "Increase k_anchor, widen the feature set, or relax group constraints."
     ))
   }
-  .score_anchors(anchors, nn_aa, nn_ab, nn_ba, nn_bb, k_score = k_score)
+  structure(.score_anchors(anchors, nn_aa, nn_ab, nn_ba, nn_bb, k_score = k_score),
+            n_dims = ncol(a))
 }
 
 .anchor_weights <- function(anchors, weight_emb, k_weight = 50L, sd_weight = 1,
@@ -671,16 +705,14 @@ add_gene_integration_matrix.MarchRProject <- function(
   anchor_cells <- sort(unique(anchors$cell2))
   k <- min(as.integer(k_weight), length(anchor_cells))
   if (k < k_weight) {
-    message(sprintf("k_weight = %d exceeds %d anchor cells; using %d.",
-                    k_weight, length(anchor_cells), k))
+    rlang::warn(sprintf("k_weight = %d exceeds %d anchor cells; using %d.",
+                        k_weight, length(anchor_cells), k))
   }
   n_query <- nrow(weight_emb)
 
-  nn <- suppressMessages(
-    partial_apply(knn_method, k = k, .overwrite = TRUE,
-                  .missing_args_error = FALSE)(
-      weight_emb[anchor_cells, , drop = FALSE], query = weight_emb
-    )
+  nn <- partial_apply(knn_method, k = k, verbose = FALSE, .overwrite = TRUE,
+                      .missing_args_error = FALSE)(
+    weight_emb[anchor_cells, , drop = FALSE], query = weight_emb
   )
   sim <- 1 - nn$dist / nn$dist[, k]
   sim[!is.finite(sim)] <- 0
@@ -785,7 +817,9 @@ add_gene_integration_matrix.MarchRProject <- function(
 # Cells x dims embedding used as the TransferData weight.reduction.
 .get_weight_reduction <- function(proj, reduced_dims, dataset_names, dims_to_use,
                                   corr_cutoff, scale_dims) {
-  mat_dr <- as.matrix(t(proj[[reduced_dims, dataset_names]]))
+  mat_dr <- rlang::with_options(
+    as.matrix(t(proj[[reduced_dims, dataset_names]])), rlib_message_verbosity = "quiet"
+  )
   if (!is.null(dims_to_use)) {
     dims_to_use <- dims_to_use[dims_to_use <= ncol(mat_dr)]
     mat_dr      <- mat_dr[, dims_to_use, drop = FALSE]
@@ -862,23 +896,32 @@ add_gene_integration_matrix.MarchRProject <- function(
                                     group_rna, weight_emb, n_genes, knn_method, use_imputation,
                                     transfer_params, build_matrix, scale_to, staging_dir,
                                     sample_cells_rna, embedding_rna,
-                                    seed, threads, verbose) {
+                                    seed, threads, constrained, verbose) {
   k_weight <- transfer_params$k.weight
   if (is.null(k_weight)) k_weight <- 50L
   sd_weight <- transfer_params$sd.weight
   if (is.null(sd_weight)) sd_weight <- 1
+  chunk_size <- 10000L
 
-  lapply(names(groups), function(gname) {
+  lapply(seq_along(groups), function(gi) {
+    gname      <- names(groups)[gi]
     atac_cells <- groups[[gname]]$ATAC
     rna_cells  <- .sample_rna_cells(groups[[gname]]$RNA, sample_cells_rna,
                                     embedding_rna, seed)
-    if (verbose) {
-      log_progress(sprintf("  Group '%s': %d ATAC cells vs %d RNA cells",
-                           gname, length(atac_cells), length(rna_cells)))
+    if (verbose && constrained) {
+      pass <- .log_pass(sprintf(
+        "Group %d/%d '%s' (%s ATAC vs %s RNA cells)", gi, length(groups), gname,
+        .log_count(length(atac_cells)), .log_count(length(rna_cells))
+      ), "Group")
     }
 
+    t0 <- steady_clock_seconds_rcpp()
     ref_block <- rna_mat[feature_set, rna_cells]
     features <- .select_features_vst(ref_block, n_features = n_genes, threads = threads)
+    if (verbose) {
+      .log_step(sprintf("Selected %s from %s", .log_plural(length(features), "variable gene"),
+                        .log_plural(length(rna_cells), "RNA cell")), since = t0)
+    }
     # Depth normalization uses total counts across every shared gene, so it must happen
     # before subsetting to the variable features; those features carry a share of each
     # cell's counts that varies by an order of magnitude between cells.
@@ -887,15 +930,27 @@ add_gene_integration_matrix.MarchRProject <- function(
     we <- weight_emb[atac_cells, , drop = FALSE]
     query_block <- gene_score[features, atac_cells]
     if (isTRUE(use_imputation)) {
-      imputed <- .impute_block(as.matrix(query_block), we, seed = seed)
+      t0 <- steady_clock_seconds_rcpp()
+      dense_query <- rlang::with_options(as.matrix(query_block), rlib_message_verbosity = "quiet")
+      imputed <- .impute_block(dense_query, we, seed = seed)
       query_block <- as(as(imputed, "dgCMatrix"), "IterableMatrix")
+      if (verbose && length(atac_cells) > 15L) {
+        .log_step(sprintf("Imputed gene scores for %s", .log_plural(length(atac_cells), "cell")),
+                  since = t0)
+      }
     }
 
+    t0 <- steady_clock_seconds_rcpp()
     anchors <- .find_transfer_anchors_marchr(
       ref_norm[features, ], query_block, features = features,
       normalization_reference = "none",
       knn_method = knn_method, threads = threads
     )
+    if (verbose) {
+      .log_step(sprintf("Found %s (%s)", .log_plural(nrow(anchors), "anchor"),
+                        .log_plural(attr(anchors, "n_dims"), "CCA dim")), since = t0)
+    }
+    t0 <- steady_clock_seconds_rcpp()
     transferred <- .transfer_data_marchr(
       anchors,
       refdata = as.character(ref_meta[rna_cells, group_rna]),
@@ -906,17 +961,29 @@ add_gene_integration_matrix.MarchRProject <- function(
       sd_weight = sd_weight,
       knn_method = knn_method
     )
-
+    if (verbose) {
+      .log_step(sprintf("Transferred labels to %s", .log_plural(length(atac_cells), "cell")),
+                since = t0)
+    }
 
     matched <- NULL
     if (isTRUE(build_matrix)) {
+      t0 <- steady_clock_seconds_rcpp()
       anchor_expr <- .anchor_reference_expression(ref_block, anchors$cell1)
       matched <- .transfer_expression_chunked(
         transferred$weights, anchor_expr, query_cells = atac_cells,
         scale_to = scale_to,
-        out_dir = file.path(staging_dir, paste0("group_", make.names(gname)))
+        out_dir = file.path(staging_dir, paste0("group_", make.names(gname))),
+        chunk_size = chunk_size
       )
+      if (verbose) {
+        .log_step(sprintf(
+          "Transferred expression for %s (%s)", .log_plural(length(atac_cells), "cell"),
+          .log_plural(ceiling(length(atac_cells) / chunk_size), "chunk")
+        ), since = t0)
+      }
     }
+    if (verbose && constrained) .log_pass_end(pass)
 
     list(
       match_df = data.frame(
@@ -944,8 +1011,10 @@ add_gene_integration_matrix.MarchRProject <- function(
   block_dgc <- as(matched_rna, "dgCMatrix")
   block_dgc@x <- exp(block_dgc@x) - 1
   scaled <- .normalize_cols_to(block_dgc, scale_to = scale_to)
-  write_matrix_dir(as(as(scaled, "dgCMatrix"), "IterableMatrix"),
-                   out_dir, compress = TRUE)
+  rlang::with_options(
+    write_matrix_dir(as(as(scaled, "dgCMatrix"), "IterableMatrix"), out_dir, compress = TRUE),
+    rlib_message_verbosity = "quiet"
+  )
   invisible(out_dir)
 }
 
@@ -958,7 +1027,9 @@ add_gene_integration_matrix.MarchRProject <- function(
     rlang::abort("Gene rows are inconsistent across integration blocks.")
   }
   combined <- do.call(cbind, blocks)
-  write_matrix_dir(combined, out_dir, compress = TRUE)
+  rlang::with_options(
+    write_matrix_dir(combined, out_dir, compress = TRUE), rlib_message_verbosity = "quiet"
+  )
   open_matrix_dir(out_dir)
 }
 

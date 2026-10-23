@@ -340,7 +340,8 @@ project_dim_reduction.MarchRProject <- function(
 #'   assignments. Provide only one of `group_by` or `group_values`.
 #' @param group_values (vector) Group assignments for each cell. When unnamed,
 #'   values are matched to the order of the embeddings.
-#' @param ... Additional arguments forwarded to `harmony::RunHarmony()`.
+#' @param ... Additional arguments forwarded to `harmony::RunHarmony()`; its `verbose` defaults to
+#'   `FALSE`.
 #'
 #' @return For matrix-like inputs, a harmonized matrix. For dataset and project
 #'   inputs, the updated object with a harmonized assay.
@@ -384,12 +385,15 @@ run_harmony.matrix <- function(
   colnames(meta_data) <- "harmony_group"
   rownames(meta_data) <- cell_names
 
-  harmony_res <- harmony::RunHarmony(
+  harmony_args <- list(...)
+  harmony_args[["verbose"]] <- harmony_args[["verbose"]] %||% FALSE
+  harmony_res <- rlang::exec(
+    harmony::RunHarmony,
     data_mat = cell_matrix,
     meta_data = meta_data,
     vars_use = colnames(meta_data),
     return_object = FALSE,
-    ...
+    !!!harmony_args
   )
 
   if (!inherits(harmony_res, "matrix")) {
@@ -413,7 +417,7 @@ run_harmony.dgCMatrix <- function(x, ...) {
 #' @rdname run_harmony
 #' @export
 run_harmony.IterableMatrix <- function(x, ...) {
-  run_harmony.matrix(as.matrix(x), ...)
+  run_harmony.matrix(rlang::with_options(as.matrix(x), rlib_message_verbosity = "quiet"), ...)
 }
 
 #' @rdname run_harmony
@@ -431,7 +435,7 @@ run_harmony.MarchRDataset <- function(
   ...
 ) {
   assay_name <- select_assay_name(x, assay_name)
-  embeddings <- as.matrix(x[[assay_name, ]])
+  embeddings <- rlang::with_options(as.matrix(x[[assay_name, ]]), rlib_message_verbosity = "quiet")
   groups <- resolve_harmony_groups(
     x,
     colnames(embeddings),
@@ -475,7 +479,9 @@ run_harmony.MarchRProject <- function(
   assert_is_character(dataset_names)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
-  embeddings <- as.matrix(x[[assay_name, dataset_names]])
+  embeddings <- rlang::with_options(
+    as.matrix(x[[assay_name, dataset_names]]), rlib_message_verbosity = "quiet"
+  )
   groups <- resolve_harmony_groups(
     x,
     colnames(embeddings),
@@ -973,6 +979,8 @@ LSI.MarchRProject <- function(
   assert_for(verbose, "logical")
   assert_is_wholenumber(threads)
   assert_len(threads, 1)
+  assert_is_wholenumber(n_dimensions)
+  assert_len(n_dimensions, 1)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
 
@@ -1363,8 +1371,12 @@ IterativeLSI.default <- function(
   assert_is_mat(x)
   assert_greater_than_zero(n_iterations)
   assert_is_wholenumber(n_iterations)
+  assert_len(n_iterations, 1)
+  assert_is_wholenumber(n_dimensions)
+  assert_len(n_dimensions, 1)
   knn_threads <- .resolve_threads(threads, default = 1L)
   threads <- .resolve_threads(threads)
+  assert_len(threads, 1)
   assert_for(verbose, "logical")
   assert_for(scale_dims, "logical")
   assert_greater_than_zero(filter_top_features)
@@ -1785,6 +1797,14 @@ IterativeLSI.MarchRProject <- function(
   .start_log_clock()
   assert_is_character(dataset_names)
   assert_for(verbose, "logical")
+  assert_is_wholenumber(n_iterations)
+  assert_len(n_iterations, 1)
+  assert_is_wholenumber(n_dimensions)
+  assert_len(n_dimensions, 1)
+  if (!is.null(threads)) {
+    assert_is_wholenumber(threads)
+    assert_len(threads, 1)
+  }
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
 
@@ -1985,16 +2005,15 @@ PCA.default <- function(
   verbose = getOption("MarchR.verbose", FALSE)
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_is_mat(x)
   assert_is_wholenumber(n_features)
+  assert_len(n_features, 1)
   assert_is_wholenumber(n_dimensions)
   assert_len(n_dimensions, 1)
   assert_greater_than_zero(n_dimensions)
   assert_is_wholenumber(threads)
-  assert_for(verbose, "logical")
-
-  # Adjust n_features to not exceed the number of available features
-  n_features <- min(nrow(x), n_features)
+  assert_len(threads, 1)
 
   # Preliminary check for minimum matrix size for PCA
   if (min(ncol(x), nrow(x)) < 2) {
@@ -2004,30 +2023,27 @@ PCA.default <- function(
   }
 
   if (verbose) {
-    log_progress("Starting PCA workflow...")
-  }
-  if (verbose) {
-    log_progress(paste(
-      "Using",
-      n_features,
-      "variable features (limited by matrix dimensions)"
+    run <- .log_start("PCA", sprintf(
+      "%s, %s, %s, %s", .log_plural(ncol(x), "cell"), .log_plural(nrow(x), "feature"),
+      .log_plural(n_dimensions, "dim"), .log_plural(threads, "thread")
     ))
+    if (n_features > nrow(x)) {
+      .log_step(sprintf(
+        "Reduced n_features from %s to %s (%s)", .log_count(n_features), .log_count(nrow(x)),
+        .log_plural(nrow(x), "feature")
+      ))
+    }
   }
+
+  # Adjust n_features to not exceed the number of available features
+  n_features <- min(nrow(x), n_features)
 
   # Log normalization
-  if (verbose) {
-    log_progress("Performing log normalization...")
-  }
-
   # Use MarchR's normalize_log function which implements Seurat-style normalization
 
   x_norm <- normalize_log(x, scale_factor = scale_factor, threads = threads)
 
   # Variable gene selection
-  if (verbose) {
-    log_progress("Selecting variable features...")
-  }
-
   # Calculate statistics for normalization
   stats <- BPCells::matrix_stats(x_norm, row_stats = "variance")
   mean_stats <- stats$row_stats['mean', ]
@@ -2051,25 +2067,26 @@ PCA.default <- function(
       head(n_features) %>%
       sort()
   }
+  if (verbose) {
+    .log_step(paste("Selected", .log_plural(length(variable_features), "variable feature")),
+              since = run$start)
+  }
 
   # Subset to variable features
   x_norm <- x_norm[variable_features, ]
   feature_means <- mean_stats[variable_features]
   feature_vars <- var_stats[variable_features]
 
-  if (verbose) {
-    log_progress("Caching normalized matrix...")
-  }
+  t0 <- steady_clock_seconds_rcpp()
   cache_dir <- tempfile("marchr_pca_")
   on.exit(unlink(cache_dir, recursive = TRUE), add = TRUE)
-  
+
   # Compressed float to keep cache smaller
-  x_norm <- write_matrix_dir(convert_matrix_type(x_norm, "float"), cache_dir)
+  x_norm <- rlang::with_options(
+    write_matrix_dir(convert_matrix_type(x_norm, "float"), cache_dir), rlib_message_verbosity = "quiet"
+  )
 
   # Z-score normalization
-  if (verbose) {
-    log_progress("Applying z-score normalization...")
-  }
   feature_sds <- sqrt(feature_vars)
   feature_sds[feature_sds == 0] <- 1
   x_norm <- (x_norm - feature_means) / feature_sds
@@ -2084,6 +2101,12 @@ PCA.default <- function(
   }
 
   max_dimensions <- min(nrow(x_norm), ncol(x_norm)) - 1
+  if (verbose && n_dimensions > max_dimensions) {
+    .log_step(sprintf(
+      "Reduced dims from %s to %s (%s)", .log_count(n_dimensions), .log_count(max_dimensions),
+      .log_plural(max_dimensions + 1, if (nrow(x_norm) <= ncol(x_norm)) "feature" else "cell")
+    ))
+  }
   n_dimensions <- min(n_dimensions, max_dimensions)
 
   # Ensure we have at least 1 dimension
@@ -2093,10 +2116,8 @@ PCA.default <- function(
     )
   }
 
-  if (verbose) {
-    log_progress(paste("Computing SVD with", n_dimensions, "dimensions..."))
-  }
   svd_result <- BPCells::svds(x_norm, k = n_dimensions, threads = threads)
+  if (verbose) .log_step(paste("Fit PCA on", .log_plural(ncol(x), "cell")), since = t0)
 
   # Create PC embeddings (cells x PCs)
   pc_embeddings <- multiply_cols(svd_result$v, svd_result$d)
@@ -2137,6 +2158,9 @@ PCA.default <- function(
     class = c("PCA", "DimReduction")
   )
 
+  if (verbose) {
+    .log_finish(run, sprintf("%s x %d embedding", .log_count(nrow(pc_embeddings)), ncol(pc_embeddings)))
+  }
   return(list(
     cell_embeddings = pc_embeddings,
     dim_reduction = dim_reduction
@@ -2160,12 +2184,24 @@ PCA.MarchRProject <- function(
   verbose = getOption("MarchR.verbose", FALSE)
 ) {
   .start_log_clock()
+  assert_for(verbose, "logical")
   assert_is_character(dataset_names)
+  assert_is_wholenumber(threads)
+  assert_len(threads, 1)
+  assert_is_wholenumber(n_dimensions)
+  assert_len(n_dimensions, 1)
   dataset_names <- select_dataset_names(x, dataset_names)
   assay_name <- select_assay_name(x, assay_name)
 
   # Get matrices from all specified datasets
   matrices <- x[[assay_name, dataset_names]]
+  if (verbose) {
+    run <- .log_start("PCA", sprintf(
+      "%s, %s, %s, %s", .log_plural(ncol(matrices), "cell"),
+      .log_plural(nrow(matrices), "feature"), .log_plural(n_dimensions, "dim"),
+      .log_plural(threads, "thread")
+    ))
+  }
 
   # Perform PCA
   pca_result <- PCA(
@@ -2195,7 +2231,12 @@ PCA.MarchRProject <- function(
     output_assay_name,
     overwrite = overwrite
   )
-
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "added dim reduction '%s' (%s x %d)", dim_reduction_name,
+      .log_count(nrow(pca_result$cell_embeddings)), ncol(pca_result$cell_embeddings)
+    ))
+  }
   return(x)
 }
 
