@@ -77,8 +77,7 @@ backgrounds. Default 0.8.}
 
 \item{scale_to}{(numeric) Column-sum normalization target. Default 1e4.}
 
-\item{knn_method}{(function) BPCells KNN method; its \code{k} is replaced by \code{k}.
-Default \code{knn_hnsw()}.}
+\item{knn_method}{(function) BPCells KNN method. Default \code{knn_hnsw()}.}
 
 \item{seed}{(integer) Random seed. Default 1L.}
 
