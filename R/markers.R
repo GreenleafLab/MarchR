@@ -423,7 +423,9 @@ add_marker_features.MarchRProject <- function(
 
     bg_bias <- bias_mat_q[bg_names_pool, , drop = FALSE]
     fg_bias <- bias_mat_q[fg_names, , drop = FALSE]
-    knn_idx <- knn_method(data = bg_bias, query = fg_bias)$idx
+    knn_idx <- partial_apply(knn_method, k = k_use, .missing_args_error = FALSE)(
+      data = bg_bias, query = fg_bias
+    )$idx
 
     # Walk foreground cells in random order, picking one bias-matched
     # background cell per foreground cell while maintaining group proportions
