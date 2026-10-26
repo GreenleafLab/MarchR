@@ -39,6 +39,7 @@ print.MarkerResult <- function(x, ...) {
   ))
 }
 
+#' @method as.data.frame MarkerResult
 #' @export
 as.data.frame.MarkerResult <- function(x, ...) {
   as.data.frame(x$results)

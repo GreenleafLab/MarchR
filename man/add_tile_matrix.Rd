@@ -8,7 +8,7 @@
 \usage{
 \method{add_tile_matrix}{MarchRDataset}(
   proj,
-  frags_name = NULL,
+  frags_name = character(0),
   output_assay_name = "TileMatrix",
   genome = NULL,
   ranges = NULL,
@@ -25,7 +25,7 @@
 
 \method{add_tile_matrix}{MarchRProject}(
   proj,
-  frags_name = NULL,
+  frags_name = character(0),
   dataset_names = character(0),
   output_assay_name = "TileMatrix",
   ranges = NULL,
