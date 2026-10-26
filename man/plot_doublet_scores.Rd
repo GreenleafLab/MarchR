@@ -11,7 +11,7 @@ plot_doublet_scores(x, ...)
 \method{plot_doublet_scores}{MarchRDataset}(
   x,
   plot = c("enrichment", "score", "density"),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 
@@ -19,7 +19,7 @@ plot_doublet_scores(x, ...)
   x,
   dataset_name = character(0),
   plot = c("enrichment", "score", "density"),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -31,7 +31,7 @@ plot_doublet_scores(x, ...)
 \item{plot}{(character) One or more of \code{"enrichment"}, \code{"score"},
 \code{"density"}. Default plots all.}
 
-\item{verbose}{(logical) Print progress. Default FALSE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{dataset_name}{(character) For MarchRProject only.}
 }

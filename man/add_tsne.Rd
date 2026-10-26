@@ -14,7 +14,7 @@
   n_components = 2L,
   seed = 1L,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   tsne_params = list(),
   ...
 )
@@ -30,7 +30,7 @@
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   tsne_params = list(),
   ...
 )
@@ -47,7 +47,7 @@
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   tsne_params = list(),
   ...
 )
@@ -67,7 +67,7 @@
 
 \item{threads}{(integer) Number of threads.}
 
-\item{verbose}{(logical) Whether to print progress messages.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{tsne_params}{(list) Additional parameters passed to
 \code{Rtsne::Rtsne()}. These override any other arguments when there is

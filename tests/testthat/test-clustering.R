@@ -404,3 +404,84 @@ test_that("add_clusters.MarchRProject with Seurat clustering", {
   expect_true("seurat_clusters" %in% colnames(meta))
   expect_true(all(!is.na(meta$seurat_clusters)))
 })
+
+test_that("add_clusters aborts when every cluster is smaller than n_outlier", {
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+  singletons <- function(mat, ...) factor(seq_len(nrow(mat)))
+
+  expect_error(
+    add_clusters(embedding, cluster_graph_method = singletons, n_outlier = 5L, seed = 1L),
+    "All 40 clusters have fewer than `n_outlier` = 5 cells"
+  )
+})
+
+test_that("add_clusters silences knn_method output and accepts methods without verbose", {
+  skip_if_not_installed("RcppHNSW")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+  seen <- logical(0)
+  spy_knn <- function(data, query = NULL, threads = 1L, verbose = TRUE) {
+    seen <<- c(seen, verbose)
+    knn_hnsw(data, query, k = 10L, threads = threads, verbose = FALSE)
+  }
+  two_groups <- function(mat, ...) factor(rep(c("A", "B"), c(nrow(mat) - 2L, 2L)))
+
+  suppressMessages(add_clusters(embedding, knn_method = spy_knn, cluster_graph_method = two_groups,
+                                n_outlier = 5L, seed = 1L, verbose = TRUE))
+  expect_identical(seen, c(FALSE, FALSE))
+  expect_no_error(
+    add_clusters(embedding, knn_method = knn_annoy(k = 10L), n_outlier = 0L, seed = 1L, verbose = FALSE)
+  )
+})
+
+test_that("add_clusters reports what it found and what it added", {
+  skip_if_not_installed("RcppHNSW")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+  two_groups <- function(mat, ...) factor(rep(c("A", "B"), c(nrow(mat) - 2L, 2L)))
+
+  msgs <- capture_messages(add_clusters(embedding, cluster_graph_method = two_groups,
+                                        n_outlier = 5L, seed = 1L, verbose = TRUE))
+  expect_identical(.strip_log(msgs), c(
+    "Clustering: 40 cells, 5 dims",
+    "Found 2 clusters, reassigned 1 small cluster (2 cells) [Xs]",
+    "Clustering finished [Xs]: 1 cluster"
+  ))
+  expect_no_message(
+    add_clusters(embedding, cluster_graph_method = two_groups, n_outlier = 5L, seed = 1L,
+                 verbose = FALSE)
+  )
+
+  three_groups <- function(mat, ...) factor(rep(c("A", "B", "C"), c(15L, 15L, 10L)))
+  lines <- .strip_log(capture_messages(add_clusters(embedding, cluster_graph_method = three_groups,
+                                                    n_outlier = 0L, max_clusters = 2L, seed = 1L,
+                                                    verbose = TRUE)))
+  expect_identical(lines[2:3], c(
+    "Found 3 clusters, merged to 2 [Xs]",
+    "Clustering finished [Xs]: 2 clusters"
+  ))
+
+  proj <- create_cluster_test_project()
+  proj <- PCA(proj, assay_name = "RNA", output_assay_name = "test_pca", dim_reduction_name = "test_pca",
+              n_dimensions = 5, n_features = 8)
+  lines <- .strip_log(capture_messages(
+    add_clusters(proj, embedding_name = "test_pca", col_name = "clusters", seed = 1L, verbose = TRUE)
+  ))
+  expect_length(lines, 3)
+  expect_identical(lines[1], "Clustering: 48 cells on 'test_pca' (5 dims)")
+  found_pattern <- paste0(
+    "^Found [0-9]+ clusters?(, reassigned [0-9]+ small clusters? \\([0-9]+ cells?\\))?",
+    "(, merged to [0-9]+)? \\[Xs\\]$"
+  )
+  expect_match(lines[2], found_pattern, perl = TRUE)
+  finished_pattern <- paste0(
+    "^Clustering finished \\[Xs\\]: added cell metadata column 'clusters' ",
+    "\\([0-9]+ clusters?\\)$"
+  )
+  expect_match(lines[3], finished_pattern, perl = TRUE)
+})

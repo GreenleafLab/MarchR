@@ -5,7 +5,13 @@
 \alias{add_peak_gc.MarchRProject}
 \title{Add GC content to the peak set}
 \usage{
-\method{add_peak_gc}{MarchRProject}(proj, bsgenome = NULL, overwrite = FALSE, verbose = TRUE, ...)
+\method{add_peak_gc}{MarchRProject}(
+  proj,
+  bsgenome = NULL,
+  overwrite = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
+  ...
+)
 }
 \arguments{
 \item{proj}{(MarchRProject) Project with a populated peak set.}
@@ -17,7 +23,7 @@ sequences. When \code{NULL} (default), resolved from \code{proj$genome$sequence}
 \item{overwrite}{(logical) Whether to recompute when \code{gc} already exists.
 Default \code{FALSE}.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Currently unused.}
 }

@@ -20,3 +20,9 @@ create_small_matrix <- function(
   colnames(mat) <- paste0(col_name_prefix, '_', 1:ncol)
   return(mat %>% as("IterableMatrix"))
 }
+
+# Drops timestamps and trailing newlines from captured log lines and masks durations as [Xs].
+.strip_log <- function(msgs) {
+  msgs <- sub("^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} ", "", sub("\n$", "", msgs))
+  gsub("\\[[0-9]+\\.[0-9]s\\]", "[Xs]", msgs)
+}

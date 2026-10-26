@@ -345,7 +345,7 @@ Raw gene scores can be noisy at the single-cell level. `add_impute_weights()`
 computes [MAGIC](https://github.com/krishnaswamylab/MAGIC) diffusion weights from the LSI embedding.
 
 ```{r}
-proj <- add_impute_weights(proj, embedding_name = "IterativeLSI")
+proj <- add_impute_weights(proj, embedding_name = "IterativeLSI", verbose = TRUE)
 ```
 
 ```{r fig.width=10, fig.height=10}

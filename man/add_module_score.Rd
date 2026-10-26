@@ -16,7 +16,7 @@
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 
@@ -31,7 +31,7 @@
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -64,7 +64,7 @@ columns with the same name. Default is \code{FALSE}.}
 \item{threads}{(integer) Threads for the \code{matrix_stats()} pass. Default \code{1L}; not read from
 \code{set_threads()}.}
 
-\item{verbose}{(logical) Print progress messages. Default is \code{FALSE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Additional arguments passed to methods.}
 
@@ -106,6 +106,9 @@ This function corresponds to ArchR's \code{addModuleScore()}.
 \item ArchR parameter \code{nBgd} maps to MarchR \code{n_background}.
 \item MarchR accepts any matrix assay (GeneScoreMatrix, RNA, etc.),
 while ArchR restricts to GeneScoreMatrix and TileMatrix.
+\item When a module has no expression-matched background features (all of
+its features are zero-signal), ArchR returns \code{NaN}, while MarchR
+scores the module against all other features and warns.
 }
 }
 \section{Methods (by class)}{

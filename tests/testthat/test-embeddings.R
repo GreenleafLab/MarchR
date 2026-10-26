@@ -799,3 +799,155 @@ test_that("add_tsne.MarchRProject errors on nonexistent embedding", {
     "not found"
   )
 })
+
+########################################################################
+# Verbose logging tests
+########################################################################
+
+test_that("add_umap.default reports its fit and result", {
+  skip_if_not_installed("uwot")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  lines <- .strip_log(capture_messages(
+    add_umap(embedding, n_neighbors = 15L, threads = 1L, verbose = TRUE)
+  ))
+  expect_identical(lines, c(
+    "UMAP: 40 cells, 5 dims, 1 thread",
+    "Fit 2D UMAP (15 neighbors, min_dist 0.4, cosine) [Xs]",
+    "UMAP finished [Xs]: 40 x 2 embedding"
+  ))
+  expect_no_message(add_umap(embedding, n_neighbors = 15L, threads = 1L, verbose = FALSE))
+
+  res <- NULL
+  lines <- .strip_log(capture_messages(res <- add_umap(
+    embedding, n_neighbors = 10L, metric = list(euclidean = 1:2, cosine = 3:5), threads = 1L,
+    return_model = TRUE, verbose = TRUE
+  )))
+  uwot::unload_uwot(res$model)
+  expect_length(lines, 3)
+  expect_identical(lines[2], "Fit 2D UMAP (10 neighbors, min_dist 0.4, euclidean+cosine) [Xs]")
+  expect_identical(lines[3], "UMAP finished [Xs]: 40 x 2 embedding")
+
+  small <- embedding[1:10, ]
+  lines <- .strip_log(capture_messages(
+    add_umap(small, n_neighbors = 30L, threads = 1L, verbose = TRUE)
+  ))
+  expect_identical(lines, c(
+    "UMAP: 10 cells, 5 dims, 1 thread",
+    "Reduced n_neighbors from 30 to 9 (10 cells)",
+    "Fit 2D UMAP (9 neighbors, min_dist 0.4, cosine) [Xs]",
+    "UMAP finished [Xs]: 10 x 2 embedding"
+  ))
+})
+
+test_that("add_umap.MarchRDataset reports one block with what it added", {
+  skip_if_not_installed("uwot")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  dataset <- create_embedding_test_project()$datasets[["dataset1"]]
+
+  lines <- .strip_log(capture_messages(add_umap(
+    dataset, embedding_name = "test_pca", n_neighbors = 10L, n_components = 1L, store_as_matrix = TRUE,
+    threads = 1L, verbose = TRUE
+  )))
+  expect_identical(lines, c(
+    "UMAP: 24 cells on 'test_pca' (5 dims), 1 thread",
+    "Fit 1D UMAP (10 neighbors, min_dist 0.4, cosine) [Xs]",
+    "UMAP finished [Xs]: added cell metadata column 'UMAP_1', assay 'UMAP'"
+  ))
+  expect_no_message(add_umap(
+    dataset, embedding_name = "test_pca", n_neighbors = 10L, n_components = 1L, store_as_matrix = TRUE,
+    threads = 1L, verbose = FALSE
+  ))
+})
+
+test_that("add_umap.MarchRProject reports one block with what it added", {
+  skip_if_not_installed("uwot")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_embedding_test_project()
+
+  lines <- .strip_log(capture_messages(
+    add_umap(proj, embedding_name = "test_pca", return_model = FALSE, verbose = TRUE)
+  ))
+  expect_length(lines, 3)
+  expect_match(lines[1], "^UMAP: [0-9,]+ cells on 'test_pca' \\([0-9]+ dims?\\), [0-9]+ threads?$")
+  expect_identical(lines[2], "Fit 2D UMAP (40 neighbors, min_dist 0.4, cosine) [Xs]")
+  expect_match(lines[3], "^UMAP finished \\[Xs\\]: added cell metadata columns 'UMAP_1', 'UMAP_2'$")
+
+  lines <- .strip_log(capture_messages(add_umap(proj, embedding_name = "test_pca", verbose = TRUE)))
+  expect_length(lines, 4)
+  expect_identical(lines[2:3], c(
+    "Fit 2D UMAP (40 neighbors, min_dist 0.4, cosine) [Xs]",
+    "Saved UMAP model [Xs]"
+  ))
+  expect_identical(
+    lines[4],
+    "UMAP finished [Xs]: added cell metadata columns 'UMAP_1', 'UMAP_2', embedding model 'UMAP'"
+  )
+  expect_no_message(add_umap(proj, embedding_name = "test_pca", verbose = FALSE))
+})
+
+test_that("add_tsne.default reports its fit and result", {
+  skip_if_not_installed("Rtsne")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  set.seed(42)
+  embedding <- matrix(rnorm(200), nrow = 40, ncol = 5)
+  rownames(embedding) <- paste0("cell_", seq_len(40))
+
+  expect_output(lines <- .strip_log(capture_messages(
+    add_tsne(embedding, perplexity = 10, threads = 1L, verbose = TRUE)
+  )), NA)
+  expect_identical(lines, c(
+    "t-SNE: 40 cells, 5 dims, 1 thread",
+    "Fit 2D t-SNE (perplexity 10) [Xs]",
+    "t-SNE finished [Xs]: 40 x 2 embedding"
+  ))
+  expect_no_message(add_tsne(embedding, perplexity = 10, threads = 1L, verbose = FALSE))
+
+  small <- embedding[1:10, ]
+  expect_output(lines <- .strip_log(capture_messages(
+    add_tsne(small, perplexity = 30, threads = 1L, verbose = TRUE)
+  )), NA)
+  expect_identical(lines, c(
+    "t-SNE: 10 cells, 5 dims, 1 thread",
+    "Reduced perplexity from 30 to 3 (10 cells)",
+    "Fit 2D t-SNE (perplexity 3) [Xs]",
+    "t-SNE finished [Xs]: 10 x 2 embedding"
+  ))
+  expect_no_message(add_tsne(small, perplexity = 30, threads = 1L, verbose = FALSE))
+})
+
+test_that("add_tsne.MarchRDataset reports one block with what it added", {
+  skip_if_not_installed("Rtsne")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  dataset <- create_embedding_test_project()$datasets[["dataset1"]]
+
+  expect_output(lines <- .strip_log(capture_messages(add_tsne(
+    dataset, embedding_name = "test_pca", perplexity = 5, threads = 1L, verbose = TRUE
+  ))), NA)
+  expect_identical(lines, c(
+    "t-SNE: 24 cells on 'test_pca' (5 dims), 1 thread",
+    "Fit 2D t-SNE (perplexity 5) [Xs]",
+    "t-SNE finished [Xs]: added cell metadata columns 'TSNE_1', 'TSNE_2'"
+  ))
+  expect_no_message(add_tsne(
+    dataset, embedding_name = "test_pca", perplexity = 5, threads = 1L, verbose = FALSE
+  ))
+})
+
+test_that("add_tsne.MarchRProject reports one block with what it added", {
+  skip_if_not_installed("Rtsne")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_embedding_test_project()
+
+  expect_output(lines <- .strip_log(capture_messages(
+    add_tsne(proj, embedding_name = "test_pca", perplexity = 10, verbose = TRUE)
+  )), NA)
+  expect_length(lines, 3)
+  expect_match(lines[1], "^t-SNE: [0-9,]+ cells on 'test_pca' \\([0-9]+ dims?\\), [0-9]+ threads?$")
+  expect_identical(lines[2], "Fit 2D t-SNE (perplexity 10) [Xs]")
+  expect_match(lines[3], "^t-SNE finished \\[Xs\\]: added cell metadata columns 'TSNE_1', 'TSNE_2'$")
+  expect_no_message(add_tsne(proj, embedding_name = "test_pca", perplexity = 10, verbose = FALSE))
+})

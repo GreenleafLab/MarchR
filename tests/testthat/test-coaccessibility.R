@@ -35,6 +35,46 @@ test_that("add_co_accessibility finds the injected correlated peak pair", {
   expect_gt(max(hit$correlation), 0.8)
 })
 
+test_that("add_co_accessibility reports each step and its result", {
+  skip_if_not_installed("GenomicRanges")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_linkage_project()
+  run <- function(verbose) {
+    add_co_accessibility(proj, embedding_name = "IterativeLSI", k = 20L, knn_iteration = 40L,
+                         seed = 1L, verbose = verbose)
+  }
+
+  lines <- .strip_log(capture_messages(res <- run(TRUE)))
+  expect_length(lines, 6)
+  m <- sub("^Kept ([0-9]+) of 40 KNN groups after overlap pruning \\[Xs\\]$", "\\1", lines[2])
+  expect_match(m, "^[0-9]+$")
+  expect_identical(lines, c(
+    "Co-accessibility: 120 cells on 'IterativeLSI' (5 dims), 10 peaks, max distance 100,000 bp",
+    sprintf("Kept %s of 40 KNN groups after overlap pruning [Xs]", m),
+    "Found 29 peak pairs within 100,000 bp [Xs]",
+    sprintf("Aggregated 10 peaks into %s metacells [Xs]", m),
+    "Correlated 29 peak pairs [Xs]",
+    "Co-accessibility finished [Xs]: added co_accessibility (29 peak pairs)"
+  ))
+  expect_identical(nrow(res$co_accessibility), 29L)
+  expect_false(any(grepl("HNSW", lines)))
+  expect_no_message(run(FALSE))
+})
+
+test_that("add_co_accessibility warns and keeps an existing result without logging", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_linkage_project()
+  proj$co_accessibility <- data.frame(queryHits = 1L, subjectHits = 2L, correlation = 0.5)
+
+  expect_no_message(expect_warning(
+    res <- add_co_accessibility(proj, embedding_name = "IterativeLSI", verbose = TRUE),
+    "co_accessibility already exists; set overwrite = TRUE to recompute.",
+    fixed = TRUE
+  ))
+  expect_identical(res$co_accessibility, proj$co_accessibility)
+  expect_warning(add_co_accessibility(proj, verbose = FALSE), "already exists")
+})
+
 test_that("add_co_accessibility aligns indices when peak_set order differs from PeakMatrix", {
   skip_if_not_installed("GenomicRanges")
   proj <- create_test_linkage_project()

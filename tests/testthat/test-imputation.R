@@ -69,3 +69,54 @@ test_that("imputation rejects incomplete or ambiguous cell mappings", {
   colnames(mat) <- c("A", "A")
   expect_error(impute_matrix(mat, list(weights = list(list(w)))), "unique, non-missing")
 })
+
+test_that("add_impute_weights reports one line per replicate", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_linkage_project(n_cells = 24L)
+  knn <- BPCells::knn_hnsw(k = 5L)
+  lines <- .strip_log(capture_messages(add_impute_weights(
+    proj, embedding_name = "IterativeLSI", knn_method = knn, sample_cells = 12L, n_rep = 2L,
+    verbose = TRUE
+  )))
+  expect_length(lines, 4L)
+  expect_match(lines[1], paste0(
+    "^Impute weights: [0-9,]+ cells on 'IterativeLSI' \\([0-9]+ dims?\\), ",
+    "2 replicates x 2 blocks \\(~[0-9,]+ cells\\), td = 3, ka = 4$"
+  ))
+  expect_identical(lines[2:4], c(
+    "Replicate 1/2: built 2 diffusion graphs [Xs]",
+    "Replicate 2/2: built 2 diffusion graphs [Xs]",
+    "Impute weights finished [Xs]: added impute weights (2 replicates x 2 blocks)"
+  ))
+  expect_false(any(grepl("HNSW", lines)))
+
+  lines <- .strip_log(capture_messages(add_impute_weights(
+    proj, embedding_name = "IterativeLSI", knn_method = knn, sample_cells = NULL, verbose = TRUE
+  )))
+  expect_identical(lines, c(
+    paste0(
+      "Impute weights: 24 cells on 'IterativeLSI' (5 dims), 1 replicate x 1 block (24 cells), ",
+      "td = 3, ka = 4"
+    ),
+    "Replicate 1/1: built 1 diffusion graph [Xs]",
+    "Impute weights finished [Xs]: added impute weights (1 replicate x 1 block)"
+  ))
+
+  withr::local_options(MarchR.verbose = NULL)
+  expect_no_message(add_impute_weights(proj, embedding_name = "IterativeLSI", knn_method = knn))
+})
+
+test_that("impute_matrix reports its setup and result", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  mat <- as(matrix(1:8, 2, dimnames = list(c("g1", "g2"), c("A", "B", "C", "D"))), "IterableMatrix")
+  weights <- list(weights = list(
+    list(identity_impute_block(c("A", "B")), identity_impute_block(c("C", "D"))),
+    list(identity_impute_block(c("D", "A")), identity_impute_block(c("B", "C")))
+  ))
+  lines <- .strip_log(capture_messages(impute_matrix(mat, weights, verbose = TRUE)))
+  expect_identical(lines, c(
+    "Imputation: 2 features x 4 cells, 2 replicates",
+    "Imputation finished [Xs]: 2 x 4 imputed matrix"
+  ))
+  expect_no_message(impute_matrix(mat, weights, verbose = FALSE))
+})

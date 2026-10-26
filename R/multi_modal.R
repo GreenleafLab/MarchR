@@ -80,7 +80,10 @@ add_combined_dims.MarchRProject <- function(
 
   # Extract each modality (cells x dims), variance-normalize globally, weight.
   blocks <- lapply(seq_along(embedding_names), function(i) {
-    reduced_dims <- as.matrix(t(x[[embedding_names[i], dataset_names]]))
+    reduced_dims <- rlang::with_options(
+      as.matrix(t(x[[embedding_names[i], dataset_names]])),
+      rlib_message_verbosity = "quiet"
+    )
     norm_factor <- 1 / sqrt(sum(apply(reduced_dims, 2, stats::var)))
     reduced_dims * norm_factor * dim_weights[i]
   })
@@ -113,22 +116,23 @@ add_combined_dims.MarchRProject <- function(
 #' @param feature_type (character) 10x feature type to keep. Default `"Gene Expression"`.
 #' @param genes_to_exclude (character; optional) Features to drop after import, matched by ID or symbol.
 #' @param overwrite (logical) Overwrite an existing assay named `matrix_name`. Default FALSE.
-#' @param verbose (logical) Print progress. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param ... Passed to methods.
 #'
 #' @return The MarchRProject with the RNA assay added to `dataset_name`, both
 #'   modalities aligned to shared barcodes.
 #'
 #' @details
-#' Barcodes are intersected between the RNA matrix and the target dataset, dropping
-#' non-shared cells from both sides with a message. The RNA assay is added into the
-#' existing dataset rather than creating a new one.
+#' Barcodes are intersected between the RNA matrix and the target dataset, and
+#' non-shared cells are dropped from both sides (counts are logged when `verbose = TRUE`).
+#' The RNA assay is added into the existing dataset rather than creating a new one.
 #'
 #' Feature IDs (the 10x `features/id` field, typically Ensembl IDs) are used as the
 #' assay row names, and gene symbols (`features/name`) are stored in the assay's
 #' feature metadata under `gene_symbol`. Accordingly, `genes_to_exclude` drops a
 #' feature when it matches either the ID or the symbol. When symbols cannot be read
-#' from the file, exclusion falls back to ID matching only.
+#' from the file, the function warns, matches `genes_to_exclude` by ID only, and adds
+#' no `gene_symbol` metadata.
 #'
 #' @section ArchR correspondence:
 #' Analogous to ArchR's \code{import10xFeatureMatrix()}, scoped to a single file.
@@ -149,9 +153,11 @@ import_feature_matrix_10x.MarchRProject <- function(
   feature_type = "Gene Expression",
   genes_to_exclude = NULL,
   overwrite = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(x, "MarchRProject")
   assert_is_character(input)
   assert_len(input, 1)
@@ -167,6 +173,13 @@ import_feature_matrix_10x.MarchRProject <- function(
     length(dataset_name) == 1,
     msg = "Specify a single dataset_name to import RNA into."
   )
+  if (!is.null(genes_to_exclude)) assert_is_character(genes_to_exclude)
+
+  if (verbose) {
+    run <- .log_start("Feature import", sprintf(
+      "'%s' (%s) into '%s'", basename(input), feature_type, dataset_name
+    ))
+  }
 
   rna <- open_matrix_10x_hdf5(input, feature_type = feature_type)
 
@@ -174,22 +187,25 @@ import_feature_matrix_10x.MarchRProject <- function(
   # the 10x features/name field via a BPCells internal reader.
   id2sym <- tryCatch({
     ids  <- BPCells:::read_hdf5_string_cpp(input, "matrix/features/id", 16384L)
-    syms <- BPCells:::read_hdf5_string_cpp(input, "matrix/features/name", 16384L)
+    has_syms <- "name" %in% BPCells:::hdf5_group_objnames_cpp(input, "matrix/features")
+    syms <- if (has_syms) BPCells:::read_hdf5_string_cpp(input, "matrix/features/name", 16384L)
     if (length(ids) == length(syms)) stats::setNames(syms, ids) else NULL
   }, error = function(e) NULL)
 
-  if (is.null(id2sym) && verbose) {
-    log_progress(
-      "Gene symbols unavailable; genes_to_exclude matched IDs only, no symbol metadata added."
+  if (is.null(id2sym)) {
+    rlang::warn(
+      "Gene symbols unavailable; genes_to_exclude matched IDs only and no symbol metadata was added."
     )
   }
 
   if (!is.null(genes_to_exclude)) {
-    assert_is_character(genes_to_exclude)
     ids_now  <- rownames(rna)
     syms_now <- if (!is.null(id2sym)) unname(id2sym[ids_now]) else rep(NA_character_, length(ids_now))
     drop <- ids_now %in% genes_to_exclude | (!is.na(syms_now) & syms_now %in% genes_to_exclude)
     rna <- rna[!drop, ]
+    if (verbose && any(drop)) {
+      .log_step(sprintf("Excluded %s matching genes_to_exclude", .log_plural(sum(drop), "feature")))
+    }
   }
 
   atac_cells <- cell_names(x$datasets[[dataset_name]])
@@ -201,11 +217,11 @@ import_feature_matrix_10x.MarchRProject <- function(
   )
 
   if (verbose) {
-    log_progress(sprintf(
-      "Barcode intersection: %d shared, %d ATAC-only dropped, %d RNA-only dropped.",
-      length(shared),
-      length(setdiff(atac_bc, shared)),
-      length(setdiff(colnames(rna), shared))
+    .log_step(sprintf(
+      "Matched %s, dropped %s ATAC-only and %s RNA-only cells",
+      .log_plural(length(shared), "barcode"),
+      .log_count(length(setdiff(atac_bc, shared))),
+      .log_count(length(setdiff(colnames(rna), shared)))
     ))
   }
 
@@ -234,6 +250,12 @@ import_feature_matrix_10x.MarchRProject <- function(
       stringsAsFactors = FALSE
     )
     x <- add_feature_metadata(x, sym_df, assay_name = matrix_name, overwrite = overwrite)
+  }
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "added assay '%s' (%s x %s)%s", matrix_name, .log_plural(nrow(rna), "feature"),
+      .log_plural(ncol(rna), "cell"), if (!is.null(id2sym)) ", feature metadata 'gene_symbol'" else ""
+    ))
   }
   x
 }

@@ -407,7 +407,7 @@ test_that(".mutual_nearest_neighbors keeps only reciprocated pairs", {
 test_that(".mutual_nearest_neighbors clamps k_anchor to available neighbours", {
   nn_ab <- matrix(1L, nrow = 2, ncol = 2)
   nn_ba <- matrix(1L, nrow = 2, ncol = 2)
-  expect_message(
+  expect_warning(
     .mutual_nearest_neighbors(nn_ab, nn_ba, k_anchor = 10L),
     "exceeds available"
   )
@@ -487,7 +487,7 @@ test_that(".anchor_weights clamps k_weight to the number of anchor cells", {
   set.seed(14)
   weight_emb <- matrix(rnorm(10 * 3), nrow = 10)
   anchors <- data.frame(cell1 = 1:2, cell2 = 1:2, score = c(1, 1))
-  expect_message(
+  expect_warning(
     .anchor_weights(anchors, weight_emb, k_weight = 50L),
     "exceeds"
   )
@@ -613,11 +613,12 @@ test_that("add_gene_integration_matrix method='marchr' combines constrained grou
     col_name = "lineage", dataset_name = "ref"
   )
 
+  # Each group has 30 ATAC cells, so at most 30 anchor cells, below the default k.weight of 50.
   proj <- add_gene_integration_matrix(
     proj, reference_dataset_name = "ref", group_rna = "cell_type",
     group_atac = "lineage", group_rna_constraint = "lineage",
     method = "marchr", add_matrix_to_project = TRUE,
-    use_imputation = FALSE, verbose = FALSE
+    use_imputation = FALSE, transfer_params = list(k.weight = 20L), verbose = FALSE
   )
 
   gim <- get_matrix(proj, assay_name = "GeneIntegrationMatrix", dataset_name = "atac")
@@ -640,6 +641,155 @@ test_that("add_gene_integration_matrix method='seurat' still builds the assay", 
   expect_s4_class(gim, "IterableMatrix")
   expect_equal(ncol(gim), 60L)
   expect_true(all(cm$predictedGroup %in% c("T", "B")))
+})
+
+integration_columns <- "added cell metadata columns 'predictedGroup', 'predictedScore', 'predictedCell'"
+
+test_that("add_gene_integration_matrix logs marchr steps for the default group", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  run <- function(...) {
+    add_gene_integration_matrix(make_integration_project(), reference_dataset_name = "ref",
+                                group_rna = "cell_type", ...)
+  }
+  setup <- paste0(
+    "Gene integration: 60 ATAC cells (1 dataset) vs 'ref' (80 cells), 40 shared genes, ",
+    "method 'marchr'"
+  )
+  anchors <- "^Found [0-9,]+ anchors \\(30 CCA dims\\) \\[Xs\\]$"
+
+  lines <- .strip_log(capture_messages(run(verbose = TRUE)))
+  expect_length(lines, 8L)
+  expect_match(lines[4], anchors, perl = TRUE)
+  expect_identical(lines[-4], c(
+    setup,
+    "Selected 40 variable genes from 80 RNA cells [Xs]",
+    "Imputed gene scores for 60 cells [Xs]",
+    "Transferred labels to 60 cells [Xs]",
+    "Transferred expression for 60 cells (1 chunk) [Xs]",
+    "Wrote GeneIntegrationMatrix (40 genes x 60 cells) [Xs]",
+    paste0("Gene integration finished [Xs]: ", integration_columns,
+           ", assay 'GeneIntegrationMatrix'")
+  ))
+
+  lines <- .strip_log(capture_messages(
+    run(use_imputation = FALSE, add_matrix_to_project = FALSE, verbose = TRUE)
+  ))
+  expect_length(lines, 5L)
+  expect_match(lines[3], anchors, perl = TRUE)
+  expect_identical(lines[-3], c(
+    setup,
+    "Selected 40 variable genes from 80 RNA cells [Xs]",
+    "Transferred labels to 60 cells [Xs]",
+    paste0("Gene integration finished [Xs]: ", integration_columns)
+  ))
+
+  expect_no_message(run(verbose = FALSE))
+})
+
+test_that("add_gene_integration_matrix logs a block per constrained group", {
+  withr::local_options(rlib_message_verbosity = "verbose", MarchR.verbose = NULL)
+  atac <- paste0("atac#c", 1:60)
+  rna <- paste0("ref#r", 1:80)
+  group_list <- list(
+    L1 = list(ATAC = atac[1:30], RNA = rna[1:40]),
+    L2 = list(ATAC = atac[31:60], RNA = rna[41:80])
+  )
+  run <- function(...) {
+    add_gene_integration_matrix(
+      make_integration_project(), reference_dataset_name = "ref", group_rna = "cell_type",
+      group_list = group_list, use_imputation = FALSE, transfer_params = list(k.weight = 20L), ...
+    )
+  }
+  group_pass <- function(i, name) {
+    c(sprintf("[Group %d/2 '%s' (30 ATAC vs 40 RNA cells)]", i, name),
+      "  Selected 40 variable genes from 40 RNA cells [Xs]",
+      "  Transferred labels to 30 cells [Xs]",
+      "  Transferred expression for 30 cells (1 chunk) [Xs]",
+      "  Group finished [Xs]")
+  }
+
+  lines <- .strip_log(capture_messages(run(verbose = TRUE)))
+  expect_length(lines, 15L)
+  expect_match(lines[c(4, 10)], "^  Found [0-9,]+ anchors \\(29 CCA dims\\) \\[Xs\\]$", perl = TRUE)
+  expect_identical(lines[-c(4, 10)], c(
+    paste0(
+      "Gene integration: 60 ATAC cells (1 dataset) vs 'ref' (80 cells), 40 shared genes, ",
+      "2 constrained groups, method 'marchr'"
+    ),
+    group_pass(1, "L1"),
+    group_pass(2, "L2"),
+    "Wrote GeneIntegrationMatrix (40 genes x 60 cells) [Xs]",
+    paste0("Gene integration finished [Xs]: ", integration_columns,
+           ", assay 'GeneIntegrationMatrix'")
+  ))
+
+  expect_no_message(run())
+})
+
+test_that("add_gene_integration_matrix logs one line per seurat block", {
+  skip_if_not_installed("Seurat")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  run <- function(...) {
+    suppressWarnings(add_gene_integration_matrix(
+      make_integration_project(), reference_dataset_name = "ref", group_rna = "cell_type",
+      method = "seurat", ...
+    ))
+  }
+
+  lines <- .strip_log(capture_messages(run(use_imputation = FALSE, verbose = TRUE)))
+  expect_identical(lines, c(
+    paste0(
+      "Gene integration: 60 ATAC cells (1 dataset) vs 'ref' (80 cells), 40 shared genes, ",
+      "1 block (~60 cells), method 'seurat'"
+    ),
+    "Block 1/1: transferred labels and expression to 60 cells [Xs]",
+    "Wrote GeneIntegrationMatrix (40 genes x 60 cells) [Xs]",
+    paste0("Gene integration finished [Xs]: ", integration_columns,
+           ", assay 'GeneIntegrationMatrix'")
+  ))
+  expect_length(lines, 4L)
+
+  lines <- .strip_log(capture_messages(
+    run(use_imputation = FALSE, add_matrix_to_project = FALSE, verbose = TRUE)
+  ))
+  expect_identical(lines, c(
+    paste0(
+      "Gene integration: 60 ATAC cells (1 dataset) vs 'ref' (80 cells), 40 shared genes, ",
+      "1 block (~60 cells), method 'seurat'"
+    ),
+    "Block 1/1: transferred labels to 60 cells [Xs]",
+    paste0("Gene integration finished [Xs]: ", integration_columns)
+  ))
+
+  expect_no_message(run(verbose = FALSE))
+})
+
+test_that("add_gene_integration_matrix logs imputation only for groups large enough to impute", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  atac <- paste0("atac#c", 1:60)
+  rna <- paste0("ref#r", 1:80)
+  group_list <- list(
+    small = list(ATAC = atac[1:12], RNA = rna[1:40]),
+    large = list(ATAC = atac[13:60], RNA = rna[41:80])
+  )
+  lines <- .strip_log(capture_messages(add_gene_integration_matrix(
+    make_integration_project(), reference_dataset_name = "ref", group_rna = "cell_type",
+    group_list = group_list, add_matrix_to_project = FALSE,
+    transfer_params = list(k.weight = 5L), verbose = TRUE
+  )))
+  expect_identical(lines[2], "[Group 1/2 'small' (12 ATAC vs 40 RNA cells)]")
+  expect_identical(grep("Imputed", lines, value = TRUE), "  Imputed gene scores for 48 cells [Xs]")
+})
+
+test_that("add_gene_integration_matrix warns that marchr ignores the ATAC block arguments", {
+  expect_warning(
+    add_gene_integration_matrix(
+      make_integration_project(), reference_dataset_name = "ref", group_rna = "cell_type",
+      sample_cells_atac = 30L, add_matrix_to_project = FALSE, use_imputation = FALSE,
+      verbose = FALSE
+    ),
+    "sample_cells_atac and embedding_atac are ignored"
+  )
 })
 
 test_that("add_gene_integration_matrix rejects non-cca reduction under marchr", {

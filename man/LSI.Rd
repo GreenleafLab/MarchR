@@ -18,7 +18,7 @@
   outlier_quantiles = c(0.02, 0.98),
   drop_zero_cells = TRUE,
   threads = get_threads(),
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 
 \method{LSI}{MarchRProject}(
@@ -36,7 +36,7 @@
   drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 
 \method{project}{LSI}(x, mat, threads = NULL, drop_zero_cells = TRUE, ...)
@@ -76,6 +76,8 @@ before LSI; FALSE retains them with depth floored to 1. Default TRUE.}
 
 \item{threads}{(integer) Threads for the SVD in \code{LSI()}. Default is \code{get_threads()}.
 Other passes and \code{project()} run single-threaded by default (optimal)}
+
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{assay_name}{(character) Name of the assay to apply the function to. If not provided, defaults to the first assay in the dataset.}
 

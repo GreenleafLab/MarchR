@@ -284,3 +284,70 @@ test_that(".trackplot_peaks renders an empty track when no peaks overlap", {
   expect_equal(nrow(gg$layers[[1]]$data), 0)
 })
 
+browser_test_project <- function() {
+  proj <- create_test_project(include_fragments = TRUE)
+  cells <- unlist(cell_names(proj), use.names = FALSE)
+  proj <- add_cell_metadata_col(
+    proj, setNames(rep(c("C1", "C2"), length.out = length(cells)), cells), "clusters"
+  )
+  proj$genome$annotations$transcripts <- data.frame(
+    gene_name = "GENEA", feature = c("transcript", "exon"), chr = "chr1",
+    start = 20L, end = c(40L, 30L), strand = "+", stringsAsFactors = FALSE
+  )
+  proj$genome$annotations$genes <- data.frame(
+    gene_name = "GENEA", chr = "chr1", start = 20L, end = 40L, strand = "+",
+    stringsAsFactors = FALSE
+  )
+  proj
+}
+
+test_that("plot_browser_track warns about cells missing QC data when not verbose", {
+  proj <- browser_test_project()
+  for (ds in names(proj$datasets)) {
+    proj$datasets[[ds]]$qc_frags$fragments <- data.frame(
+      cellName = cell_names(proj$datasets[[ds]]), nFrags = 10
+    )
+  }
+  qc <- proj$datasets$dataset_1$qc_frags$fragments
+  proj$datasets$dataset_1$qc_frags$fragments <- qc[-(1:2), ]
+  expect_warning(
+    plot_browser_track(proj, region = "chr1:0-50", tracks = "coverage", bins = 10L, verbose = FALSE),
+    "2 cells missing QC data for 'nFrags'. Using median as fallback.", fixed = TRUE
+  )
+})
+
+test_that("plot_browser_track reports each step and its result", {
+  withr::local_options(rlib_message_verbosity = "verbose", MarchR.verbose = NULL)
+  proj <- browser_test_project()
+  peaks <- data.frame(chr = "chr1", start = 10L, end = 20L)
+  run <- function(...) plot_browser_track(proj, bins = 10L, norm_method = "nCells", ...)
+
+  lines <- .strip_log(capture_messages(
+    run(gene_symbol = "GENEA", upstream = 30, downstream = 30, features = peaks, verbose = TRUE)
+  ))
+  expect_identical(lines, c(
+    "Browser track: GENEA at chr1:0-50, 2 groups (16 cells)",
+    "Computed coverage in 10 bins [Xs]",
+    "Browser track finished [Xs]: 3 tracks (coverage, peaks, gene)"
+  ))
+  expect_warning(
+    lines <- .strip_log(capture_messages(run(region = "chr1:0-50", verbose = TRUE))),
+    "No peak set; skipped the peaks track.", fixed = TRUE
+  )
+  expect_identical(lines, c(
+    "Browser track: chr1:0-50, 2 groups (16 cells)",
+    "Computed coverage in 10 bins [Xs]",
+    "Browser track finished [Xs]: 2 tracks (coverage, gene)"
+  ))
+  expect_warning(run(region = "chr1:0-50"), "No peak set; skipped the peaks track.", fixed = TRUE)
+  expect_warning(
+    lines <- .strip_log(capture_messages(
+      run(region = "chr1:0-50", tracks = c("coverage", "loop"), verbose = TRUE)
+    )),
+    "No loops; skipped the loop track.", fixed = TRUE
+  )
+  expect_identical(lines[3], "Browser track finished [Xs]: 1 track (coverage)")
+
+  expect_no_message(run(region = "chr1:0-50", features = peaks, verbose = FALSE))
+  expect_no_message(run(region = "chr1:0-50", features = peaks))
+})

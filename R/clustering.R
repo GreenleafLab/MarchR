@@ -46,14 +46,14 @@ add_clusters <- function(x, ...) {
 #'   \code{cluster_graph_seurat(resolution = 0.8)} to use Seurat instead, which
 #'   requires the optional Seurat package.
 #' @param n_outlier (integer) Minimum cluster size; smaller clusters are
-#'   reassigned via KNN. Default 5.
+#'   reassigned via KNN; errors if every cluster is smaller. Default 5.
 #' @param max_clusters (integer) Maximum clusters; excess merged via
 #'   hierarchical clustering on centroids. Default 25. \code{NULL} to disable.
 #' @param prefix (character) Label prefix. Default \code{"C"}.
 #' @param seed (integer) Random seed.
 #' @param threads (integer) Threads for the KNN search. Default runs single-threaded.
 #'   Note that result is non-deterministic if threads > 1.
-#' @param verbose (logical) Print progress messages.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @return Named character vector of cluster labels.
 #' @export
 add_clusters.default <- function(
@@ -66,10 +66,15 @@ add_clusters.default <- function(
   prefix = "C",
   seed = 1L,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
-  if (is(x, "IterableMatrix")) x <- as.matrix(t(x))
+  .start_log_clock()
+  assert_for(verbose, "logical")
+  # Muffles BPCells' periodic note about dense conversion without using up its display slot.
+  if (is(x, "IterableMatrix")) {
+    x <- rlang::with_options(as.matrix(t(x)), rlib_message_verbosity = "quiet")
+  }
   if (is(x, "dgCMatrix")) x <- as.matrix(x)
 
   assert_for(x, "matrix")
@@ -77,6 +82,11 @@ add_clusters.default <- function(
     msg = "Input matrix must have rownames (cell names).")
   assertthat::assert_that(nrow(x) >= 2,
     msg = "Input matrix must have at least 2 cells.")
+  if (verbose) {
+    run <- .log_start("Clustering", sprintf(
+      "%s, %s", .log_plural(nrow(x), "cell"), .log_plural(ncol(x), "dim")
+    ))
+  }
 
   set.seed(seed)
   # Threaded knn_hnsw() is non-deterministic, so it needs an explicit request
@@ -96,26 +106,36 @@ add_clusters.default <- function(
     knn_to_graph_method = knn_to_graph_method,
     cluster_graph_method = wrapped_cluster_graph,
     threads = threads,
+    verbose = FALSE,
     .missing_args_error = FALSE
   )(x)
   names(clusters) <- rownames(x)
+  n_found <- length(unique(clusters))
+  n_small <- 0L
+  n_moved <- 0L
 
   # Reassign outlier cells (small clusters) to nearest large cluster
   if (n_outlier > 0) {
     tab <- table(clusters)
     small_clusts <- names(tab[tab < n_outlier])
     if (length(small_clusts) > 0) {
-      if (verbose) {
-        message(sprintf(
-          "Reassigning %d outlier cluster(s) with < %d cells",
-          length(small_clusts), n_outlier
-        ))
-      }
       all_outlier_idx <- which(clusters %in% small_clusts)
       non_outlier_idx <- which(!clusters %in% small_clusts)
+      if (length(non_outlier_idx) == 0) {
+        rlang::abort(c(
+          sprintf(
+            "All %d clusters have fewer than `n_outlier` = %d cells (largest has %d).",
+            length(tab), n_outlier, max(tab)
+          ),
+          i = "Lower `n_outlier`, or set it to 0 to skip reassigning small clusters."
+        ))
+      }
+      n_small <- length(small_clusts)
+      n_moved <- length(all_outlier_idx)
       outlier_knn_method <- partial_apply(
         knn_method,
         k = min(10L, length(non_outlier_idx)),
+        verbose = FALSE,
         .overwrite = TRUE,
         .missing_args_error = FALSE
       )
@@ -133,7 +153,8 @@ add_clusters.default <- function(
     }
   }
 
-  clusters <- .merge_clusters(x, clusters, max_clusters, verbose = verbose)
+  n_unmerged <- length(unique(clusters))
+  clusters <- .merge_clusters(x, clusters, max_clusters)
 
   # Relabel so similar clusters get adjacent numbers (C1, C2, ...)
   unique_clusts <- unique(clusters)
@@ -151,7 +172,15 @@ add_clusters.default <- function(
   }
 
   if (verbose) {
-    message(sprintf("Found %d clusters", length(unique(clusters))))
+    n_final <- length(unique(clusters))
+    found <- paste("Found", .log_plural(n_found, "cluster"))
+    if (n_small > 0) {
+      found <- sprintf("%s, reassigned %s (%s)", found, .log_plural(n_small, "small cluster"),
+                       .log_plural(n_moved, "cell"))
+    }
+    if (n_final < n_unmerged) found <- paste0(found, ", merged to ", .log_count(n_final))
+    .log_step(found, since = run$start)
+    .log_finish(run, .log_plural(n_final, "cluster"))
   }
 
   return(clusters)
@@ -183,9 +212,11 @@ add_clusters.MarchRProject <- function(
   seed = 1L,
   overwrite = FALSE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(x, "MarchRProject")
   assert_is_character(col_name)
   assert_len(col_name, 1)
@@ -222,13 +253,14 @@ add_clusters.MarchRProject <- function(
     }
   }
 
-  if (verbose) log_progress(sprintf("Extracting embedding '%s'", embedding_name))
-  embedding <- as.matrix(t(x[[embedding_name, dataset_names]]))
-
+  embedding <- rlang::with_options(
+    as.matrix(t(x[[embedding_name, dataset_names]])),
+    rlib_message_verbosity = "quiet"
+  )
   if (verbose) {
-    log_progress(sprintf(
-      "Clustering %d cells with %d dimensions",
-      nrow(embedding), ncol(embedding)
+    run <- .log_start("Clustering", sprintf(
+      "%s on '%s' (%s)", .log_plural(nrow(embedding), "cell"), embedding_name,
+      .log_plural(ncol(embedding), "dim")
     ))
   }
   clusters <- add_clusters.default(
@@ -256,9 +288,8 @@ add_clusters.MarchRProject <- function(
   }
 
   if (verbose) {
-    log_progress(sprintf(
-      "Added %d clusters as '%s' in cell metadata",
-      length(unique(clusters)), col_name
+    .log_finish(run, sprintf(
+      "added cell metadata column '%s' (%s)", col_name, .log_plural(length(unique(clusters)), "cluster")
     ))
   }
 
@@ -327,15 +358,9 @@ select_embedding_name <- function(proj, embedding_name) {
 #' Merge clusters via hierarchical clustering on centroids
 #' @keywords internal
 #' @noRd
-.merge_clusters <- function(mat, clusters, max_clusters, verbose = FALSE) {
+.merge_clusters <- function(mat, clusters, max_clusters) {
   if (is.null(max_clusters) || length(unique(clusters)) <= max_clusters) {
     return(droplevels(as.factor(clusters)))
-  }
-  if (verbose) {
-    log_progress(sprintf(
-      "Merging %d clusters down to %d via hierarchical clustering",
-      length(unique(clusters)), max_clusters
-    ))
   }
   cluster_means <- .compute_cluster_means(mat, clusters)
   hc <- stats::hclust(stats::dist(cluster_means))

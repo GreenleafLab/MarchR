@@ -8,7 +8,7 @@ score_doublets(
   project_res,
   scoring_method = c("UMAP", "LSI"),
   knn_method = knn_hnsw(k = 10L, metric = "euclidean", ef = 200L),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -22,7 +22,7 @@ Possible values are "UMAP" or "LSI". Default and recommended is "UMAP".}
 \code{knn_hnsw(k = 10L, metric = "euclidean", ef = 200L)}. Put KNN-specific
 arguments such as \code{k} or \code{metric} inside the partial function.}
 
-\item{verbose}{(logical) Default FALSE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 A list with one row per real cell:

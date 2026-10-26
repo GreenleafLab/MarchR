@@ -679,3 +679,173 @@ test_that("project.IterativeLSI leaves counts alone when fit without binarize", 
   from_binary <- project(lsi$dim_reduction, binarize(atac$mat), threads = 1L)
   expect_false(isTRUE(all.equal(as.matrix(from_counts), as.matrix(from_binary))))
 })
+
+########################################################################
+# Verbose logging tests
+########################################################################
+
+make_test_bulk_inputs <- function() {
+  atac <- make_test_atac_matrix(n_cell = 200L)
+  proj <- add_matrix(MarchRProject(), atac$mat, mat_name = "TileMatrix", dataset_name = "d1")
+  proj <- IterativeLSI(
+    proj, assay_name = "TileMatrix", n_iterations = 2, n_dimensions = 10L,
+    first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 300L),
+    binarize = FALSE, outlier_quantiles = NULL,
+    cluster_method = cluster_cells_graph(knn_method = knn_annoy), verbose = FALSE
+  )
+  set.seed(4)
+  n_pk <- 400L
+  bulk <- matrix(stats::rpois(n_pk * 2L, 20), n_pk, 2)
+  bulk[1:120, 1] <- bulk[1:120, 1] + stats::rpois(120, 400)
+  bulk[250:380, 2] <- bulk[250:380, 2] + stats::rpois(131, 400)
+  se <- make_test_bulk_se(
+    starts = seq(200L, by = 700L, length.out = n_pk),
+    widths = rep(400L, n_pk), counts = bulk
+  )
+  list(atac = atac, proj = proj, se = se)
+}
+
+expected_matched_line <- function(res, n_feat) {
+  sprintf(
+    "Matched %s of %s reduction features to bulk peaks (%.1f%%)",
+    .log_count(round(res$overlap_ratio * n_feat)), .log_count(n_feat), 100 * res$overlap_ratio
+  )
+}
+
+test_that("project_bulk_atac.DimReduction reports one block with its steps", {
+  skip_if_not_installed("RcppAnnoy")
+  skip_if_not_installed("SummarizedExperiment")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  inputs <- make_test_bulk_inputs()
+  dr <- get_dim_reduction(inputs$proj, "IterativeLSI")
+  n_feat <- length(.reduction_selected_features(dr, 2L))
+
+  res <- NULL
+  lines <- .strip_log(capture_messages(
+    res <- project_bulk_atac(dr, inputs$se, n = 50L, threads = 1L, verbose = TRUE)
+  ))
+  expect_identical(lines, c(
+    sprintf(
+      "Bulk projection: 2 samples into IterativeLSI (iteration 2, %s features)", .log_count(n_feat)
+    ),
+    expected_matched_line(res, n_feat),
+    sprintf(
+      "Simulated 100 pseudo-cells from 2 samples (50 each, mean depth %s) [Xs]", .log_count(res$depth_n)
+    ),
+    "Projected 100 pseudo-cells into LSI [Xs]",
+    sprintf("Bulk projection finished [Xs]: 100 x %d reduced dims", ncol(res$simulated_reduced_dims))
+  ))
+  expect_no_message(project_bulk_atac(dr, inputs$se, n = 50L, threads = 1L, verbose = FALSE))
+
+  # A non-iterative reduction has no iteration to report.
+  lsi <- LSI(
+    inputs$atac$mat, n_dimensions = 10L, outlier_quantiles = NULL, threads = 1L, verbose = FALSE
+  )
+  lines <- .strip_log(capture_messages(
+    res <- project_bulk_atac(lsi$dim_reduction, inputs$se, n = 50L, verbose = TRUE)
+  ))
+  expect_identical(lines, c(
+    "Bulk projection: 2 samples into LSI (600 features)",
+    expected_matched_line(res, 600),
+    sprintf(
+      "Simulated 100 pseudo-cells from 2 samples (50 each, mean depth %s) [Xs]", .log_count(res$depth_n)
+    ),
+    "Projected 100 pseudo-cells into LSI [Xs]",
+    "Bulk projection finished [Xs]: 100 x 10 reduced dims"
+  ))
+})
+
+test_that("project_bulk_atac.MarchRProject reports one block with the stored UMAP model", {
+  skip_if_not_installed("RcppAnnoy")
+  skip_if_not_installed("uwot")
+  skip_if_not_installed("SummarizedExperiment")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  inputs <- make_test_bulk_inputs()
+  proj <- add_umap(inputs$proj, embedding_name = "IterativeLSI", n_neighbors = 15L, verbose = FALSE)
+  n_feat <- length(.reduction_selected_features(get_dim_reduction(proj, "IterativeLSI"), 2L))
+  setup <- sprintf(
+    "Bulk projection: 2 samples into 'IterativeLSI' (iteration 2, %s features)", .log_count(n_feat)
+  )
+
+  res <- NULL
+  lines <- .strip_log(capture_messages(res <- project_bulk_atac(
+    proj, inputs$se, dim_reduction_name = "IterativeLSI", n = 50L, threads = 1L, verbose = TRUE
+  )))
+  expect_identical(lines, c(
+    paste0(setup, ", 200 cells"),
+    expected_matched_line(res, n_feat),
+    sprintf(
+      "Simulated 100 pseudo-cells from 2 samples (50 each, mean depth %s) [Xs]", .log_count(res$depth_n)
+    ),
+    "Projected 100 pseudo-cells into LSI [Xs]",
+    "Loaded UMAP model 'UMAP' [Xs]",
+    sprintf("Re-projected 200 cells to check UMAP, r = %.3f [Xs]", min(res$projection_corr)),
+    "Projected 100 pseudo-cells into UMAP [Xs]",
+    "Bulk projection finished [Xs]: 100 pseudo-cells from 2 samples in LSI and UMAP"
+  ))
+  expect_no_message(project_bulk_atac(
+    proj, inputs$se, dim_reduction_name = "IterativeLSI", n = 50L, threads = 1L, verbose = FALSE
+  ))
+
+  lines <- .strip_log(capture_messages(project_bulk_atac(
+    proj, inputs$se, dim_reduction_name = "IterativeLSI", embedding_name = NULL, n = 50L,
+    verbose = TRUE
+  )))
+  expect_length(lines, 5)
+  expect_identical(lines[1], setup)
+  expect_identical(lines[5], "Bulk projection finished [Xs]: 100 pseudo-cells from 2 samples in LSI")
+})
+
+test_that("project_bulk_atac.MarchRProject reports a rebuilt legacy UMAP model", {
+  skip_if_not_installed("RcppAnnoy")
+  skip_if_not_installed("uwot")
+  skip_if_not_installed("SummarizedExperiment")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  inputs <- make_test_bulk_inputs()
+  proj <- add_umap(
+    inputs$proj, embedding_name = "IterativeLSI", n_neighbors = 15L, return_model = FALSE,
+    verbose = FALSE
+  )
+
+  lines <- NULL
+  expect_warning(
+    lines <- .strip_log(capture_messages(project_bulk_atac(
+      proj, inputs$se, dim_reduction_name = "IterativeLSI", n = 50L,
+      umap_params = list(n_neighbors = 15L), threads = 1L, verbose = TRUE
+    ))),
+    "legacy pinned model"
+  )
+  expect_length(lines, 8)
+  expect_identical(lines[5], "Rebuilt legacy UMAP model from stored coordinates [Xs]")
+  expect_match(lines[6], "^Re-projected 200 cells to check UMAP, r = [0-9.-]+ \\[Xs\\]$")
+})
+
+test_that("project_bulk_atac.MarchRProject reports a reprojection check below min_corr", {
+  skip_if_not_installed("RcppAnnoy")
+  skip_if_not_installed("uwot")
+  skip_if_not_installed("SummarizedExperiment")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  inputs <- make_test_bulk_inputs()
+  proj <- add_umap(inputs$proj, embedding_name = "IterativeLSI", n_neighbors = 15L, verbose = FALSE)
+  set.seed(5)
+  cell_ids <- rownames(get_cell_metadata(proj))
+  for (col in c("UMAP_1", "UMAP_2")) {
+    noise <- stats::setNames(stats::rnorm(length(cell_ids)), cell_ids)
+    proj <- add_cell_metadata_col(proj, values = noise, col_name = col, overwrite = TRUE)
+  }
+
+  res <- NULL
+  lines <- NULL
+  expect_warning(
+    lines <- .strip_log(capture_messages(res <- project_bulk_atac(
+      proj, inputs$se, dim_reduction_name = "IterativeLSI", n = 50L, threads = 1L, verbose = TRUE
+    ))),
+    "correlation"
+  )
+  expect_length(lines, 8)
+  expect_identical(
+    lines[6],
+    sprintf("Re-projected 200 cells to check UMAP, r = %.3f (below 0.80) [Xs]", min(res$projection_corr))
+  )
+})

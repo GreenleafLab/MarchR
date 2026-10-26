@@ -63,7 +63,8 @@ pb <- pseudobulk_fragments(
   # Keep blacklisted regions. scE2G removes blacklisted candidate regions itself and then adds
   # gene promoters back, so fragments filtered out here would leave any promoter inside a
   # blacklisted region with no signal.
-  blacklist = FALSE
+  blacklist = FALSE,
+  verbose = TRUE
 )
 pb
 ```
@@ -76,7 +77,7 @@ warns when that applies.
 
 ```{r}
 input_dir <- file.path(cache_dir, "scE2G_inputs")
-pb <- write_sce2g_inputs(pb, dir = input_dir)
+pb <- write_sce2g_inputs(pb, dir = input_dir, verbose = TRUE)
 ```
 
 This writes:
@@ -112,7 +113,8 @@ model, which adds RNA-accessibility correlation features.
 pb <- write_sce2g_inputs(
   pb,
   dir = input_dir,
-  rna = proj[["RNA", by_dataset = FALSE]]  # raw RNA counts assay
+  rna = proj[["RNA", by_dataset = FALSE]],  # raw RNA counts assay
+  verbose = TRUE
 )
 ```
 

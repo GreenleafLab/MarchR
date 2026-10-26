@@ -20,7 +20,7 @@
   scale_to = 10000,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 
@@ -39,7 +39,7 @@
   scale_to = 10000,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", FALSE),
   overwrite = FALSE,
   ...
 )
@@ -81,7 +81,7 @@ backgrounds. Default 0.8.}
 
 \item{seed}{(integer) Random seed. Default 1L.}
 
-\item{verbose}{(logical) Print progress. Default TRUE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Additional arguments passed to methods.}
 

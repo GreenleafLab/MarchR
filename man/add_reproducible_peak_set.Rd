@@ -24,7 +24,7 @@
   dataset_names = character(0),
   macs_executable = NULL,
   threads = get_threads(),
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -91,7 +91,7 @@ or Python venv), pass the full path explicitly:
 
 \item{threads}{(integer) Threads for parallel MACS execution. Default 1.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Additional arguments.}
 }

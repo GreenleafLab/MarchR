@@ -91,7 +91,7 @@ add_peak2gene_links <- function(proj, ...) {
 #' @param n_perm (integer) Permutations for `add_permuted_pval`. Default 100L.
 #' @param knn_method (function) KNN engine (BPCells partial-application). Default `knn_hnsw()`.
 #' @param seed (integer) Random seed for metacell sampling and p-value resampling. Default 1L.
-#' @param verbose (logical) Print progress messages. Default TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param overwrite (logical) Replace an existing `peak2gene_links` result. Default FALSE.
 #'
 #' @return `proj` with `proj$peak2gene_links` populated as a data.frame with columns
@@ -148,12 +148,14 @@ add_peak2gene_links.MarchRProject <- function(
     n_perm = 100L,
     knn_method = knn_hnsw(),
     seed = 1L,
-    verbose = TRUE,
+    verbose = getOption("MarchR.verbose", FALSE),
     overwrite = FALSE,
     ...) {
+  .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(proj, "MarchRProject")
   if (!is.null(proj$peak2gene_links) && !overwrite) {
-    if (verbose) message("peak2gene_links exists; set overwrite = TRUE to recompute.")
+    rlang::warn("peak2gene_links already exists; set overwrite = TRUE to recompute.")
     return(proj)
   }
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
@@ -183,31 +185,53 @@ add_peak2gene_links.MarchRProject <- function(
     }
   }
 
-  emb_full <- as.matrix(t(proj[[embedding_name, dataset_names]]))
+  emb_full <- rlang::with_options(
+    as.matrix(t(proj[[embedding_name, dataset_names]])), rlib_message_verbosity = "quiet"
+  )
   peak_mat_full <- proj[[atac_assay_name, dataset_names]]
   gene_mat_full <- proj[[use_matrix, dataset_names]]
 
-  metadata <- get_cell_metadata(proj, dataset_names)
-  cell_sets <- list(rownames(emb_full), colnames(peak_mat_full),
-                    colnames(gene_mat_full))
+  # PeakMatrix rows are genomically sorted
+  ord <- match(rownames(peak_mat_full), .peak_set_keys(proj$peak_set))
+  if (anyNA(ord)) {
+    rlang::abort("PeakMatrix rownames do not reconcile with proj$peak_set coordinates.")
+  }
 
+  metadata <- get_cell_metadata(proj, dataset_names)
+  cells <- Reduce(intersect, list(rownames(emb_full), colnames(peak_mat_full),
+                                  colnames(gene_mat_full)))
+  if (!is.null(cells_to_use)) cells <- intersect(cells, cells_to_use)
+  dims_to_use <- intersect(dims_to_use, seq_len(ncol(emb_full)))
+  if (verbose) {
+    run <- .log_start("Peak-to-gene links", sprintf(
+      "%s on '%s' (%s), '%s' x '%s', max distance %s bp", .log_plural(length(cells), "cell"),
+      embedding_name, .log_plural(length(dims_to_use), "dim"), atac_assay_name, use_matrix,
+      .log_count(max_dist)
+    ))
+  }
+
+  keep_cells <- cells
   if ("predictedScore" %in% colnames(metadata)) {
     score_cells <- rownames(metadata)[
       !is.na(metadata$predictedScore) & metadata$predictedScore >= prediction_cutoff
     ]
-    cell_sets <- c(cell_sets, list(score_cells))
+    keep_cells <- intersect(cells, score_cells)
+    if (verbose) {
+      .log_step(sprintf(
+        "Kept %s of %s with predictedScore >= %s", .log_count(length(keep_cells)),
+        .log_plural(length(cells), "cell"), format(prediction_cutoff)
+      ))
+    }
+  } else if (identical(use_matrix, "GeneIntegrationMatrix")) {
+    rlang::warn("No 'predictedScore' column; prediction_cutoff not applied.")
   } else if (verbose) {
-    message("No 'predictedScore' column found; skipping prediction_cutoff filtering.")
+    .log_step("No 'predictedScore' column; prediction_cutoff not applied")
   }
-
-  keep_cells <- Reduce(intersect, cell_sets)
-  if (!is.null(cells_to_use)) keep_cells <- intersect(keep_cells, cells_to_use)
   if (length(keep_cells) == 0) {
     rlang::abort("No cells remain after prediction_cutoff filtering and cell selection.")
   }
 
   emb <- emb_full[keep_cells, , drop = FALSE]
-  dims_to_use <- intersect(dims_to_use, seq_len(ncol(emb)))
   emb <- emb[, dims_to_use, drop = FALSE]
 
   peak_mat <- peak_mat_full[, keep_cells]
@@ -217,11 +241,7 @@ add_peak2gene_links.MarchRProject <- function(
                                  overlap_cutoff = overlap_cutoff,
                                  knn_method = knn_method, seed = seed, verbose = verbose)
 
-  # PeakMatrix rows are genomically sorted
-  ord <- match(rownames(peak_mat), .peak_set_keys(proj$peak_set))
-  if (anyNA(ord)) {
-    rlang::abort("PeakMatrix rownames do not reconcile with proj$peak_set coordinates.")
-  }
+  t0 <- steady_clock_seconds_rcpp()
   peaks <- proj$peak_set[ord, ]
   summit <- as.integer((peaks$start + peaks$end) / 2L)
   peak_gr <- GenomicRanges::GRanges(peaks$chr, IRanges::IRanges(summit, width = 1L))
@@ -242,18 +262,42 @@ add_peak2gene_links.MarchRProject <- function(
     a = sh[keep], b = qh[keep],
     distance = abs(GenomicRanges::start(gene_gr)[qh[keep]] - summit[sh[keep]])
   )
+  if (verbose) {
+    .log_step(sprintf(
+      "Found %s within %s bp of a TSS (%s)", .log_plural(nrow(pairs), "peak-gene pair"),
+      .log_count(max_dist), .log_plural(nrow(geneset), "gene")
+    ), since = t0)
+  }
 
   atac_dir <- file.path(proj$dir %||% tempdir(), "peak2gene", "atac")
   rna_dir  <- file.path(proj$dir %||% tempdir(), "peak2gene", "rna")
+  t0 <- steady_clock_seconds_rcpp()
   agg_atac <- .aggregate_metacells(peak_mat, groups, scale_to = scale_to,
                                    log2_norm = log2_norm, out_dir = atac_dir)
+  agg_atac_dense <- rlang::with_options(as.matrix(agg_atac$matrix), rlib_message_verbosity = "quiet")
+  if (verbose) {
+    .log_step(sprintf(
+      "Aggregated %s into %s", .log_plural(nrow(peak_mat), "peak"),
+      .log_plural(length(groups), "metacell")
+    ), since = t0)
+  }
+  t0 <- steady_clock_seconds_rcpp()
   agg_rna  <- .aggregate_metacells(gene_mat, groups, scale_to = scale_to,
                                    log2_norm = log2_norm, out_dir = rna_dir)
-  agg_atac_dense <- as.matrix(agg_atac$matrix)
-  agg_rna_dense  <- as.matrix(agg_rna$matrix)
+  agg_rna_dense  <- rlang::with_options(as.matrix(agg_rna$matrix), rlib_message_verbosity = "quiet")
+  if (verbose) {
+    .log_step(sprintf(
+      "Aggregated %s into %s", .log_plural(nrow(gene_mat), "gene"),
+      .log_plural(length(groups), "metacell")
+    ), since = t0)
+  }
 
+  t0 <- steady_clock_seconds_rcpp()
   res <- .correlate_pairs(agg_atac_dense, agg_rna_dense, pairs[, c("a", "b")],
                           n = length(groups))
+  if (verbose) {
+    .log_step(sprintf("Correlated %s", .log_plural(nrow(pairs), "peak-gene pair")), since = t0)
+  }
 
   p2g <- data.frame(
     idxATAC = if (nrow(res) > 0) ord[res$a] else integer(0),
@@ -264,18 +308,26 @@ add_peak2gene_links.MarchRProject <- function(
   )
 
   if (add_empirical_pval) {
+    t0 <- steady_clock_seconds_rcpp()
     set.seed(seed)
     emp <- .p2g_empirical_pval(res$correlation, agg_atac_dense, agg_rna_dense,
                                pairs[, c("a", "b")], peaks$chr, n = 1000L)
     p2g$EmpPval <- emp$pval
     p2g$EmpFDR <- emp$fdr
+    if (verbose) .log_step("Computed empirical p-values from a trans-chromosome null", since = t0)
   }
   if (add_permuted_pval) {
+    t0 <- steady_clock_seconds_rcpp()
     set.seed(seed)
     perm_pval <- .p2g_permuted_pval(agg_atac_dense, agg_rna_dense, pairs[, c("a", "b")],
                                     n = length(groups), n_perm = n_perm)
     p2g$PermPval <- perm_pval
     p2g$PermFDR <- .p2g_permuted_fdr(perm_pval, p2g$Pval)
+    if (verbose) {
+      .log_step(sprintf(
+        "Computed permuted p-values from %s", .log_plural(n_perm, "permutation")
+      ), since = t0)
+    }
   }
 
   attr(p2g, "params") <- list(
@@ -289,6 +341,7 @@ add_peak2gene_links.MarchRProject <- function(
   attr(p2g, "rna_path") <- agg_rna$path
   attr(p2g, "geneSet") <- geneset
   proj$peak2gene_links <- p2g
+  if (verbose) .log_finish(run, sprintf("added peak2gene_links (%s)", .log_plural(nrow(p2g), "pair")))
   proj
 }
 

@@ -34,7 +34,7 @@
   drop_zero_cells = TRUE,
   feature_means = NULL,
   threads = NULL,
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 
 \method{project}{IterativeLSI}(x, mat, iteration = x$fitted_params$iterations, threads = NULL, ...)
@@ -70,7 +70,7 @@
   drop_zero_cells = TRUE,
   overwrite = FALSE,
   threads = NULL,
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 }
 \arguments{
@@ -180,7 +180,7 @@ pass over \code{x}. the MarchRProject method supplies them from stored per-featu
 \code{get_threads()} and clusters single-threaded. Note that an explicit value also threads the clustering
 KNN, which makes results non-deterministic.}
 
-\item{verbose}{(logical) Print progress messages.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{mat}{(IterableMatrix) Counts matrix of shape \verb{(features x cells)}.}
 
