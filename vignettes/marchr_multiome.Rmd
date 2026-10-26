@@ -203,7 +203,7 @@ assay **in the existing ATAC dataset**, keeping only barcodes shared by both mod
 Rows are Ensembl IDs, with gene symbols stored in the feature metadata.
 
 ```{r}
-proj <- import_feature_matrix_10x(proj, input = rna_h5)
+proj <- import_feature_matrix_10x(proj, input = rna_h5, verbose = TRUE)
 proj <- align_cells(proj)
 head(get_feature_metadata(proj, assay_names = "GeneExpressionMatrix"))
 ```

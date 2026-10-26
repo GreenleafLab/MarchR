@@ -35,6 +35,9 @@
 #'   \item ArchR parameter \code{nBgd} maps to MarchR \code{n_background}.
 #'   \item MarchR accepts any matrix assay (GeneScoreMatrix, RNA, etc.),
 #'         while ArchR restricts to GeneScoreMatrix and TileMatrix.
+#'   \item When a module has no expression-matched background features (all of
+#'         its features are zero-signal), ArchR returns \code{NaN}, while MarchR
+#'         scores the module against all other features and warns.
 #' }
 #'
 #' @seealso \code{\link{get_marker_features}} for differential marker analysis,
@@ -69,7 +72,7 @@ add_module_score <- function(proj, ...) {
 #'   columns with the same name. Default is \code{FALSE}.
 #' @param threads (integer) Threads for the `matrix_stats()` pass. Default `1L`; not read from
 #'   `set_threads()`.
-#' @param verbose (logical) Print progress messages. Default is \code{FALSE}.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #'
 #' @return The modified MarchRDataset with module score columns added to cell
 #'   metadata.
@@ -84,72 +87,45 @@ add_module_score.MarchRDataset <- function(
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(proj, "MarchRDataset")
-  assertthat::assert_that(
-    is.list(features),
-    msg = "`features` must be a non-empty list of character vectors."
-  )
-  assertthat::assert_that(
-    length(features) > 0,
-    msg = "`features` must be a non-empty list of character vectors."
-  )
-  assertthat::assert_that(
-    all(vapply(features, is.character, logical(1))),
-    msg = "Each element of `features` must be a character vector of gene names."
-  )
+  features <- .check_module_features(features)
 
   assay_name <- select_assay_name(proj, assay_name)
   mat <- proj[[assay_name]]
-
-  # Name modules sequentially if unnamed
-  if (is.null(names(features))) {
-    names(features) <- seq_along(features)
-  }
 
   all_feature_names <- rownames(mat)
   assertthat::assert_that(
     !is.null(all_feature_names),
     msg = "Matrix must have rownames (feature names)."
   )
-
-  # Validate that at least some features match
-  for (mod_name in names(features)) {
-    matched <- features[[mod_name]] %in% all_feature_names
-    if (!any(matched)) {
-      rlang::abort(sprintf(
-        "No features in module '%s' found in assay '%s'. Check feature names.",
-        mod_name, assay_name
-      ))
-    }
-    if (!all(matched)) {
-      missing <- features[[mod_name]][!matched]
-      if (verbose) {
-        log_progress(sprintf(
-          "Module '%s': %d of %d features not found in assay, skipping: %s",
-          mod_name, length(missing), length(features[[mod_name]]),
-          paste(head(missing, 5), collapse = ", ")
-        ))
-      }
-      features[[mod_name]] <- features[[mod_name]][matched]
-    }
+  features <- .match_module_features(features, all_feature_names, assay_name)
+  if (verbose) {
+    run <- .log_start("Module scores", sprintf(
+      "%s on '%s' (%s x %s), %s, %s each", .log_plural(length(features), "module"), assay_name,
+      .log_plural(nrow(mat), "feature"), .log_plural(ncol(mat), "cell"), .log_plural(n_bins, "bin"),
+      .log_plural(n_background, "background feature")
+    ))
   }
 
   # Compute per-feature mean signal (disk-backed via BPCells)
-  if (verbose) log_progress("Computing per-feature mean signal")
+  t0 <- steady_clock_seconds_rcpp()
   feature_means <- matrix_stats(
     mat, row_stats = "mean", threads = threads
   )$row_stats["mean", ]
 
   # Exclude zero-signal features from binning (matches ArchR behavior)
   nonzero_mask <- feature_means > 0
-  if (verbose && any(!nonzero_mask)) {
-    log_progress(sprintf(
-      "Excluding %d zero-signal features from expression bins",
-      sum(!nonzero_mask)
-    ))
+  if (verbose) {
+    n_zero <- sum(!nonzero_mask)
+    .log_step(paste0(
+      "Computed means for ", .log_plural(length(feature_means), "feature"),
+      if (n_zero > 0) paste0(", excluded ", .log_plural(n_zero, "zero-signal feature"))
+    ), since = t0)
   }
 
   # Bin only non-zero features by mean signal into n_bins quantile groups
@@ -181,8 +157,7 @@ add_module_score.MarchRDataset <- function(
 
   # Score each module
   for (mod_name in names(features)) {
-    if (verbose) log_progress(sprintf("Scoring module '%s'", mod_name))
-
+    t0 <- steady_clock_seconds_rcpp()
     fg_genes <- features[[mod_name]]
     fg_idx <- match(fg_genes, all_feature_names)
 
@@ -194,6 +169,10 @@ add_module_score.MarchRDataset <- function(
     # Fallback: if no background genes sampled (e.g. very few features),
     # use all non-foreground features as background
     if (length(bg_idx) == 0) {
+      rlang::warn(sprintf(
+        "Module '%s': no expression-matched background features; scored against all other features.",
+        mod_name
+      ))
       bg_idx <- setdiff(seq_along(all_feature_names), fg_idx)
     }
 
@@ -217,8 +196,15 @@ add_module_score.MarchRDataset <- function(
       col_name = col_name,
       overwrite = overwrite
     )
+    if (verbose) {
+      .log_step(sprintf(
+        "%s: scored %s against %s", mod_name, .log_plural(length(fg_idx), "feature"),
+        .log_plural(length(bg_idx), "background feature")
+      ), since = t0)
+    }
   }
 
+  if (verbose) .log_finish(run, .module_columns_added(name, names(features)))
   return(proj)
 }
 
@@ -242,18 +228,30 @@ add_module_score.MarchRProject <- function(
   seed = 1L,
   overwrite = FALSE,
   threads = 1L,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 ) {
+  .start_log_clock()
+  assert_for(verbose, "logical")
   assert_for(proj, "MarchRProject")
   assert_is_character(dataset_names)
+  features <- .check_module_features(features)
   dataset_names <- select_dataset_names(proj, dataset_names)
+  assay_name <- select_assay_name(proj, assay_name)
+  mats <- purrr::map(
+    rlang::set_names(dataset_names), ~ get_matrix(proj, dataset_name = .x, assay_name = assay_name)
+  )
+  features <- .match_module_features(features, unique(unlist(purrr::map(mats, rownames))), assay_name)
+  if (verbose) {
+    n_cells <- sum(purrr::map_dbl(mats, ncol))
+    run <- .log_start("Module scores", sprintf(
+      "%s on '%s', %s, %s", .log_plural(length(features), "module"), assay_name,
+      .log_plural(length(dataset_names), "dataset"), .log_plural(n_cells, "cell")
+    ))
+  }
 
   for (ds in dataset_names) {
-    if (verbose) {
-      log_progress(sprintf("Computing module scores for dataset '%s'", ds))
-    }
-
+    if (verbose) pass <- .log_pass(ds, "Dataset")
     proj$datasets[[ds]] <- add_module_score(
       proj$datasets[[ds]],
       features = features,
@@ -266,14 +264,73 @@ add_module_score.MarchRProject <- function(
       threads = threads,
       verbose = verbose
     )
+    if (verbose) .log_pass_end(pass)
   }
 
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "%s to %s (%s)", .module_columns_added(name, names(features)),
+      .log_plural(length(dataset_names), "dataset"), .log_plural(n_cells, "cell")
+    ))
+  }
   return(proj)
 }
 
 ########################################################################
 # Internal helpers
 ########################################################################
+
+.check_module_features <- function(features) {
+  assertthat::assert_that(
+    is.list(features),
+    msg = "`features` must be a non-empty list of character vectors."
+  )
+  assertthat::assert_that(
+    length(features) > 0,
+    msg = "`features` must be a non-empty list of character vectors."
+  )
+  assertthat::assert_that(
+    all(vapply(features, is.character, logical(1))),
+    msg = "Each element of `features` must be a character vector of gene names."
+  )
+
+  # Name modules sequentially if unnamed
+  if (is.null(names(features))) {
+    names(features) <- seq_along(features)
+  }
+  features
+}
+
+# Drops module features absent from the assay, warning once per module.
+.match_module_features <- function(features, feature_names, assay_name) {
+  # Validate that at least some features match
+  for (mod_name in names(features)) {
+    matched <- features[[mod_name]] %in% feature_names
+    if (!any(matched)) {
+      rlang::abort(sprintf(
+        "No features in module '%s' found in assay '%s'. Check feature names.",
+        mod_name, assay_name
+      ))
+    }
+    if (!all(matched)) {
+      missing <- features[[mod_name]][!matched]
+      rlang::warn(sprintf(
+        "Module '%s': %s of %s features not in '%s' (%s); scored the rest.",
+        mod_name, .log_count(length(missing)), .log_count(length(features[[mod_name]])), assay_name,
+        .log_names(missing)
+      ))
+      features[[mod_name]] <- features[[mod_name]][matched]
+    }
+  }
+  features
+}
+
+.module_columns_added <- function(name, modules) {
+  paste0(
+    "added cell metadata ", if (length(modules) == 1) "column " else "columns ",
+    paste0("'", name, ".", modules, "'", collapse = ", ")
+  )
+}
 
 #' Assign features to quantile bins based on mean signal
 #'

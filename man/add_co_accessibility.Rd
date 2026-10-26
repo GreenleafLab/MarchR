@@ -23,7 +23,7 @@ add_co_accessibility(proj, ...)
   log2_norm = TRUE,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", FALSE),
   overwrite = FALSE,
   ...
 )
@@ -61,7 +61,7 @@ add_co_accessibility(proj, ...)
 
 \item{seed}{(integer) Random seed for metacell sampling. Default 1L.}
 
-\item{verbose}{(logical) Print progress messages. Default TRUE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{overwrite}{(logical) Replace an existing \code{co_accessibility} result. Default FALSE.}
 }

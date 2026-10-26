@@ -568,6 +568,54 @@ test_that(".build_reproducible_peak_set retains summit_pos for narrowPeak export
   expect_equal(result$union$summit_pos, 350L)
 })
 
+test_that(".build_reproducible_peak_set reports one line per group", {
+  all_peaks <- tibble::tibble(
+    chr = "chr1",
+    start = c(100L, 100L, 3000L),
+    end = c(600L, 600L, 3500L),
+    log10_pvalue = c(10, 8, 9),
+    group_name = c("C1", "C1", "C2"),
+    replicate = c("C1_Rep1", "C1_Rep2", "C2_Rep1")
+  )
+  two_reps <- function(offset) {
+    list(Rep1 = paste0("cell_", offset + 1:50), Rep2 = paste0("cell_", offset + 51:100))
+  }
+  small <- lapply(4:8, function(i) list(Rep1 = paste0("small_", i, "_", 1:5)))
+  group_cov <- c(
+    list(C1 = two_reps(0), C2 = two_reps(100), C3 = two_reps(200)),
+    purrr::set_names(small, paste0("C", 4:8))
+  )
+
+  lines <- .strip_log(capture_messages(MarchR:::.build_reproducible_peak_set(
+    all_peaks = all_peaks,
+    group_coverages = group_cov,
+    reproducibility = "2",
+    max_peaks = 150000L,
+    peaks_per_cell = 500L,
+    min_cells = 10L,
+    verbose = TRUE
+  )))
+  expect_length(lines, 9)
+  expect_identical(lines, c(
+    "C1: kept 1 reproducible peak (2 replicates) [Xs]",
+    "C2: no reproducible peaks [Xs]",
+    "C3: no reproducible peaks [Xs]",
+    sprintf("C%d: skipped (5 cells < min_cells 10)", 4:8),
+    "Merged 1 group peak into 1 peak [Xs]"
+  ))
+
+  lines <- .strip_log(capture_messages(MarchR:::.build_reproducible_peak_set(
+    all_peaks = all_peaks,
+    group_coverages = group_cov["C4"],
+    reproducibility = "2",
+    max_peaks = 150000L,
+    peaks_per_cell = 500L,
+    min_cells = 10L,
+    verbose = TRUE
+  )))
+  expect_identical(lines, "C4: skipped (5 cells < min_cells 10)")
+})
+
 
 ########################################################################
 # get_peak_set()
@@ -644,22 +692,116 @@ test_that("add_reproducible_peak_set caps via max_peaks", {
   expect_true(nrow(result$peak_set) <= 5 * 3 + 5) # rough bound
 })
 
-test_that("add_reproducible_peak_set prints messages when verbose", {
+test_that("add_reproducible_peak_set reports replicates, groups, merge and annotation", {
   macs_method <- resolve_macs_or_skip()
+  withr::local_options(rlib_message_verbosity = "verbose")
+  withr::local_seed(1L)
   proj <- create_peaks_test_project()
-
-  expect_message(
+  call_peaks <- function(verbose) {
     add_reproducible_peak_set(
       proj,
       group_by = "clusters",
       peak_method = macs_method,
       reproducibility = 1L,
+      min_cells = 53L,
+      exclude_chr = character(0),
+      verbose = verbose
+    )
+  }
+
+  lines <- .strip_log(capture_messages(result <- call_peaks(TRUE)))
+  n_peaks <- nrow(result$peak_set)
+  n_kept <- vapply(result$group_peak_sets, nrow, integer(1))
+  types <- table(result$peak_set$peakType)
+  expect_identical(names(n_kept), c("C1", "C2"))
+  expect_length(lines, 14)
+  expect_identical(lines[1:2], c(
+    sprintf("Peak calling: 6 replicates in 3 groups (160 cells), %s, reproducibility 1", macs_method),
+    "Skipped blacklist filtering (no blacklist in project genome)"
+  ))
+  expect_match(
+    lines[3:8], "^C[1-3]_Rep[12]: called [0-9,]+ summits? from 2[67] cells \\[Xs\\]$", perl = TRUE
+  )
+  expect_identical(
+    sub(" called [0-9,]+ summits? from", "", lines[3:8]),
+    paste0(c("C1_Rep1", "C1_Rep2", "C2_Rep1", "C2_Rep2", "C3_Rep1", "C3_Rep2"), ": ",
+           c(27, 27, 27, 27, 26, 26), " cells [Xs]")
+  )
+  expect_identical(lines[9:14], c(
+    sprintf("%s: kept %d reproducible peaks (2 replicates) [Xs]", names(n_kept), n_kept),
+    "C3: skipped (52 cells < min_cells 53)",
+    sprintf("Merged %d group peaks into %d peaks [Xs]", sum(n_kept), n_peaks),
+    sprintf("Annotated %d peaks: %s [Xs]", n_peaks, paste(types, names(types), collapse = ", ")),
+    sprintf("Peak calling finished [Xs]: added peak set (%d peaks) and 2 group peak sets", n_peaks)
+  ))
+  expect_no_message(call_peaks(FALSE))
+})
+
+test_that("add_reproducible_peak_set logs a failed replicate and keeps the others", {
+  macs_method <- resolve_macs_or_skip()
+  skip_on_os("windows")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  withr::local_seed(1L)
+  proj <- create_peaks_test_project()
+  macs_wrapper <- withr::local_tempfile(fileext = ".sh")
+  writeLines(c(
+    "#!/bin/sh",
+    'case "$*" in *C2_Rep1*) exit 1 ;; esac',
+    sprintf('exec "%s" "$@"', Sys.which(macs_method))
+  ), macs_wrapper)
+  Sys.chmod(macs_wrapper, "0755")
+  call_peaks <- function(verbose) {
+    add_reproducible_peak_set(
+      proj,
+      group_by = "clusters",
+      macs_executable = macs_wrapper,
+      reproducibility = 1L,
       min_cells = 1L,
       exclude_chr = character(0),
       blacklist = FALSE,
-      verbose = TRUE
+      verbose = verbose
+    )
+  }
+
+  expect_warning(
+    lines <- .strip_log(capture_messages(result <- call_peaks(TRUE))),
+    "^Peak calling failed for C2_Rep1: MACS calls encountered 1 failures"
+  )
+  expect_length(lines, 13)
+  expect_identical(lines[4], "C2_Rep1: peak calling failed, skipped [Xs]")
+  expect_match(lines[c(2:3, 5:7)], "^C[1-3]_Rep[12]: called [0-9,]+ summits? from 2[67] cells \\[Xs\\]$")
+  expect_true(nrow(result$peak_set) > 0)
+  expect_no_message(expect_warning(call_peaks(FALSE), "Peak calling failed for C2_Rep1"))
+})
+
+test_that("add_reproducible_peak_set warns for every failed MACS replicate", {
+  skip_on_os("windows")
+  proj <- create_peaks_test_project()
+  failing_macs <- withr::local_tempfile(fileext = ".sh")
+  writeLines(c(
+    "#!/bin/sh",
+    'if [ "$1" = "--version" ]; then echo "macs3 3.0.0"; exit 0; fi',
+    "exit 1"
+  ), failing_macs)
+  Sys.chmod(failing_macs, "0755")
+
+  expect_no_message(warns <- capture_warnings(expect_error(
+    add_reproducible_peak_set(
+      proj,
+      group_by = "clusters",
+      macs_executable = failing_macs,
+      reproducibility = 1L,
+      min_cells = 1L,
+      exclude_chr = character(0),
+      blacklist = FALSE,
+      verbose = FALSE
     ),
-    "Calling peaks"
+    "No peaks called"
+  )))
+  labels <- c("C1_Rep1", "C1_Rep2", "C2_Rep1", "C2_Rep2", "C3_Rep1", "C3_Rep2")
+  expect_length(warns, 6)
+  expect_identical(
+    warns, paste0("Peak calling failed for ", labels, ": MACS calls encountered 1 failures")
   )
 })
 
@@ -912,21 +1054,57 @@ test_that("add_peak_matrix validates peak_set columns", {
   )
 })
 
-test_that("add_peak_matrix prints messages when verbose", {
+test_that("add_peak_matrix reports each dataset", {
+  withr::local_options(rlib_message_verbosity = "verbose")
   proj <- create_peaks_test_project()
-  proj$peak_set <- tibble::tibble(
-    chr = "chr1", start = 0L, end = 200L
+  proj$peak_set <- tibble::tibble(chr = c("chr1", "chr2"), start = c(0L, 200L), end = c(200L, 400L))
+
+  lines <- .strip_log(capture_messages(
+    add_peak_matrix(proj, exclude_chr = character(0), verbose = TRUE)
+  ))
+  expect_length(lines, 4)
+  expect_identical(lines, c(
+    "Peak matrix: 2 peaks, 2 datasets",
+    "dataset_1: built 2 x 80 matrix",
+    "dataset_2: built 2 x 80 matrix",
+    "Peak matrix finished [Xs]: added assay 'PeakMatrix' to 2 datasets (160 cells)"
+  ))
+  expect_no_message(add_peak_matrix(proj, exclude_chr = character(0), verbose = FALSE))
+})
+
+test_that("add_peak_matrix warns for a requested dataset without the fragments", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_peaks_test_project()
+  proj$peak_set <- tibble::tibble(chr = "chr1", start = 0L, end = 200L)
+  proj$datasets$dataset_2$fragments <- list()
+  build <- function(verbose, ...) {
+    add_peak_matrix(proj, exclude_chr = character(0), verbose = verbose, ...)
+  }
+  expected <- c(
+    "Peak matrix: 1 peak, 2 datasets",
+    "dataset_1: built 1 x 80 matrix",
+    "dataset_2: no 'fragments' fragments, skipped",
+    "Peak matrix finished [Xs]: added assay 'PeakMatrix' to 1 dataset (80 cells)"
   )
 
-  expect_message(
-    add_peak_matrix(
-      proj,
-      exclude_chr = character(0),
-      blacklist = FALSE,
-      verbose = TRUE
-    ),
-    "Creating peak matrix"
+  expect_warning(
+    lines <- .strip_log(capture_messages(
+      result <- build(TRUE, dataset_names = c("dataset_1", "dataset_2"))
+    )),
+    "Dataset 'dataset_2' has no 'fragments' fragments; skipped.",
+    fixed = TRUE
   )
+  expect_identical(lines, expected)
+  expect_false("PeakMatrix" %in% names(result$datasets$dataset_2$matrices))
+  expect_no_message(expect_warning(
+    build(FALSE, dataset_names = c("dataset_1", "dataset_2")),
+    "Dataset 'dataset_2' has no 'fragments' fragments; skipped.",
+    fixed = TRUE
+  ))
+
+  expect_no_warning(lines <- .strip_log(capture_messages(build(TRUE))))
+  expect_identical(lines, expected)
+  expect_no_warning(expect_no_message(build(FALSE)))
 })
 
 

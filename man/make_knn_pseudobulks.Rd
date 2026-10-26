@@ -11,7 +11,7 @@ make_knn_pseudobulks(
   overlap_cutoff = 0.8,
   knn_method = knn_hnsw(),
   seed = 1L,
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 }
 \arguments{
@@ -28,7 +28,7 @@ make_knn_pseudobulks(
 
 \item{seed}{(integer) Random seed for anchor sampling. Default 1L.}
 
-\item{verbose}{(logical) Print progress. Default TRUE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 A list of character vectors (cell names per accepted group).

@@ -328,6 +328,7 @@ test_that("run_harmony on matrix works with explicit groups", {
 
 test_that("run_harmony works with metadata column for MarchRDataset", {
   skip_if_not_installed("harmony")
+  withr::local_options(rlib_message_verbosity = "verbose")
   proj <- create_test_project(ncol1 = 30, ncol2 = 0)
   dataset <- proj$datasets[["dataset1"]]
 
@@ -349,14 +350,14 @@ test_that("run_harmony works with metadata column for MarchRDataset", {
     "embeddings"
   )
 
-  dataset <- suppressWarnings(run_harmony(
+  expect_no_message(dataset <- suppressWarnings(run_harmony(
     dataset,
     group_by = "batch",
     assay_name = "embeddings",
     output_assay_name = "embeddings_harmony",
     nclust = 2,
     .options = harmony::harmony_options(block.size = 0.2)
-  ))
+  )))
 
   expect_true("embeddings_harmony" %in% get_assay_names(dataset))
   harmonized_assay <- dataset[["embeddings_harmony", ]]
@@ -365,6 +366,7 @@ test_that("run_harmony works with metadata column for MarchRDataset", {
 
 test_that("run_harmony stores harmonized reductions in MarchRProject", {
   skip_if_not_installed("harmony")
+  withr::local_options(rlib_message_verbosity = "verbose")
   proj <- create_test_project(ncol1 = 30, ncol2 = 30)
 
   dataset1_cells <- cell_names(proj$datasets[["dataset1"]])
@@ -401,7 +403,7 @@ test_that("run_harmony stores harmonized reductions in MarchRProject", {
     overwrite = TRUE
   )
 
-  proj <- suppressWarnings(run_harmony(
+  expect_no_message(proj <- suppressWarnings(run_harmony(
     proj,
     group_by = "batch",
     dataset_names = c("dataset1", "dataset2"),
@@ -409,7 +411,7 @@ test_that("run_harmony stores harmonized reductions in MarchRProject", {
     output_assay_name = "lsi_harmony",
     nclust = 2,
     .options = harmony::harmony_options(block.size = 0.2)
-  ))
+  )))
 
   expect_true("lsi_harmony" %in% get_assay_names(proj$datasets[["dataset1"]]))
   expect_true("lsi_harmony" %in% get_assay_names(proj$datasets[["dataset2"]]))
@@ -1077,6 +1079,212 @@ test_that("PCA removes its on-disk normalization cache", {
 
   expect_identical(after, before)
   expect_equal(ncol(pca_res$cell_embeddings), 5)
+})
+
+test_that("LSI reports its fit and dropped components, then its result", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  set.seed(1)
+  scale <- seq(0.2, 3, length.out = 200)
+  counts <- matrix(rpois(100 * 200, lambda = rep(2 * scale, each = 100)), nrow = 100,
+                   dimnames = list(paste0("f", 1:100), paste0("c", 1:200)))
+  mat <- methods::as(methods::as(counts, "dgCMatrix"), "IterableMatrix")
+
+  msgs <- capture_messages(LSI(mat, n_dimensions = 5, corr_cutoff = 0.5, threads = 1L, verbose = TRUE))
+  expect_match(msgs[c(1, length(msgs))], "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} ", perl = TRUE)
+  lines <- .strip_log(msgs)
+  expect_length(lines, 4)
+  expect_identical(lines[1], "LSI: 200 cells, 100 features, 5 dims, 1 thread")
+  expect_identical(lines[2], "Fit LSI on 191 cells, projected 9 depth outliers [Xs]")
+  expect_match(lines[3], "^Dropped LSI component 1 \\(r = [0-9.]+ with total counts\\)$", perl = TRUE)
+  expect_identical(lines[4], "LSI finished [Xs]: 200 x 4 embedding")
+  expect_null(.log_clock$start)
+
+  depth <- structure(stats::setNames(colSums(counts), colnames(counts)), label = "nFrags")
+  lines <- .strip_log(capture_messages(
+    LSI(mat, n_dimensions = 5, corr_cutoff = 0.5, depth = depth, threads = 1L, verbose = TRUE)
+  ))
+  expect_match(lines[3], " with log10\\(nFrags\\)\\)$", perl = TRUE)
+  expect_no_message(LSI(mat, n_dimensions = 5, corr_cutoff = 0.5, threads = 1L, verbose = FALSE))
+
+  lines <- .strip_log(capture_messages(
+    LSI(mat, n_dimensions = 5, corr_cutoff = 0.05, threads = 1L, verbose = TRUE)
+  ))
+  expect_match(
+    lines[3], "^Dropped LSI components [0-9, ]+ \\(r = [0-9., ]+ with total counts\\)$", perl = TRUE
+  )
+})
+
+test_that("LSI on a project prints one setup and one finished line naming the dim reduction", {
+  proj <- create_test_project()
+  lines <- .strip_log(capture_messages(
+    proj <- LSI(proj, dim_reduction_name = "test_lsi", n_dimensions = 5, threads = 1L, verbose = TRUE)
+  ))
+  expect_match(lines[1], "^LSI: [0-9,]+ cells, [0-9,]+ features, 5 dims, 1 thread$", perl = TRUE)
+  expect_match(
+    lines[length(lines)],
+    "^LSI finished \\[Xs\\]: added dim reduction 'test_lsi' \\([0-9,]+ x [0-9]+\\)$",
+    perl = TRUE
+  )
+  expect_equal(sum(grepl("^LSI: ", lines)), 1L)
+  expect_equal(sum(grepl("^LSI finished", lines)), 1L)
+  expect_false(any(grepl("Finished \\[", lines)))
+})
+
+test_that("IterativeLSI reports each iteration's steps and silences the KNN search", {
+  skip_if_not_installed("RcppHNSW")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  set.seed(1)
+  mat <- matrix(runif(50000), nrow = 500, ncol = 100) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat) <- paste0("feat", seq_len(500))
+  colnames(mat) <- paste0("cell", seq_len(100))
+
+  msgs <- capture_messages(IterativeLSI(
+    mat, n_iterations = 2, n_dimensions = 10L, first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 250L),
+    binarize = FALSE, outlier_quantiles = NULL, threads = 1L, verbose = TRUE
+  ))
+  expect_false(any(grepl("HNSW", msgs)))
+  lines <- .strip_log(msgs)
+  dropped <- grepl("Dropped LSI component", lines)
+  expect_true(all(grepl("^  Dropped LSI components? [0-9, ]+ \\(r = [0-9., ]+ with total counts\\)$",
+                        lines[dropped])))
+  patterns <- c(
+    "^Iterative LSI: 100 cells, 2 iterations, 10 dims, 1 thread$",
+    "^\\[Iteration 1/2\\]$",
+    "^  Selected 250 variable features \\[Xs\\]$",
+    "^  Fit LSI on 100 cells \\[Xs\\]$",
+    "^  Found [0-9]+ clusters?(, merged to [0-9]+)? \\[Xs\\]$",
+    "^  Pseudobulked [0-9]+ clusters? \\[Xs\\]$",
+    "^  Iteration finished \\[Xs\\]$",
+    "^\\[Iteration 2/2\\]$",
+    "^  Selected 250 variable features \\[Xs\\]$",
+    "^  Fit LSI on 100 cells \\[Xs\\]$",
+    "^  Iteration finished \\[Xs\\]$",
+    "^Iterative LSI finished \\[Xs\\]: 100 x 10 embedding$"
+  )
+  core <- lines[!dropped]
+  expect_length(core, length(patterns))
+  for (k in seq_along(patterns)) expect_match(core[k], patterns[k], perl = TRUE)
+  expect_no_message(IterativeLSI(
+    mat, n_iterations = 2, n_dimensions = 10L, first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 250L),
+    binarize = FALSE, outlier_quantiles = NULL, threads = 1L, verbose = FALSE
+  ))
+})
+
+test_that("IterativeLSI on a project prints one setup and one finished line", {
+  proj <- create_test_project(nrow = 50, ncol1 = 100, ncol2 = 0)
+  lines <- .strip_log(capture_messages(proj <- IterativeLSI(
+    proj, n_iterations = 1, n_dimensions = 5L, binarize = FALSE, threads = 1L, verbose = TRUE
+  )))
+  expect_match(lines[1], "^Iterative LSI: [0-9,]+ cells, 1 iteration, 5 dims, 1 thread$", perl = TRUE)
+  expect_match(lines[3], "^  Selected [0-9,]+ features \\(top accessible\\) \\[Xs\\]$", perl = TRUE)
+  expect_match(lines[length(lines)],
+    "^Iterative LSI finished \\[Xs\\]: added dim reduction 'IterativeLSI' \\([0-9,]+ x [0-9]+\\)$",
+    perl = TRUE)
+  expect_equal(sum(grepl("^Iterative LSI", lines)), 2L)
+  expect_false(any(grepl("Finished \\[", lines)))
+})
+
+test_that("PCA reports its variable features and fit, then its result", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  set.seed(12345)
+  mat <- matrix(runif(240), nrow = 10) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat) <- paste0("feat", seq_len(nrow(mat)))
+  colnames(mat) <- paste0("cell", seq_len(ncol(mat)))
+
+  msgs <- capture_messages(PCA(mat, n_dimensions = 5, n_features = 8, threads = 1L, verbose = TRUE))
+  expect_match(msgs[c(1, length(msgs))], "^[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9:]{8} ", perl = TRUE)
+  lines <- .strip_log(msgs)
+  expect_length(lines, 4)
+  expect_identical(lines, c(
+    "PCA: 24 cells, 10 features, 5 dims, 1 thread",
+    "Selected 8 variable features [Xs]",
+    "Fit PCA on 24 cells [Xs]",
+    "PCA finished [Xs]: 24 x 5 embedding"
+  ))
+  expect_null(.log_clock$start)
+  expect_no_message(PCA(mat, n_dimensions = 5, n_features = 8, threads = 1L, verbose = FALSE))
+})
+
+test_that("PCA reports n_features and dims only when they are capped", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  set.seed(12345)
+  mat <- matrix(runif(60), nrow = 5) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(mat) <- paste0("feat", seq_len(nrow(mat)))
+  colnames(mat) <- paste0("cell", seq_len(ncol(mat)))
+
+  lines <- .strip_log(capture_messages(
+    PCA(mat, n_features = 2000, n_dimensions = 10, threads = 1L, verbose = TRUE)
+  ))
+  expect_length(lines, 6)
+  expect_identical(lines, c(
+    "PCA: 12 cells, 5 features, 10 dims, 1 thread",
+    "Reduced n_features from 2,000 to 5 (5 features)",
+    "Selected 5 variable features [Xs]",
+    "Reduced dims from 10 to 4 (5 features)",
+    "Fit PCA on 12 cells [Xs]",
+    "PCA finished [Xs]: 12 x 4 embedding"
+  ))
+
+  wide <- matrix(runif(60), nrow = 10) %>%
+    as("dgCMatrix") %>%
+    as("IterableMatrix")
+  rownames(wide) <- paste0("feat", seq_len(nrow(wide)))
+  colnames(wide) <- paste0("cell", seq_len(ncol(wide)))
+  lines <- .strip_log(capture_messages(
+    PCA(wide, n_features = 8, n_dimensions = 50, threads = 1L, verbose = TRUE)
+  ))
+  expect_length(lines, 5)
+  expect_identical(lines[3], "Reduced dims from 50 to 5 (6 cells)")
+})
+
+test_that("PCA on a project prints one setup and one finished line naming the dim reduction", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_project()
+  lines <- .strip_log(capture_messages(proj <- PCA(
+    proj, dim_reduction_name = "test_pca", n_dimensions = 5, n_features = 8, threads = 1L, verbose = TRUE
+  )))
+  expect_length(lines, 4)
+  expect_identical(lines, c(
+    "PCA: 48 cells, 10 features, 5 dims, 1 thread",
+    "Selected 8 variable features [Xs]",
+    "Fit PCA on 48 cells [Xs]",
+    "PCA finished [Xs]: added dim reduction 'test_pca' (48 x 5)"
+  ))
+  expect_no_message(PCA(
+    proj, assay_name = "RNA", dim_reduction_name = "test_pca", n_dimensions = 5, n_features = 8,
+    overwrite = TRUE, threads = 1L, verbose = FALSE
+  ))
+})
+
+test_that("Project dim reductions validate dims and threads before their setup line", {
+  proj <- create_test_project()
+  expect_error(LSI(proj, n_dimensions = NA, verbose = TRUE), "\"n_dimensions\" must be numeric")
+  expect_error(PCA(proj, threads = NA, verbose = TRUE), "\"threads\" must be numeric")
+})
+
+test_that("run_harmony prints nothing unless verbose is passed through to harmony", {
+  skip_if_not_installed("harmony")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  set.seed(123)
+  embeddings <- matrix(rnorm(60), nrow = 3, ncol = 20,
+                       dimnames = list(paste0("dim", 1:3), paste0("cell", 1:20)))
+  groups <- stats::setNames(rep(letters[1:2], each = 10), colnames(embeddings))
+  opts <- harmony::harmony_options(block.size = 0.2)
+
+  expect_no_message(suppressWarnings(run_harmony(
+    as(embeddings, "IterableMatrix"), group_values = groups, nclust = 2, .options = opts
+  )))
+  expect_message(suppressWarnings(run_harmony(
+    embeddings, group_values = groups, nclust = 2, .options = opts, verbose = TRUE
+  )))
 })
 
 test_that("IterativeLSI gives the same result for row- and column-major input", {

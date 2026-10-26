@@ -10,7 +10,7 @@ filter_doublets(
   score_cutoff = -Inf,
   filter_ratio = 1,
   clear_doublet_data = TRUE,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -30,7 +30,7 @@ The higher the \code{filter_ratio}, the greater the number of cells potentially 
 
 \item{clear_doublet_data}{(logical) Remove all stale doublet data from project (UMAPs, doublet scores & enrichments). Default is TRUE.}
 
-\item{verbose}{(logical) Print progress messages. Default is FALSE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Additional arguments passed to methods.}
 

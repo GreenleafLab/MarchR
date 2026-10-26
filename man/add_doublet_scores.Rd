@@ -25,7 +25,7 @@ add_doublet_scores(
   seed = 1,
   batch = TRUE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 
@@ -49,7 +49,7 @@ add_doublet_scores(
   seed = 1,
   batch = TRUE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 
@@ -75,7 +75,7 @@ add_doublet_scores(
   seed = 1,
   batch = TRUE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -131,7 +131,7 @@ This typically indicates a very homogenous population of cells, and is not recom
 for the LSI SVD and UMAP, and single-threads IterativeLSI clustering KNN.
 Note that an explicit value also threads clustering, which makes doublet scores non-deterministic.}
 
-\item{verbose}{(logical) Print progress messages. Default is FALSE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Additional arguments passed to methods.}
 

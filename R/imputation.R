@@ -49,7 +49,7 @@
 #' @param n_rep (integer) Number of imputation replicates to average.
 #'   Default is 2.
 #' @param seed (integer) Random seed. Default is 1.
-#' @param verbose (logical) Whether to print progress. Default is TRUE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #'
 #' @return The MarchRProject with imputation weights stored in
 #'   `proj$impute_weights`.
@@ -75,8 +75,10 @@ add_impute_weights <- function(
   sample_cells = 5000L,
   n_rep = 2L,
   seed = 1L,
-  verbose = TRUE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
+  assert_for(verbose, "logical")
   assert_that(inherits(proj, "MarchRProject"))
   td <- as.integer(td)
   ka <- as.integer(ka)
@@ -86,10 +88,11 @@ add_impute_weights <- function(
   assert_that(is.numeric(epsilon), epsilon >= 0)
   assert_that(is.integer(n_rep), n_rep >= 1L)
   assert_that(is.function(knn_method))
+  knn_method <- partial_apply(knn_method, verbose = FALSE, .missing_args_error = FALSE)
 
   # Resolve which dimensionality reduction to use for building the KNN graph
   embedding_name <- select_embedding_name(proj, embedding_name)
-  mat_dr <- as.matrix(t(proj[[embedding_name]]))
+  mat_dr <- rlang::with_options(as.matrix(t(proj[[embedding_name]])), rlib_message_verbosity = "quiet")
 
   # Restrict dimensions
   if (!is.null(dims_to_use)) {
@@ -112,6 +115,18 @@ add_impute_weights <- function(
     bin_size <- n_cells
     n_rep <- 1L
   }
+  n_blocks <- ceiling(n_cells / bin_size)
+
+  if (verbose) {
+    block_text <- sprintf(
+      "%s x %s (%s%s cells)", .log_plural(n_rep, "replicate"), .log_plural(n_blocks, "block"),
+      if (n_blocks > 1) "~" else "", .log_count(bin_size)
+    )
+    run <- .log_start("Impute weights", sprintf(
+      "%s on '%s' (%s), %s, td = %d, ka = %d", .log_plural(n_cells, "cell"), embedding_name,
+      .log_plural(ncol(mat_dr), "dim"), block_text, td, ka
+    ))
+  }
 
   set.seed(seed)
 
@@ -120,15 +135,8 @@ add_impute_weights <- function(
   weight_dir <- tempfile("impute_weights_")
   dir.create(weight_dir, recursive = TRUE)
 
-  if (verbose) {
-    message(sprintf(
-      "Computing MAGIC imputation weights (td=%d, ka=%d, blocks~%d cells, %d reps)",
-      td, ka, bin_size, n_rep
-    ))
-  }
-
   weight_list <- lapply(seq_len(n_rep), function(rep_i) {
-    if (verbose) message(sprintf("  Replicate %d of %d", rep_i, n_rep))
+    t0 <- steady_clock_seconds_rcpp()
 
     idx <- sample(seq_len(n_cells), n_cells)
     blocks <- split(cell_names[idx], ceiling(seq_along(idx) / bin_size))
@@ -151,13 +159,21 @@ add_impute_weights <- function(
         pattern = sprintf("impute_rep%d_block%d_", rep_i, block_i),
         tmpdir = weight_dir
       )
-      write_matrix_dir(
-        as(wt, "dgCMatrix") %>% as("IterableMatrix"),
-        block_dir,
-        compress = TRUE
+      rlang::with_options(
+        write_matrix_dir(
+          as(wt, "dgCMatrix") %>% as("IterableMatrix"),
+          block_dir,
+          compress = TRUE
+        ),
+        rlib_message_verbosity = "quiet"
       )
     })
 
+    if (verbose) {
+      .log_step(sprintf(
+        "Replicate %d/%d: built %s", rep_i, n_rep, .log_plural(length(blocks), "diffusion graph")
+      ), since = t0)
+    }
     block_weights
   })
 
@@ -173,8 +189,11 @@ add_impute_weights <- function(
     )
   )
 
-  if (verbose) message("Completed MAGIC imputation weights.")
-
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "added impute weights (%s x %s)", .log_plural(n_rep, "replicate"), .log_plural(n_blocks, "block")
+    ))
+  }
   return(proj)
 }
 
@@ -206,7 +225,7 @@ get_impute_weights <- function(proj) {
 #'
 #' @param mat (matrix, dgCMatrix, or IterableMatrix) Feature-by-cell matrix to impute.
 #' @param impute_weights Impute weights object from `get_impute_weights()`.
-#' @param verbose (logical) Whether to print progress. Default is FALSE.
+#' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #'
 #' @return A dense matrix (features x cells) with imputed values.
 #'
@@ -227,8 +246,10 @@ get_impute_weights <- function(proj) {
 impute_matrix <- function(
   mat,
   impute_weights,
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 ) {
+  .start_log_clock()
+  assert_for(verbose, "logical")
   assert_that(!is.null(impute_weights))
   assert_that("weights" %in% names(impute_weights))
 
@@ -242,9 +263,14 @@ impute_matrix <- function(
     msg = "Matrix must have unique, non-missing cell names to match impute weights."
   )
 
-  impute_mat <- lapply(seq_along(weight_list), function(rep_i) {
-    if (verbose) message(sprintf("Imputing replicate %d of %d", rep_i, length(weight_list)))
+  if (verbose) {
+    run <- .log_start("Imputation", sprintf(
+      "%s x %s, %s", .log_plural(nrow(mat), "feature"), .log_plural(ncol(mat), "cell"),
+      .log_plural(length(weight_list), "replicate")
+    ))
+  }
 
+  impute_mat <- lapply(seq_along(weight_list), function(rep_i) {
     blocks <- weight_list[[rep_i]]
     assert_that(is.list(blocks), length(blocks) > 0L,
                 msg = "Each imputation replicate must contain at least one block.")
@@ -269,7 +295,10 @@ impute_matrix <- function(
       }
 
       # Materialize only this block's columns
-      block_mat <- as.matrix(mat[, bn, drop = FALSE])
+      block_mat <- rlang::with_options(
+        as.matrix(mat[, bn, drop = FALSE]),
+        rlib_message_verbosity = "quiet"
+      )
 
       t(w %*% t(block_mat))
     })
@@ -285,7 +314,12 @@ impute_matrix <- function(
 
   # Replicates have independent shuffled block orders: align BEFORE averaging.
   result <- Reduce("+", impute_mat) / length(impute_mat)
-  result <- result[, all_cell_names, drop = FALSE]
+  result <- as.matrix(result[, all_cell_names, drop = FALSE])
 
-  as.matrix(result)
+  if (verbose) {
+    .log_finish(run, sprintf(
+      "%s x %s imputed matrix", .log_count(nrow(result)), .log_count(ncol(result))
+    ))
+  }
+  result
 }

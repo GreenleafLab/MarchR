@@ -50,7 +50,7 @@ Default: \code{FALSE}.}
 \item{threads}{(integer) Threads for the UMAP transform in the MarchRProject method. Default
 \code{get_threads()}. The DimReduction method projects single-threaded (default NULL).}
 
-\item{verbose}{(logical) Print progress. Default: \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 A list with \code{simulated_reduced_dims}, \code{overlap_ratio} and

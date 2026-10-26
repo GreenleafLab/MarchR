@@ -16,7 +16,7 @@ plot_gene_scores(x, ...)
   log_transform = TRUE,
   limits = NULL,
   patchwork = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -40,7 +40,7 @@ plot_gene_scores(x, ...)
 
 \item{patchwork}{(logical) Returns multi-gene output as patchwork object if TRUE. Default FALSE.}
 
-\item{verbose}{(logical) Print progress. Default TRUE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 A named list of ggplot objects, keyed by gene name.

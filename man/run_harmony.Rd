@@ -40,7 +40,8 @@ run_harmony(x, ...)
 \item{x}{(matrix; IterableMatrix; dgCMatrix; MarchRDataset; MarchRProject)
 Object containing embeddings to harmonize.}
 
-\item{...}{Additional arguments forwarded to \code{harmony::RunHarmony()}.}
+\item{...}{Additional arguments forwarded to \code{harmony::RunHarmony()}; its \code{verbose} defaults to
+\code{FALSE}.}
 
 \item{group_values}{(vector) Group assignments for each cell. When unnamed,
 values are matched to the order of the embeddings.}

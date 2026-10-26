@@ -4,14 +4,18 @@
 \alias{impute_matrix}
 \title{Impute a matrix using MAGIC weights}
 \usage{
-impute_matrix(mat, impute_weights, verbose = FALSE)
+impute_matrix(
+  mat,
+  impute_weights,
+  verbose = getOption("MarchR.verbose", FALSE)
+)
 }
 \arguments{
 \item{mat}{(matrix, dgCMatrix, or IterableMatrix) Feature-by-cell matrix to impute.}
 
 \item{impute_weights}{Impute weights object from \code{get_impute_weights()}.}
 
-\item{verbose}{(logical) Whether to print progress. Default is FALSE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 }
 \value{
 A dense matrix (features x cells) with imputed values.

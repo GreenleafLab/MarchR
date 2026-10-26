@@ -8,9 +8,11 @@
 
 test_that("LSI holds out and re-projects depth outliers on this fixture", {
   mat <- .lsi_tail_fixture()
-  expect_message(
-    LSI(mat, n_dimensions = 10, outlier_quantiles = c(0.05, 0.95),
-        drop_zero_cells = FALSE, verbose = TRUE),
-    "Re-projecting outlier cells"
+  expect_match(
+    capture_messages(
+      LSI(mat, n_dimensions = 10, outlier_quantiles = c(0.05, 0.95),
+          drop_zero_cells = FALSE, verbose = TRUE)
+    ),
+    "projected [0-9]+ depth outliers?", all = FALSE
   )
 })

@@ -711,11 +711,11 @@ test_that("add_deviations_matrix gives the same result in chunks of cells", {
                  c(list(proj), args, list(overwrite = TRUE, verbose = FALSE)))
     whole <- add_deviations_matrix(p, "TestMotif", matrix_name = "Whole",
                                    overwrite = TRUE, verbose = FALSE)
-    expect_message(
+    msgs <- .strip_log(capture_messages(
       add_deviations_matrix(p, "TestMotif", matrix_name = "Progress", chunk_size = 3L,
-                            overwrite = TRUE),
-      "Cells 1-3 of 8"
-    )
+                            overwrite = TRUE, verbose = TRUE)
+    ))
+    expect_match(msgs, "Cells 1-3 of 8", all = FALSE)
     for (size in c(3L, 7L)) {
       chunked <- add_deviations_matrix(p, "TestMotif", matrix_name = "Chunked",
                                        chunk_size = size, overwrite = TRUE, verbose = FALSE)
@@ -728,6 +728,185 @@ test_that("add_deviations_matrix gives the same result in chunks of cells", {
     }
     expect_length(list.files(p$dir, pattern = "^deviations_"), 0L)
   }
+})
+
+deviations_fixture <- function(env = parent.frame()) {
+  proj <- background_reference_fixture()
+  withr::defer(unlink(proj$dir, recursive = TRUE), envir = env)
+  gr <- GenomicRanges::GRangesList(
+    A = GenomicRanges::GRanges("chr1", IRanges::IRanges(1000000, 1002500)),
+    B = GenomicRanges::GRanges("chr2", IRanges::IRanges(2000000, 2002500))
+  )
+  add_peak_annotations(proj, gr, name = "Test", verbose = FALSE)
+}
+
+test_that("add_deviations_matrix checks every dataset for outputs before writing any", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- deviations_fixture()
+  proj <- add_background_peaks(proj, method = "bpcells", n_iterations = 3L, verbose = FALSE)
+
+  second <- add_deviations_matrix(proj, "Test", dataset_names = "dataset_2", verbose = FALSE)
+  expect_error(
+    add_deviations_matrix(second, "Test", verbose = FALSE),
+    "already exists on dataset 'dataset_2'"
+  )
+  expect_false(dir.exists(file.path(proj$dir, "datasets", "dataset_1")))
+
+  both <- add_deviations_matrix(second, "Test", dataset_names = "dataset_1", verbose = FALSE)
+  expect_true(all(c("TestDeviations", "TestZScore") %in% names(both$datasets$dataset_1$matrices)))
+})
+
+test_that("add_deviations_matrix rejects unknown or repeated datasets before writing any", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- deviations_fixture()
+  proj <- add_background_peaks(proj, method = "bpcells", n_iterations = 3L, verbose = FALSE)
+
+  expect_error(
+    add_deviations_matrix(proj, "Test", dataset_names = c("dataset_1", "nope"), verbose = FALSE),
+    "Dataset(s) 'nope' not found or without a PeakMatrix.", fixed = TRUE
+  )
+  expect_error(
+    add_deviations_matrix(proj, "Test", dataset_names = c("dataset_1", "dataset_1"), verbose = FALSE),
+    "must not contain duplicates"
+  )
+  expect_false(dir.exists(file.path(proj$dir, "datasets")))
+})
+
+test_that("add_deviations_matrix checks every dataset's rows and depths before writing any", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- deviations_fixture()
+  zeroed <- proj
+  zeroed$datasets[[2]]$matrices$PeakMatrix <- BPCells::multiply_cols(
+    proj$datasets[[2]]$matrices$PeakMatrix, c(0, rep(1, 5))
+  )
+  zeroed <- add_background_peaks(zeroed, method = "bpcells", n_iterations = 3L, verbose = FALSE)
+  expect_error(
+    add_deviations_matrix(zeroed, "Test", verbose = FALSE),
+    "Dataset 'dataset_2' has 1 cell with zero peak counts."
+  )
+  expect_false(dir.exists(file.path(proj$dir, "datasets", "dataset_1")))
+
+  # A dataset outside the background reference is only checked by the deviations pass.
+  trimmed <- deviations_fixture()
+  trimmed <- add_background_peaks(trimmed, method = "bpcells", n_iterations = 3L,
+                                  dataset_names = "dataset_1", verbose = FALSE)
+  trimmed$datasets[[2]]$matrices$PeakMatrix <- trimmed$datasets[[2]]$matrices$PeakMatrix[-1, ]
+  expect_error(
+    add_deviations_matrix(trimmed, "Test", verbose = FALSE),
+    "PeakMatrix rows do not describe the same peaks as the project peak set."
+  )
+  expect_false(dir.exists(file.path(trimmed$dir, "datasets", "dataset_1")))
+})
+
+deviations_log_pass <- function(ds, ...) {
+  c(sprintf("[%s]", ds), paste0("  ", c(...)), "  Dataset finished [Xs]")
+}
+
+test_that("add_deviations_matrix reports each dataset and chunk on a sampled background", {
+  skip_if_not_installed("GenomicRanges")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- deviations_fixture()
+  proj <- add_background_peaks(proj, method = "bpcells", n_iterations = 3L, verbose = FALSE)
+  run <- function(p, ...) add_deviations_matrix(p, "Test", overwrite = TRUE, ...)
+  setup <- "Deviations: 'Test' (2 motifs), 2 datasets, 10 cells, sampled background (3 iterations)"
+  checks <- c("Validated background reference (2 datasets) [Xs]", "Measured depth of 10 cells [Xs]")
+  wrote <- "Wrote 'TestDeviations' and 'TestZScore' [Xs]"
+  finished <- paste0(
+    "Deviations finished [Xs]: added assays 'TestDeviations', 'TestZScore' ",
+    "to 2 datasets (10 cells)"
+  )
+
+  lines <- .strip_log(capture_messages(run(proj, verbose = TRUE)))
+  expect_identical(lines, c(
+    setup, checks,
+    deviations_log_pass("dataset_1", "Computed deviations for 2 motifs x 4 cells [Xs]", wrote),
+    deviations_log_pass("dataset_2", "Computed deviations for 2 motifs x 6 cells [Xs]", wrote),
+    finished
+  ))
+  expect_length(lines, 12L)
+
+  lines <- .strip_log(capture_messages(run(proj, chunk_size = 3L, verbose = TRUE)))
+  expect_identical(lines, c(
+    setup, checks,
+    deviations_log_pass(
+      "dataset_1", "Cells 1-3 of 4: computed deviations [Xs]",
+      "Cells 4-4 of 4: computed deviations [Xs]", wrote
+    ),
+    deviations_log_pass(
+      "dataset_2", "Cells 1-3 of 6: computed deviations [Xs]",
+      "Cells 4-6 of 6: computed deviations [Xs]", wrote
+    ),
+    finished
+  ))
+  expect_no_message(run(proj, chunk_size = 3L, verbose = FALSE))
+
+  row_major <- proj
+  for (ds in names(row_major$datasets)) {
+    row_major$datasets[[ds]]$matrices$PeakMatrix <- BPCells::transpose_storage_order(
+      row_major$datasets[[ds]]$matrices$PeakMatrix, outdir = file.path(withr::local_tempdir(), ds)
+    )
+  }
+  expect_identical(BPCells::storage_order(row_major$datasets[[1]]$matrices$PeakMatrix), "row")
+  lines <- .strip_log(capture_messages(run(row_major, verbose = TRUE)))
+  expect_identical(lines, c(
+    setup, checks,
+    deviations_log_pass(
+      "dataset_1", "Transposed PeakMatrix storage order [Xs]",
+      "Computed deviations for 2 motifs x 4 cells [Xs]", wrote
+    ),
+    deviations_log_pass(
+      "dataset_2", "Transposed PeakMatrix storage order [Xs]",
+      "Computed deviations for 2 motifs x 6 cells [Xs]", wrote
+    ),
+    finished
+  ))
+  expect_no_message(run(row_major, verbose = FALSE))
+})
+
+test_that("add_deviations_matrix reports an analytic background", {
+  skip_if_not_installed("GenomicRanges")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- deviations_fixture()
+  proj <- add_background_peaks(proj, method = "betterChromVAR", bin_size = 6L, w = 0.75,
+                               verbose = FALSE)
+
+  lines <- .strip_log(capture_messages(add_deviations_matrix(proj, "Test", verbose = TRUE)))
+  wrote <- "Wrote 'TestDeviations' and 'TestZScore' [Xs]"
+  expect_identical(lines, c(
+    "Deviations: 'Test' (2 motifs), 2 datasets, 10 cells, analytic background (36 bias bins)",
+    "Validated background reference (2 datasets) [Xs]",
+    "Measured depth of 10 cells [Xs]",
+    deviations_log_pass("dataset_1", "Computed deviations for 2 motifs x 4 cells [Xs]", wrote),
+    deviations_log_pass("dataset_2", "Computed deviations for 2 motifs x 6 cells [Xs]", wrote),
+    paste0(
+      "Deviations finished [Xs]: added assays 'TestDeviations', 'TestZScore' ",
+      "to 2 datasets (10 cells)"
+    )
+  ))
+  expect_length(lines, 12L)
+  expect_no_message(
+    add_deviations_matrix(proj, "Test", chunk_size = 3L, overwrite = TRUE, verbose = FALSE)
+  )
+})
+
+test_that("add_deviations_matrix aborts on existing outputs before logging", {
+  skip_if_not_installed("GenomicRanges")
+  proj <- deviations_fixture()
+  proj <- add_background_peaks(proj, method = "bpcells", n_iterations = 3L, verbose = FALSE)
+  done <- add_deviations_matrix(proj, "Test", verbose = FALSE)
+
+  msgs <- character()
+  expect_error(
+    withCallingHandlers(
+      add_deviations_matrix(done, "Test", verbose = TRUE),
+      message = function(m) {
+        msgs <<- c(msgs, conditionMessage(m))
+        invokeRestart("muffleMessage")
+      }
+    ),
+    "already exists on dataset 'dataset_1'"
+  )
+  expect_identical(msgs, character(0))
 })
 
 test_that("add_deviations_matrix rejects an invalid chunk_size", {

@@ -15,7 +15,7 @@
   threads = 1L,
   seed = 1L,
   overwrite = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -41,7 +41,7 @@ NULL resolves from proj$genome$sequence.}
 
 \item{overwrite}{(logical) Replace existing entry. Default FALSE.}
 
-\item{verbose}{(logical) Default TRUE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Unused.}
 }

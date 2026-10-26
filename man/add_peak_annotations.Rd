@@ -10,7 +10,7 @@
   regions,
   name = "Region",
   overwrite = FALSE,
-  verbose = TRUE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -25,7 +25,7 @@ Input regions. See details for accepted forms.}
 \item{overwrite}{(logical) Overwrite existing annotation with the same
 name. Default \code{FALSE}.}
 
-\item{verbose}{(logical) Print progress. Default \code{TRUE}.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Currently unused.}
 }

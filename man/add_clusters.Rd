@@ -16,7 +16,7 @@
   prefix = "C",
   seed = 1L,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 
@@ -34,7 +34,7 @@
   seed = 1L,
   overwrite = FALSE,
   threads = NULL,
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
 }
@@ -52,7 +52,7 @@
 requires the optional Seurat package.}
 
 \item{n_outlier}{(integer) Minimum cluster size; smaller clusters are
-reassigned via KNN. Default 5.}
+reassigned via KNN; errors if every cluster is smaller. Default 5.}
 
 \item{max_clusters}{(integer) Maximum clusters; excess merged via
 hierarchical clustering on centroids. Default 25. \code{NULL} to disable.}
@@ -64,7 +64,7 @@ hierarchical clustering on centroids. Default 25. \code{NULL} to disable.}
 \item{threads}{(integer) Threads for the KNN search. Default runs single-threaded.
 Note that result is non-deterministic if threads > 1.}
 
-\item{verbose}{(logical) Print progress messages.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{...}{Additional arguments passed to specific methods.}
 

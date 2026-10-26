@@ -237,3 +237,116 @@ test_that("analytic background expands to the requested n_iterations", {
   expect_equal(ncol(MarchR:::.background_peak_indices(get_background_peaks(proj))), 11L)
   expect_equal(ncol(MarchR:::.background_peak_indices(get_background_peaks(proj), 3L)), 3L)
 })
+
+test_that("add_background_peaks reports each step and its result", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- background_reference_fixture()
+  run <- function(verbose, ...) add_background_peaks(proj, ..., verbose = verbose)
+
+  lines <- .strip_log(capture_messages(run(TRUE, method = "bpcells", n_iterations = 3L)))
+  expect_length(lines, 4)
+  expect_identical(lines, c(
+    "Background peaks: 10 peaks, bpcells, 3 iterations, 2 reference datasets",
+    "Summed peak counts over 2 datasets (10 cells) [Xs]",
+    "Matched 3 background peaks per peak by KNN [Xs]",
+    "Background peaks finished [Xs]: added background peaks (10 peaks x 3 iterations)"
+  ))
+  expect_false(any(grepl("HNSW", lines)))
+  expect_no_message(run(FALSE, method = "bpcells", n_iterations = 3L))
+
+  lines <- .strip_log(capture_messages(run(TRUE, method = "betterChromVAR", bin_size = 6L, w = 0.75)))
+  expect_length(lines, 4)
+  expect_identical(lines, c(
+    "Background peaks: 10 peaks, betterChromVAR, 6 x 6 bias bins, w = 0.75, 2 reference datasets",
+    "Summed peak counts over 2 datasets (10 cells) [Xs]",
+    "Built 36 bias bins (9 occupied) [Xs]",
+    "Background peaks finished [Xs]: added background bias bins (10 peaks in 36 bins)"
+  ))
+  expect_no_message(run(FALSE, method = "betterChromVAR", bin_size = 6L, w = 0.75))
+})
+
+test_that("add_background_peaks reports the chromVAR sampling step", {
+  skip_if_not_installed("chromVAR")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- background_reference_fixture()
+  run <- function(verbose) {
+    add_background_peaks(proj, method = "chromVAR", n_iterations = 3L, bin_size = 6L, w = 0.75,
+                         verbose = verbose)
+  }
+
+  lines <- .strip_log(capture_messages(run(TRUE)))
+  expect_length(lines, 4)
+  expect_identical(lines, c(
+    "Background peaks: 10 peaks, chromVAR, 3 iterations, 2 reference datasets",
+    "Summed peak counts over 2 datasets (10 cells) [Xs]",
+    "Sampled 3 background peaks per peak (6 x 6 bias bins, w = 0.75) [Xs]",
+    "Background peaks finished [Xs]: added background peaks (10 peaks x 3 iterations)"
+  ))
+  expect_no_message(run(FALSE))
+})
+
+test_that("add_background_peaks warns and keeps an existing background without logging", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- add_background_peaks(background_reference_fixture(), method = "bpcells",
+                               n_iterations = 3L, verbose = FALSE)
+
+  expect_no_message(expect_warning(
+    res <- add_background_peaks(proj, method = "bpcells", verbose = TRUE),
+    "Background peaks already exist; set overwrite = TRUE to recompute.",
+    fixed = TRUE
+  ))
+  expect_identical(res$background_peaks, proj$background_peaks)
+  expect_warning(add_background_peaks(proj, method = "bpcells", verbose = FALSE), "already exist")
+})
+
+test_that("peak_annotation_enrichment reports the groups tested and the tests run", {
+  skip_if_not_installed("GenomicRanges")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- analytic_enrichment_fixture("bpcells", n_iterations = 5L)
+  peak_keys <- MarchR:::.peak_set_keys(proj$peak_set)
+  marker_result <- structure(
+    list(results = tibble::tibble(
+      foreground = rep(paste0("C", 1:8), each = 2),
+      feature    = rep(peak_keys[c(2, 4)], 8),
+      p_val_adj  = rep(c(0.01, 0.5), c(2, 14)),
+      log2_fc    = 1.5
+    )),
+    class = c("MarkerResult", "list")
+  )
+  run <- function(verbose, ...) {
+    peak_annotation_enrichment(proj, marker_result, "TestMotif", ..., verbose = verbose)
+  }
+
+  lines <- .strip_log(capture_messages(res <- run(TRUE)))
+  expect_length(lines, 3)
+  expect_identical(lines, c(
+    "Peak annotation enrichment: 'TestMotif' (2 annotations), 8 groups, background all peaks (10)",
+    "Tested 1 group with marker peaks (C2, C3, C4, C5, C6, and 2 more had none) [Xs]",
+    "Peak annotation enrichment finished [Xs]: 2 tests (1 group x 2 annotations)"
+  ))
+  expect_identical(nrow(res), 2L)
+  expect_no_message(run(FALSE))
+
+  lines <- .strip_log(capture_messages(run(TRUE, background = "background_peaks")))
+  expect_length(lines, 4)
+  expect_identical(lines, c(
+    paste("Peak annotation enrichment: 'TestMotif' (2 annotations), 8 groups,",
+          "background matched peaks (bpcells)"),
+    "Validated background reference (2 datasets) [Xs]",
+    "Tested 1 group with marker peaks (C2, C3, C4, C5, C6, and 2 more had none) [Xs]",
+    "Peak annotation enrichment finished [Xs]: 2 tests (1 group x 2 annotations)"
+  ))
+  expect_no_message(run(FALSE, background = "background_peaks"))
+
+  lines <- .strip_log(capture_messages(peak_annotation_enrichment(
+    proj, marker_result, matches = get_matches(proj, "TestMotif"), verbose = TRUE
+  )))
+  expect_identical(
+    lines[1],
+    "Peak annotation enrichment: supplied matches (2 annotations), 8 groups, background all peaks (10)"
+  )
+
+  marker_result$results <- marker_result$results[1:2, ]
+  lines <- .strip_log(capture_messages(run(TRUE)))
+  expect_identical(lines[2], "Tested 1 group with marker peaks [Xs]")
+})

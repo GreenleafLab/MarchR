@@ -16,7 +16,7 @@
   seed = 1L,
   batch = TRUE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   umap_params = list(),
   return_model = FALSE,
   ...
@@ -35,7 +35,7 @@
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   umap_params = list(),
   ...
 )
@@ -54,7 +54,7 @@
   store_as_matrix = FALSE,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE,
+  verbose = getOption("MarchR.verbose", FALSE),
   umap_params = list(),
   return_model = TRUE,
   ...
@@ -80,7 +80,7 @@ Default is 0.4 (matching ArchR).}
 
 \item{threads}{(integer) Number of threads.}
 
-\item{verbose}{(logical) Whether to print progress messages.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{umap_params}{(list) Additional parameters passed to \code{uwot::umap2()}.
 These override any other arguments when there is a conflict.}

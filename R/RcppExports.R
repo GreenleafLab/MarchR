@@ -5,6 +5,10 @@ rcpp_hello_world <- function() {
     .Call(`_MarchR_rcpp_hello_world`)
 }
 
+steady_clock_seconds_rcpp <- function() {
+    .Call(`_MarchR_steady_clock_seconds_rcpp`)
+}
+
 get_subset_from_logical_selection_rcpp <- function(selection, dimension_sums) {
     .Call(`_MarchR_get_subset_from_logical_selection_rcpp`, selection, dimension_sums)
 }

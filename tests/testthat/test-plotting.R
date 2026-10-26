@@ -196,6 +196,61 @@ test_that("plot_embedding.MarchRProject works with matrix source", {
   expect_length(plots, 2)
 })
 
+test_that("plot_embedding reports each step and its result", {
+  withr::local_options(rlib_message_verbosity = "verbose", MarchR.verbose = NULL)
+  proj <- create_test_trajectory_project()$proj
+  run <- function(...) plot_embedding(proj, plot_as = "points", ...)
+
+  lines <- .strip_log(capture_messages(
+    run(color_by = "GeneScoreMatrix", col_name = c("gene_1", "gene_2", "gene_3"), verbose = TRUE)
+  ))
+  expect_identical(lines, c(
+    "Embedding plots: 3 features from 'GeneScoreMatrix' on 'UMAP', 120 cells",
+    "Fetched 3 features for 120 cells [Xs]",
+    "Embedding plots finished [Xs]: 3 plots"
+  ))
+  lines <- .strip_log(capture_messages(
+    run(color_by = "GeneScoreMatrix", col_name = "gene_1", verbose = TRUE)
+  ))
+  expect_identical(lines[c(1, 3)], c(
+    "Embedding plots: 1 feature from 'GeneScoreMatrix' on 'UMAP', 120 cells",
+    "Embedding plots finished [Xs]: 1 plot"
+  ))
+  lines <- .strip_log(capture_messages(run(verbose = TRUE)))
+  expect_identical(lines, c(
+    "Embedding plots: 'clusters' on 'UMAP', 120 cells",
+    "Embedding plots finished [Xs]: 1 plot"
+  ))
+
+  set.seed(1)
+  emb <- matrix(rnorm(200), ncol = 2, dimnames = list(NULL, c("UMAP_1", "UMAP_2")))
+  mat <- matrix(rnorm(300), nrow = 3, dimnames = list(c("G1", "G2", "G3"), NULL))
+  lines <- .strip_log(capture_messages(
+    plot_embedding(mat, emb, features = c("G1", "G2"), plot_as = "points", verbose = TRUE)
+  ))
+  expect_identical(lines, c(
+    "Embedding plots: 2 features on 'UMAP', 100 cells",
+    "Fetched 2 features for 100 cells [Xs]",
+    "Embedding plots finished [Xs]: 2 plots"
+  ))
+  lines <- .strip_log(capture_messages(plot_embedding(rnorm(100), emb, verbose = TRUE)))
+  expect_identical(lines, c(
+    "Embedding plots: values on 'UMAP', 100 cells",
+    "Embedding plots finished [Xs]: 1 plot"
+  ))
+  expect_warning(
+    plot_embedding(mat, emb, features = c("G1", "nope"), plot_as = "points"),
+    "Features not found in x: nope"
+  )
+
+  expect_warning(
+    run(color_by = "GeneScoreMatrix", col_name = c("gene_1", "nope")),
+    "Features not found in GeneScoreMatrix: nope"
+  )
+  expect_no_message(run(color_by = "GeneScoreMatrix", col_name = c("gene_1", "gene_2"), verbose = FALSE))
+  expect_no_message(run(color_by = "GeneScoreMatrix", col_name = c("gene_1", "gene_2")))
+})
+
 test_that("plot_gene_scores produces ggplot list with ArchR theme", {
   # Single dataset project; add GeneScoreMatrix as a copy of RNA directly on the dataset
   proj <- create_test_project(cells = c(20), rna_val_method = "pois")
@@ -262,6 +317,44 @@ test_that("plot_gene_scores patchwork = TRUE yields one shared bottom legend", {
   for (lim in fill_limits) expect_equal(lim, c(0, 1))
 })
 
+test_that("plot_gene_scores reports each step and its result", {
+  withr::local_options(rlib_message_verbosity = "verbose", MarchR.verbose = NULL)
+  proj <- create_test_trajectory_project()$proj
+  run <- function(genes = c("gene_1", "gene_2", "gene_3"), ...) {
+    plot_gene_scores(proj, genes = genes, plot_as = "points", ...)
+  }
+
+  lines <- .strip_log(capture_messages(run(impute = FALSE, verbose = TRUE)))
+  expect_identical(lines, c(
+    "Gene score plots: 3 genes on 'UMAP', 120 cells, raw scores",
+    "Fetched 3 genes for 120 cells [Xs]",
+    "Gene score plots finished [Xs]: 3 plots"
+  ))
+  expect_warning(
+    lines <- .strip_log(capture_messages(run(verbose = TRUE))),
+    "Impute weights not found"
+  )
+  expect_identical(lines[1], "Gene score plots: 3 genes on 'UMAP', 120 cells, raw scores")
+  expect_no_message(run(impute = FALSE))
+
+  cells <- colnames(proj[["GeneScoreMatrix"]])
+  w <- Matrix::Diagonal(length(cells))
+  dimnames(w) <- list(cells, cells)
+  proj$impute_weights <- list(weights = list(list(w)))
+  lines <- .strip_log(capture_messages(run(verbose = TRUE)))
+  expect_identical(lines, c(
+    "Gene score plots: 3 genes on 'UMAP', 120 cells, imputed",
+    "Imputed 3 genes over 120 cells [Xs]",
+    "Gene score plots finished [Xs]: 3 plots"
+  ))
+  lines <- .strip_log(capture_messages(run(genes = "gene_1", verbose = TRUE)))
+  expect_identical(lines[3], "Gene score plots finished [Xs]: 1 plot")
+
+  expect_warning(run(genes = c("gene_1", "nope")), "Genes not found in GeneScoreMatrix: nope")
+  expect_no_message(run(verbose = FALSE))
+  expect_no_message(run())
+})
+
 test_that("plot_doublet_scores uses plot_embedding for enrichment/score panels", {
   n <- 50
   scores <- data.frame(
@@ -275,6 +368,49 @@ test_that("plot_doublet_scores uses plot_embedding for enrichment/score panels",
   p <- plot_doublet_scores(ds, plot = "enrichment")
   expect_s3_class(p, "gg")
   expect_equal(p$theme$legend.position, "bottom")
+})
+
+test_that("plot_doublet_scores reports its setup and result", {
+  withr::local_options(rlib_message_verbosity = "verbose", MarchR.verbose = NULL)
+  n <- 50
+  doublet_data <- list(
+    scores = data.frame(doublet_enrichment = rnorm(n), doublet_score = runif(n, 0, 5)),
+    cell_umap = data.frame(UMAP1 = rnorm(n), UMAP2 = rnorm(n))
+  )
+  ds <- MarchRDataset()
+  ds$doublet_data <- doublet_data
+  panels <- c("enrichment", "score")
+
+  lines <- .strip_log(capture_messages(plot_doublet_scores(ds, plot = panels, verbose = TRUE)))
+  expect_identical(lines, c(
+    "Doublet score plots: 50 cells",
+    "Doublet score plots finished [Xs]: 2 plots"
+  ))
+  expect_warning(
+    lines <- .strip_log(capture_messages(plot_doublet_scores(ds, verbose = TRUE))),
+    "'density' panel skipped: sim_umap not found."
+  )
+  expect_identical(lines[2], "Doublet score plots finished [Xs]: 2 plots")
+
+  proj <- create_test_project(cells = n)
+  proj$datasets$dataset_1$doublet_data <- doublet_data
+  lines <- .strip_log(capture_messages(plot_doublet_scores(proj, plot = "score", verbose = TRUE)))
+  expect_identical(lines, c(
+    "Doublet score plots: 'dataset_1'",
+    "Doublet score plots finished [Xs]: 1 plot"
+  ))
+  lines <- .strip_log(capture_messages(plot_doublet_scores(proj, plot = panels, verbose = TRUE)))
+  expect_identical(lines[2], "Doublet score plots finished [Xs]: 2 plots")
+  for (src in list(ds, proj)) {
+    expect_warning(
+      lines <- .strip_log(capture_messages(plot_doublet_scores(src, plot = "density", verbose = TRUE))),
+      "'density' panel skipped: sim_umap not found."
+    )
+    expect_identical(lines[2], "Doublet score plots finished [Xs]: 0 plots")
+  }
+
+  expect_no_message(plot_doublet_scores(ds, plot = panels, verbose = FALSE))
+  expect_no_message(plot_doublet_scores(proj, plot = panels))
 })
 
 test_that(".fetch_embedding auto-detects UMAP columns", {

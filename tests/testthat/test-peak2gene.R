@@ -218,13 +218,113 @@ test_that("get_peak2gene_links loops connect peak summit to gene TSS", {
 
 test_that("add_peak2gene_links skips prediction filtering when predictedScore is absent", {
   skip_if_not_installed("GenomicRanges")
+  withr::local_options(rlib_message_verbosity = "verbose")
   proj <- create_test_linkage_project()
   proj <- remove_cell_metadata(proj, "predictedScore")
   expect_false("predictedScore" %in% colnames(get_cell_metadata(proj)))
 
-  proj <- add_peak2gene_links(proj, embedding_name = "IterativeLSI",
-                              use_matrix = "GeneIntegrationMatrix",
-                              k = 20L, knn_iteration = 40L, seed = 1L, verbose = FALSE)
-  expect_s3_class(proj$peak2gene_links, "data.frame")
-  expect_gt(nrow(proj$peak2gene_links), 0L)
+  run <- function(verbose) {
+    add_peak2gene_links(proj, embedding_name = "IterativeLSI", use_matrix = "GeneIntegrationMatrix",
+                        k = 20L, knn_iteration = 40L, seed = 1L, verbose = verbose)
+  }
+
+  expect_warning(
+    lines <- .strip_log(capture_messages(res <- run(TRUE))),
+    "No 'predictedScore' column; prediction_cutoff not applied.",
+    fixed = TRUE
+  )
+  expect_length(lines, 7)
+  expect_false(any(grepl("predictedScore", lines)))
+  expect_match(lines[2], "^Kept [0-9]+ of 40 KNN groups after overlap pruning \\[Xs\\]$")
+  expect_s3_class(res$peak2gene_links, "data.frame")
+  expect_gt(nrow(res$peak2gene_links), 0L)
+  expect_warning(expect_no_message(run(FALSE)), "predictedScore")
+})
+
+test_that("add_peak2gene_links logs the missing predictedScore for a non-integration matrix", {
+  skip_if_not_installed("GenomicRanges")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_linkage_project()
+  proj <- remove_cell_metadata(proj, "predictedScore")
+  proj <- add_matrix(proj, proj[["GeneIntegrationMatrix", "dataset_1"]], "GeneExpressionMatrix",
+                     dataset_name = "dataset_1", prefix_cells = FALSE)
+  run <- function(verbose) {
+    add_peak2gene_links(proj, embedding_name = "IterativeLSI", use_matrix = "GeneExpressionMatrix",
+                        k = 20L, knn_iteration = 40L, seed = 1L, verbose = verbose)
+  }
+
+  expect_no_warning(lines <- .strip_log(capture_messages(res <- run(TRUE))))
+  expect_length(lines, 8)
+  expect_match(lines[1], "'PeakMatrix' x 'GeneExpressionMatrix'", fixed = TRUE)
+  expect_identical(lines[2], "No 'predictedScore' column; prediction_cutoff not applied")
+  expect_match(lines[3], "^Kept [0-9]+ of 40 KNN groups after overlap pruning \\[Xs\\]$")
+  expect_gt(nrow(res$peak2gene_links), 0L)
+  expect_no_warning(expect_no_message(run(FALSE)))
+})
+
+test_that("add_peak2gene_links reports each step and its result", {
+  skip_if_not_installed("GenomicRanges")
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_linkage_project()
+  n_scored <- sum(get_cell_metadata(proj)$predictedScore >= 0.75)
+  run <- function(verbose, ...) {
+    add_peak2gene_links(proj, embedding_name = "IterativeLSI", k = 20L, knn_iteration = 40L,
+                        prediction_cutoff = 0.75, seed = 1L, verbose = verbose, ...)
+  }
+
+  lines <- .strip_log(capture_messages(res <- run(TRUE)))
+  expect_length(lines, 8)
+  m <- sub("^Kept ([0-9]+) of 40 KNN groups after overlap pruning \\[Xs\\]$", "\\1", lines[3])
+  expect_match(m, "^[0-9]+$")
+  expect_identical(lines, c(
+    paste0(
+      "Peak-to-gene links: 120 cells on 'IterativeLSI' (5 dims), ",
+      "'PeakMatrix' x 'GeneIntegrationMatrix', max distance 250,000 bp"
+    ),
+    sprintf("Kept %d of 120 cells with predictedScore >= 0.75", n_scored),
+    sprintf("Kept %s of 40 KNN groups after overlap pruning [Xs]", m),
+    "Found 24 peak-gene pairs within 250,000 bp of a TSS (3 genes) [Xs]",
+    sprintf("Aggregated 10 peaks into %s metacells [Xs]", m),
+    sprintf("Aggregated 3 genes into %s metacells [Xs]", m),
+    "Correlated 24 peak-gene pairs [Xs]",
+    "Peak-to-gene links finished [Xs]: added peak2gene_links (24 pairs)"
+  ))
+  expect_identical(nrow(res$peak2gene_links), 24L)
+  expect_false(any(grepl("HNSW", lines)))
+  expect_no_message(run(FALSE))
+
+  lines <- .strip_log(capture_messages(
+    run(TRUE, add_empirical_pval = TRUE, add_permuted_pval = TRUE, n_perm = 5L)
+  ))
+  expect_length(lines, 10)
+  expect_identical(lines[8:10], c(
+    "Computed empirical p-values from a trans-chromosome null [Xs]",
+    "Computed permuted p-values from 5 permutations [Xs]",
+    "Peak-to-gene links finished [Xs]: added peak2gene_links (24 pairs)"
+  ))
+  expect_false(any(grepl("HNSW", lines)))
+  expect_no_message(run(FALSE, add_empirical_pval = TRUE, add_permuted_pval = TRUE, n_perm = 5L))
+
+  meta <- get_cell_metadata(proj)
+  subset_cells <- rownames(meta)[1:70]
+  n_subset_scored <- sum(meta[subset_cells, "predictedScore"] >= 0.75)
+  lines <- .strip_log(capture_messages(run(TRUE, cells_to_use = c(subset_cells, "not_a_cell"))))
+  expect_match(lines[1], "^Peak-to-gene links: 70 cells on 'IterativeLSI' \\(5 dims\\), ")
+  expect_identical(
+    lines[2], sprintf("Kept %d of 70 cells with predictedScore >= 0.75", n_subset_scored)
+  )
+})
+
+test_that("add_peak2gene_links warns and keeps an existing result without logging", {
+  withr::local_options(rlib_message_verbosity = "verbose")
+  proj <- create_test_linkage_project()
+  proj$peak2gene_links <- data.frame(idxATAC = 1L, idxRNA = 1L, Correlation = 0.5)
+
+  expect_no_message(expect_warning(
+    res <- add_peak2gene_links(proj, embedding_name = "IterativeLSI", verbose = TRUE),
+    "peak2gene_links already exists; set overwrite = TRUE to recompute.",
+    fixed = TRUE
+  ))
+  expect_identical(res$peak2gene_links, proj$peak2gene_links)
+  expect_warning(add_peak2gene_links(proj, verbose = FALSE), "already exists")
 })

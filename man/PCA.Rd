@@ -14,7 +14,7 @@
   n_features = 1000L,
   n_dimensions = 50L,
   threads = get_threads(),
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 
 \method{PCA}{MarchRProject}(
@@ -29,7 +29,7 @@
   n_dimensions = 50L,
   overwrite = FALSE,
   threads = get_threads(),
-  verbose = FALSE
+  verbose = getOption("MarchR.verbose", FALSE)
 )
 
 \method{project}{PCA}(x, mat, threads = NULL, ...)
@@ -52,7 +52,7 @@ Will be automatically limited based on matrix dimensions after feature selection
 \item{threads}{(integer) Threads for normalization, feature selection, and the SVD. Default
 \code{get_threads()}. \code{project()} runs single-threaded by default.}
 
-\item{verbose}{(logical) Whether to print progress messages. Default is FALSE.}
+\item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{assay_name}{(character) For MarchRProject/MarchRDataset: name of the matrix to use.}
 
