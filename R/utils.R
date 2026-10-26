@@ -544,15 +544,11 @@ partial_apply <- function(
   base_fn <- f
   function_name <- NULL
 
-  if (inherits(f, "bpcells_s3_partial")) {
+  if (inherits(f, "bpcells_s3_partial") && !is.null(attr(f, "generic_name", exact = TRUE))) {
     prev_args <- attr(f, "args")
     gen <- attr(f, "generic_name", exact = TRUE)
     env <- environment(f)
-    if (
-      !is.null(gen) &&
-        !is.null(env) &&
-        exists(gen, envir = env, inherits = FALSE)
-    ) {
+    if (!is.null(env) && exists(gen, envir = env, inherits = FALSE)) {
       base_fn <- get(gen, envir = env, inherits = FALSE)
     }
     function_name <- gen

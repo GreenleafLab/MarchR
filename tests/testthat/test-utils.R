@@ -7,6 +7,17 @@ test_that(".get_quantiles matches trunc(rank(v))/length(v) and handles ties", {
   expect_equal(.get_quantiles(numeric(0)), numeric(0))
 })
 
+test_that("partial_apply keeps new arguments when re-wrapping its own partial", {
+  f <- function(a, b = 1, c = 2) c(a = a, b = b, c = c)
+  p1 <- partial_apply(f, b = 10)
+  p2 <- partial_apply(p1, c = 20)
+  expect_identical(p2(a = 1), c(a = 1, b = 10, c = 20))
+  p3 <- partial_apply(p2, b = 5)
+  expect_identical(p3(a = 1), c(a = 1, b = 5, c = 20))
+
+  s3 <- partial_apply(LSI(n_dimensions = 5L), threads = 2L, .missing_args_error = FALSE)
+  expect_identical(attr(s3, "fn"), LSI)
+  expect_identical(attr(s3, "args")$n_dimensions, 5L)
 test_that("log_progress prints a timestamp and the message", {
   expect_null(.log_clock$start)
   msgs <- capture_messages(log_progress("Computing LSI"))

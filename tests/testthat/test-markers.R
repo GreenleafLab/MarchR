@@ -800,3 +800,31 @@ test_that("add_marker_features.default with bias matching works directly", {
   expect_true(nrow(result$results) > 0)
   expect_true(all(c("A", "B", "C") %in% result$results$foreground))
 })
+
+test_that(".match_bias_cell_groups searches k background neighbors, capped at the pool size", {
+  skip_if_not_installed("RcppHNSW")
+  set.seed(1)
+  cells <- paste0("c", 1:60)
+  cell_metadata <- data.frame(depth = runif(60), tss = runif(60), row.names = cells)
+  groups <- stats::setNames(rep(c("A", "B", "C"), each = 20), cells)
+  seen_k <- integer(0)
+  spy_knn <- function(data, query, k = 10L) {
+    seen_k <<- c(seen_k, as.integer(k))
+    knn_hnsw(data, query, k = k, verbose = FALSE)
+  }
+
+  MarchR:::.match_bias_cell_groups(cell_metadata, groups, bias = c("depth", "tss"),
+                                   k = 25L, knn_method = spy_knn)
+  expect_identical(seen_k, rep(25L, 3))
+
+  seen_k <- integer(0)
+  MarchR:::.match_bias_cell_groups(cell_metadata, groups, bias = c("depth", "tss"),
+                                   k = 100L, knn_method = spy_knn)
+  expect_identical(seen_k, rep(40L, 3))
+
+  seen_k <- integer(0)
+  wrapped <- partial_apply(spy_knn, verbose = TRUE, .missing_args_error = FALSE)
+  MarchR:::.match_bias_cell_groups(cell_metadata, groups, bias = c("depth", "tss"),
+                                   k = 25L, knn_method = wrapped)
+  expect_identical(seen_k, rep(25L, 3))
+})
