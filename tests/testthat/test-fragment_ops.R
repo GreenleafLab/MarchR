@@ -22,6 +22,14 @@ test_that("add_tile_matrix stores a column-major TileMatrix in the project direc
   expect_identical(as(stored, "dgCMatrix"), as(lazy, "dgCMatrix"))
 })
 
+test_that("add_tile_matrix auto-selects the only fragment set", {
+  ds <- .add_test_tiles(create_test_dataset(include_fragments = TRUE))
+  proj <- .add_test_tiles(.tile_test_project())
+
+  expect_true("TileMatrix" %in% names(ds$matrices))
+  expect_true("TileMatrix" %in% names(proj$datasets$d1$matrices))
+})
+
 test_that("add_tile_matrix keeps the existing matrix when overwrite = FALSE", {
   proj <- .add_test_tiles(.tile_test_project(), frags_name = "ATAC")
   before <- as(proj$datasets$d1$matrices$TileMatrix, "dgCMatrix")

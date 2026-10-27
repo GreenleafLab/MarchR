@@ -18,6 +18,8 @@ test_that("partial_apply keeps new arguments when re-wrapping its own partial", 
   s3 <- partial_apply(LSI(n_dimensions = 5L), threads = 2L, .missing_args_error = FALSE)
   expect_identical(attr(s3, "fn"), LSI)
   expect_identical(attr(s3, "args")$n_dimensions, 5L)
+})
+
 test_that("log_progress prints a timestamp and the message", {
   expect_null(.log_clock$start)
   msgs <- capture_messages(log_progress("Computing LSI"))

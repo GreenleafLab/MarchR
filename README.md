@@ -49,10 +49,13 @@ options(repos = BiocManager::repositories())
 remotes::install_github("bnprks/BPCells/r")
 
 # Installs MarchR and the packages required by the tutorial.
-remotes::install_github("GreenleafLab/MarchR@v0.2.0", upgrade = "never")
+install.packages("uwot") # Upgraded needed for v0.2.0 --> v0.3.0
+remotes::install_github("GreenleafLab/MarchR@v0.3.0", upgrade = "never")
 
 # For Alpha-users, you may need to clone this repo and install locally:
-# remotes::install_local("~/software/MarchR", upgrade = "never")
+#   git clone https://github.com/GreenleafLab/MarchR.git ~/software/MarchR
+#   git -C ~/software/MarchR fetch --tags && git -C ~/software/MarchR checkout v0.3.0
+remotes::install_local("~/software/MarchR", upgrade = "never")
 
 # Replace CRAN igraph with development build, which fixes a memory overflow
 # in cluster_graph_leiden() on large datasets (igraph PR #2627, not yet on CRAN)
@@ -166,5 +169,5 @@ If you use MarchR in your research, please cite:
 
 ```
 Liu E, Abdi I. (2026). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.
-R package version 0.2.0. https://github.com/GreenleafLab/MarchR
+R package version 0.3.0. https://github.com/GreenleafLab/MarchR
 ```

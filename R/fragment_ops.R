@@ -182,7 +182,7 @@ add_tile_matrix <- function(
 #' @export
 add_tile_matrix.MarchRDataset <- function(
   proj,
-  frags_name = NULL,
+  frags_name = character(0),
   output_assay_name = "TileMatrix",
   genome = NULL,
   ranges = NULL,
@@ -255,7 +255,7 @@ add_tile_matrix.MarchRDataset <- function(
 #' @export
 add_tile_matrix.MarchRProject <- function(
   proj,
-  frags_name = NULL,
+  frags_name = character(0),
   dataset_names = character(0),
   output_assay_name = "TileMatrix",
   ranges = NULL,
