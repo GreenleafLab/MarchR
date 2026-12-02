@@ -344,6 +344,11 @@ test_that("project_doublets reports its LSI and UMAP projections", {
   )
   expect_no_message(suppressWarnings(run(force = TRUE, verbose = FALSE)))
 
+  # R^2 on this tiny fixture sits near 0.9 and varies by platform; force the NULL-model branch.
+  run_umap <- .run_umap_projections
+  local_mocked_bindings(.run_umap_projections = function(..., min_corr_threshold) {
+    run_umap(..., min_corr_threshold = 1.01)
+  })
   expect_warning(msgs <- capture_messages(run(verbose = TRUE)), "Returning NULL UMAP model")
   lines <- .strip_log(msgs)
   expect_false("Projected 20 doublets into UMAP [Xs]" %in% lines)
