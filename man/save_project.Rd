@@ -35,4 +35,7 @@ A checkpoint (\code{copy = FALSE}) reads stored data where it lives, so rerunnin
 overwrites that data changes what the checkpoint loads; \code{load_project()} errors if the
 dimensions or cell names no longer match. Data it cannot reference, such as data in R's
 temporary directory, is written into \code{path}.
+
+An interrupted or failed save with \code{overwrite = TRUE} can leave the previous
+save partially updated. Save to a new directory to preserve the previous save.
 }

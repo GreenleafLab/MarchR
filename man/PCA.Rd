@@ -49,8 +49,11 @@ Will be automatically limited to the number of available features in the matrix.
 \item{n_dimensions}{(integer) Number of principal components to compute. Default is 50.
 Will be automatically limited based on matrix dimensions after feature selection.}
 
-\item{threads}{(integer) Threads for normalization, feature selection, and the SVD. Default
-\code{get_threads()}. \code{project()} runs single-threaded by default.}
+\item{threads}{(integer) Maximum threads for normalization, default feature selection,
+and the SVD. Default \code{get_threads()}. PCA reduces the thread count for these
+steps when BPCells would split a small matrix into chunks with too few entries.
+Custom feature selectors receive the requested thread count.
+\code{project()} runs single-threaded by default.}
 
 \item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 

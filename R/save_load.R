@@ -511,6 +511,9 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
 #' overwrites that data changes what the checkpoint loads; \code{load_project()} errors if the
 #' dimensions or cell names no longer match. Data it cannot reference, such as data in R's
 #' temporary directory, is written into \code{path}.
+#'
+#' An interrupted or failed save with \code{overwrite = TRUE} can leave the previous
+#' save partially updated. Save to a new directory to preserve the previous save.
 #' @export
 save_project <- function(project, ...) UseMethod("save_project")
 

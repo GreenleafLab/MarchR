@@ -1954,8 +1954,11 @@ IterativeLSI.MarchRProject <- function(
 #' @param n_dimensions (integer) Number of principal components to compute. Default is 50.
 #'   Will be automatically limited based on matrix dimensions after feature selection.
 #' @param overwrite (logical) Whether to overwrite existing results. Default is FALSE.
-#' @param threads (integer) Threads for normalization, feature selection, and the SVD. Default
-#'   `get_threads()`. `project()` runs single-threaded by default.
+#' @param threads (integer) Maximum threads for normalization, default feature selection,
+#'   and the SVD. Default `get_threads()`. PCA reduces the thread count for these
+#'   steps when BPCells would split a small matrix into chunks with too few entries.
+#'   Custom feature selectors receive the requested thread count.
+#'   `project()` runs single-threaded by default.
 #' @param verbose (logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.
 #' @param mat (IterableMatrix) For \code{project.PCA}: New matrix to project into PCA space.
 #' @param ... Additional arguments passed to methods.
@@ -2067,14 +2070,22 @@ PCA.default <- function(
   # Adjust n_features to not exceed the number of available features
   n_features <- min(nrow(x), n_features)
 
-  # Log normalization
-  # Use MarchR's normalize_log function which implements Seurat-style normalization
-
-  x_norm <- normalize_log(x, scale_factor = scale_factor, threads = threads)
+  # shortcut: BPCells makes four chunks per thread. Cap threads until it handles
+  # empty chunks and the variance of one-column chunks safely.
+  chunks_per_thread <- 4L
+  row_major <- is(x, "IterableMatrix") && storage_order(x) == "row"
+  split_size <- if (row_major) nrow(x) else ncol(x)
+  norm_threads <- min(threads, max(1L, split_size %/% chunks_per_thread))
+  # Column-major row variances are merged across chunks, so each needs two cells.
+  # Row-major chunks contain whole features and need just one feature per chunk.
+  variance_threads <- if (row_major) norm_threads else {
+    min(threads, max(1L, split_size %/% (2L * chunks_per_thread)))
+  }
+  x_norm <- normalize_log(x, scale_factor = scale_factor, threads = norm_threads)
 
   # Variable gene selection
   # Calculate statistics for normalization
-  stats <- BPCells::matrix_stats(x_norm, row_stats = "variance")
+  stats <- BPCells::matrix_stats(x_norm, row_stats = "variance", threads = variance_threads)
   mean_stats <- stats$row_stats['mean', ]
   var_stats <- stats$row_stats['variance', ]
 
@@ -2084,7 +2095,7 @@ PCA.default <- function(
     feature_selection_result <- feature_selection_method(
       x_norm,
       num_feats = n_features,
-      threads = threads
+      threads = if (identical(feature_selection_method, select_features_variance)) variance_threads else threads
     )
     variable_features <- which(feature_selection_result$highly_variable)
   } else {
@@ -2145,7 +2156,10 @@ PCA.default <- function(
     )
   }
 
-  svd_result <- BPCells::svds(x_norm, k = n_dimensions, threads = threads)
+  # Feature selection can shrink the split axis of a row-major matrix.
+  split_size <- if (storage_order(x_norm) == "row") nrow(x_norm) else ncol(x_norm)
+  svd_threads <- min(threads, max(1L, split_size %/% chunks_per_thread))
+  svd_result <- BPCells::svds(x_norm, k = n_dimensions, threads = svd_threads)
   if (verbose) .log_step(paste("Fit PCA on", .log_plural(ncol(x), "cell")), since = t0)
 
   # Create PC embeddings (cells x PCs)
