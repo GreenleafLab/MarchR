@@ -312,6 +312,7 @@ normalize_log.MarchRProject <- function(
 #' normalize_tfidf(mat, lsi_method = 1, scale_factpr = 1e4)
 #'
 #' @noRd
+#' @export
 normalize_tfidf <- function(
   x,
   feature_means = NULL,

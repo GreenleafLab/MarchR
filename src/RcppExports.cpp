@@ -10,16 +10,6 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// rcpp_hello_world
-List rcpp_hello_world();
-RcppExport SEXP _MarchR_rcpp_hello_world() {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    rcpp_result_gen = Rcpp::wrap(rcpp_hello_world());
-    return rcpp_result_gen;
-END_RCPP
-}
 // steady_clock_seconds_rcpp
 double steady_clock_seconds_rcpp();
 RcppExport SEXP _MarchR_steady_clock_seconds_rcpp() {
@@ -68,7 +58,6 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_MarchR_rcpp_hello_world", (DL_FUNC) &_MarchR_rcpp_hello_world, 0},
     {"_MarchR_steady_clock_seconds_rcpp", (DL_FUNC) &_MarchR_steady_clock_seconds_rcpp, 0},
     {"_MarchR_get_subset_from_logical_selection_rcpp", (DL_FUNC) &_MarchR_get_subset_from_logical_selection_rcpp, 2},
     {"_MarchR_get_subset_from_integer_selection_rcpp", (DL_FUNC) &_MarchR_get_subset_from_integer_selection_rcpp, 2},

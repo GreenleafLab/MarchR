@@ -109,9 +109,6 @@ select_features_variance.default <- function(
   normalize_method = NULL,
   threads = 1L
 ) {
-  if (rlang::is_missing(mat)) {
-    return(create_partial())
-  }
   prepared <- .prepare_feature_selection(mat, num_feats, threads, normalize_method)
   mat <- prepared$mat
   num_feats <- prepared$num_feats
@@ -165,9 +162,6 @@ select_features_dispersion.default <- function(
   normalize_method = NULL,
   threads = 1L
 ) {
-  if (rlang::is_missing(mat)) {
-    return(create_partial())
-  }
   prepared <- .prepare_feature_selection(mat, num_feats, threads, normalize_method)
   mat <- prepared$mat
   num_feats <- prepared$num_feats
@@ -217,9 +211,6 @@ select_features_mean.default <- function(
   normalize_method = NULL,
   threads = 1L
 ) {
-  if (rlang::is_missing(mat)) {
-    return(create_partial())
-  }
   prepared <- .prepare_feature_selection(mat, num_feats, threads, normalize_method)
   mat <- prepared$mat
   num_feats <- prepared$num_feats
@@ -285,9 +276,6 @@ select_features_binned_dispersion.default <- function(
   assert_is_wholenumber(n_bins)
   assert_len(n_bins, 1)
   assert_greater_than_zero(n_bins)
-  if (rlang::is_missing(mat)) {
-    return(create_partial())
-  }
   prepared <- .prepare_feature_selection(mat, num_feats, threads)
   mat <- prepared$mat
   num_feats <- prepared$num_feats
@@ -389,9 +377,6 @@ select_features_top.default <- function(
   if (!is.null(filter_top_features)) {
     assert_greater_than_zero(filter_top_features)
     assert_is_wholenumber(filter_top_features)
-  }
-  if (rlang::is_missing(mat)) {
-    return(create_partial())
   }
   assert_is_mat(mat)
 
