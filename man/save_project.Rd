@@ -31,8 +31,12 @@ set to \code{path} and its matrices and fragments read from the copies.
 Save a MarchRProject to a directory
 }
 \details{
-A checkpoint (\code{copy = FALSE}) reads stored data where it lives, so rerunning a step that
-overwrites that data changes what the checkpoint loads; \code{load_project()} errors if the
-dimensions or cell names no longer match. Data it cannot reference, such as data in R's
-temporary directory, is written into \code{path}.
+A checkpoint (\code{copy = FALSE}) reads stored data where it lives. For newly saved
+checkpoints, \code{load_project()} checks matrix dimensions and the names and order of
+matrix rows and columns, fragment cells, and chromosomes. Rewrites that preserve these
+can still change the data the checkpoint reads. Data it cannot reference, such as data in
+R's temporary directory, is written into \code{path}.
+
+An interrupted or failed save with \code{overwrite = TRUE} can leave the previous
+save partially updated. Save to a new directory to preserve the previous save.
 }

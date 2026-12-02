@@ -1,4 +1,5 @@
 ^\.Rbuildignore$
+^LICENSE\.md$
 ^\.git$
 ^\.Rproj\.user$
 ^\.Rprofile$

@@ -653,6 +653,7 @@ custom_enrichment.MarchRProject <- function(
   background <- match.arg(background)
   matches <- get_matches(proj, peak_annotation)
 
+  assert_has_package(c("GenomicRanges", "IRanges", "S4Vectors"))
   peak_gr <- .peak_set_to_granges(proj$peak_set)
   hits    <- GenomicRanges::findOverlaps(peak_gr, ranges, ignore.strand = TRUE)
   fg_idx  <- unique(S4Vectors::queryHits(hits))

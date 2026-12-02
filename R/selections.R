@@ -6,6 +6,9 @@
 #' @param proj (MarchRDataset, MarchRProject) The project/dataset to subset.
 #' @param cell_subset (character vector; logical vector; numeric vector) A subset of cells to keep in the matrices. Requires that
 #' the matrices are cell aligned if provided.
+#' For a project with `by_dataset = FALSE`, a logical vector must contain one
+#' non-missing value per cell, and numeric indices must be positive whole numbers
+#' within the total number of cells.
 #' @param subset_fragments (logical) If TRUE, subset fragments to only include the cells in `cell_subset`.
 #' @param values_only (logical) If TRUE, return the matrices concatenated together.
 #' @export
@@ -156,6 +159,9 @@ subset_cells.MarchRProject <- function(
 #' @param feature_subset (character vector; logical vector; numeric vector; list) If `by_assay` is TRUE,
 #' which matrices to keep in the object. If `by_assay` is FALSE, a subset of features to keep in the matrices.
 #' If a list, each element should be a character vector of features to keep for each matrix, named by the assay.
+#' With `by_assay = FALSE`, a single logical vector must contain one non-missing
+#' value per feature across the matrices in each dataset. Numeric indices in a
+#' single vector must be positive whole numbers within that feature count.
 #' @param by_assay (logical) If TRUE, subset rows by matrix name.  If FALSE, subset by feature name.
 #' @param values_only (logical) If TRUE, return the matrices concatenated together.
 #' @name subset_assays

@@ -351,7 +351,7 @@ assert_has_package <- function(packages, n = 1) {
   if (length(missing) > 0) {
     stop(
       sprintf("Missing required package(s): %s", toString(missing)),
-      .call = FALSE
+      call. = FALSE
     )
   }
 }

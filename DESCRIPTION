@@ -1,12 +1,13 @@
 Package: MarchR
 Type: Package
 Title: Multi-Assay Multi-Dataset Disk-Backed Analysis
-Version: 0.3.0
+Version: 1.0.0
 Authors@R: c(
     person("Eric", "Liu", , "erliu1@stanford.edu", role = c("aut", "cre")),
     person("Immanuel", "Abdi", , "iabdi@stanford.edu", role = c("aut")),
-    person("Stanford University", role=c("cph", "fnd")))
-Date: 2026-10-26
+    person("MarchR Contributors", role = "cph"),
+    person("Stanford University", role = "fnd"))
+Date: 2026-12-02
 Description: Multi-Assay Multi-Dataset Disk-Backed Analysis.
 License: MIT + file LICENSE
 Encoding: UTF-8
@@ -19,6 +20,8 @@ Imports:
     BiocGenerics,
     circlize,
     ComplexHeatmap,
+    digest,
+    dplyr,
     ggplot2,
     igraph,
     magrittr,
@@ -64,7 +67,6 @@ Suggests:
     S4Vectors,
     knitr,
     rmarkdown,
-    dplyr,
     GenomicRanges,
     IRanges,
     Rsamtools,

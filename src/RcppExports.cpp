@@ -10,16 +10,6 @@ Rcpp::Rostream<true>&  Rcpp::Rcout = Rcpp::Rcpp_cout_get();
 Rcpp::Rostream<false>& Rcpp::Rcerr = Rcpp::Rcpp_cerr_get();
 #endif
 
-// rcpp_hello_world
-List rcpp_hello_world();
-RcppExport SEXP _MarchR_rcpp_hello_world() {
-BEGIN_RCPP
-    Rcpp::RObject rcpp_result_gen;
-    Rcpp::RNGScope rcpp_rngScope_gen;
-    rcpp_result_gen = Rcpp::wrap(rcpp_hello_world());
-    return rcpp_result_gen;
-END_RCPP
-}
 // steady_clock_seconds_rcpp
 double steady_clock_seconds_rcpp();
 RcppExport SEXP _MarchR_steady_clock_seconds_rcpp() {
@@ -43,12 +33,12 @@ BEGIN_RCPP
 END_RCPP
 }
 // get_subset_from_integer_selection_rcpp
-List get_subset_from_integer_selection_rcpp(const IntegerVector& selection, const IntegerVector& dimension_sums);
+List get_subset_from_integer_selection_rcpp(const NumericVector& selection, const IntegerVector& dimension_sums);
 RcppExport SEXP _MarchR_get_subset_from_integer_selection_rcpp(SEXP selectionSEXP, SEXP dimension_sumsSEXP) {
 BEGIN_RCPP
     Rcpp::RObject rcpp_result_gen;
     Rcpp::RNGScope rcpp_rngScope_gen;
-    Rcpp::traits::input_parameter< const IntegerVector& >::type selection(selectionSEXP);
+    Rcpp::traits::input_parameter< const NumericVector& >::type selection(selectionSEXP);
     Rcpp::traits::input_parameter< const IntegerVector& >::type dimension_sums(dimension_sumsSEXP);
     rcpp_result_gen = Rcpp::wrap(get_subset_from_integer_selection_rcpp(selection, dimension_sums));
     return rcpp_result_gen;
@@ -68,7 +58,6 @@ END_RCPP
 }
 
 static const R_CallMethodDef CallEntries[] = {
-    {"_MarchR_rcpp_hello_world", (DL_FUNC) &_MarchR_rcpp_hello_world, 0},
     {"_MarchR_steady_clock_seconds_rcpp", (DL_FUNC) &_MarchR_steady_clock_seconds_rcpp, 0},
     {"_MarchR_get_subset_from_logical_selection_rcpp", (DL_FUNC) &_MarchR_get_subset_from_logical_selection_rcpp, 2},
     {"_MarchR_get_subset_from_integer_selection_rcpp", (DL_FUNC) &_MarchR_get_subset_from_integer_selection_rcpp, 2},

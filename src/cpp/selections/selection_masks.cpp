@@ -62,7 +62,7 @@ std::unordered_map<std::string, std::vector<int>> subset_kernel_logical(
 // @return An unordered map mapping matrix names to integer vectors representing
 // selection masks.
 std::map<std::string, std::vector<int>> subset_kernel_integer(
-    std::span<const int> selection, std::span<const int> dims,
+    std::span<const double> selection, std::span<const int> dims,
     std::span<const char* const> names, std::vector<std::string>& names_order
 ) {
     std::map<std::string, std::vector<int>> res;
@@ -93,7 +93,7 @@ std::map<std::string, std::vector<int>> subset_kernel_integer(
     std::sort(sorted_selection.begin(), sorted_selection.end());
 
     // holds the current integer selection
-    auto selection_idx = 0u;
+    std::size_t selection_idx = 0;
     // int offset = 0;
     std::unordered_map<int, std::string> selection_to_bin;
     // hold a mapping from selection to bin

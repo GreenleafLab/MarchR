@@ -455,7 +455,8 @@ test_that("PCA training normalization divides by standard deviation", {
   pca_res <- PCA(
     mat,
     n_dimensions = n_dimensions,
-    n_features = nrow(mat)
+    n_features = nrow(mat),
+    threads = 2L
   )$cell_embeddings
 
   # Reference pipeline using an explicit z-score (divide by SD, not variance).
@@ -485,12 +486,19 @@ test_that("PCA parameter limiting works", {
   rownames(mat) <- paste0("feat", seq_len(nrow(mat)))
   colnames(mat) <- paste0("cell", seq_len(ncol(mat)))
   
-  # Test n_features limiting
-  pca_res_obj <- PCA(mat, n_features = 2000, n_dimensions = 3)
+  # Request multiple threads to exercise the small-matrix statistics workaround.
+  pca_res_obj <- PCA(mat, n_features = 2000, n_dimensions = 3, threads = 2L)
   expect_equal(length(pca_res_obj$dim_reduction$fitted_params$variable_feature_names), 5)
+  expect_true(all(is.finite(pca_res_obj$cell_embeddings)))
   
   # Test n_dimensions limiting  
   expect_equal(ncol(pca_res_obj$cell_embeddings), 3)
+
+  # In row-major storage, BPCells splits the five features instead of the cells.
+  row_major <- t(as(t(as(mat, "dgCMatrix")), "IterableMatrix"))
+  pca_row <- PCA(row_major, n_features = 5L, n_dimensions = 3L, threads = 2L)
+  expect_equal(dim(pca_row$cell_embeddings), c(12L, 3L))
+  expect_true(all(is.finite(pca_row$cell_embeddings)))
   
   # Test with very small matrix
   small_mat <- matrix(runif(12), nrow = 3) %>%
@@ -499,8 +507,8 @@ test_that("PCA parameter limiting works", {
   rownames(small_mat) <- paste0("feat", seq_len(nrow(small_mat)))
   colnames(small_mat) <- paste0("cell", seq_len(ncol(small_mat)))
   
-  pca_small <- PCA(small_mat, n_dimensions = 10)
-  expect_lt(ncol(pca_small$cell_embeddings), 10)
+  pca_small <- PCA(small_mat, n_dimensions = 10, threads = 2L)
+  expect_equal(dim(pca_small$cell_embeddings), c(4L, 2L))
 })
 
 test_that("PCA S3 generic works with MarchRProject", {

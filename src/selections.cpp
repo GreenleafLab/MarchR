@@ -1,5 +1,8 @@
 #include <Rcpp.h>
 #include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <limits>
 #include <vector>
 #include "cpp/selections/selection_masks.cpp"
 using namespace Rcpp;
@@ -14,14 +17,18 @@ make_cptr_array(const Rcpp::CharacterVector &cv)
     return out;
 }
 
-
-// [[Rcpp::export]]
-List rcpp_hello_world() {
-    CharacterVector x = CharacterVector::create("foo", "bar");
-    NumericVector y = NumericVector::create(0.0, 1.0);
-    List z = List::create(x, y);
-    return z;
+static std::uint64_t selection_size(const IntegerVector &dimension_sums) {
+    if (dimension_sums.size() > 0 && !dimension_sums.hasAttribute("names")) {
+        stop("Selection dimensions must be named.");
+    }
+    std::uint64_t total = 0;
+    for (int dim : dimension_sums) {
+        if (dim < 0) stop("Selection dimensions must be non-negative and cannot contain NA.");
+        total += dim;
+    }
+    return total;
 }
+
 
 // Seconds on a monotonic clock, so log durations never go negative when the wall clock is stepped.
 // [[Rcpp::export]]
@@ -39,17 +46,19 @@ double steady_clock_seconds_rcpp() {
 // [[Rcpp::export]]
 List get_subset_from_logical_selection_rcpp(
     const LogicalVector &selection, const IntegerVector &dimension_sums) {
-    // view over the flattened logical mask
+    if (selection_size(dimension_sums) != static_cast<std::uint64_t>(selection.size())) {
+        stop("Logical selection must contain exactly one value per cell or feature.");
+    }
+    if (selection.size() == 0) return List::create();
     std::span sel(LOGICAL(selection), selection.size());
+    if (std::find(sel.begin(), sel.end(), NA_LOGICAL) != sel.end()) {
+        stop("Logical selection cannot contain NA.");
+    }
     // view over the dimension-count buffer
     std::span<const int> dims(dimension_sums.begin(), dimension_sums.size());
     std::vector<const char *> name_ptr  = make_cptr_array(dimension_sums.names());
     std::span names(name_ptr);
 
-    // make sure that the number of logicals match the number of feature
-    if (std::accumulate(dimension_sums.begin(), dimension_sums.end(), 0u) != sel.size()) {
-        Rcerr << "Length of feature selection does not match total features";
-    }
     std::vector<std::string> names_order;
     auto matrix_map = subset_kernel_logical(sel, dims, names, names_order);
     // output list that will receive per-matrix masks
@@ -65,11 +74,20 @@ List get_subset_from_logical_selection_rcpp(
     return out;
 }
 
-//  [[Rcpp::export]]
+// [[Rcpp::export]]
 List get_subset_from_integer_selection_rcpp(
-    const IntegerVector &selection, const IntegerVector &dimension_sums) {
-    // Numeric vectors are held internally as doubles, create internal representation as ints
-    std::span<const int> sel(selection.begin(), selection.size());
+    const NumericVector &selection, const IntegerVector &dimension_sums) {
+    if (selection.size() == 0) return List::create();
+    const auto total = selection_size(dimension_sums);
+    if (total > std::numeric_limits<int>::max()) {
+        stop("Too many cells or features for numeric selection. Select by name instead.");
+    }
+    for (double index : selection) {
+        if (!std::isfinite(index) || index < 1 || index > total || index != std::trunc(index)) {
+            stop("Numeric selection must contain whole-number indices between 1 and the total number of cells or features.");
+        }
+    }
+    std::span<const double> sel(selection.begin(), selection.size());
     // view over the dimension-count buffer
     std::span dims(dimension_sums.begin(), dimension_sums.size());
     std::vector<const char *> name_ptr  = make_cptr_array(dimension_sums.names());

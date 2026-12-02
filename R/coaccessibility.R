@@ -72,6 +72,7 @@ add_co_accessibility.MarchRProject <- function(
   if (is.null(proj$peak_set) || nrow(proj$peak_set) == 0) {
     rlang::abort("Project has no peak set. Run add_reproducible_peak_set() first.")
   }
+  assert_has_package(c("GenomicRanges", "IRanges", "S4Vectors"))
   embedding_name <- select_embedding_name(proj, embedding_name)
   dataset_names <- select_dataset_names(proj, dataset_names)
 
@@ -191,6 +192,7 @@ get_co_accessibility.MarchRProject <- function(proj, cor_cutoff = 0.5,
   df <- proj$co_accessibility
   df <- df[df$correlation >= cor_cutoff, , drop = FALSE]
   if (!return_loops) return(df)
+  assert_has_package(c("GenomicRanges", "IRanges"))
 
   peaks <- proj$peak_set
   summit <- as.integer((peaks$start + peaks$end) / 2L)

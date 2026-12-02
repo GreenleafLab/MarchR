@@ -1237,6 +1237,7 @@ add_peak_annotations.MarchRProject <- function(
     ))
   }
 
+  assert_has_package(c("GenomicRanges", "IRanges", "S4Vectors"))
   region_grl <- .coerce_to_grangeslist(regions)
   peak_gr    <- .peak_set_to_granges(proj$peak_set)
 

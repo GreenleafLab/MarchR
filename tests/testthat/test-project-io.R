@@ -343,13 +343,55 @@ test_that("copy = FALSE writes data stored in R's temporary directory into the s
   expect_identical(frag_values(loaded), before$frags)
 })
 
-test_that("load_project reports copy = FALSE data that was rewritten or removed after saving", {
+test_that("load_project rejects reordered cells in a checkpoint matrix", {
+  proj <- create_test_project(cells = 5)
+  rna_dir <- file.path(withr::local_tempdir("stored_"), "RNA")
+  rna <- proj$datasets$dataset_1$matrices$RNA
+  proj$datasets$dataset_1$matrices$RNA <- write_matrix_dir(rna, rna_dir)
+  path <- withr::local_tempdir("checkpoint_")
+  suppressMessages(save_project(proj, path = path, copy = FALSE))
+
+  updated <- 2 * rna
+  write_matrix_dir(updated, rna_dir, compress = FALSE, overwrite = TRUE)
+  loaded <- suppressMessages(load_project(path))
+  expect_equal(as.matrix(loaded$datasets$dataset_1$matrices$RNA), as.matrix(updated))
+
+  write_matrix_dir(rna[, rev(seq_len(ncol(rna)))], rna_dir, overwrite = TRUE)
+  expect_error(load_project(path), "no longer matches")
+
+  # Older checkpoint references predate identity checks.
+  shell_path <- file.path(path, "project.rds")
+  shell <- readRDS(shell_path)
+  shell$datasets$dataset_1$matrices$RNA$names_hash <- NULL
+  saveRDS(shell, shell_path)
+  expect_no_error(suppressMessages(load_project(path)))
+})
+
+test_that("load_project rejects renamed cells in a checkpoint fragment directory", {
+  proj <- create_test_project(include_fragments = TRUE, cells = 5)
+  frag_dir <- file.path(withr::local_tempdir("stored_"), "fragments")
+  frags <- write_fragments_dir(proj$datasets$dataset_1$fragments$fragments, frag_dir)
+  proj$datasets$dataset_1$fragments$fragments <- frags
+  path <- withr::local_tempdir("checkpoint_")
+  suppressMessages(save_project(proj, path = path, copy = FALSE))
+  expect_no_error(suppressMessages(load_project(path)))
+
+  cellNames(frags) <- paste0("new_", cellNames(frags))
+  write_fragments_dir(frags, frag_dir, overwrite = TRUE)
+  expect_error(load_project(path), "no longer matches")
+})
+
+test_that("load_project reports changed or missing data behind checkpoint recipes", {
   data_dir <- withr::local_tempdir("stored_")
   proj <- stored_project(data_dir)
   path <- withr::local_tempdir("checkpoint_")
   suppressMessages(save_project(proj, path = path, copy = FALSE))
 
   rna_dir <- file.path(data_dir, "RNA")
+  rna <- open_matrix_dir(rna_dir)
+  write_matrix_dir(rna[rev(seq_len(nrow(rna))), ], rna_dir, overwrite = TRUE)
+  expect_error(load_project(path), "no longer matches")
+
   write_matrix_dir(open_matrix_dir(rna_dir)[1:2, ], rna_dir, overwrite = TRUE)
   expect_error(load_project(path), "no longer matches")
 

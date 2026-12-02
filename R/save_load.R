@@ -25,13 +25,18 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
   .path_relative_to(path, root) %||% normalizePath(path, mustWork = FALSE)
 }
 
-.ref_to <- function(kind, dir, root, ...) {
+.ref_names_hash <- function(obj, kind) {
+  keys <- if (kind == "matrix") dimnames(obj) else list(cellNames(obj), chrNames(obj))
+  digest::digest(keys, algo = "xxhash64", serializeVersion = 2L)
+}
+
+.ref_to <- function(kind, dir, root, obj, check_names = TRUE) {
   rel <- .path_relative_to(dir, root)
-  if (is.null(rel)) {
-    new_ondisk_ref(kind, normalizePath(dir, mustWork = FALSE), FALSE, ...)
-  } else {
-    new_ondisk_ref(kind, rel, TRUE, ...)
-  }
+  new_ondisk_ref(
+    kind, rel %||% normalizePath(dir, mustWork = FALSE), !is.null(rel),
+    dim = if (kind == "matrix") dim(obj),
+    names_hash = if (check_names) .ref_names_hash(obj, kind)
+  )
 }
 
 .session_temp_dir <- function() normalizePath(tempdir(), mustWork = FALSE)
@@ -160,11 +165,11 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
   } else if (kind == "matrix" && length(sel) > 0) {
     new_ondisk_ref(
       "matrix", NA_character_, NA,
-      subset_of = .ref_to("matrix", dirs, root, dim = dim(leaf)),
+      subset_of = .ref_to("matrix", dirs, root, leaf),
       rows = sel$rows, cols = sel$cols
     )
   } else {
-    .ref_to(kind, dirs, root, dim = if (kind == "matrix") dim(obj))
+    .ref_to(kind, dirs, root, obj)
   }
   dirs <- normalizePath(dirs, mustWork = FALSE)
   inside <- !vapply(lapply(dirs, .path_relative_to, root = root), is.null, logical(1))
@@ -200,7 +205,7 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
       rlib_message_verbosity = "quiet"
     )
   }
-  ref <- .ref_to(kind, target_norm, root, dim = if (kind == "matrix") dim(handle))
+  ref <- .ref_to(kind, target_norm, root, handle, check_names = !copy)
   list(ref = ref, handle = handle, kept = target_norm, external = character(0))
 }
 
@@ -307,10 +312,13 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
     acc$missing <- c(acc$missing, dir)
     return(ref)
   }
-  if (identical(ref$kind, "fragments")) return(open_fragments_dir(dir))
-  mat <- open_matrix_dir(dir)
-  if (!is.null(ref$dim) && !all(dim(mat) == ref$dim)) acc$changed <- c(acc$changed, dir)
-  mat
+  obj <- if (ref$kind == "fragments") open_fragments_dir(dir) else open_matrix_dir(dir)
+  if ((!is.null(ref$dim) && !all(dim(obj) == ref$dim)) ||
+      (!is.null(ref$names_hash) && !identical(.ref_names_hash(obj, ref$kind), ref$names_hash))) {
+    acc$changed <- c(acc$changed, dir)
+    return(ref)
+  }
+  obj
 }
 
 # Reopen every ref in `x`; record missing dirs in `acc$missing` and mismatches in `acc$changed`.
@@ -507,10 +515,14 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
 #' @return (invisibly) The input \code{MarchRProject}. With \code{copy = TRUE}, its \code{dir} is
 #'   set to \code{path} and its matrices and fragments read from the copies.
 #' @details
-#' A checkpoint (\code{copy = FALSE}) reads stored data where it lives, so rerunning a step that
-#' overwrites that data changes what the checkpoint loads; \code{load_project()} errors if the
-#' dimensions or cell names no longer match. Data it cannot reference, such as data in R's
-#' temporary directory, is written into \code{path}.
+#' A checkpoint (\code{copy = FALSE}) reads stored data where it lives. For newly saved
+#' checkpoints, \code{load_project()} checks matrix dimensions and the names and order of
+#' matrix rows and columns, fragment cells, and chromosomes. Rewrites that preserve these
+#' can still change the data the checkpoint reads. Data it cannot reference, such as data in
+#' R's temporary directory, is written into \code{path}.
+#'
+#' An interrupted or failed save with \code{overwrite = TRUE} can leave the previous
+#' save partially updated. Save to a new directory to preserve the previous save.
 #' @export
 save_project <- function(project, ...) UseMethod("save_project")
 

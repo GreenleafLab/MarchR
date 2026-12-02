@@ -9,117 +9,89 @@
 
 MarchR is an R package for analyzing large-scale multi-omics datasets with disk-backed storage, built on top of [BPCells](https://github.com/bnprks/BPCells), and feature-rich [ArchR](https://github.com/GreenleafLab/ArchR) functionality. It provides object-oriented interfaces for managing genomic datasets containing matrices (gene expression, ATAC-seq), fragments (ATAC-seq), and associated metadata.
 
-> **Alpha release.** MarchR is under active development. The API is
-> experimental and may change without a deprecation cycle. Pin a release
-> tag rather than tracking `main`, and please report issues.
+> **Public Beta.** MarchR is under active development and the API may change.
+> Install a tagged release for reproducible analyses.
 
-### Features
+<hr>
 
 ![MarchR features and workflow diagram](man/figures/MarchR_Diagram.svg)
+<hr>
 
-### Installation
+## Installation
 
-#### Requirements
+### Requirements
 
-- R >= 4.4.0
-- A C++20-capable compiler (MarchR compiles C++ via Rcpp). On Linux use
-  GCC >= 10 or Clang >= 11; on macOS install the Xcode command-line tools.
-- The HDF5 C library, required by [BPCells](https://github.com/bnprks/BPCells):
-  ```sh
-  # Debian/Ubuntu
-  sudo apt install libhdf5-dev
+MarchR requires **R>=4.4.0**, a **C++20 compiler**, and the **HDF5 C library** for BPCells.
 
-  # macOS
-  brew install hdf5
-  ```
+On Debian or Ubuntu, install the build tools and libraries needed to build
+MarchR and its R dependencies from source.
 
+```sh
+sudo apt update
+sudo apt install build-essential gfortran pkg-config \
+  libhdf5-dev libcurl4-openssl-dev libpng-dev
+```
 
-#### Install MarchR
+On macOS, install the Xcode Command Line Tools and HDF5 via Homebrew.
+On Apple Silicon, use arm64 builds of R and HDF5.
+[BPCells installation guide](https://bnprks.github.io/BPCells/)
 
-Once the system requirements are available, install MarchR from R:
+```sh
+xcode-select --install
+brew install hdf5
+```
+
+### Install MarchR
+
+In R, install the beta release and its required packages. `pak` installs
+BPCells from GitHub and resolves the minimum versions declared by MarchR,
+including `uwot` 0.2.5 or later.
 
 ```r
-install.packages(
-  c("BiocManager", "remotes"),
-  repos = "https://cloud.r-project.org"
-)
-options(repos = BiocManager::repositories())
+install.packages("pak", repos = "https://cloud.r-project.org")
+pak::pkg_install("GreenleafLab/MarchR@v1.0.0")
+```
 
-# Alpha build currently requires BPCells main branch
-remotes::install_github("bnprks/BPCells/r")
+Open a fresh R session to check that MarchR loads and can create a project.
 
-# Installs MarchR and the packages required by the tutorial.
-install.packages("uwot") # Upgraded needed for v0.2.0 --> v0.3.0
-remotes::install_github("GreenleafLab/MarchR@v0.3.0", upgrade = "never")
-
-# For Alpha-users, you may need to clone this repo and install locally:
-#   git clone https://github.com/GreenleafLab/MarchR.git ~/software/MarchR
-#   git -C ~/software/MarchR fetch --tags && git -C ~/software/MarchR checkout v0.3.0
-remotes::install_local("~/software/MarchR", upgrade = "never")
-
-# Replace CRAN igraph with development build, which fixes a memory overflow
-# in cluster_graph_leiden() on large datasets (igraph PR #2627, not yet on CRAN)
-install.packages("igraph", repos = "https://igraph.r-universe.dev")
-packageVersion("igraph") # Should be 2.3.3.9040 or later
-
+```r
 library(MarchR)
 packageVersion("MarchR")
+MarchRProject()
 ```
 
-The required tutorial stack includes `uwot`, `RcppHNSW`, `RcppAnnoy`,
-`igraph`, `Seurat`, `MASS`, `patchwork`, `circlize`, and
-`ComplexHeatmap`. Installation may take several minutes when packages need to
-be compiled.
 
+### Optional dependencies
 
-Depending on your Linux/Ubuntu installation, you may not have certain required libraries. Run the following:
-```
-sudo apt update
-sudo apt install -y \
-  r-base r-base-dev build-essential git \
-  libhdf5-dev libcurl4-openssl-dev libssl-dev libxml2-dev \
-  libfontconfig1-dev libfreetype6-dev libharfbuzz-dev libfribidi-dev \
-  libpng-dev libtiff-dev libjpeg-dev
-```
-
-Afterward, run the R installation commands above.
-
-#### Optional dependencies
-
-The packages below support analyses outside the hematopoiesis tutorial and are loaded only when those features are used. Install the groups you need.
-
-From CRAN:
+Install the packages for the workflows you use.
 
 ```r
-install.packages(c(
+pak::pkg_install(c(
   "harmony",      # batch correction / integration
+  "Seurat",       # RNA integration
   "Rtsne",        # t-SNE embeddings
-  "scattermore",  # fast embedding scatter plots
-  "ggrepel",      # non-overlapping plot labels
-  "ggseqlogo",    # motif sequence logos (plot_motif_logo)
-  "dplyr", "tidyr"
+  "ggseqlogo"     # motif sequence logos (plot_motif_logo)
 ))
 ```
 
-From Bioconductor:
+Genomic ranges, motif analysis, and export packages are available from Bioconductor.
 
 ```r
-# install.packages("BiocManager")
-BiocManager::install(c(
+pak::pkg_install(c(
   "chromVAR", "motifmatchr",     # TF motif deviations & matching
   "TFBSTools", "JASPAR2020",     # motif databases
   "BSgenome", "Biostrings",      # genome sequence access
-  "BSgenome.Hsapiens.UCSC.hg19", # hg19 reference (swap for your genome)
+  "BSgenome.Hsapiens.UCSC.hg19",  # use the reference for your genome assembly
   "GenomicRanges", "IRanges",
-  "SummarizedExperiment", "S4Vectors"
+  "SummarizedExperiment", "S4Vectors",
+  "Rsamtools"                   # bgzip and Tabix export
 ))
 ```
 
-From GitHub:
+Install curated motif sets from GitHub for motif enrichment or chromVAR.
 
 ```r
-# Curated motif sets used by motif enrichment / chromVAR
-remotes::install_github("GreenleafLab/chromVARmotifs")
+pak::pkg_install("GreenleafLab/chromVARmotifs")
 ```
 
 #### External tools
@@ -128,11 +100,20 @@ remotes::install_github("GreenleafLab/chromVARmotifs")
   (MACS3 preferred, MACS2 supported) on your `PATH`. Install via
   `pip install macs3`.
 
+#### Troubleshooting large Leiden graphs
+
+If Leiden clustering with igraph 2.3.4 fails with a memory allocation error
+on a large dataset, install igraph 2.2.2 and restart R before loading MarchR.
+[Upstream igraph fix](https://github.com/igraph/rigraph/pull/2627)
+
+```r
+pak::pkg_install("igraph@2.2.2")
+```
+
 #### Development setup
 
-To work on MarchR from a local clone, `package_setup_script.R` bootstraps a
-development environment. Install the system requirements for your platform,
-clone the repository, and from its root run:
+To work on MarchR from a local clone, install the system requirements and run
+the setup script from the repository root.
 
 ```r
 source("package_setup_script.R")
@@ -148,12 +129,12 @@ MarchR is built around three main classes:
 
 ### Documentation
 
-- [Getting Started Tutorial](vignettes/marchr_hematopoiesis.html) -
-  Hematopoiesis scATAC-seq workflow
-- [Function documentation](man/) (**WIP**)
-- [GitHub Repository](https://github.com/GreenleafLab/MarchR)
+- [Hematopoiesis tutorial](vignettes/marchr_hematopoiesis.Rmd) for a first scATAC-seq analysis
+- [Multiome tutorial](vignettes/marchr_multiome.Rmd) for joint ATAC and RNA analysis (work in progress)
+- [Function documentation](man/)
+- [Release notes](NEWS.md)
 
-Until the pkgdown site is published, developers can build and preview the rendered tutorial and function reference locally:
+Developers can build and preview the rendered tutorials and function reference locally.
 
 ```r
 install.packages("pkgdown")
@@ -163,11 +144,17 @@ pkgdown::preview_site()
 
 The first tutorial build downloads the hematopoiesis fragment files and runs the complete analysis.
 
+### Feedback
+
+Report beta bugs and installation problems on GitHub. Include the command that
+failed, the full error, and the output of `sessionInfo()`.
+[MarchR issues](https://github.com/GreenleafLab/MarchR/issues)
+
 ### Citation
 
 If you use MarchR in your research, please cite:
 
 ```
 Liu E, Abdi I. (2026). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.
-R package version 0.3.0. https://github.com/GreenleafLab/MarchR
+R package version 1.0.0. https://github.com/GreenleafLab/MarchR
 ```
