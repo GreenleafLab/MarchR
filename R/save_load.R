@@ -2,10 +2,12 @@
 # Project save / load: save_project() / load_project()
 ########################################################################
 
-# Placeholder in .rds for BPCells IterableMatrix/IterableFragments
-new_ondisk_ref <- function(kind, path, relative) {
+# Placeholder for a BPCells object in project.rds. A plain ref points at one stored directory;
+# composite refs (path = NA) hold `subset_of` plus `rows`/`cols`, a fragments `recipe`, or a
+# `tile_recipe` whose tile names are rebuilt at load (`named` marks those layers).
+new_ondisk_ref <- function(kind, path, relative, ...) {
   structure(
-    list(kind = kind, path = path, relative = relative),
+    list(kind = kind, path = path, relative = relative, ...),
     class = "marchr_ondisk_ref"
   )
 }
@@ -19,47 +21,187 @@ new_ondisk_ref <- function(kind, path, relative) {
   if (startsWith(path, prefix)) substring(path, nchar(prefix) + 1L) else NULL
 }
 
+.saved_path <- function(path, root) {
+  .path_relative_to(path, root) %||% normalizePath(path, mustWork = FALSE)
+}
+
+.ref_to <- function(kind, dir, root, ...) {
+  rel <- .path_relative_to(dir, root)
+  if (is.null(rel)) {
+    new_ondisk_ref(kind, normalizePath(dir, mustWork = FALSE), FALSE, ...)
+  } else {
+    new_ondisk_ref(kind, rel, TRUE, ...)
+  }
+}
+
+.session_temp_dir <- function() normalizePath(tempdir(), mustWork = FALSE)
+
+.in_session_temp <- function(paths) {
+  paths <- normalizePath(paths, mustWork = FALSE)
+  temp <- .session_temp_dir()
+  paths == temp | startsWith(paths, paste0(temp, .Platform$file.sep))
+}
+
+# R deletes its session temp dir on exit, so a save outside it must copy data stored there.
+.needs_own_copy <- function(paths, root) !.in_session_temp(root) & .in_session_temp(paths)
+
+# Apply `f` to each leaf fragments object under `frags`, keeping the layers above it.
+.map_fragment_leaves <- function(frags, f) {
+  if (methods::.hasSlot(frags, "fragments")) {
+    frags@fragments <- .map_fragment_leaves(frags@fragments, f)
+  } else if (methods::.hasSlot(frags, "fragments_list")) {
+    frags@fragments_list <- lapply(frags@fragments_list, .map_fragment_leaves, f = f)
+  } else {
+    frags <- f(frags)
+  }
+  frags
+}
+
+.fragment_leaves <- function(frags) {
+  leaves <- list()
+  .map_fragment_leaves(frags, function(leaf) {
+    leaves[[length(leaves) + 1L]] <<- leaf
+    leaf
+  })
+  leaves
+}
+
+# Names selecting `obj` from `leaf`, per subset axis; NULL if that axis lacks unique names.
+.subset_selection <- function(obj, leaf) {
+  sel <- list()
+  for (axis in 1:2) {
+    leaf_names <- dimnames(leaf)[[axis]]
+    if (!is.null(leaf_names) && identical(dimnames(obj)[[axis]], leaf_names)) next
+    if (is.null(leaf_names) || anyDuplicated(leaf_names) > 0) return(NULL)
+    sel[[c("rows", "cols")[axis]]] <- dimnames(obj)[[axis]]
+  }
+  sel
+}
+
+# Layers from `obj` down to its TileMatrix if each has one matrix input; else NULL.
+.tile_layers <- function(obj) {
+  layers <- list(obj)
+  while (!is(obj, "TileMatrix") && methods::.hasSlot(obj, "matrix")) {
+    obj <- obj@matrix
+    layers[[length(layers) + 1L]] <- obj
+  }
+  if (is(obj, "TileMatrix")) layers
+}
+
+# Rebuild `obj` with `f(layer, depth)` applied to each layer, TileMatrix first.
+.map_tile_layers <- function(obj, f, depth = 1L) {
+  if (!is(obj, "TileMatrix")) obj@matrix <- .map_tile_layers(obj@matrix, f, depth + 1L)
+  f(obj, depth)
+}
+
+# Tile names, cached in `acc` so datasets sharing a tiling build them once.
+.tile_names <- function(tiles, acc) {
+  key <- rlang::hash(list(tiles@chr_levels, tiles@chr_id, tiles@start, tiles@end, tiles@tile_width))
+  if (is.null(acc$tile_names[[key]])) {
+    ranges <- data.frame(
+      chr = tiles@chr_levels[tiles@chr_id + 1L], start = tiles@start, end = tiles@end,
+      tile_width = tiles@tile_width
+    )
+    acc$tile_names[[key]] <- rownames(
+      BPCells::tile_matrix(tiles@fragments, ranges, mode = tiles@mode, explicit_tile_names = TRUE)
+    )
+  }
+  acc$tile_names[[key]]
+}
+
+# For copy = FALSE: a ref to `obj`'s stored data, or a string saying why it must be written.
+.reference_in_place <- function(obj, kind, root) {
+  tiles <- if (kind == "matrix") .tile_layers(obj)
+  if (!is.null(tiles)) {
+    tile_names <- tiles[[length(tiles)]]@dimnames[[1]]
+    named <- !vapply(tiles, function(layer) is.null(layer@dimnames[[1]]), logical(1))
+    if (!all(vapply(tiles[named], function(layer) identical(layer@dimnames[[1]], tile_names),
+                    logical(1)))) {
+      return("its row names differ from the tiles it is computed from")
+    }
+    leaves <- .fragment_leaves(tiles[[length(tiles)]]@fragments)
+  } else if (kind == "matrix") {
+    subset <- is(obj, "MatrixSubset")
+    leaf <- if (subset) obj@matrix else obj
+    sel <- if (is(leaf, "MatrixDir")) {
+      if (subset) .subset_selection(obj, leaf) else list()
+    }
+    if (is.null(sel)) return("it is not stored on disk as a matrix or a cell/feature subset of one")
+    leaves <- list(leaf)
+  } else {
+    leaves <- .fragment_leaves(obj)
+  }
+  if ((kind == "fragments" || !is.null(tiles)) &&
+      !all(vapply(leaves, is, logical(1), class2 = "FragmentsDir"))) {
+    return("its fragments are not stored in BPCells fragment directories")
+  }
+  dirs <- vapply(leaves, function(leaf) leaf@dir, character(1))
+  if (any(.needs_own_copy(dirs, root))) {
+    return("it is stored in R's temporary directory, which is deleted when R exits")
+  }
+
+  saved_leaf <- function(leaf) {
+    leaf@dir <- .saved_path(leaf@dir, root)
+    leaf
+  }
+  # path = NA makes older loaders fail on a missing directory instead of opening the full matrix.
+  ref <- if (!is.null(tiles)) {
+    # Tile names are rebuilt at load, so the save stays small.
+    recipe <- .map_tile_layers(obj, function(layer, depth) {
+      if (is(layer, "TileMatrix")) {
+        layer@fragments <- .map_fragment_leaves(layer@fragments, saved_leaf)
+      }
+      if (named[[depth]]) layer@dimnames[1] <- list(NULL)
+      layer
+    })
+    new_ondisk_ref("matrix", NA_character_, NA, tile_recipe = recipe, named = named)
+  } else if (kind == "fragments" && !is(obj, "FragmentsDir")) {
+    new_ondisk_ref("fragments", NA_character_, NA, recipe = .map_fragment_leaves(obj, saved_leaf))
+  } else if (kind == "matrix" && length(sel) > 0) {
+    new_ondisk_ref(
+      "matrix", NA_character_, NA,
+      subset_of = .ref_to("matrix", dirs, root, dim = dim(leaf)),
+      rows = sel$rows, cols = sel$cols
+    )
+  } else {
+    .ref_to(kind, dirs, root, dim = if (kind == "matrix") dim(obj))
+  }
+  dirs <- normalizePath(dirs, mustWork = FALSE)
+  inside <- !vapply(lapply(dirs, .path_relative_to, root = root), is.null, logical(1))
+  list(ref = ref, kept = dirs[inside], external = dirs[!inside])
+}
+
 # Detect any BPCells iterable left in the shell
 .has_iterable <- function(x) {
+  if (is(x, "marchr_ondisk_ref")) return(FALSE)
   if (is(x, "IterableMatrix") || is(x, "IterableFragments")) return(TRUE)
   if (is.list(x)) return(any(vapply(unclass(x), .has_iterable, logical(1))))
   FALSE
 }
 
-# Persist one iterable to `target_dir`. Returns list(ref, handle): a
-# marchr_ondisk_ref for the shell and a live BPCells handle for the project.
+# Persist one iterable. Returns list(ref, handle, kept, external): ref for the shell, live handle,
+# and the directories under / outside `root` that the ref reads.
 .persist_iterable <- function(obj, kind, target_dir, root, copy, overwrite) {
+  if (!copy) {
+    placed <- .reference_in_place(obj, kind, root)
+    if (!is.character(placed)) return(c(placed, list(handle = obj)))
+    rlang::inform(sprintf("Writing '%s' into the saved project: %s.", target_dir, placed))
+  }
   leaf_class <- if (kind == "matrix") "MatrixDir" else "FragmentsDir"
-  writer     <- if (kind == "matrix") write_matrix_dir else write_fragments_dir
+  target_norm <- normalizePath(target_dir, mustWork = FALSE)
 
-  already_leaf <- is(obj, leaf_class)
-  target_norm  <- normalizePath(target_dir, mustWork = FALSE)
-  current_dir  <- if (already_leaf) normalizePath(obj@dir, mustWork = FALSE) else NA_character_
-
-  if (already_leaf && identical(current_dir, target_norm)) {
+  if (is(obj, leaf_class) && identical(normalizePath(obj@dir, mustWork = FALSE), target_norm)) {
     handle <- obj
-    ref_path <- target_norm
-  } else if (already_leaf && !copy) {
-    handle <- obj
-    ref_path <- current_dir
   } else {
-    if (!copy && !already_leaf) {
-      rlang::inform(sprintf(
-        "Writing '%s' into the project directory: it was not already stored on disk.",
-        target_dir
-      ))
-    }
+    writer <- if (kind == "matrix") write_matrix_dir else write_fragments_dir
+    dir.create(dirname(target_dir), showWarnings = FALSE, recursive = TRUE)
     handle <- rlang::with_options(
       writer(obj, target_dir, overwrite = overwrite),
       rlib_message_verbosity = "quiet"
     )
-    ref_path <- target_norm
   }
-
-  rel <- .path_relative_to(ref_path, root)
-  ref <- if (is.null(rel)) new_ondisk_ref(kind, ref_path, FALSE)
-         else new_ondisk_ref(kind, rel, TRUE)
-  list(ref = ref, handle = handle)
+  ref <- .ref_to(kind, target_norm, root, dim = if (kind == "matrix") dim(handle))
+  list(ref = ref, handle = handle, kept = target_norm, external = character(0))
 }
 
 # Remove matrix/fragment directories under <root>/datasets that the current
@@ -90,10 +232,9 @@ new_ondisk_ref <- function(kind, path, relative) {
   if (is(x, "marchr_ondisk_ref")) return(x)
   if (is(x, "IterableMatrix") || is(x, "IterableFragments")) {
     kind <- if (is(x, "IterableMatrix")) "matrix" else "fragments"
-    target <- file.path(root, "extra", name)
-    dir.create(dirname(target), showWarnings = FALSE, recursive = TRUE)
-    res <- .persist_iterable(x, kind, target, root, copy, overwrite)
-    acc$kept <- c(acc$kept, normalizePath(target, mustWork = FALSE))
+    res <- .persist_iterable(x, kind, file.path(root, "extra", name), root, copy, overwrite)
+    acc$kept <- c(acc$kept, res$kept)
+    acc$external <- c(acc$external, res$external)
     return(res$ref)
   }
   if (is.list(x)) {
@@ -112,14 +253,69 @@ new_ondisk_ref <- function(kind, path, relative) {
   x
 }
 
-# Recursively reopen every marchr_ondisk_ref in `x` into a live BPCells handle,
-# collecting any missing directories in `acc$missing`.
-.reopen_refs <- function(x, root, acc) {
-  if (is(x, "marchr_ondisk_ref")) {
-    dir <- if (isTRUE(x$relative)) file.path(root, x$path) else x$path
-    if (!dir.exists(dir)) { acc$missing <- c(acc$missing, dir); return(x) }
-    return(if (identical(x$kind, "matrix")) open_matrix_dir(dir) else open_fragments_dir(dir))
+.reopen_fragment_leaf <- function(leaf, root, acc) {
+  dir <- if (.is_absolute_path(leaf@dir)) leaf@dir else file.path(root, leaf@dir)
+  if (.is_absolute_path(leaf@dir)) acc$external <- c(acc$external, dir)
+  if (!dir.exists(dir)) {
+    acc$missing <- c(acc$missing, dir)
+    return(leaf)
   }
+  reopened <- open_fragments_dir(dir)
+  if (!identical(cellNames(reopened), cellNames(leaf)) ||
+      !identical(chrNames(reopened), chrNames(leaf))) {
+    acc$changed <- c(acc$changed, dir)
+  }
+  reopened
+}
+
+.reopen_tile_recipe <- function(ref, root, acc) {
+  tile_names <- NULL
+  .map_tile_layers(ref$tile_recipe, function(layer, depth) {
+    if (is(layer, "TileMatrix")) {
+      layer@fragments <- .map_fragment_leaves(
+        layer@fragments, function(leaf) .reopen_fragment_leaf(leaf, root, acc)
+      )
+      if (any(ref$named)) tile_names <<- .tile_names(layer, acc)
+    }
+    if (ref$named[[depth]]) layer@dimnames[[1]] <- tile_names
+    layer
+  })
+}
+
+.reopen_ref <- function(ref, root, acc) {
+  if (!is.null(ref$tile_recipe) || !is.null(ref$recipe) || !is.null(ref$subset_of)) {
+    acc$recipes <- acc$recipes + 1L
+  }
+  if (!is.null(ref$tile_recipe)) return(.reopen_tile_recipe(ref, root, acc))
+  if (!is.null(ref$recipe)) {
+    return(.map_fragment_leaves(ref$recipe, function(leaf) .reopen_fragment_leaf(leaf, root, acc)))
+  }
+  if (!is.null(ref$subset_of)) {
+    mat <- .reopen_ref(ref$subset_of, root, acc)
+    if (!is(mat, "IterableMatrix")) return(ref)
+    if (!all(ref$rows %in% rownames(mat)) || !all(ref$cols %in% colnames(mat))) {
+      acc$changed <- c(acc$changed, mat@dir)
+      return(ref)
+    }
+    if (!is.null(ref$rows)) mat <- mat[ref$rows, ]
+    if (!is.null(ref$cols)) mat <- mat[, ref$cols]
+    return(mat)
+  }
+  dir <- if (isTRUE(ref$relative)) file.path(root, ref$path) else ref$path
+  if (!isTRUE(ref$relative)) acc$external <- c(acc$external, dir)
+  if (!dir.exists(dir)) {
+    acc$missing <- c(acc$missing, dir)
+    return(ref)
+  }
+  if (identical(ref$kind, "fragments")) return(open_fragments_dir(dir))
+  mat <- open_matrix_dir(dir)
+  if (!is.null(ref$dim) && !all(dim(mat) == ref$dim)) acc$changed <- c(acc$changed, dir)
+  mat
+}
+
+# Reopen every ref in `x`; record missing dirs in `acc$missing` and mismatches in `acc$changed`.
+.reopen_refs <- function(x, root, acc) {
+  if (is(x, "marchr_ondisk_ref")) return(.reopen_ref(x, root, acc))
   if (is.list(x)) {
     attrs <- attributes(x)
     y <- unclass(x)
@@ -166,7 +362,7 @@ new_ondisk_ref <- function(kind, path, relative) {
     src <- normalizePath(src, mustWork = TRUE)
     rel_target <- file.path("embeddings", embedding_name, "uwot-model.tar")
     target <- normalizePath(file.path(root, rel_target), mustWork = FALSE)
-    if (copy) {
+    if (copy || .needs_own_copy(src, root)) {
       if (!identical(src, target)) {
         dir.create(dirname(target), recursive = TRUE, showWarnings = FALSE)
         if (file.exists(target)) {
@@ -182,7 +378,7 @@ new_ondisk_ref <- function(kind, path, relative) {
           rlang::abort(sprintf("Failed to copy embedding model to '%s'.", target))
         }
       }
-      project$embeddings[[embedding_name]]$model_path <- target
+      if (copy) project$embeddings[[embedding_name]]$model_path <- target
       shell$embeddings[[embedding_name]]$model_path <- rel_target
       kept <- c(kept, dirname(target))
     } else {
@@ -237,7 +433,7 @@ new_ondisk_ref <- function(kind, path, relative) {
   }
   src_norm <- normalizePath(src, mustWork = FALSE)
   target_norm <- normalizePath(file.path(root, rel_subdir), mustWork = FALSE)
-  if (!copy) {
+  if (!copy && !.needs_own_copy(src_norm, root)) {
     rel <- .path_relative_to(src_norm, root)
     if (is.null(rel)) return(list(path = src_norm, kept = NULL, external = src_norm))
     return(list(path = rel, kept = src_norm, external = NULL))
@@ -298,15 +494,23 @@ new_ondisk_ref <- function(kind, path, relative) {
   structure(shell, class = shell_class)
 }
 
-#' Save a MarchRProject to a self-contained directory
+#' Save a MarchRProject to a directory
 #'
 #' @param project (MarchRProject) Project to save.
 #' @param path (character) Destination directory to write the project into.
-#' @param copy (logical) Copy matrices/fragments that live outside \code{path} into it
-#'   so the directory is self-contained; otherwise reference them in place. Default: \code{TRUE}.
+#' @param copy (logical) If \code{TRUE}, write a self-contained copy: stored data is copied and
+#'   queued operations (cell subsets, cell name prefixes, lazy matrices) are computed and stored.
+#'   If \code{FALSE}, write a checkpoint that points at stored data and keeps queued operations as
+#'   recipes. Default: \code{TRUE}.
 #' @param overwrite (logical) Allow overwriting into a directory that already holds a saved project. Default: \code{FALSE}.
 #' @param ... Additional arguments passed to methods.
-#' @return (invisibly) The input \code{MarchRProject} with its \code{dir} field set to \code{path}.
+#' @return (invisibly) The input \code{MarchRProject}. With \code{copy = TRUE}, its \code{dir} is
+#'   set to \code{path} and its matrices and fragments read from the copies.
+#' @details
+#' A checkpoint (\code{copy = FALSE}) reads stored data where it lives, so rerunning a step that
+#' overwrites that data changes what the checkpoint loads; \code{load_project()} errors if the
+#' dimensions or cell names no longer match. Data it cannot reference, such as data in R's
+#' temporary directory, is written into \code{path}.
 #' @export
 save_project <- function(project, ...) UseMethod("save_project")
 
@@ -330,6 +534,13 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
   }
   dir.create(path, showWarnings = FALSE, recursive = TRUE)
   root <- normalizePath(path, mustWork = FALSE)
+  if (!copy && !is.null(project$dir) && .needs_own_copy(project$dir, root)) {
+    rlang::inform(paste(
+      "The project's working directory is in R's temporary directory, which R deletes when it",
+      "exits, so this checkpoint keeps its own copy of the data stored there. Create the project",
+      "with a durable `dir` to keep checkpoints small."
+    ))
+  }
 
   shell <- project
   external <- character(0)
@@ -349,15 +560,12 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
       kind <- if (slot == "matrices") "matrix" else "fragments"
       for (name in names(project_dataset[[slot]])) {
         target <- file.path(root, "datasets", ds_name, slot, name)
-        dir.create(dirname(target), showWarnings = FALSE, recursive = TRUE)
         res <- .persist_iterable(project_dataset[[slot]][[name]],
                                  kind, target, root, copy, overwrite)
         project_dataset[[slot]][[name]] <- res$handle
         shell_dataset[[slot]][[name]] <- res$ref
-        if (!res$ref$relative) external <- c(external, res$ref$path)
-        if (res$ref$relative) {
-          kept <- c(kept, normalizePath(file.path(root, res$ref$path), mustWork = FALSE))
-        }
+        kept <- c(kept, res$kept)
+        external <- c(external, res$external)
       }
     }
     project$datasets[[ds_name]] <- structure(project_dataset, class = "MarchRDataset")
@@ -366,15 +574,19 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
 
   extra_acc <- new.env(parent = emptyenv())
   extra_acc$kept <- character(0)
+  extra_acc$external <- character(0)
   shell <- .persist_extra_iterables(shell, "x", root, copy, overwrite, extra_acc)
+  external <- c(external, extra_acc$external)
 
   agg_res <- .persist_linkage_aggregates(shell, root, copy, external)
   shell <- agg_res$shell
-  external <- agg_res$external
+  external <- unique(agg_res$external)
   extra_acc$kept <- c(extra_acc$kept, agg_res$kept)
 
-  if (had_prior_save) .prune_children(file.path(root, "extra"), extra_acc$kept)
-  if (had_prior_save) .prune_children(file.path(root, "embeddings"), embedding_res$kept)
+  # Data under a copy = FALSE save may be read by other saves, so only copy = TRUE prunes.
+  prune <- had_prior_save && copy
+  if (prune) .prune_children(file.path(root, "extra"), extra_acc$kept)
+  if (prune) .prune_children(file.path(root, "embeddings"), embedding_res$kept)
 
   if (.has_iterable(shell)) {
     rlang::abort(paste(
@@ -391,20 +603,26 @@ save_project.MarchRProject <- function(project, path, copy = TRUE,
     ))
   }
 
-  if (had_prior_save) .prune_orphans(root, kept)
+  if (prune) .prune_orphans(root, kept)
 
   shell$dir <- root
+  if (!copy && !is.null(project$dir)) {
+    attr(shell, "working_dir") <- normalizePath(project$dir, mustWork = FALSE)
+  }
+  attr(shell, "copy") <- copy
   saveRDS(shell, file.path(root, "project.rds"))
 
-  project$dir <- root
+  if (copy) project$dir <- root
   invisible(project)
 }
 
 #' Load a MarchRProject saved by save_project()
 #'
 #' @param path (character) A project directory previously written by \code{\link{save_project}}.
-#' @return The reconstructed \code{MarchRProject} with lazy, disk-backed matrices
-#'   and fragments re-opened from \code{path}.
+#' @return The reconstructed \code{MarchRProject} with lazy, disk-backed matrices and fragments
+#'   re-opened from where they were saved. A project saved with \code{copy = FALSE} gets back the
+#'   working \code{dir} it had when saved, if that directory still exists; otherwise \code{dir}
+#'   is \code{path}.
 #' @export
 load_project <- function(path) {
   assert_for(path, "character")
@@ -429,12 +647,23 @@ load_project <- function(path) {
   # iterables under <root>/extra)
   reopen_acc <- new.env(parent = emptyenv())
   reopen_acc$missing <- character(0)
+  reopen_acc$changed <- character(0)
+  reopen_acc$external <- character(0)
+  reopen_acc$recipes <- 0L
+  reopen_acc$tile_names <- list()
   shell <- .reopen_refs(shell, root, reopen_acc)
 
   if (length(reopen_acc$missing) > 0) {
     rlang::abort(c(
       "Cannot load project; referenced data directories are missing:",
-      reopen_acc$missing
+      unique(reopen_acc$missing)
+    ))
+  }
+  if (length(reopen_acc$changed) > 0) {
+    rlang::abort(c(
+      "Cannot load project; referenced data no longer matches what was saved:",
+      unique(reopen_acc$changed),
+      i = "A step that rewrites this data ran after the project was saved with copy = FALSE."
     ))
   }
 
@@ -452,6 +681,40 @@ load_project <- function(path) {
     ))
   }
 
+  working_dir <- attr(shell, "working_dir")
+  saved_copy <- attr(shell, "copy")
+  attr(shell, "working_dir") <- NULL
+  attr(shell, "copy") <- NULL
   shell$dir <- root
+  if (!is.null(working_dir)) {
+    if (dir.exists(working_dir)) {
+      shell$dir <- working_dir
+    } else {
+      rlang::inform(sprintf(
+        "The project's working directory '%s' no longer exists; new on-disk results go to '%s'.",
+        working_dir, root
+      ))
+    }
+  }
+  if (isFALSE(saved_copy)) .inform_checkpoint(reopen_acc, working_dir)
   validate_MarchRProject(shell)
+}
+
+# Load notice for a copy = FALSE save: how many objects are recipes and where its data lives.
+.inform_checkpoint <- function(acc, working_dir) {
+  sources <- unique(acc$external)
+  if (!is.null(working_dir)) {
+    inside <- startsWith(sources, paste0(working_dir, .Platform$file.sep))
+    sources <- c(if (any(inside)) working_dir, sources[!inside])
+  }
+  rlang::inform(c(
+    "Loaded a checkpoint (saved with copy = FALSE).",
+    i = if (acc$recipes > 0) sprintf(
+      "%d of its matrices and fragment sets are recipes, recomputed each time they are read.",
+      acc$recipes
+    ),
+    i = if (length(sources) > 0) {
+      sprintf("It reads stored data from: %s", pretty_print_vector(sources, max_len = 3))
+    }
+  ))
 }

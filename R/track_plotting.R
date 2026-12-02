@@ -107,7 +107,7 @@ gene_region <- function(transcripts, gene_symbol,
 #'   \code{"nFrags"} (default) normalizes by total fragments per cell.
 #'   \code{"ReadsInTSS"} normalizes by TSS-overlapping reads.
 #'   \code{"nCells"} normalizes by number of cells per group (no per-cell
-#'   scaling — pass a vector of ones).
+#'   scaling - pass a vector of ones).
 #' @param norm_style (character) Coverage scaling formula. \code{"rpkm"}
 #'   (default, BPCells) scales by \code{1e9 / (group_reads * bin_width)}
 #'   (insertions per kilobase per normalized read). \code{"archr"} reproduces
@@ -526,7 +526,7 @@ plot_browser_track <- function(
   proj, dataset_names, frags_name, norm_method, cell_names_ordered
 ) {
   if (norm_method == "nCells") {
-    # Uniform weighting — all cells contribute equally
+    # Uniform weighting. All cells contribute equally
     counts <- rep(1, length(cell_names_ordered))
     names(counts) <- cell_names_ordered
     return(counts)

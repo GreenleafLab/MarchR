@@ -539,6 +539,14 @@ get_assay_feature_info <- function(x, assay_name) {
   ))
 }
 
+# TRUE if reading `mat` computes values; subsets and renames of stored data count as stored.
+.computed_on_read <- function(mat) {
+  while (is(mat, "MatrixSubset") || is(mat, "RenameDims")) mat <- mat@matrix
+  leaves <- all_matrix_inputs(mat)
+  is(mat, "TileMatrix") || is(mat, "PeakMatrix") ||
+    length(leaves) != 1L || !identical(leaves[[1]], mat)
+}
+
 # Helper function to print a single assay
 print_assay_info <- function(x, assay_name) {
   assay_info <- get_assay_feature_info(x, assay_name)
@@ -554,9 +562,12 @@ print_assay_info <- function(x, assay_name) {
     )
   }
 
+  mats <- Filter(Negate(is.null), lapply(x$datasets, function(ds) ds$matrices[[assay_name]]))
+  read_tag <- if (length(mats) > 0 && .computed_on_read(mats[[1]])) " (computed when read)" else ""
   assay_line <- sprintf(
-    "  %s: %s\n    %s\n",
+    "  %s%s: %s\n    %s\n",
     assay_name,
+    read_tag,
     missing_dataset_str,
     assay_info$feature_info
   )

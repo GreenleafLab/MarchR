@@ -3,7 +3,7 @@
 \name{save_project}
 \alias{save_project}
 \alias{save_project.MarchRProject}
-\title{Save a MarchRProject to a self-contained directory}
+\title{Save a MarchRProject to a directory}
 \usage{
 save_project(project, ...)
 
@@ -16,14 +16,23 @@ save_project(project, ...)
 
 \item{path}{(character) Destination directory to write the project into.}
 
-\item{copy}{(logical) Copy matrices/fragments that live outside \code{path} into it
-so the directory is self-contained; otherwise reference them in place. Default: \code{TRUE}.}
+\item{copy}{(logical) If \code{TRUE}, write a self-contained copy: stored data is copied and
+queued operations (cell subsets, cell name prefixes, lazy matrices) are computed and stored.
+If \code{FALSE}, write a checkpoint that points at stored data and keeps queued operations as
+recipes. Default: \code{TRUE}.}
 
 \item{overwrite}{(logical) Allow overwriting into a directory that already holds a saved project. Default: \code{FALSE}.}
 }
 \value{
-(invisibly) The input \code{MarchRProject} with its \code{dir} field set to \code{path}.
+(invisibly) The input \code{MarchRProject}. With \code{copy = TRUE}, its \code{dir} is
+set to \code{path} and its matrices and fragments read from the copies.
 }
 \description{
-Save a MarchRProject to a self-contained directory
+Save a MarchRProject to a directory
+}
+\details{
+A checkpoint (\code{copy = FALSE}) reads stored data where it lives, so rerunning a step that
+overwrites that data changes what the checkpoint loads; \code{load_project()} errors if the
+dimensions or cell names no longer match. Data it cannot reference, such as data in R's
+temporary directory, is written into \code{path}.
 }

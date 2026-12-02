@@ -88,12 +88,12 @@ Default: \code{FALSE}. See \code{BPCells::gene_score_weights_archr()}.}
 Defaults to all datasets with fragments.}
 }
 \value{
-Modified object with gene score assay, or an \code{IterableMatrix}
+Modified object with gene score assay, or a lazy \code{IterableMatrix}
 (or named list for MarchRProject) if \code{return_matrix = TRUE}.
 }
 \description{
 Computes gene activity scores using ArchR's distance-weighted model.
-Wraps \code{BPCells::gene_score_archr()} — see that function for
+Wraps \code{BPCells::gene_score_archr()}. See that function for
 algorithmic details.
 }
 \seealso{

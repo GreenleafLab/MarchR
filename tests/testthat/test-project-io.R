@@ -128,7 +128,7 @@ test_that("copy = FALSE references external data with an absolute pointer and wa
   expect_false(ref$relative)
   expect_equal(normalizePath(ref$path), normalizePath(ext))
 
-  expect_no_error(load_project(path))
+  expect_no_error(suppressMessages(load_project(path)))
 })
 
 test_that("re-saving to the same path is idempotent and reloadable", {
@@ -253,9 +253,195 @@ test_that("save_project muffles BPCells write notices and keeps its own notices"
   )
   msgs <- capture_messages(save_project(proj, path = tempfile("saveproj"), copy = FALSE))
   expect_match(
-    msgs[-length(msgs)], "^Writing '.*' into the project directory: it was not already stored on disk"
+    msgs[-length(msgs)],
+    "^Writing '.*' into the saved project: it is not stored on disk as a matrix or a cell/feature"
   )
   expect_match(
     msgs[length(msgs)], "^Saved project references data outside its directory \\(not self-contained\\):"
   )
+})
+
+########################################################################
+# copy = FALSE checkpoints
+########################################################################
+
+test_that(".fragment_leaves finds every stored input under lazy fragment operations", {
+  dataset <- create_test_project(include_fragments = TRUE, cells = 6)$datasets[["dataset_1"]]
+  frags <- dataset$fragments[["fragments"]]
+  a <- write_fragments_dir(frags, tempfile("frags_a"))
+  b <- write_fragments_dir(frags, tempfile("frags_b"))
+  merged <- c(prefix_cell_names(a, "a#"), prefix_cell_names(b, "b#"))
+
+  leaves <- .fragment_leaves(select_cells(merged, cellNames(merged)[c(1, 8)]))
+
+  expect_equal(vapply(leaves, function(leaf) leaf@dir, character(1)), c(a@dir, b@dir))
+})
+
+# One-dataset project stored under `data_dir`, with prefixed cell names and a cell subset on top.
+stored_project <- function(data_dir) {
+  base <- create_test_project(include_fragments = TRUE, cells = 6)$datasets[["dataset_1"]]
+  proj <- MarchRProject(dir = data_dir)
+  frags <- write_fragments_dir(base$fragments[["fragments"]], file.path(data_dir, "fragments"))
+  proj <- add_fragments(proj, frags, frags_name = "fragments", dataset_name = "d1")
+  rna <- write_matrix_dir(
+    .prefix_cell_names_matrix(base$matrices[["RNA"]], "d1"), file.path(data_dir, "RNA"),
+    compress = FALSE
+  )
+  proj <- add_matrix(proj, rna, dataset_name = "d1", mat_name = "RNA")
+  subset_cells(proj, paste0("d1#cell_1_", 2:5), by_dataset = FALSE)
+}
+
+rna_values <- function(proj) as(proj$datasets[["d1"]]$matrices[["RNA"]], "dgCMatrix")
+frag_values <- function(proj) as(proj$datasets[["d1"]]$fragments[["fragments"]], "data.frame")
+
+test_that("copy = FALSE references stored data and its lazy cell subsets without copying them", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- stored_project(data_dir)
+  path <- withr::local_tempdir("checkpoint_")
+
+  expect_message(save_project(proj, path = path, copy = FALSE), "not self-contained")
+
+  expect_false(dir.exists(file.path(path, "datasets")))
+  loaded <- suppressMessages(load_project(path))
+  stored <- all_matrix_inputs(loaded$datasets[["d1"]]$matrices[["RNA"]])
+  expect_equal(stored[[1]]@dir, normalizePath(file.path(data_dir, "RNA")))
+  expect_identical(rna_values(loaded), rna_values(proj))
+  expect_identical(frag_values(loaded), frag_values(proj))
+
+  suppressMessages(save_project(loaded, path = path, copy = FALSE, overwrite = TRUE))
+  expect_identical(rna_values(suppressMessages(load_project(path))), rna_values(proj))
+})
+
+test_that("a copy = FALSE save inside the data directory survives moving that directory", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- stored_project(data_dir)
+  before <- list(rna = rna_values(proj), frags = frag_values(proj))
+  suppressMessages(save_project(proj, path = data_dir, copy = FALSE))
+  moved <- paste0(data_dir, "-moved")
+  file.rename(data_dir, moved)
+  withr::defer(unlink(moved, recursive = TRUE))
+
+  loaded <- suppressMessages(load_project(moved))
+
+  expect_identical(rna_values(loaded), before$rna)
+  expect_identical(frag_values(loaded), before$frags)
+})
+
+test_that("copy = FALSE writes data stored in R's temporary directory into the saved project", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- stored_project(data_dir)
+  before <- list(rna = rna_values(proj), frags = frag_values(proj))
+  local_mocked_bindings(.session_temp_dir = function() normalizePath(data_dir))
+  path <- withr::local_tempdir("checkpoint_")
+
+  msgs <- capture_messages(save_project(proj, path = path, copy = FALSE))
+
+  expect_match(msgs, "temporary directory", all = FALSE)
+  unlink(data_dir, recursive = TRUE)
+  loaded <- suppressMessages(load_project(path))
+  expect_identical(rna_values(loaded), before$rna)
+  expect_identical(frag_values(loaded), before$frags)
+})
+
+test_that("load_project reports copy = FALSE data that was rewritten or removed after saving", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- stored_project(data_dir)
+  path <- withr::local_tempdir("checkpoint_")
+  suppressMessages(save_project(proj, path = path, copy = FALSE))
+
+  rna_dir <- file.path(data_dir, "RNA")
+  write_matrix_dir(open_matrix_dir(rna_dir)[1:2, ], rna_dir, overwrite = TRUE)
+  expect_error(load_project(path), "no longer matches")
+
+  unlink(file.path(data_dir, "fragments"), recursive = TRUE)
+  expect_error(load_project(path), "missing")
+})
+
+test_that("copy = FALSE keeps the working dir and load_project restores it while it exists", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- stored_project(data_dir)
+  proj$dir <- withr::local_tempdir("work_")
+  path <- withr::local_tempdir("checkpoint_")
+
+  saved <- suppressMessages(save_project(proj, path = path, copy = FALSE))
+
+  expect_equal(saved$dir, proj$dir)
+  expect_equal(suppressMessages(load_project(path))$dir, normalizePath(proj$dir))
+  unlink(proj$dir, recursive = TRUE)
+  msgs <- capture_messages(loaded <- load_project(path))
+  expect_match(msgs, "no longer exists", all = FALSE)
+  expect_equal(loaded$dir, normalizePath(path))
+})
+
+test_that("saving over a copy = FALSE save never prunes directories", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- stored_project(data_dir)
+  path <- withr::local_tempdir("checkpoint_")
+  suppressMessages(save_project(proj, path = path, copy = FALSE))
+  shared <- file.path(path, "datasets", "other", "matrices", "RNA")
+  dir.create(shared, recursive = TRUE)
+
+  suppressMessages(save_project(proj, path = path, copy = FALSE, overwrite = TRUE))
+
+  expect_true(dir.exists(shared))
+})
+
+test_that("copy = FALSE saves a lazy tile matrix as a recipe without its tile names", {
+  proj <- stored_project(withr::local_tempdir("stored_")) |>
+    add_tile_matrix(
+      frags_name = "fragments", ranges = .tile_ranges, blacklist = FALSE, binarize = TRUE,
+      materialize = FALSE
+    ) |>
+    subset_cells(paste0("d1#cell_1_", 3:5), by_dataset = FALSE)
+  tiles <- proj$datasets$d1$matrices$TileMatrix
+  path <- withr::local_tempdir("checkpoint_")
+
+  suppressMessages(save_project(proj, path = path, copy = FALSE))
+
+  ref <- readRDS(file.path(path, "project.rds"))$datasets$d1$matrices$TileMatrix
+  expect_false(dir.exists(file.path(path, "datasets")))
+  expect_null(ref$tile_recipe@dimnames[[1]])
+  loaded <- suppressMessages(load_project(path))$datasets$d1$matrices$TileMatrix
+  expect_identical(dimnames(loaded), dimnames(tiles))
+  expect_identical(as(loaded, "dgCMatrix"), as(tiles, "dgCMatrix"))
+})
+
+test_that("load_project says when it loads a checkpoint and what it reads", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- stored_project(data_dir)
+  checkpoint <- withr::local_tempdir("checkpoint_")
+  copy <- withr::local_tempdir("copy_")
+  suppressMessages(save_project(proj, path = checkpoint, copy = FALSE))
+  suppressMessages(save_project(proj, path = copy))
+
+  msgs <- capture_messages(load_project(checkpoint))
+
+  expect_match(msgs, "Loaded a checkpoint", all = FALSE)
+  expect_match(msgs, "2 of its matrices and fragment sets are recipes", all = FALSE)
+  expect_match(msgs, normalizePath(data_dir), fixed = TRUE, all = FALSE)
+  expect_silent(load_project(copy))
+})
+
+test_that("copy = FALSE copies UMAP models and linkage matrices stored in R's temporary directory", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- stored_project(data_dir)
+  model <- file.path(data_dir, "embeddings", "UMAP", "uwot-model.tar")
+  dir.create(dirname(model), recursive = TRUE)
+  writeLines("model", model)
+  proj$embeddings$UMAP <- list(model_path = model)
+  links <- file.path(data_dir, "coaccessibility_peaks")
+  dir.create(links)
+  writeLines("links", file.path(links, "version"))
+  proj$co_accessibility <- structure(data.frame(score = 1), agg_path = links)
+  local_mocked_bindings(.session_temp_dir = function() normalizePath(data_dir))
+  path <- withr::local_tempdir("checkpoint_")
+
+  msgs <- capture_messages(save_project(proj, path = path, copy = FALSE))
+
+  shell <- readRDS(file.path(path, "project.rds"))
+  expect_match(msgs, "working directory is in R's temporary directory", all = FALSE)
+  expect_equal(shell$embeddings$UMAP$model_path, file.path("embeddings", "UMAP", "uwot-model.tar"))
+  expect_true(file.exists(file.path(path, shell$embeddings$UMAP$model_path)))
+  expect_equal(attr(shell$co_accessibility, "agg_path"), file.path("extra", "linkage-coaccessibility"))
+  expect_true(file.exists(file.path(path, "extra", "linkage-coaccessibility", "version")))
 })

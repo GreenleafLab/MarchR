@@ -19,6 +19,7 @@
   mode = c("insertions", "fragments"),
   overwrite = TRUE,
   binarize = FALSE,
+  materialize = TRUE,
   return_matrix = FALSE,
   ...
 )
@@ -36,6 +37,7 @@
   mode = c("insertions", "fragments"),
   overwrite = TRUE,
   binarize = FALSE,
+  materialize = TRUE,
   return_matrix = FALSE,
   ...
 )
@@ -76,17 +78,20 @@ the same name. Default: \code{TRUE}.}
 \item{binarize}{(logical) If \code{TRUE}, binarize the tile matrix to 0/1.
 Default: \code{FALSE}.}
 
-\item{return_matrix}{(logical) If \code{TRUE}, returns the lazy
-\code{IterableMatrix} computed from fragments, without writing it.}
+\item{materialize}{(logical) If \code{TRUE}, compute the tile matrix once and store it on disk;
+if \code{FALSE}, keep it lazy and recompute it from fragments on every read. Default: \code{TRUE}.}
 
-\item{...}{Additional arguments passed to \code{BPCells::tile_matrix()}.}
+\item{return_matrix}{(logical) If \code{TRUE}, returns the lazy
+\code{IterableMatrix} computed from fragments, without adding it to the object.}
+
+\item{...}{Must be empty; other arguments are an error.}
 
 \item{dataset_names}{(character) Datasets to process. Defaults to all
 datasets with fragments.}
 }
 \value{
-Modified object with the tile matrix assay stored on disk, or the lazy
-\code{IterableMatrix} if \code{return_matrix = TRUE}.
+Modified object with the tile matrix assay, or the lazy \code{IterableMatrix} if
+\code{return_matrix = TRUE}.
 }
 \description{
 Add a tile matrix from fragment data
@@ -96,4 +101,6 @@ Wraps \code{BPCells::tile_matrix()} to produce a tiles x cells
 count matrix from fragment data. The matrix is written column-major (each
 cell stored contiguously) with \code{BPCells::transpose_storage_order()}.
 Writing needs temporary disk space next to the output, about the size of the matrix.
+With \code{materialize = FALSE}, IterativeLSI runs slower and its results can differ
+from those on a stored matrix.
 }

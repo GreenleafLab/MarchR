@@ -44,7 +44,7 @@ test_that(".scale_dims handles zero-variance rows", {
 
   result <- MarchR:::.scale_dims(mat)
 
-  # First row has zero variance — should be all zeros (not NaN)
+  # First row has zero variance. Should be all zeros (not NaN)
   expect_equal(result[1, ], rep(0, 5))
   # Second row should be properly z-scored
   expect_equal(mean(result[2, ]), 0, tolerance = 1e-10)

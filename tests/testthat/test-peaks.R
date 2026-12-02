@@ -649,7 +649,7 @@ test_that("get_peak_set errors on empty peak set", {
 
 
 ########################################################################
-# add_reproducible_peak_set() — integration tests (require MACS)
+# add_reproducible_peak_set() - integration tests (require MACS)
 ########################################################################
 
 test_that("add_reproducible_peak_set respects exclude_chr", {
@@ -826,7 +826,7 @@ test_that("add_reproducible_peak_set annotates peaks when genes available", {
 
 
 ########################################################################
-# add_reproducible_peak_set() — parameter validation
+# add_reproducible_peak_set() - parameter validation
 ########################################################################
 
 test_that("add_reproducible_peak_set errors without group coverages", {
@@ -859,7 +859,7 @@ test_that("add_reproducible_peak_set auto-selects single group coverage", {
 
 
 ########################################################################
-# add_reproducible_peak_set() — MACS method (skip if unavailable)
+# add_reproducible_peak_set() - MACS method (skip if unavailable)
 ########################################################################
 
 test_that("add_reproducible_peak_set works with MACS method", {

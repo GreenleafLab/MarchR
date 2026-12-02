@@ -10,8 +10,10 @@ load_project(path)
 \item{path}{(character) A project directory previously written by \code{\link{save_project}}.}
 }
 \value{
-The reconstructed \code{MarchRProject} with lazy, disk-backed matrices
-and fragments re-opened from \code{path}.
+The reconstructed \code{MarchRProject} with lazy, disk-backed matrices and fragments
+re-opened from where they were saved. A project saved with \code{copy = FALSE} gets back the
+working \code{dir} it had when saved, if that directory still exists; otherwise \code{dir}
+is \code{path}.
 }
 \description{
 Load a MarchRProject saved by save_project()
