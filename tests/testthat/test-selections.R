@@ -206,6 +206,25 @@ test_that("subset_assays for MarchRDataset works", {
   )
 })
 
+test_that("malformed cell and feature selections raise R errors", {
+  selections <- list(
+    list(size = sum(lengths(cell_names(test_project))), select = function(x) {
+      subset_cells(test_project, x, by_dataset = FALSE)
+    }),
+    list(size = sum(vapply(test_dataset$matrices, nrow, integer(1))), select = function(x) {
+      subset_assays(test_dataset, x, by_assay = FALSE)
+    })
+  )
+  for (case in selections) {
+    expect_error(case$select(c(TRUE, FALSE)), "exactly one value per cell or feature")
+    expect_error(case$select(rep(TRUE, case$size + 1L)), "exactly one value per cell or feature")
+    expect_error(case$select(c(NA, rep(TRUE, case$size - 1L))), "cannot contain NA")
+    for (invalid in c(0, -1, 1.5, case$size + 1, NA, NaN, Inf)) {
+      expect_error(case$select(c(1, invalid)), "whole-number indices")
+    }
+  }
+})
+
 test_that("Basic cell subsetting works", {
   dataset <- test_dataset
 

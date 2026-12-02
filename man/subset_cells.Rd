@@ -10,7 +10,10 @@ subset_cells(proj, ...)
 \item{proj}{(MarchRDataset, MarchRProject) The project/dataset to subset.}
 
 \item{cell_subset}{(character vector; logical vector; numeric vector) A subset of cells to keep in the matrices. Requires that
-the matrices are cell aligned if provided.}
+the matrices are cell aligned if provided.
+For a project with \code{by_dataset = FALSE}, a logical vector must contain one
+non-missing value per cell, and numeric indices must be positive whole numbers
+within the total number of cells.}
 
 \item{subset_fragments}{(logical) If TRUE, subset fragments to only include the cells in \code{cell_subset}.}
 
