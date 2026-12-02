@@ -27,7 +27,7 @@ arguments such as \code{k} or \code{metric} inside the partial function.}
 \value{
 A list with one row per real cell:
 \describe{
-\item{doublet_score}{log10(doublet_enrichment + 1) - primary scalar score}
+\item{doublet_score}{-log10(Bonferroni-adjusted binomial p-value)}
 \item{doublet_enrichment}{observed / expected doublet neighbor fraction}
 }
 }

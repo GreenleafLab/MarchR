@@ -13,6 +13,7 @@
 * `load_project()` errors when data referenced by a checkpoint no longer matches what was saved.
 * `add_tile_matrix()` errors on arguments it does not use instead of ignoring them.
 * The hematopoiesis and multiome tutorials keep the project under `cache_dir` instead of R's temporary directory.
+* `plot_embedding()` and `plot_doublet_scores()` gain `legend_labels = "value"`, which labels the continuous color bar in data units instead of quantiles.
 
 # MarchR 0.3.0
 

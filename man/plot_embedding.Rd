@@ -41,6 +41,7 @@ plot_embedding(x, ...)
   legend_position = "bottom",
   legend_text_size = 5,
   legend_title = NULL,
+  legend_labels = c("quantile", "value"),
   verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
@@ -79,6 +80,7 @@ plot_embedding(x, ...)
   legend_position = "bottom",
   legend_text_size = 5,
   legend_title = NULL,
+  legend_labels = c("quantile", "value"),
   verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
@@ -156,6 +158,10 @@ plotting. NULL plots all cells. Default NULL.}
 \item{legend_text_size}{(numeric) Legend text size. Default 5.}
 
 \item{legend_title}{(character) Legend title. NULL for auto.}
+
+\item{legend_labels}{(character) Continuous color bar labels: \code{"quantile"} marks the
+\code{quant_cut} ends (e.g. "p1", "p99"); \code{"value"} shows data units.
+Default \code{"quantile"}.}
 
 \item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
