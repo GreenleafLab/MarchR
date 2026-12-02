@@ -11,6 +11,7 @@ plot_doublet_scores(x, ...)
 \method{plot_doublet_scores}{MarchRDataset}(
   x,
   plot = c("enrichment", "score", "density"),
+  legend_labels = c("quantile", "value"),
   verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
@@ -19,6 +20,7 @@ plot_doublet_scores(x, ...)
   x,
   dataset_name = character(0),
   plot = c("enrichment", "score", "density"),
+  legend_labels = c("quantile", "value"),
   verbose = getOption("MarchR.verbose", FALSE),
   ...
 )
@@ -31,6 +33,9 @@ plot_doublet_scores(x, ...)
 \item{plot}{(character) One or more of \code{"enrichment"}, \code{"score"},
 \code{"density"}. Default plots all.}
 
+\item{legend_labels}{(character) \code{"quantile"} or \code{"value"}. \code{"value"} labels the
+color bar in the units of the \code{filter_doublets()} cutoffs. Default \code{"quantile"}.}
+
 \item{verbose}{(logical) Print progress messages. Default \code{getOption("MarchR.verbose", FALSE)}.}
 
 \item{dataset_name}{(character) For MarchRProject only.}
@@ -41,4 +46,9 @@ ggplot object or patchwork composition.
 \description{
 Plots doublet enrichment, score, or simulated-doublet density.
 Must be run after \code{add_doublet_scores()} and before \code{filter_doublets()}.
+}
+\details{
+\strong{ArchR correspondence}: the doublet summary plots of \code{addDoubletScores()}, which clip
+enrichment and score at the 95th percentile and label the color bar in data units
+(\code{legend_labels = "value"}).
 }

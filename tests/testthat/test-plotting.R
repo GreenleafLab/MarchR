@@ -65,6 +65,26 @@ test_that(".prepare_color_data returns raw range when quant_cut = NULL", {
   expect_equal(range(result$values), c(0, 1))
 })
 
+test_that(".prepare_color_data keeps data units when legend_labels = 'value'", {
+  vals <- c(rep(0, 50), seq(0, 10, length.out = 100), rep(100, 5))
+  cutoffs <- quantile(vals, c(0.01, 0.95), names = FALSE)
+  quant <- MarchR:::.prepare_color_data(vals, quant_cut = c(0.01, 0.95))
+  value <- MarchR:::.prepare_color_data(vals, quant_cut = c(0.01, 0.95), legend_labels = "value")
+  expect_equal(quant$limits, c(0, 1))
+  expect_equal(quant$labels, c("p1", "p95"))
+  expect_equal(value$limits, cutoffs)
+  expect_equal(range(value$values), cutoffs)
+  expect_equal((value$values - cutoffs[1]) / diff(cutoffs), quant$values)
+})
+
+test_that(".prepare_color_data falls back to the maximum when the upper quantile is 0", {
+  vals <- c(rep(0, 97), 5, 10, 20)
+  result <- MarchR:::.prepare_color_data(vals, quant_cut = c(0, 0.95))
+  expect_equal(result$cutoffs, c(0, 20))
+  expect_equal(result$labels, c("p0", "p100"))
+  expect_equal(max(result$values), 1)
+})
+
 test_that(".point_geom returns geom_point by default", {
   geom <- MarchR:::.point_geom(size = 0.5)
   expect_s3_class(geom, "LayerInstance")
@@ -118,6 +138,24 @@ test_that("plot_embedding.default auto-selects hexplot for continuous", {
   p <- plot_embedding(values, emb)
   layer_classes <- vapply(p$layers, function(l) class(l$stat)[1], character(1))
   expect_true(any(grepl("Hex", layer_classes)))
+})
+
+test_that("plot_embedding.default legend_labels = 'value' labels the color bar in data units", {
+  set.seed(1)
+  emb <- matrix(rnorm(400), ncol = 2, dimnames = list(NULL, c("UMAP1", "UMAP2")))
+  vals <- rexp(200, 1 / 8)
+  cutoffs <- quantile(vals, c(0.01, 0.99), names = FALSE)
+  scale_of <- function(p, aes) ggplot2::ggplot_build(p)$plot$scales$get_scales(aes)
+
+  pts <- plot_embedding.default(vals, emb, plot_as = "points", legend_labels = "value")
+  expect_equal(scale_of(pts, "colour")$get_limits(), cutoffs)
+  expect_false(any(grepl("^p", scale_of(pts, "colour")$get_labels())))
+  hex <- plot_embedding.default(vals, emb, legend_labels = "value")
+  expect_gt(max(scale_of(hex, "fill")$get_limits()), 1)
+
+  default <- plot_embedding.default(vals, emb, plot_as = "points")
+  expect_equal(scale_of(default, "colour")$get_labels(), c("p1", "p99"))
+  expect_error(plot_embedding.default(vals, emb, legend_labels = "raw"), "should be one of")
 })
 
 test_that("plot_embedding.default hides axis ticks when keep_axis = FALSE", {
@@ -317,6 +355,34 @@ test_that("plot_gene_scores patchwork = TRUE yields one shared bottom legend", {
   for (lim in fill_limits) expect_equal(lim, c(0, 1))
 })
 
+test_that("plot_gene_scores patchwork keeps per-panel limits with legend_labels = 'value'", {
+  skip_if_not_installed("patchwork")
+  proj <- create_test_project(cells = c(40), rna_val_method = "pois")
+  ds_name <- names(proj$datasets)[[1]]
+  ds_cells <- cell_names(proj$datasets[[ds_name]])
+  vals1 <- rnorm(length(ds_cells)); names(vals1) <- ds_cells
+  vals2 <- rnorm(length(ds_cells)); names(vals2) <- ds_cells
+  proj$datasets[[ds_name]] <- add_cell_metadata_col(
+    proj$datasets[[ds_name]], values = vals1, col_name = "UMAP_1", overwrite = TRUE
+  )
+  proj$datasets[[ds_name]] <- add_cell_metadata_col(
+    proj$datasets[[ds_name]], values = vals2, col_name = "UMAP_2", overwrite = TRUE
+  )
+  rna_mat <- get_matrix(proj$datasets[[ds_name]], assay_name = "RNA")
+  proj$datasets[[ds_name]] <- add_matrix(
+    proj$datasets[[ds_name]], rna_mat, mat_name = "GeneScoreMatrix", overwrite = TRUE
+  )
+  genes <- c("gene_1", "gene_2", "gene_3")
+  fill_limits <- function(p) ggplot2::ggplot_build(p)$plot$scales$get_scales("fill")$get_limits()
+
+  lst <- plot_gene_scores(proj, genes = genes, impute = FALSE, legend_labels = "value")
+  pw <- plot_gene_scores(
+    proj, genes = genes, impute = FALSE, patchwork = TRUE, legend_labels = "value"
+  )
+  panels <- c(pw$patches$plots, list(pw))
+  expect_equal(lapply(panels, fill_limits), unname(lapply(lst, fill_limits)))
+})
+
 test_that("plot_gene_scores reports each step and its result", {
   withr::local_options(rlib_message_verbosity = "verbose", MarchR.verbose = NULL)
   proj <- create_test_trajectory_project()$proj
@@ -368,6 +434,32 @@ test_that("plot_doublet_scores uses plot_embedding for enrichment/score panels",
   p <- plot_doublet_scores(ds, plot = "enrichment")
   expect_s3_class(p, "gg")
   expect_equal(p$theme$legend.position, "bottom")
+})
+
+test_that("plot_doublet_scores legend_labels = 'value' labels the color bar in cutoff units", {
+  set.seed(3)
+  n <- 200
+  scores <- data.frame(
+    doublet_enrichment = rexp(n),
+    doublet_score = c(rep(0, n - 5), 3, 8, 15, 30, 60)
+  )
+  ds <- MarchRDataset()
+  ds$doublet_data <- list(
+    scores = scores, cell_umap = data.frame(UMAP1 = rnorm(n), UMAP2 = rnorm(n))
+  )
+  colour_scale <- function(p) ggplot2::ggplot_build(p)$plot$scales$get_scales("colour")
+
+  enrich <- colour_scale(plot_doublet_scores(ds, plot = "enrichment", legend_labels = "value"))
+  expect_equal(enrich$get_limits(), quantile(scores$doublet_enrichment, c(0, 0.95), names = FALSE))
+  expect_equal(enrich$name, "Enrichment")
+  expect_equal(colour_scale(plot_doublet_scores(ds, plot = "score"))$name, "Score (Quantile)")
+
+  # Over 95% of scores are 0, so the upper cutoff falls back to the maximum
+  score <- colour_scale(plot_doublet_scores(ds, plot = "score", legend_labels = "value"))
+  expect_equal(score$get_limits(), c(0, 60))
+
+  unclipped <- colour_scale(plot_doublet_scores(ds, plot = "enrichment", quant_cut = NULL))
+  expect_equal(unclipped$get_labels(), round(range(scores$doublet_enrichment), 2))
 })
 
 test_that("plot_doublet_scores reports its setup and result", {
