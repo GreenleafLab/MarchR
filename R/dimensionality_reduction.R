@@ -17,7 +17,7 @@ DimReduction <- function(
   feature_names = character(0),
   ...
 ) {
-  assertthat::assert_that(class(fitted_params) == "list")
+  assertthat::assert_that(inherits(fitted_params, "list"))
   assert_for(feature_names, "character")
   structure(
     list(
@@ -1122,11 +1122,6 @@ project.LSI <- function(x, mat, threads = NULL, drop_zero_cells = TRUE, ...) {
   }
 
   return(res)
-}
-
-#' @export
-project_test <- function(mat, ...) {
-  t(mat)
 }
 
 

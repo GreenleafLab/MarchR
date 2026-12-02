@@ -412,7 +412,7 @@ add_fragments.MarchRDataset <- function(
   # Validate data
   assert_for(frags, "IterableFragments")
   assertthat::assert_that(
-    (is(frags_name, "character")) && length(frags_name == 1)
+    (is(frags_name, "character")) && length(frags_name) == 1
   )
   # Add fragments to the dataset
   proj$fragments[[frags_name]] <- frags
