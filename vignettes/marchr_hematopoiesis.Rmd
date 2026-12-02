@@ -103,15 +103,15 @@ library(MarchR)
 set_threads(4)
 ```
 
-Downloads and references are cached in `cache_dir` so they are reused
-across runs; the project itself is written to a temporary directory.
-MarchR creates each directory as needed.
+Downloads, references and the project are kept in `cache_dir`, so they persist
+across sessions and runs. To keep the project in R's temporary directory instead, set
+`project_dir <- file.path(tempdir(), "marchr_project")`. MarchR creates each directory as needed.
 
 ```{r}
 cache_dir <- path.expand("~/.cache/marchr_hematopoiesis")
 data_dir <- file.path(cache_dir, "data")
 ref_dir <- file.path(cache_dir, "references")
-project_dir <- file.path(tempdir(), "marchr_project")
+project_dir <- file.path(cache_dir, "project")
 ```
 
 ## Download Fragments
@@ -134,7 +134,7 @@ by the same on-disk project directory.
 proj <- MarchRProject(dir = project_dir)
 for (sample_name in names(input_files)) {
   frags <- open_fragments_10x(input_files[[sample_name]]) %>%
-    write_fragments_dir(file.path(project_dir, "fragments", sample_name))
+    write_fragments_dir(file.path(project_dir, "fragments", sample_name), overwrite = TRUE)
   proj <- add_fragments(
     proj,
     frags,

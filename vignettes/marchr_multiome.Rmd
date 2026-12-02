@@ -106,15 +106,16 @@ library(MarchR)
 set_threads(4)
 ```
 
-Downloads and references are cached in `cache_dir` so they are reused
-across runs; the project itself is written to a temporary directory.
+Downloads, references and the project are kept in `cache_dir`, so they persist
+across sessions and runs. To keep the project in R's temporary directory instead, set
+`project_dir <- file.path(tempdir(), "marchr_project")`.
 
 ```{r}
 sample_name <- "PBMC_10k"
 cache_dir <- path.expand("~/.cache/marchr_multiome")
 data_dir <- file.path(cache_dir, "data")
 ref_dir <- file.path(cache_dir, "references")
-project_dir <- file.path(tempdir(), "marchr_project")
+project_dir <- file.path(cache_dir, "project")
 ```
 
 ## Download Data
@@ -145,7 +146,7 @@ dataset later.
 ```{r}
 proj <- MarchRProject(dir = project_dir)
 frags <- open_fragments_10x(atac_gz) %>%
-  write_fragments_dir(file.path(project_dir, "fragments", sample_name))
+  write_fragments_dir(file.path(project_dir, "fragments", sample_name), overwrite = TRUE)
 proj <- add_fragments(proj, frags, frags_name = "ATAC", dataset_name = sample_name)
 proj
 ```
