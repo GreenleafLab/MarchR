@@ -18,7 +18,8 @@ Authors:
 
 Other contributors:
 \itemize{
-  \item Stanford University [copyright holder, funder]
+  \item MarchR Contributors [copyright holder]
+  \item Stanford University [funder]
 }
 
 }

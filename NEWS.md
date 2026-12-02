@@ -1,10 +1,10 @@
-# MarchR 1.0.0
+# MarchR 1.0.0 (Initial Beta Release)
 
 ## New features
 
 * `save_project(copy = FALSE)` saves a lightweight checkpoint that points at stored data instead of copying it. Cell or feature subsets, fragment operations and lazy tile matrices are saved as recipes, and `load_project()` reports when it loads one.
-* `add_tile_matrix(materialize = FALSE)` keeps the tile matrix lazy: nothing is written, and every read recomputes it from fragments.
-* Printing a project marks assays that are computed when read.
+* `add_tile_matrix(materialize = FALSE)` Keeps tile matrix lazy. Reads recomputed from fragments.
+* Printing a project marks assays that are computed when read (lazy).
 
 ## Behavior changes
 
@@ -12,6 +12,7 @@
 * `save_project(copy = FALSE)` keeps the project's working directory, never deletes data when saving over a checkpoint, and still copies data stored in R's temporary directory, including UMAP models and linkage matrices.
 * `load_project()` rejects changed dimensions or reordered or renamed matrix rows, matrix columns, fragment cells, and chromosomes in newly saved checkpoints.
 * `add_tile_matrix()` errors on arguments it does not use instead of ignoring them.
+* Export only documented functions. Internal helpers such as the `assert_*()` checks, test fixtures, and Rcpp wrappers are no longer exported.
 * The hematopoiesis and multiome tutorials keep the project under `cache_dir` instead of R's temporary directory.
 * `plot_embedding()` and `plot_doublet_scores()` gain `legend_labels = "value"`, which labels the continuous color bar in data units instead of quantiles.
 

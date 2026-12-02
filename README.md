@@ -12,13 +12,14 @@ MarchR is an R package for analyzing large-scale multi-omics datasets with disk-
 > **Public Beta.** MarchR is under active development and the API may change.
 > Install a tagged release for reproducible analyses.
 
-### Features
+<hr>
 
 ![MarchR features and workflow diagram](man/figures/MarchR_Diagram.svg)
+<hr>
 
-### Installation
+## Installation
 
-#### Requirements
+### Requirements
 
 MarchR requires **R>=4.4.0**, a **C++20 compiler**, and the **HDF5 C library** for BPCells.
 
@@ -40,7 +41,7 @@ xcode-select --install
 brew install hdf5
 ```
 
-#### Install MarchR
+### Install MarchR
 
 In R, install the beta release and its required packages. `pak` installs
 BPCells from GitHub and resolves the minimum versions declared by MarchR,
@@ -59,17 +60,8 @@ packageVersion("MarchR")
 MarchRProject()
 ```
 
-#### Troubleshooting large Leiden graphs
 
-If Leiden clustering with igraph 2.3.4 fails with a memory allocation error
-on a large dataset, install igraph 2.2.2 and restart R before loading MarchR.
-[Upstream igraph fix](https://github.com/igraph/rigraph/pull/2627)
-
-```r
-pak::pkg_install("igraph@2.2.2")
-```
-
-#### Optional dependencies
+### Optional dependencies
 
 Install the packages for the workflows you use.
 
@@ -107,6 +99,16 @@ pak::pkg_install("GreenleafLab/chromVARmotifs")
 - **Peak calling** requires [MACS](https://github.com/macs3-project/MACS)
   (MACS3 preferred, MACS2 supported) on your `PATH`. Install via
   `pip install macs3`.
+
+#### Troubleshooting large Leiden graphs
+
+If Leiden clustering with igraph 2.3.4 fails with a memory allocation error
+on a large dataset, install igraph 2.2.2 and restart R before loading MarchR.
+[Upstream igraph fix](https://github.com/igraph/rigraph/pull/2627)
+
+```r
+pak::pkg_install("igraph@2.2.2")
+```
 
 #### Development setup
 
