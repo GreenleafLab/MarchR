@@ -54,3 +54,30 @@ test_that("a saved TileMatrix stays column-major, in place or copied", {
   save_project(proj, path = copy_dir)
   expect_equal(storage_order(load_project(copy_dir)$datasets$d1$matrices$TileMatrix), "col")
 })
+
+test_that("add_tile_matrix with materialize = FALSE keeps a lazy matrix and writes nothing", {
+  stored <- .add_test_tiles(.tile_test_project(), frags_name = "ATAC")$datasets$d1$matrices$TileMatrix
+  proj <- .add_test_tiles(.tile_test_project(), frags_name = "ATAC", materialize = FALSE)
+  lazy <- proj$datasets$d1$matrices$TileMatrix
+
+  expect_s4_class(lazy, "TileMatrix")
+  expect_false(dir.exists(file.path(proj$dir, "datasets")))
+  expect_null(proj$datasets$d1$feature_totals$TileMatrix)
+  expect_identical(as(lazy, "dgCMatrix"), as(stored, "dgCMatrix"))
+})
+
+test_that("add_tile_matrix rejects arguments it does not use", {
+  expect_error(
+    .add_test_tiles(.tile_test_project(), frags_name = "ATAC", tile_width = 20), "must be empty"
+  )
+})
+
+test_that("print marks a lazy TileMatrix as computed when read", {
+  lazy <- .add_test_tiles(.tile_test_project(), frags_name = "ATAC", materialize = FALSE)
+  stored <- .add_test_tiles(.tile_test_project(), frags_name = "ATAC")
+
+  expect_match(
+    capture.output(print(lazy)), "TileMatrix (computed when read)", fixed = TRUE, all = FALSE
+  )
+  expect_false(any(grepl("computed when read", capture.output(print(stored)), fixed = TRUE)))
+})

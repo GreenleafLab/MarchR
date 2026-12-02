@@ -229,7 +229,7 @@ test_that("add_gene_score_matrix respects tile_width parameter", {
   test_data <- create_gene_score_test_project()
   proj <- test_data$proj
 
-  # Compare with different tile widths — both should work
+  # Compare with different tile widths. Both should work
   proj_500 <- add_gene_score_matrix(
     proj,
     genes = test_data$genes,
@@ -381,4 +381,57 @@ test_that("add_gene_score_matrix works with multi-dataset project", {
     ncol(proj$datasets[["ds2"]]$matrices[["GeneScoreMatrix"]]),
     length(all_cells) - half
   )
+})
+
+########################################################################
+# Gene score storage
+########################################################################
+
+test_that("add_gene_score_matrix.MarchRProject writes gene scores under proj$dir", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+  proj$dir <- withr::local_tempdir("gs_proj_")
+  args <- list(genes = test_data$genes, chrom_sizes = test_data$chrom_sizes, blacklist = FALSE)
+  lazy <- do.call(add_gene_score_matrix, c(list(proj, return_matrix = TRUE), args))[["demo"]]
+
+  proj <- do.call(add_gene_score_matrix, c(list(proj), args))
+
+  gs <- proj$datasets[["demo"]]$matrices[["GeneScoreMatrix"]]
+  matrices_dir <- file.path(proj$dir, "datasets", "demo", "matrices")
+  expect_s4_class(gs, "MatrixDir")
+  expect_equal(gs@dir, normalizePath(file.path(matrices_dir, "GeneScoreMatrix")))
+  expect_identical(as(gs, "dgCMatrix"), as(lazy, "dgCMatrix"))
+  expect_identical(list.files(matrices_dir), "GeneScoreMatrix")
+})
+
+test_that("add_gene_score_matrix with overwrite = FALSE leaves stored gene scores untouched", {
+  test_data <- create_gene_score_test_project()
+  proj <- test_data$proj
+  proj$dir <- withr::local_tempdir("gs_proj_")
+  proj <- add_gene_score_matrix(
+    proj, genes = test_data$genes, chrom_sizes = test_data$chrom_sizes, blacklist = FALSE
+  )
+  before <- as(proj$datasets[["demo"]]$matrices[["GeneScoreMatrix"]], "dgCMatrix")
+
+  expect_error(
+    add_gene_score_matrix(
+      proj, genes = test_data$genes[1:2, ], chrom_sizes = test_data$chrom_sizes, blacklist = FALSE
+    ),
+    "already exists"
+  )
+  expect_identical(as(proj$datasets[["demo"]]$matrices[["GeneScoreMatrix"]], "dgCMatrix"), before)
+})
+
+test_that("add_gene_score_matrix.MarchRDataset stores a written matrix", {
+  test_data <- create_gene_score_test_project()
+  genome <- Genome()
+  genome$chromosome_size <- test_data$chrom_sizes
+
+  dataset <- add_gene_score_matrix(
+    test_data$proj$datasets[["demo"]],
+    genome = genome, genes = test_data$genes, chrom_sizes = test_data$chrom_sizes,
+    blacklist = FALSE
+  )
+
+  expect_s4_class(dataset$matrices[["GeneScoreMatrix"]], "MatrixDir")
 })

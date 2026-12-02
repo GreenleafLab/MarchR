@@ -138,15 +138,19 @@ resolve_chrom_sizes <- function(source, chrom_sizes, exclude_chr = character(0))
 #'   \code{c("chrM", "chrY")}.
 #' @param tile_size (numeric) Tile width in base pairs. Default: 500.
 #' @param mode (character) One of \code{"insertions"} or \code{"fragments"}.
+#' @param materialize (logical) If \code{TRUE}, compute the tile matrix once and store it on disk;
+#'   if \code{FALSE}, keep it lazy and recompute it from fragments on every read. Default: \code{TRUE}.
 #' @param return_matrix (logical) If \code{TRUE}, returns the lazy
-#'   \code{IterableMatrix} computed from fragments, without writing it.
-#' @param ... Additional arguments passed to \code{BPCells::tile_matrix()}.
-#' @return Modified object with the tile matrix assay stored on disk, or the lazy
-#'   \code{IterableMatrix} if \code{return_matrix = TRUE}.
+#'   \code{IterableMatrix} computed from fragments, without adding it to the object.
+#' @param ... Must be empty; other arguments are an error.
+#' @return Modified object with the tile matrix assay, or the lazy \code{IterableMatrix} if
+#'   \code{return_matrix = TRUE}.
 #' @details Wraps \code{BPCells::tile_matrix()} to produce a tiles x cells
 #'   count matrix from fragment data. The matrix is written column-major (each
 #'   cell stored contiguously) with \code{BPCells::transpose_storage_order()}.
 #'   Writing needs temporary disk space next to the output, about the size of the matrix.
+#'   With \code{materialize = FALSE}, IterativeLSI runs slower and its results can differ
+#'   from those on a stored matrix.
 #' @name add_tile_matrix
 NULL
 
@@ -161,6 +165,7 @@ add_tile_matrix <- function(
   tile_size = 500,
   mode = c("insertions", "fragments"),
   binarize = FALSE,
+  materialize = TRUE,
   return_matrix = FALSE,
   ...
 ) {
@@ -193,9 +198,12 @@ add_tile_matrix.MarchRDataset <- function(
   mode = c("insertions", "fragments"),
   overwrite = TRUE,
   binarize = FALSE,
+  materialize = TRUE,
   return_matrix = FALSE,
   ...
 ) {
+  rlang::check_dots_empty()
+  assert_for(materialize, "logical")
   if (length(frags_name) == 0) {
     frags_name <- select_fragment_name(proj, frags_name = frags_name)
   }
@@ -238,14 +246,19 @@ add_tile_matrix.MarchRDataset <- function(
   if (!overwrite && output_assay_name %in% names(proj$matrices)) {
     rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
   }
-  tile_matrix <- .write_tile_matrix(tile_matrix, tempfile(paste0(output_assay_name, "_")))
+  if (materialize) {
+    tile_matrix <- .write_tile_matrix(tile_matrix, tempfile(paste0(output_assay_name, "_")))
+  }
   proj <- add_matrix(
     proj,
     tile_matrix,
     mat_name = output_assay_name,
     overwrite = overwrite
   )
-  proj$feature_totals[[output_assay_name]] <- .compute_feature_totals(tile_matrix, tempdir())
+  # NULL for a lazy matrix drops stale totals; IterativeLSI counts them on first use.
+  proj$feature_totals[[output_assay_name]] <- if (materialize) {
+    .compute_feature_totals(tile_matrix, tempdir())
+  }
   return(proj)
 }
 
@@ -266,9 +279,12 @@ add_tile_matrix.MarchRProject <- function(
   mode = c("insertions", "fragments"),
   overwrite = TRUE,
   binarize = FALSE,
+  materialize = TRUE,
   return_matrix = FALSE,
   ...
 ) {
+  rlang::check_dots_empty()
+  assert_for(materialize, "logical")
   if (length(frags_name) == 0) {
     frags_name <- select_fragment_name(proj, frags_name = frags_name)
   }
@@ -310,11 +326,13 @@ add_tile_matrix.MarchRProject <- function(
     if (!overwrite && output_assay_name %in% names(proj$datasets[[dataset_name]]$matrices)) {
       rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
     }
-    # Prefixed before writing, so the stored directory already holds the final cell names.
-    tile_matrix <- .write_tile_matrix(
-      .prefix_cell_names_matrix(tile_matrix, dataset_name),
-      file.path(proj$dir, "datasets", dataset_name, "matrices", output_assay_name)
-    )
+    # Prefixed before writing, so a stored directory already holds the final cell names.
+    tile_matrix <- .prefix_cell_names_matrix(tile_matrix, dataset_name)
+    if (materialize) {
+      tile_matrix <- .write_tile_matrix(
+        tile_matrix, file.path(proj$dir, "datasets", dataset_name, "matrices", output_assay_name)
+      )
+    }
     proj <- add_matrix(
       proj,
       tile_matrix,
@@ -322,9 +340,12 @@ add_tile_matrix.MarchRProject <- function(
       mat_name = output_assay_name,
       overwrite = overwrite
     )
-    proj$datasets[[dataset_name]]$feature_totals[[output_assay_name]] <- .compute_feature_totals(
-      tile_matrix, file.path(proj$dir, "datasets", dataset_name, "feature_totals", output_assay_name)
-    )
+    # NULL for a lazy matrix drops stale totals; IterativeLSI counts them on first use.
+    proj$datasets[[dataset_name]]$feature_totals[[output_assay_name]] <- if (materialize) {
+      .compute_feature_totals(
+        tile_matrix, file.path(proj$dir, "datasets", dataset_name, "feature_totals", output_assay_name)
+      )
+    }
   }
   if (return_matrix) {
     return(return_mats)
@@ -345,7 +366,7 @@ add_tile_matrix.MarchRProject <- function(
 #' Add a gene score matrix from fragment data
 #'
 #' Computes gene activity scores using ArchR's distance-weighted model.
-#' Wraps \code{BPCells::gene_score_archr()} — see that function for
+#' Wraps \code{BPCells::gene_score_archr()}. See that function for
 #' algorithmic details.
 #'
 #' @param proj (MarchRProject or MarchRDataset) Object containing fragments.
@@ -372,7 +393,7 @@ add_tile_matrix.MarchRProject <- function(
 #' @param overwrite (logical) Overwrite existing assay. Default: \code{FALSE}.
 #' @param return_matrix (logical) If \code{TRUE}, returns the matrix directly.
 #'
-#' @return Modified object with gene score assay, or an \code{IterableMatrix}
+#' @return Modified object with gene score assay, or a lazy \code{IterableMatrix}
 #'   (or named list for MarchRProject) if \code{return_matrix = TRUE}.
 #'
 #' @seealso \code{\link{add_tile_matrix}} \code{\link{set_gene_annotations}}
@@ -457,7 +478,8 @@ add_gene_score_matrix.MarchRDataset <- function(
     tile_width = tile_width,
     tile_max_count = tile_max_count,
     scale_factor = scale_factor,
-    addArchRBug = addArchRBug
+    addArchRBug = addArchRBug,
+    out_dir = if (!return_matrix) tempfile(paste0(output_assay_name, "_"))
   )
 
   if (return_matrix) {
@@ -525,7 +547,13 @@ add_gene_score_matrix.MarchRProject <- function(
     if (!frags_name %in% get_fragment_names(proj, dataset_name)) {
       next
     }
-    frags <- get_fragments(proj, dataset_name = dataset_name, frags_name)
+    if (!return_matrix && !overwrite &&
+        output_assay_name %in% names(proj$datasets[[dataset_name]]$matrices)) {
+      rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
+    }
+    # Prefixed before writing, so the stored directory already holds the final cell names.
+    frags <- get_fragments(proj, dataset_name = dataset_name, frags_name) %>%
+      .prefix_cell_names_fragments(dataset_name)
     # Keep fragments on the same chromosomes used to define gene regions.
     frags <- select_chromosomes(frags, as.character(chrom_sizes$chr))
 
@@ -535,7 +563,10 @@ add_gene_score_matrix.MarchRProject <- function(
       tile_width = tile_width,
       tile_max_count = tile_max_count,
       scale_factor = scale_factor,
-      addArchRBug = addArchRBug
+      addArchRBug = addArchRBug,
+      out_dir = if (!return_matrix) {
+        file.path(proj$dir, "datasets", dataset_name, "matrices", output_assay_name)
+      }
     )
 
     if (return_matrix) {
@@ -568,7 +599,9 @@ add_gene_score_matrix.MarchRProject <- function(
 #' @param tile_max_count Per-tile count ceiling.
 #' @param scale_factor Depth normalization factor.
 #' @param addArchRBug Replicate ArchR nested gene bug.
-#' @return An IterableMatrix of gene scores.
+#' @param out_dir Directory to write the scores into, or NULL to return them lazily.
+#' @return An IterableMatrix of gene scores: a MatrixDir at `out_dir`, or a lazy matrix that
+#'   reads an intermediate tile matrix under tempdir() when `out_dir` is NULL.
 #' @keywords internal
 #' @noRd
 .compute_gene_scores <- function(
@@ -577,7 +610,8 @@ add_gene_score_matrix.MarchRProject <- function(
   tile_width = 500,
   tile_max_count = 4,
   scale_factor = 10000,
-  addArchRBug = FALSE
+  addArchRBug = FALSE,
+  out_dir = NULL
 ) {
   # Deduplicate genes by name (e.g., PAR genes on chrX/chrY)
   if (!is.null(gene_name_column) && gene_name_column %in% colnames(genes)) {
@@ -588,7 +622,14 @@ add_gene_score_matrix.MarchRProject <- function(
   valid_chrs <- intersect(unique(chrom_sizes$chr), chrNames(frags))
   genes <- genes[genes$chr %in% valid_chrs, ]
 
-  gene_score_archr(
+  if (is.null(out_dir)) {
+    tile_dir <- tempfile("gene_score_tile_mat")
+  } else {
+    dir.create(dirname(out_dir), recursive = TRUE, showWarnings = FALSE)
+    tile_dir <- tempfile("gene_score_tiles_", tmpdir = dirname(out_dir))
+    on.exit(unlink(tile_dir, recursive = TRUE), add = TRUE)
+  }
+  scores <- gene_score_archr(
     fragments = frags,
     genes = genes,
     chromosome_sizes = chrom_sizes,
@@ -597,6 +638,12 @@ add_gene_score_matrix.MarchRProject <- function(
     gene_name_column = gene_name_column,
     tile_max_count = tile_max_count,
     scale_factor = scale_factor,
-    addArchRBug = addArchRBug
+    addArchRBug = addArchRBug,
+    tile_matrix_path = tile_dir
   )
+  if (is.null(out_dir)) {
+    return(scores)
+  }
+  unlink(out_dir, recursive = TRUE, expand = FALSE)
+  rlang::with_options(write_matrix_dir(scores, out_dir), rlib_message_verbosity = "quiet")
 }

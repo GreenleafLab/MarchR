@@ -73,7 +73,7 @@ Ignored when \code{tile_size} is set.}
 \code{"nFrags"} (default) normalizes by total fragments per cell.
 \code{"ReadsInTSS"} normalizes by TSS-overlapping reads.
 \code{"nCells"} normalizes by number of cells per group (no per-cell
-scaling — pass a vector of ones).}
+scaling - pass a vector of ones).}
 
 \item{norm_style}{(character) Coverage scaling formula. \code{"rpkm"}
 (default, BPCells) scales by \code{1e9 / (group_reads * bin_width)}
