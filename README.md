@@ -22,12 +22,13 @@ MarchR is an R package for analyzing large-scale multi-omics datasets with disk-
 
 MarchR requires R>=4.4.0, a C++20 compiler, and the HDF5 C library for BPCells.
 
-On Debian or Ubuntu, install the build tools, HDF5, and the libcurl headers
-needed to build `pak` from source.
+On Debian or Ubuntu, install the build tools and libraries needed to build
+MarchR and its R dependencies from source.
 
 ```sh
 sudo apt update
-sudo apt install build-essential gfortran libhdf5-dev libcurl4-openssl-dev pkg-config
+sudo apt install build-essential gfortran pkg-config \
+  libhdf5-dev libcurl4-openssl-dev libpng-dev
 ```
 
 On macOS, install the Xcode Command Line Tools and HDF5 via Homebrew.
