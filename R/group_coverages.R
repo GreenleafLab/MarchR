@@ -182,7 +182,7 @@ add_group_coverages.MarchRProject <- function(
   #   1. A column name (character length 1) to pull from cell metadata
   #   2. A named vector of group labels (names = cell names)
   if (is.character(group_by) && length(group_by) == 1 && is.null(names(group_by))) {
-    # Column name — extract from metadata
+    # Column name - extract from metadata
     group_by_name <- group_by
     extra_cells <- character(0)
     all_cell_names <- unlist(
@@ -204,7 +204,7 @@ add_group_coverages.MarchRProject <- function(
       }
     )
 
-    # Every cell must have a group assignment — no gaps allowed
+    # Every cell must have a group assignment. No gaps allowed
     missing <- setdiff(all_cell_names, names(groups))
     if (length(missing) > 0) {
       rlang::abort(sprintf(
@@ -454,7 +454,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
 ) {
   n_cells <- length(cell_names)
 
-  # Strategy 1: Enough cells to split by sample — each large sample becomes its own replicate
+  # Strategy 1: Enough cells to split by sample. Each large sample becomes its own replicate
   if (n_cells >= min_cells * min_replicates && !is.null(sample_labels)) {
     reps <- .assign_by_labels(
       cell_names = cell_names,
@@ -471,7 +471,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
       replace = FALSE
     )
   } else {
-    # Strategy 3: Very few cells — must sample with replacement to reach min_cells per replicate
+    # Strategy 3: Very few cells. Must sample with replacement to reach min_cells per replicate
     reps <- .least_overlap_cells(
       cell_names = cell_names,
       n = min_replicates,
@@ -578,7 +578,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
       assignment[idx, j] <- 1L
     }
 
-    # Euclidean distance between columns measures overlap — maximize to minimize shared cells
+    # Euclidean distance between columns measures overlap. Maximize to minimize shared cells
     d <- sum(stats::dist(t(assignment))^2)
     if (d > best_dist) {
       best_dist <- d

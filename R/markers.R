@@ -594,7 +594,7 @@ add_marker_features.MarchRProject <- function(
 }
 
 ########################################################################
-# get_marker_features() — retrieval
+# get_marker_features() - retrieval
 ########################################################################
 
 #' Retrieve stored marker feature results

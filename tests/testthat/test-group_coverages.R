@@ -24,7 +24,7 @@ test_that(".assign_by_labels splits cells by sample label", {
 
 test_that(".assign_by_labels redistributes when no sample meets min_cells", {
   cells <- paste0("cell_", 1:60)
-  # 6 samples with 10 cells each — none meet min_cells = 20
+  # 6 samples with 10 cells each. None meet min_cells = 20
   labels <- rep(paste0("S", 1:6), each = 10)
   names(labels) <- cells
 
@@ -181,7 +181,7 @@ test_that("add_group_coverages.default without labels", {
 })
 
 test_that("add_group_coverages.default handles few-cell groups", {
-  # Only 10 cells — should trigger with-replacement strategy
+  # Only 10 cells. Should trigger with-replacement strategy
   groups <- setNames(
     rep("tiny", 10),
     paste0("cell_", 1:10)

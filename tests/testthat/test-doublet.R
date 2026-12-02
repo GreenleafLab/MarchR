@@ -1,5 +1,5 @@
 ########################################################################
-# Tests for simulate_doublets() — the streaming BPCells rewrite.
+# Tests for simulate_doublets() - the streaming BPCells rewrite.
 ########################################################################
 
 # Larger-than-default fixture so downsampling has something to act on.
@@ -211,7 +211,7 @@ test_that("simulate_doublets sample_ratio = 1 produces no downsampling", {
 
   # Reconstruct the expected idx1/idx2 draws from the same seed sequence
   # the implementation uses. This is a deliberate coupling between the
-  # test and the draw order — if the draw order changes, this test must
+  # test and the draw order. If the draw order changes, this test must
   # be updated in the same PR.
   set.seed(11L)
   idx1 <- sample.int(ncol(.doublet_test_mat), n_doublets * n_trials,
