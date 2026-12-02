@@ -10,7 +10,7 @@
 
 * `add_gene_score_matrix()` stores gene scores under the project directory instead of reading a temporary file.
 * `save_project(copy = FALSE)` keeps the project's working directory, never deletes data when saving over a checkpoint, and still copies data stored in R's temporary directory, including UMAP models and linkage matrices.
-* `load_project()` errors when data referenced by a checkpoint no longer matches what was saved.
+* `load_project()` rejects changed dimensions or reordered or renamed matrix rows, matrix columns, fragment cells, and chromosomes in newly saved checkpoints.
 * `add_tile_matrix()` errors on arguments it does not use instead of ignoring them.
 * The hematopoiesis and multiome tutorials keep the project under `cache_dir` instead of R's temporary directory.
 * `plot_embedding()` and `plot_doublet_scores()` gain `legend_labels = "value"`, which labels the continuous color bar in data units instead of quantiles.

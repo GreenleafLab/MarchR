@@ -19,6 +19,7 @@ Imports:
     BiocGenerics,
     circlize,
     ComplexHeatmap,
+    digest,
     ggplot2,
     igraph,
     magrittr,
