@@ -20,7 +20,7 @@ MarchR is an R package for analyzing large-scale multi-omics datasets with disk-
 
 #### Requirements
 
-MarchR requires R>=4.4.0, a C++20 compiler, and the HDF5 C library for BPCells.
+MarchR requires **R>=4.4.0**, a **C++20 compiler**, and the **HDF5 C library** for BPCells.
 
 On Debian or Ubuntu, install the build tools and libraries needed to build
 MarchR and its R dependencies from source.
@@ -154,5 +154,5 @@ If you use MarchR in your research, please cite:
 
 ```
 Liu E, Abdi I. (2026). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.
-R package version 0.3.0. https://github.com/GreenleafLab/MarchR
+R package version 1.0.0. https://github.com/GreenleafLab/MarchR
 ```
