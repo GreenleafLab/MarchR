@@ -165,6 +165,7 @@ add_peak2gene_links.MarchRProject <- function(
   if (is.null(genes) || nrow(genes) == 0) {
     rlang::abort("Project has no gene annotations. Run set_gene_annotations() first.")
   }
+  assert_has_package(c("GenomicRanges", "IRanges", "S4Vectors"))
 
   embedding_name <- select_embedding_name(proj, embedding_name)
   dataset_names <- select_dataset_names(proj, dataset_names)
@@ -386,6 +387,7 @@ get_peak2gene_links.MarchRProject <- function(proj, cor_cutoff = 0.45, fdr_cutof
   keep <- keep & df$FDR <= fdr_cutoff & df$VarQATAC > var_cutoff_atac & df$VarQRNA > var_cutoff_rna
   df <- df[keep, , drop = FALSE]
   if (!return_loops) return(df)
+  assert_has_package(c("GenomicRanges", "IRanges"))
 
   peaks <- proj$peak_set
   summit <- as.integer((peaks$start + peaks$end) / 2L)

@@ -360,6 +360,7 @@ get_footprints.MarchRProject <- function(
   if (!is.null(peak_annotation)) {
     positions <- get_positions(proj, peak_annotation)
   }
+  assert_has_package(c("GenomicRanges", "S4Vectors", "SummarizedExperiment"))
   if (!methods::is(positions, "GRangesList")) {
     positions <- as(positions, "GRangesList")
   }
