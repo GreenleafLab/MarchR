@@ -43,13 +43,13 @@ brew install hdf5
 
 ### Install MarchR
 
-In R, install the beta release and its required packages. `pak` installs
-BPCells from GitHub and resolves the minimum versions declared by MarchR,
-including `uwot` 0.2.5 or later.
+In R, install the beta release and its required packages. `remotes` installs
+BPCells from GitHub and the other dependencies from CRAN and Bioconductor.
 
 ```r
-install.packages("pak", repos = "https://cloud.r-project.org")
-pak::pkg_install("GreenleafLab/MarchR@v1.0.0")
+install.packages(c("remotes", "BiocManager"), repos = "https://cloud.r-project.org")
+options(repos = BiocManager::repositories())  # CRAN + Bioconductor
+remotes::install_github("GreenleafLab/MarchR@v1.0.0")
 ```
 
 Open a fresh R session to check that MarchR loads and can create a project.
@@ -66,7 +66,7 @@ MarchRProject()
 Install the packages for the workflows you use.
 
 ```r
-pak::pkg_install(c(
+install.packages(c(
   "harmony",      # batch correction / integration
   "Seurat",       # RNA integration
   "Rtsne",        # t-SNE embeddings
@@ -77,7 +77,7 @@ pak::pkg_install(c(
 Genomic ranges, motif analysis, and export packages are available from Bioconductor.
 
 ```r
-pak::pkg_install(c(
+BiocManager::install(c(
   "chromVAR", "motifmatchr",     # TF motif deviations & matching
   "TFBSTools", "JASPAR2020",     # motif databases
   "BSgenome", "Biostrings",      # genome sequence access
@@ -91,7 +91,7 @@ pak::pkg_install(c(
 Install curated motif sets from GitHub for motif enrichment or chromVAR.
 
 ```r
-pak::pkg_install("GreenleafLab/chromVARmotifs")
+remotes::install_github("GreenleafLab/chromVARmotifs")
 ```
 
 #### External tools
@@ -107,7 +107,7 @@ on a large dataset, install igraph 2.2.2 and restart R before loading MarchR.
 [Upstream igraph fix](https://github.com/igraph/rigraph/pull/2627)
 
 ```r
-pak::pkg_install("igraph@2.2.2")
+remotes::install_version("igraph", version = "2.2.2")
 ```
 
 #### Development setup
