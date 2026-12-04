@@ -1,5 +1,4 @@
-// Code styling: clean neutral "light gray box" look (NumPy-style), replacing
-// gruvbox's yellow/colored syntax highlighting with calm, readable tones.
+// Code styling: light gray code boxes with a GitHub-style syntax palette.
 
 // Code blocks: light gray box in light mode, muted dark box in dark mode.
 div.sourceCode,
@@ -26,26 +25,36 @@ pre {
   background-color: rgba(255, 255, 255, 0.10);
 }
 
-// Flatten syntax highlighting to neutral text so nothing renders yellow.
-// !important is needed to beat gruvbox's per-token class selectors
-// (e.g. `code span.at`), which outrank an element-only selector.
-// Comments stay a muted gray so code is still easy to scan.
-pre code span {
-  color: #24292f !important;
-}
-pre code span.co,
-pre code span.cn {
+// Syntax colors: functions purple, strings dark blue, numbers and constants blue, keywords red,
+// argument names orange, comments gray italic. Other tokens (variables, operators) use the
+// default text color, so none of gruvbox's colors show through. !important is needed to beat
+// gruvbox's per-token class selectors (e.g. `code span.at`).
+pre code span { color: #24292f !important; }
+pre code span.fu { color: #8250df !important; }
+pre code span.st { color: #0a3069 !important; }
+pre code span.fl,
+pre code span.dv,
+pre code span.cn,
+pre code span.bu { color: #0550ae !important; }
+pre code span.kw,
+pre code span.cf { color: #cf222e !important; }
+pre code span.at { color: #953800 !important; }
+pre code span.co {
   color: #6e7781 !important;
   font-style: italic;
 }
 
-[data-bs-theme="dark"] pre code span {
-  color: #c9d1d9 !important;
-}
-[data-bs-theme="dark"] pre code span.co,
-[data-bs-theme="dark"] pre code span.cn {
-  color: #8b949e !important;
-}
+[data-bs-theme="dark"] pre code span { color: #c9d1d9 !important; }
+[data-bs-theme="dark"] pre code span.fu { color: #d2a8ff !important; }
+[data-bs-theme="dark"] pre code span.st { color: #a5d6ff !important; }
+[data-bs-theme="dark"] pre code span.fl,
+[data-bs-theme="dark"] pre code span.dv,
+[data-bs-theme="dark"] pre code span.cn,
+[data-bs-theme="dark"] pre code span.bu { color: #79c0ff !important; }
+[data-bs-theme="dark"] pre code span.kw,
+[data-bs-theme="dark"] pre code span.cf { color: #ff7b72 !important; }
+[data-bs-theme="dark"] pre code span.at { color: #ffa657 !important; }
+[data-bs-theme="dark"] pre code span.co { color: #8b949e !important; }
 
 // Package version beside the navbar title, shown as a badge. The navbar background is
 // fixed in both themes, so one rule covers light and dark. !important beats the

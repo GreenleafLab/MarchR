@@ -22,7 +22,7 @@ local({
   buf <- new.env(parent = emptyenv())
   buf$txt <- character(0)
   collect <- function(x, options) {
-    buf$txt <- c(buf$txt, x)
+    buf$txt <- c(buf$txt, gsub(path.expand("~"), "~", x, fixed = TRUE))
     ""
   }
   esc <- function(x) {

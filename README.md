@@ -156,5 +156,3 @@ If you use MarchR in your research, please cite:
 Liu ESX, Abdi I, Corces MR, Greenleaf WJ (2026). MarchR: Multi-Assay Multi-Dataset
 Disk-Backed Analysis. R package version 1.0.0. https://greenleaflab.github.io/MarchR/
 ```
-
-Run `citation("MarchR")` in R for the BibTeX entry.
