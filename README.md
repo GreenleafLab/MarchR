@@ -143,16 +143,16 @@ failed, the full error, and the output of `sessionInfo()`.
 
 ## Documentation
 
-- [Hematopoiesis tutorial](vignettes/marchr_hematopoiesis.Rmd) for a first scATAC-seq analysis
-- [Multiome tutorial](vignettes/marchr_multiome.Rmd) for joint ATAC and RNA analysis (work in progress)
-- [Function documentation](man/)
-- [Release notes](NEWS.md)
+- [Hematopoiesis Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.html) for a first scATAC-seq analysis
+- [Multiome Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_multiome.html) for joint ATAC and RNA analysis
+- [Function Documentation](https://greenleaflab.github.io/MarchR/reference/index.html)
+- [Release Notes](https://greenleaflab.github.io/MarchR/news/index.html)
 
 ### Citation
 
 If you use MarchR in your research, please cite:
 
 ```
-Liu E, Abdi I. (2026). MarchR: Multi-Assay Multi-Dataset Disk-Backed Analysis.
-R package version 1.0.0. https://github.com/GreenleafLab/MarchR
+Liu ESX, Abdi I, Corces MR, Greenleaf WJ (2026). MarchR: Multi-Assay Multi-Dataset
+Disk-Backed Analysis. R package version 1.0.0. https://greenleaflab.github.io/MarchR/
 ```

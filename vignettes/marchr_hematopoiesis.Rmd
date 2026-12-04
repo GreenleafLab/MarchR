@@ -1,5 +1,5 @@
 ---
-title: "MarchR Hematopoiesis tutorial"
+title: "MarchR Hematopoiesis Tutorial"
 author: "Eric Liu"
 output:
   html_document:
@@ -7,7 +7,7 @@ output:
     toc_float: true
     toc_depth: 2
 vignette: >
-  %\VignetteIndexEntry{MarchR Hematopoiesis tutorial}
+  %\VignetteIndexEntry{MarchR Hematopoiesis Tutorial}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
@@ -22,7 +22,7 @@ local({
   buf <- new.env(parent = emptyenv())
   buf$txt <- character(0)
   collect <- function(x, options) {
-    buf$txt <- c(buf$txt, x)
+    buf$txt <- c(buf$txt, gsub(path.expand("~"), "~", x, fixed = TRUE))
     ""
   }
   esc <- function(x) {
@@ -84,7 +84,7 @@ details.marchr-log .marchr-log-body {
 
 ## Introduction
 
-This is a brief MarchR tutorial, based upon the [ArchR "Hematopoiesis" Tutorial](https://www.archrproject.com/articles/Articles/tutorial.html).
+This is a brief MarchR tutorial, based upon the [ArchR Tutorial](https://www.archrproject.com/articles/Articles/tutorial.html).
 It does not showcase all of MarchR's functionality or each step in detail.
 **Importantly, this tutorial assumes that your are running MarchR locally.**
 
