@@ -46,3 +46,29 @@ pre code span.cn {
 [data-bs-theme="dark"] pre code span.cn {
   color: #8b949e !important;
 }
+
+// Package version beside the navbar title, shown as a badge. The navbar background is
+// fixed in both themes, so one rule covers light and dark. !important beats the
+// `.text-muted` utility pkgdown puts on the version element.
+.navbar .nav-text {
+  padding: 0.15rem 0.5rem;
+  border-radius: 0.25rem;
+  background-color: #504945;
+  color: #ebdbb2 !important;
+  font-size: 0.8rem;
+}
+
+// Navbar links: wider spacing, and a darker box behind the current page's section. pkgdown
+// marks the current section with .active on the <li>, including the Tutorials dropdown.
+.navbar {
+  --bs-navbar-nav-link-padding-x: 0.75rem;
+}
+
+.navbar-nav {
+  gap: 0.25rem;
+}
+
+.navbar-nav > .nav-item.active > .nav-link {
+  background-color: #1d2021;
+  border-radius: 0.375rem;
+}
