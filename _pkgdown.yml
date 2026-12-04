@@ -9,6 +9,7 @@ template:
     navbar-bg: "#282828"
   includes:
     in_header: |
+      <link rel="icon" type="image/svg+xml" href="https://greenleaflab.github.io/MarchR/reference/figures/MarchR_Icon.svg">
       <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.css" integrity="sha384-Htz9HMhiwV8GuQ28Xr9pEs1B4qJiYu/nYLLwlDklR53QibDfmQzi7rYxXhMH/5/u" crossorigin="anonymous">
       <!-- The loading of KaTeX is deferred to speed up page rendering -->
       <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.js" integrity="sha384-bxmi2jLGCvnsEqMuYLKE/KsVCxV3PqmKeK6Y6+lmNXBry6+luFkEOsmp5vD9I/7+" crossorigin="anonymous"></script>
@@ -87,6 +88,13 @@ repo:
     home: https://github.com/GreenleafLab/MarchR
     issue: https://github.com/GreenleafLab/MarchR/issues
     user: https://github.com/
+home:
+  sidebar:
+    structure: [bug_links, license, community, citation, authors, dev]
+    components:
+      bug_links:
+        title: Links
+        text: "[Report a bug](https://github.com/GreenleafLab/MarchR/issues)"
 articles:
 - title: Tutorials
   contents:
