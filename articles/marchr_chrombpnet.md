@@ -57,7 +57,7 @@ Output
 
 ``` marchr-log-body
 ## MarchRProject Object
-## Directory: /home/eric1126/.cache/marchr_hematopoiesis/saved_project
+## Directory: ~/.cache/marchr_hematopoiesis/saved_project
 ## 3 Datasets:
 ##   scATAC_BMMC_R1:
 ##     4696 cells: scATAC_BMMC_R1#TAGGAGGGTTAACCGT-1, scATAC_BMMC_R1#CCTTGGTAGTTCTCCC-1, scATAC_BMMC_R1#GCCAGCAGTTCTGAGT-1, scATAC_BMMC_R1#TAGCATGGTGACCAGA-1 ... scATAC_BMMC_R1#GTGGATTCATCACAGT-1
@@ -242,7 +242,7 @@ pb <- write_pseudobulk_fragments(pb, export_dir, verbose = TRUE)
 Output
 
 ``` marchr-log-body
-## 2026-12-04 01:53:16 Fragment export: 11 groups to '/home/eric1126/.cache/marchr_hematopoiesis/chrombpnet_tutorial'
+## 2026-12-04 01:53:16 Fragment export: 11 groups to '~/.cache/marchr_hematopoiesis/chrombpnet_tutorial'
 ## C4: wrote fragments for 2,559 cells [5.2s]
 ## C8: wrote fragments for 421 cells [1.3s]
 ## C2: wrote fragments for 1,357 cells [2.1s]
@@ -306,7 +306,7 @@ read.delim(pb$manifest$peaks_path[[1]], header = FALSE, nrows = 5)
 Output
 
 ``` marchr-log-body
-## 2026-12-04 01:53:40 Peak export: 11 groups to '/home/eric1126/.cache/marchr_hematopoiesis/chrombpnet_tutorial'
+## 2026-12-04 01:53:40 Peak export: 11 groups to '~/.cache/marchr_hematopoiesis/chrombpnet_tutorial'
 ## Wrote 11 group peak files (38,904-98,467 peaks) [2.5s]
 ## 2026-12-04 01:53:42 Peak export finished [2.5s]: added manifest column 'peaks_path' (11 files)
 ##      V1        V2        V3   V4   V5 V6      V7      V8 V9 V10

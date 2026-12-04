@@ -66,11 +66,11 @@ Output
 
 ``` marchr-log-body
 ##                                                                         scATAC_BMMC_R1 
-##      "/home/eric1126/.cache/marchr_hematopoiesis/data/scATAC_BMMC_R1.fragments.tsv.gz" 
+##      "~/.cache/marchr_hematopoiesis/data/scATAC_BMMC_R1.fragments.tsv.gz" 
 ##                                                                    scATAC_CD34_BMMC_R1 
-## "/home/eric1126/.cache/marchr_hematopoiesis/data/scATAC_CD34_BMMC_R1.fragments.tsv.gz" 
+## "~/.cache/marchr_hematopoiesis/data/scATAC_CD34_BMMC_R1.fragments.tsv.gz" 
 ##                                                                         scATAC_PBMC_R1 
-##      "/home/eric1126/.cache/marchr_hematopoiesis/data/scATAC_PBMC_R1.fragments.tsv.gz"
+##      "~/.cache/marchr_hematopoiesis/data/scATAC_PBMC_R1.fragments.tsv.gz"
 ```
 
 ## Initialize a MarchRProject
@@ -98,7 +98,7 @@ Output
 
 ``` marchr-log-body
 ## MarchRProject Object
-## Directory: /home/eric1126/.cache/marchr_hematopoiesis/project
+## Directory: ~/.cache/marchr_hematopoiesis/project
 ## 3 Datasets:
 ##   scATAC_BMMC_R1:
 ##     5000 cells: scATAC_BMMC_R1#TAGGAGGGTTAACCGT-1, scATAC_BMMC_R1#CCTTGGTAGTTCTCCC-1, scATAC_BMMC_R1#GCCAGCAGTTCTGAGT-1, scATAC_BMMC_R1#TAGCATGGTGACCAGA-1 ... scATAC_BMMC_R1#CTGCTCAAGTGTCGGA-1
@@ -555,7 +555,7 @@ Output
 
 ``` marchr-log-body
 ## MarchRProject Object
-## Directory: /home/eric1126/.cache/marchr_hematopoiesis/saved_project
+## Directory: ~/.cache/marchr_hematopoiesis/saved_project
 ## 3 Datasets:
 ##   scATAC_BMMC_R1:
 ##     4696 cells: scATAC_BMMC_R1#TAGGAGGGTTAACCGT-1, scATAC_BMMC_R1#CCTTGGTAGTTCTCCC-1, scATAC_BMMC_R1#GCCAGCAGTTCTGAGT-1, scATAC_BMMC_R1#TAGCATGGTGACCAGA-1 ... scATAC_BMMC_R1#GTGGATTCATCACAGT-1

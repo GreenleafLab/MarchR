@@ -245,7 +245,7 @@ reference.</p>
 <span><span class="va">proj</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/load_project.html">load_project</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/file.path.html" class="external-link">file.path</a></span><span class="op">(</span><span class="va">cache_dir</span>, <span class="st">"saved_project"</span><span class="op">)</span><span class="op">)</span></span>
 <span><span class="va">proj</span></span></code></pre></div>
 <details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code><span><span class="co">## MarchRProject Object</span></span>
-<span><span class="co">## Directory: /home/eric1126/.cache/marchr_hematopoiesis/saved_project</span></span>
+<span><span class="co">## Directory: ~/.cache/marchr_hematopoiesis/saved_project</span></span>
 <span><span class="co">## 3 Datasets:</span></span>
 <span><span class="co">##   scATAC_BMMC_R1:</span></span>
 <span><span class="co">##     4696 cells: scATAC_BMMC_R1#TAGGAGGGTTAACCGT-1, scATAC_BMMC_R1#CCTTGGTAGTTCTCCC-1, scATAC_BMMC_R1#GCCAGCAGTTCTGAGT-1, scATAC_BMMC_R1#TAGCATGGTGACCAGA-1 ... scATAC_BMMC_R1#GTGGATTCATCACAGT-1</span></span>
@@ -397,7 +397,7 @@ minimum depth, so pick the floor for your own data.</p>
 inputs.</p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="va">pb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/write_pseudobulk_fragments.html">write_pseudobulk_fragments</a></span><span class="op">(</span><span class="va">pb</span>, <span class="va">export_dir</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code><span><span class="co">## 2026-12-04 01:53:16 Fragment export: 11 groups to '/home/eric1126/.cache/marchr_hematopoiesis/chrombpnet_tutorial'</span></span>
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code><span><span class="co">## 2026-12-04 01:53:16 Fragment export: 11 groups to '~/.cache/marchr_hematopoiesis/chrombpnet_tutorial'</span></span>
 <span><span class="co">## C4: wrote fragments for 2,559 cells [5.2s]</span></span>
 <span><span class="co">## C8: wrote fragments for 421 cells [1.3s]</span></span>
 <span><span class="co">## C2: wrote fragments for 1,357 cells [2.1s]</span></span>
@@ -438,7 +438,7 @@ merged peak set; the default, <code>"both"</code>, also writes it as
 <code class="sourceCode R"><span><span class="va">pb</span> <span class="op">&lt;-</span> <span class="fu"><a href="../reference/write_pseudobulk_peaks.html">write_pseudobulk_peaks</a></span><span class="op">(</span><span class="va">pb</span>, <span class="va">export_dir</span>, scope <span class="op">=</span> <span class="st">"group"</span>, verbose <span class="op">=</span> <span class="cn">TRUE</span><span class="op">)</span></span></code></pre></div>
 <div class="sourceCode" id="cb11"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/read.table.html" class="external-link">read.delim</a></span><span class="op">(</span><span class="va">pb</span><span class="op">$</span><span class="va">manifest</span><span class="op">$</span><span class="va">peaks_path</span><span class="op">[[</span><span class="fl">1</span><span class="op">]</span><span class="op">]</span>, header <span class="op">=</span> <span class="cn">FALSE</span>, nrows <span class="op">=</span> <span class="fl">5</span><span class="op">)</span></span></code></pre></div>
-<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code><span><span class="co">## 2026-12-04 01:53:40 Peak export: 11 groups to '/home/eric1126/.cache/marchr_hematopoiesis/chrombpnet_tutorial'</span></span>
+<details class="marchr-log"><summary>Output</summary><pre class="marchr-log-body"><code><span><span class="co">## 2026-12-04 01:53:40 Peak export: 11 groups to '~/.cache/marchr_hematopoiesis/chrombpnet_tutorial'</span></span>
 <span><span class="co">## Wrote 11 group peak files (38,904-98,467 peaks) [2.5s]</span></span>
 <span><span class="co">## 2026-12-04 01:53:42 Peak export finished [2.5s]: added manifest column 'peaks_path' (11 files)</span></span>
 <span><span class="co">##      V1        V2        V3   V4   V5 V6      V7      V8 V9 V10</span></span>

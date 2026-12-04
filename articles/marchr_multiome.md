@@ -90,7 +90,7 @@ Output
 
 ``` marchr-log-body
 ## MarchRProject Object
-## Directory: /home/eric1126/.cache/marchr_multiome/project
+## Directory: ~/.cache/marchr_multiome/project
 ## 1 Dataset:
 ##   PBMC_10k:
 ##     671397 cells: PBMC_10k#GTAGGTGCATAACGGG-1, PBMC_10k#CCAACCCGTGGAAGGC-1, PBMC_10k#ACGGGAAGTTTACGTC-1, PBMC_10k#TAGGTTGGTTTGTGGA-1 ... PBMC_10k#GTTTCCTCACCTACGG-1
