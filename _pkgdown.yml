@@ -55,11 +55,24 @@ template:
       </script>
 navbar:
   structure:
-    left: [reference, tutorials]
+    left: [home, quick_tutorial, reference, tutorials]
     right: [search, github, lightswitch]
   components:
+    home:
+      icon: fa-house
+      href: index.html
+      aria-label: Home
+    quick_tutorial:
+      text: Quick Tutorial
+      icon: fa-graduation-cap
+      href: articles/marchr_hematopoiesis.html
+    reference:
+      text: Reference
+      icon: fa-code
+      href: reference/index.html
     tutorials:
       text: Tutorials
+      icon: fa-book-open
       menu:
       - text: Hematopoiesis
         href: articles/marchr_hematopoiesis.html
@@ -201,15 +214,6 @@ reference:
   - add_peak_matrix
   - add_peak_gc
   - get_peak_set
-- subtitle: Pseudobulk Export
-  contents:
-  - pseudobulk_fragments
-  - write_pseudobulk_fragments
-  - write_pseudobulk_coverage
-  - write_pseudobulk_bigwig
-  - write_pseudobulk_peaks
-  - write_pseudobulk_chrom_sizes
-  - write_pseudobulk_manifest
 - subtitle: Peak & Motif Annotations
   contents:
   - add_peak_annotations

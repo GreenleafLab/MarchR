@@ -10,6 +10,8 @@ Authors@R: c(
 Date: 2026-12-02
 Description: Multi-Assay Multi-Dataset Disk-Backed Analysis.
 License: MIT + file LICENSE
+URL: https://greenleaflab.github.io/MarchR/, https://github.com/GreenleafLab/MarchR
+BugReports: https://github.com/GreenleafLab/MarchR/issues
 Encoding: UTF-8
 LazyData: true
 Roxygen: list(markdown = TRUE)
