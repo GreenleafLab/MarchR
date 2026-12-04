@@ -144,13 +144,13 @@ issues](https://github.com/GreenleafLab/MarchR/issues)
 ## Documentation
 
 - [Hematopoiesis
-  tutorial](https://greenleaflab.github.io/MarchR/vignettes/marchr_hematopoiesis.Rmd)
+  Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.html)
   for a first scATAC-seq analysis
 - [Multiome
-  tutorial](https://greenleaflab.github.io/MarchR/vignettes/marchr_multiome.Rmd)
-  for joint ATAC and RNA analysis (work in progress)
-- [Function documentation](https://greenleaflab.github.io/MarchR/man/)
-- [Release notes](https://greenleaflab.github.io/MarchR/NEWS.md)
+  tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_multiome.html)
+  for joint ATAC and RNA analysis
+- [Function documentation](https://greenleaflab.github.io/MarchR/reference/index.html)
+- [Release notes](https://greenleaflab.github.io/MarchR/news/index.html)
 
 ### Citation
 
@@ -618,10 +618,7 @@ If you use MarchR in your research, please cite:
 ### Tutorials
 
 - [MarchR Hematopoiesis
-  tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.md):
-- [Exporting Pseudobulks for ChromBPNet with MarchR
-  (WIP)](https://greenleaflab.github.io/MarchR/articles/marchr_chrombpnet.md):
-- [MarchR Multiome (ATAC + RNA) Tutorial
-  (WIP)](https://greenleaflab.github.io/MarchR/articles/marchr_multiome.md):
-- [MarchR scE2G tutorial
-  (WIP)](https://greenleaflab.github.io/MarchR/articles/marchr_scE2G.md):
+  Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.md):
+- [MarchR Multiome (ATAC + RNA) Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_multiome.md):
+- [Exporting Pseudobulks for ChromBPNet with MarchR](https://greenleaflab.github.io/MarchR/articles/marchr_chrombpnet.md):
+- [MarchR scE2G tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_scE2G.md):

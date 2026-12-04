@@ -1,4 +1,4 @@
-# MarchR Multiome (ATAC + RNA) Tutorial (WIP)
+# MarchR Multiome (ATAC + RNA) Tutorial
 
 ## Introduction
 

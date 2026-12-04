@@ -144,13 +144,13 @@ issues](https://github.com/GreenleafLab/MarchR/issues)
 ## Documentation
 
 - [Hematopoiesis
-  tutorial](https://greenleaflab.github.io/MarchR/vignettes/marchr_hematopoiesis.Rmd)
+  Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.html)
   for a first scATAC-seq analysis
 - [Multiome
-  tutorial](https://greenleaflab.github.io/MarchR/vignettes/marchr_multiome.Rmd)
-  for joint ATAC and RNA analysis (work in progress)
-- [Function documentation](https://greenleaflab.github.io/MarchR/man/)
-- [Release notes](https://greenleaflab.github.io/MarchR/NEWS.md)
+  tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_multiome.html)
+  for joint ATAC and RNA analysis
+- [Function documentation](https://greenleaflab.github.io/MarchR/reference/index.html)
+- [Release notes](https://greenleaflab.github.io/MarchR/news/index.html)
 
 ### Citation
 
