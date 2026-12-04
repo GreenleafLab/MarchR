@@ -1,5 +1,5 @@
 ---
-title: "MarchR Multiome (ATAC + RNA) Tutorial (WIP)"
+title: "MarchR Multiome (ATAC + RNA) Tutorial"
 author: "Eric Liu"
 output:
   html_document:
@@ -7,7 +7,7 @@ output:
     toc_float: true
     toc_depth: 2
 vignette: >
-  %\VignetteIndexEntry{MarchR Multiome (ATAC + RNA) Tutorial (WIP)}
+  %\VignetteIndexEntry{MarchR Multiome (ATAC + RNA) Tutorial}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---

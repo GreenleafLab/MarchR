@@ -75,12 +75,12 @@ navbar:
       text: Tutorials
       icon: fa-book-open
       menu:
-      - text: Hematopoiesis
+      - text: Quick Tutorial
         href: articles/marchr_hematopoiesis.html
-      - text: ChromBPNet Export
-        href: articles/marchr_chrombpnet.html
       - text: Multiome
         href: articles/marchr_multiome.html
+      - text: ChromBPNet Export
+        href: articles/marchr_chrombpnet.html
       - text: scE2G Export
         href: articles/marchr_scE2G.html
 repo:
@@ -99,8 +99,8 @@ articles:
 - title: Tutorials
   contents:
   - marchr_hematopoiesis
-  - marchr_chrombpnet
   - marchr_multiome
+  - marchr_chrombpnet
   - marchr_scE2G
 reference:
 - title: All Functions

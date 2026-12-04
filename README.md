@@ -143,10 +143,10 @@ failed, the full error, and the output of `sessionInfo()`.
 
 ## Documentation
 
-- [Hematopoiesis tutorial](vignettes/marchr_hematopoiesis.Rmd) for a first scATAC-seq analysis
-- [Multiome tutorial](vignettes/marchr_multiome.Rmd) for joint ATAC and RNA analysis (work in progress)
-- [Function documentation](man/)
-- [Release notes](NEWS.md)
+- [Hematopoiesis Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.html) for a first scATAC-seq analysis
+- [Multiome Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_multiome.html) for joint ATAC and RNA analysis
+- [Function Documentation](https://greenleaflab.github.io/MarchR/reference/index.html)
+- [Release Notes](https://greenleaflab.github.io/MarchR/news/index.html)
 
 ### Citation
 

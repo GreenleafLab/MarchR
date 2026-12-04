@@ -1,5 +1,5 @@
 ---
-title: "MarchR scE2G tutorial (WIP)"
+title: "MarchR scE2G tutorial"
 author: "Eric Liu"
 output:
   html_document:
@@ -16,6 +16,8 @@ vignette: >
 knitr::opts_chunk$set(collapse = FALSE, eval = FALSE)
 ```
 
+> **Tutorial is currently a work in progress (WIP).**
+
 ## Introduction
 
 [scE2G](https://github.com/EngreitzLab/scE2G) predicts which enhancers regulate which genes in
@@ -29,7 +31,7 @@ scE2G instead scores links within each cluster, and its ATAC-only model needs no
 
 scE2G runs as its own Snakemake pipeline. MarchR writes the inputs with `write_sce2g_inputs()`;
 you then run scE2G and read its predictions back into R for plotting.
-**This tutorial continues from the hematopoiesis tutorial** (`vignette("marchr_hematopoiesis")`):
+**This tutorial continues from the Hematopoiesis Tutorial** (`vignette("marchr_hematopoiesis")`):
 an hg19 scATAC-seq project with clusters stored in `atac_clusters`.
 
 ## Requirements
@@ -46,7 +48,7 @@ BiocManager::install("Rsamtools")
 
 ## Setup
 
-Load MarchR and the project saved at the end of the hematopoiesis tutorial.
+Load MarchR and the project saved at the end of the Hematopoiesis Tutorial.
 
 ```{r}
 library(MarchR)
