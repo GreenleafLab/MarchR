@@ -81,3 +81,10 @@ pre code span.co {
   background-color: #1d2021;
   border-radius: 0.375rem;
 }
+
+// The authors page citation is generated from DESCRIPTION and lists only the package authors, so
+// hide it and its table-of-contents entry; the sidebar links to the full README citation instead.
+.template-citation-authors .section:has(> h2#citation),
+.template-citation-authors #toc a[href="#citation"] {
+  display: none;
+}

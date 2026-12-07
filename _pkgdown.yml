@@ -90,11 +90,14 @@ repo:
     user: https://github.com/
 home:
   sidebar:
-    structure: [bug_links, license, community, citation, authors, dev]
+    structure: [bug_links, license, community, cite, authors, dev]
     components:
       bug_links:
         title: Links
         text: "[Report a bug](https://github.com/GreenleafLab/MarchR/issues)"
+      cite:
+        title: Citation
+        text: "[Citing MarchR](#citation)"
 articles:
 - title: Tutorials
   contents:
