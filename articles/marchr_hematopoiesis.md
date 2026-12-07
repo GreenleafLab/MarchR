@@ -1,8 +1,9 @@
-# MarchR Hematopoiesis Tutorial
+# MarchR Hematopoiesis tutorial
 
 ## Introduction
 
-This is a brief MarchR tutorial, based upon the [ArchR Tutorial](https://www.archrproject.com/articles/Articles/tutorial.html).
+This is a brief MarchR tutorial, based upon the [ArchR “Hematopoiesis”
+Tutorial](https://www.archrproject.com/articles/Articles/tutorial.html).
 It does not showcase all of MarchR’s functionality or each step in
 detail. **Importantly, this tutorial assumes that your are running
 MarchR locally.**

@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>MarchR scE2G tutorial • MarchR</title>
+<title>MarchR scE2G tutorial (WIP) • MarchR</title>
 <!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
   window.MathJax = {
     chtml: {
@@ -16,7 +16,7 @@
 <link href="../deps/bootstrap-5.3.1/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.1/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="MarchR scE2G tutorial">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="MarchR scE2G tutorial (WIP)">
 <link rel="icon" type="image/svg+xml" href="https://greenleaflab.github.io/MarchR/reference/figures/MarchR_Icon.svg">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.css" integrity="sha384-Htz9HMhiwV8GuQ28Xr9pEs1B4qJiYu/nYLLwlDklR53QibDfmQzi7rYxXhMH/5/u" crossorigin="anonymous">
 <!-- The loading of KaTeX is deferred to speed up page rendering --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.js" integrity="sha384-bxmi2jLGCvnsEqMuYLKE/KsVCxV3PqmKeK6Y6+lmNXBry6+luFkEOsmp5vD9I/7+" crossorigin="anonymous"></script><!-- To automatically render math in text elements, include the auto-render extension: --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script>
@@ -82,9 +82,9 @@
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-tutorials" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fa-book-open"></span> Tutorials</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-tutorials">
-<li><a class="dropdown-item" href="../articles/marchr_hematopoiesis.html">Quick Tutorial</a></li>
-    <li><a class="dropdown-item" href="../articles/marchr_multiome.html">Multiome</a></li>
+<li><a class="dropdown-item" href="../articles/marchr_hematopoiesis.html">Hematopoiesis</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_chrombpnet.html">ChromBPNet Export</a></li>
+    <li><a class="dropdown-item" href="../articles/marchr_multiome.html">Multiome</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_scE2G.html">scE2G Export</a></li>
   </ul>
 </li>
@@ -115,7 +115,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
-      <h1>MarchR scE2G tutorial</h1>
+      <h1>MarchR scE2G tutorial (WIP)</h1>
                         <h4 data-toc-skip class="author">Eric Liu</h4>
             
       
@@ -125,9 +125,6 @@
 
     
     
-<blockquote>
-<p><strong>Tutorial is currently a work in progress (WIP).</strong></p>
-</blockquote>
 <div class="section level2">
 <h2 id="introduction">Introduction<a class="anchor" aria-label="anchor" href="#introduction"></a>
 </h2>
@@ -144,7 +141,7 @@ each cluster, and its ATAC-only model needs no RNA at all.</p>
 <p>scE2G runs as its own Snakemake pipeline. MarchR writes the inputs
 with <code><a href="../reference/write_sce2g_inputs.html">write_sce2g_inputs()</a></code>; you then run scE2G and read its
 predictions back into R for plotting. <strong>This tutorial continues
-from the Hematopoiesis Tutorial</strong>
+from the hematopoiesis tutorial</strong>
 (<code><a href="../articles/marchr_hematopoiesis.html">vignette("marchr_hematopoiesis")</a></code>): an hg19 scATAC-seq
 project with clusters stored in <code>atac_clusters</code>.</p>
 </div>
@@ -169,8 +166,8 @@ uses to compress and index fragment files:</li>
 <div class="section level2">
 <h2 id="setup">Setup<a class="anchor" aria-label="anchor" href="#setup"></a>
 </h2>
-<p>Load MarchR and the project saved at the end of the Hematopoiesis
-Tutorial.</p>
+<p>Load MarchR and the project saved at the end of the hematopoiesis
+tutorial.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://greenleaflab.github.io/MarchR/">MarchR</a></span><span class="op">)</span></span>
 <span><span class="va">cache_dir</span> <span class="op">&lt;-</span> <span class="fu"><a href="https://rdrr.io/r/base/path.expand.html" class="external-link">path.expand</a></span><span class="op">(</span><span class="st">"~/.cache/marchr_hematopoiesis"</span><span class="op">)</span></span>

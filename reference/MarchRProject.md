@@ -135,7 +135,7 @@ project <- MarchRProject(dir = project_dir)
 project <- insert_dataset(project, dataset_name = "sample1")
 project
 #> MarchRProject Object
-#> Directory: /tmp/RtmprP1Ws4/marchr-project-1b04447bbb721
+#> Directory: /tmp/RtmpC0ddn2/marchr-project-6e1253213a8
 #> 1 Dataset:
 #>   sample1:
 #>     0 cells: 

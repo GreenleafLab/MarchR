@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta http-equiv="X-UA-Compatible" content="IE=edge">
 <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
-<title>Exporting Pseudobulks for ChromBPNet with MarchR • MarchR</title>
+<title>Exporting Pseudobulks for ChromBPNet with MarchR (WIP) • MarchR</title>
 <!-- mathjax math --><script src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js" integrity="sha256-MASABpB4tYktI2Oitl4t+78w/lyA+D7b/s9GEP0JOGI=" crossorigin="anonymous"></script><script>
   window.MathJax = {
     chtml: {
@@ -16,7 +16,7 @@
 <link href="../deps/bootstrap-5.3.1/bootstrap.min.css" rel="stylesheet">
 <script src="../deps/bootstrap-5.3.1/bootstrap.bundle.min.js"></script><link href="../deps/font-awesome-6.5.2/css/all.min.css" rel="stylesheet">
 <link href="../deps/font-awesome-6.5.2/css/v4-shims.min.css" rel="stylesheet">
-<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Exporting Pseudobulks for ChromBPNet with MarchR">
+<script src="../deps/headroom-0.11.0/headroom.min.js"></script><script src="../deps/headroom-0.11.0/jQuery.headroom.min.js"></script><script src="../deps/bootstrap-toc-1.0.1/bootstrap-toc.min.js"></script><script src="../deps/clipboard.js-2.0.11/clipboard.min.js"></script><script src="../deps/search-1.0.0/autocomplete.jquery.min.js"></script><script src="../deps/search-1.0.0/fuse.min.js"></script><script src="../deps/search-1.0.0/mark.min.js"></script><!-- pkgdown --><script src="../pkgdown.js"></script><meta property="og:title" content="Exporting Pseudobulks for ChromBPNet with MarchR (WIP)">
 <link rel="icon" type="image/svg+xml" href="https://greenleaflab.github.io/MarchR/reference/figures/MarchR_Icon.svg">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.css" integrity="sha384-Htz9HMhiwV8GuQ28Xr9pEs1B4qJiYu/nYLLwlDklR53QibDfmQzi7rYxXhMH/5/u" crossorigin="anonymous">
 <!-- The loading of KaTeX is deferred to speed up page rendering --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/katex.min.js" integrity="sha384-bxmi2jLGCvnsEqMuYLKE/KsVCxV3PqmKeK6Y6+lmNXBry6+luFkEOsmp5vD9I/7+" crossorigin="anonymous"></script><!-- To automatically render math in text elements, include the auto-render extension: --><script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.15/dist/contrib/auto-render.min.js" integrity="sha384-hCXGrW6PitJEwbkoStFjeJxv+fSOOQKOPbJxSfM6G5sWZjAyWhXiTIIAmQqnlLlh" crossorigin="anonymous" onload="renderMathInElement(document.body);"></script><script>
@@ -82,9 +82,9 @@
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-tutorials" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fa-book-open"></span> Tutorials</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-tutorials">
-<li><a class="dropdown-item" href="../articles/marchr_hematopoiesis.html">Quick Tutorial</a></li>
-    <li><a class="dropdown-item" href="../articles/marchr_multiome.html">Multiome</a></li>
+<li><a class="dropdown-item" href="../articles/marchr_hematopoiesis.html">Hematopoiesis</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_chrombpnet.html">ChromBPNet Export</a></li>
+    <li><a class="dropdown-item" href="../articles/marchr_multiome.html">Multiome</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_scE2G.html">scE2G Export</a></li>
   </ul>
 </li>
@@ -115,7 +115,7 @@
 <div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
-      <h1>Exporting Pseudobulks for ChromBPNet with MarchR</h1>
+      <h1>Exporting Pseudobulks for ChromBPNet with MarchR (WIP)</h1>
                         <h4 data-toc-skip class="author">Eric Liu</h4>
             
       
@@ -153,9 +153,6 @@ details.marchr-log .marchr-log-body {
   white-space: pre-wrap;
 }
 </style>
-<blockquote>
-<p><strong>Tutorial is currently a work in progress (WIP).</strong></p>
-</blockquote>
 <div class="section level2">
 <h2 id="introduction">Introduction<a class="anchor" aria-label="anchor" href="#introduction"></a>
 </h2>
@@ -167,7 +164,7 @@ cluster instead of sample to train cluster-specific ChromBPNet
 models.</p>
 <p>This tutorial provides instructions to setup your single-cell ATAC
 datasets from your MarchRProject directly for ChromBPNet model training.
-It continues from the end of the <a href="marchr_hematopoiesis.html">MarchR Hematopoiesis Tutorial</a> and
+It continues from the end of the <a href="marchr_hematopoiesis.html">MarchR Hematopoiesis tutorial</a> and
 exports the files that the ChromBPNet pipeline reads. <strong>We highly
 recommend you read the <a href="https://github.com/kundajelab/chrombpnet/wiki" class="external-link">ChromBPNet Wiki</a>
 prior to starting this tutorial.</strong></p>
@@ -239,7 +236,7 @@ reference.</p>
 <div class="sourceCode" id="cb1"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://greenleaflab.github.io/MarchR/">MarchR</a></span><span class="op">)</span></span>
 <span><span class="fu"><a href="../reference/set_threads.html">set_threads</a></span><span class="op">(</span><span class="fl">4</span><span class="op">)</span></span></code></pre></div>
-<p>The Hematopoiesis Tutorial saved its project to
+<p>The Hematopoiesis tutorial saved its project to
 <code>cache_dir</code>. The export is written next to it, in
 <code>export_dir</code>.</p>
 <div class="sourceCode" id="cb2"><pre class="downlit sourceCode r">
@@ -354,7 +351,7 @@ arguments.</p>
 <h2 id="grouping-fragments-by-cluster">Grouping Fragments by Cluster<a class="anchor" aria-label="anchor" href="#grouping-fragments-by-cluster"></a>
 </h2>
 <p>Each of the <code>atac_clusters</code> from the Hematopoiesis
-Tutorial becomes one pseudobulk, one fragment file, and one ChromBPNet
+tutorial becomes one pseudobulk, one fragment file, and one ChromBPNet
 model.</p>
 <div class="sourceCode" id="cb5"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="../reference/plot_embedding.html">plot_embedding</a></span><span class="op">(</span><span class="va">proj</span>, col_name <span class="op">=</span> <span class="st">"atac_clusters"</span>, title <span class="op">=</span> <span class="st">"UMAP - Clusters"</span><span class="op">)</span></span></code></pre></div>
