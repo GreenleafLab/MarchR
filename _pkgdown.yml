@@ -131,6 +131,7 @@ reference:
   - import_feature_matrix_10x
 - subtitle: Fragment Operations
   contents: 
+  - import_fragments_10x
   - add_fragments
   - get_fragments
   - get_fragment_names
