@@ -1,4 +1,6 @@
-# MarchR scE2G tutorial (WIP)
+# MarchR scE2G tutorial
+
+> **Tutorial is currently a work in progress (WIP).**
 
 ## Introduction
 
@@ -18,7 +20,7 @@ needs no RNA at all.
 scE2G runs as its own Snakemake pipeline. MarchR writes the inputs with
 [`write_sce2g_inputs()`](https://greenleaflab.github.io/MarchR/reference/write_sce2g_inputs.md);
 you then run scE2G and read its predictions back into R for plotting.
-**This tutorial continues from the hematopoiesis tutorial**
+**This tutorial continues from the Hematopoiesis Tutorial**
 ([`vignette("marchr_hematopoiesis")`](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.md)):
 an hg19 scATAC-seq project with clusters stored in `atac_clusters`.
 
@@ -40,8 +42,8 @@ BiocManager::install("Rsamtools")
 
 ## Setup
 
-Load MarchR and the project saved at the end of the hematopoiesis
-tutorial.
+Load MarchR and the project saved at the end of the Hematopoiesis
+Tutorial.
 
 ``` r
 

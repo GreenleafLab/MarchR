@@ -30,7 +30,7 @@ and genome information
 proj <- create_example_project()
 print(proj)
 #> MarchRProject Object
-#> Directory: /tmp/RtmpC0ddn2
+#> Directory: /tmp/RtmprP1Ws4
 #> 3 Datasets:
 #>   dataset_1:
 #>     12 cells: cell_1_1, cell_1_2, cell_1_3, cell_1_4 ... cell_1_12

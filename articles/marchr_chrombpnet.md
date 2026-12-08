@@ -1,4 +1,6 @@
-# Exporting Pseudobulks for ChromBPNet with MarchR (WIP)
+# Exporting Pseudobulks for ChromBPNet with MarchR
+
+> **Tutorial is currently a work in progress (WIP).**
 
 ## Introduction
 
@@ -11,7 +13,7 @@ cluster instead of sample to train cluster-specific ChromBPNet models.
 This tutorial provides instructions to setup your single-cell ATAC
 datasets from your MarchRProject directly for ChromBPNet model training.
 It continues from the end of the [MarchR Hematopoiesis
-tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.md)
+Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.md)
 and exports the files that the ChromBPNet pipeline reads. **We highly
 recommend you read the [ChromBPNet
 Wiki](https://github.com/kundajelab/chrombpnet/wiki) prior to starting
@@ -42,7 +44,7 @@ library(MarchR)
 set_threads(4)
 ```
 
-The Hematopoiesis tutorial saved its project to `cache_dir`. The export
+The Hematopoiesis Tutorial saved its project to `cache_dir`. The export
 is written next to it, in `export_dir`.
 
 ``` r
@@ -174,7 +176,7 @@ Output
 
 ## Grouping Fragments by Cluster
 
-Each of the `atac_clusters` from the Hematopoiesis tutorial becomes one
+Each of the `atac_clusters` from the Hematopoiesis Tutorial becomes one
 pseudobulk, one fragment file, and one ChromBPNet model.
 
 ``` r
