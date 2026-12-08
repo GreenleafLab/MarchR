@@ -22,7 +22,8 @@
   gene_annotations = NULL,
   blacklist = NULL,
   n_frags = 1000,
-  tss_enrichment = 10
+  tss_enrichment = 10,
+  threads = get_threads()
 )
 }
 \arguments{
@@ -48,8 +49,12 @@ with TSS enrichment below this threshold will be removed. Default is 10.
 narrower flanking window than ArchR's \code{TSSEnrichment}. Scores from the two tools
 may not be directly comparable.}
 
-\item{dataset_name}{(character) For MarchRProject only. The name of the dataset containing
-the fragments. If not provided, will use smart selection when only one dataset is present.}
+\item{dataset_name}{(character) For MarchRProject only. The dataset(s) to QC. Defaults to every
+dataset with fragments.}
+
+\item{threads}{(integer) For MarchRProject only. Number of threads to fork dataset QC.
+Default \code{get_threads()}. Memory grows with \code{threads}; set \code{threads = 1} to
+run serially and save memory.}
 
 \item{...}{Additional arguments passed to methods.}
 }
@@ -57,7 +62,7 @@ the fragments. If not provided, will use smart selection when only one dataset i
 The input object with the specified fragments filtered and QC metrics stored.
 For MarchRDataset: Returns the dataset with filtered fragments in \code{fragments} slot
 and QC metrics in \code{qc_frags} slot.
-For MarchRProject: Returns the project with the specified dataset updated.
+For MarchRProject: Returns the project with the specified datasets updated.
 }
 \description{
 This function applies quality control filtering to fragments in a MarchR project or dataset.

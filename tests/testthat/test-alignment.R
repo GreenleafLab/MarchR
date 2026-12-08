@@ -164,3 +164,20 @@ test_that("align_cells zero_fill pads a row-major matrix", {
   expect_equal(storage_order(out$matrices$A), "row")
   expect_equal(unname(as.matrix(out$matrices$A)[, c("cell_4", "cell_5")]), matrix(0, 4, 2))
 })
+
+test_that("assay alignment compares feature sets, in any order", {
+  features <- function(...) {
+    m <- Matrix::Matrix(1, nrow = 3, ncol = 2, sparse = TRUE, dimnames = list(c(...), c("x", "y")))
+    as(m, "IterableMatrix")
+  }
+  proj <- add_matrix(MarchRProject(), features("a", "b", "c"), mat_name = "M", dataset_name = "d1")
+  proj <- add_matrix(proj, features("a", "b", "c"), mat_name = "M", dataset_name = "d2")
+  expect_true(validate_assay_alignment(proj, "M")$M)
+  proj <- add_matrix(proj, features("c", "a", "b"), mat_name = "M", dataset_name = "d3")
+  expect_true(validate_assay_alignment(proj, "M")$M)
+  expect_true(proj$project_attr$feats_matching$M)
+
+  proj <- add_matrix(proj, features("a", "b", "z"), mat_name = "M", dataset_name = "d4")
+  expect_false(validate_assay_alignment(proj, "M")$M)
+  expect_false(proj$project_attr$feats_matching$M)
+})

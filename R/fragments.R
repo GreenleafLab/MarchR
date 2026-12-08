@@ -142,8 +142,8 @@ run_fragment_qc <- function(
 #' @param proj (MarchRProject or MarchRDataset) The project or dataset containing the fragments to QC.
 #' @param frags_name (character) The name of the fragments to perform QC on. If not provided,
 #'   will use smart selection when only one fragment set is present.
-#' @param dataset_name (character) For MarchRProject only. The name of the dataset containing
-#'   the fragments. If not provided, will use smart selection when only one dataset is present.
+#' @param dataset_name (character) For MarchRProject only. The dataset(s) to QC.
+#'   Defaults to every dataset with fragments.
 #' @param gene_annotations (data.frame) Gene annotation data frame with transcript information.
 #'   For MarchRProject, if NULL, will use annotations from the project genome. Required columns
 #'   depend on the underlying BPCells requirements.
@@ -157,12 +157,15 @@ run_fragment_qc <- function(
 #'   \strong{Note:} TSS enrichment is computed by \code{BPCells::qc_scATAC}, which uses a
 #'   narrower flanking window than ArchR's \code{TSSEnrichment}. Scores from the two tools
 #'   may not be directly comparable.
+#' @param threads (integer) For MarchRProject only. Number of threads to fork dataset QC.
+#'   Default \code{get_threads()}. Memory grows with \code{threads}; set \code{threads = 1} to
+#'   run serially and save memory.
 #' @param ... Additional arguments passed to methods.
 #'
 #' @return The input object with the specified fragments filtered and QC metrics stored.
 #'   For MarchRDataset: Returns the dataset with filtered fragments in \code{fragments} slot
 #'   and QC metrics in \code{qc_frags} slot.
-#'   For MarchRProject: Returns the project with the specified dataset updated.
+#'   For MarchRProject: Returns the project with the specified datasets updated.
 #'
 #' @details
 #' The function performs the following steps:
@@ -283,15 +286,20 @@ qc_fragments.MarchRProject <- function(
   gene_annotations = NULL,
   blacklist = NULL,
   n_frags = 1000,
-  tss_enrichment = 10
+  tss_enrichment = 10,
+  threads = get_threads()
 ) {
   assert_for(dataset_name, "character")
   assert_for(frags_name, "character")
   assert_for(n_frags, "numeric")
   assert_for(tss_enrichment, "numeric")
+  assert_is_wholenumber(threads)
 
-  dataset_name <- select_dataset_name(proj, dataset_name)
-  frags_name <- select_fragment_name(proj$datasets[[dataset_name]], frags_name)
+  dataset_names <- select_dataset_names(proj, dataset_name)
+  if (!length(dataset_name)) {
+    dataset_names <- Filter(function(ds) length(get_fragment_names(proj, ds)) > 0, dataset_names)
+  }
+  frags_names <- vapply(dataset_names, function(ds) select_fragment_name(proj$datasets[[ds]], frags_name), character(1))
   if (is.null(gene_annotations)) {
     assertthat::assert_that(
       "transcripts" %in% names(proj$genome$annotations),
@@ -312,14 +320,15 @@ qc_fragments.MarchRProject <- function(
     )
     blacklist <- proj$genome$annotations$blacklist
   }
-  proj$datasets[[dataset_name]] <- qc_fragments(
-    proj$datasets[[dataset_name]],
-    frags_name,
-    gene_annotations,
-    blacklist,
-    n_frags,
-    tss_enrichment
-  )
+  # qc_scATAC() is a full pass over each dataset's fragments, so it runs in workers (see .map_datasets()).
+  qc <- .map_datasets(dataset_names, threads, function(ds) {
+    run_fragment_qc(proj$datasets[[ds]]$fragments[[frags_names[[ds]]]], gene_annotations, blacklist, n_frags, tss_enrichment)
+  })
+  for (ds in dataset_names) {
+    proj$datasets[[ds]]$fragments[[frags_names[[ds]]]] <- qc[[ds]]$frags
+    proj$datasets[[ds]]$qc_frags[[frags_names[[ds]]]] <- qc[[ds]]$qc
+    if (!validate_cell_alignment(proj$datasets[[ds]])) proj$datasets[[ds]]$cells_matching <- FALSE
+  }
   return(proj)
 }
 
@@ -470,6 +479,60 @@ add_fragments.MarchRProject <- function(
     proj$genome
   )
   validate_MarchRProject(proj)
+  return(proj)
+}
+
+########################################################################
+# import_fragments_10x()
+########################################################################
+
+#' Import 10x fragment files as datasets
+#'
+#' Writes each 10x Genomics fragment file (`fragments.tsv.gz`) to BPCells' on-disk format inside the
+#' project and adds it as its own dataset: the same `open_fragments_10x()`, `write_fragments_dir()` and
+#' [add_fragments()] steps as the tutorials, for many files at once.
+#'
+#' @param proj (MarchRProject) Project to add the datasets to.
+#' @param files (character) Fragment files, named by the dataset each one becomes.
+#' @param frags_name (character) Name of the fragment assay in each dataset. Default `"ATAC"`.
+#' @param cells (list; optional) Cell barcodes to keep, one character vector per dataset, named like
+#'   `files`. Datasets it leaves out keep all their cells.
+#' @param threads (integer) Number of threads to fork file imports. Default \code{get_threads()}.
+#'   Each worker needs about 2 GB of memory, so memory grows with \code{threads}; set
+#'   \code{threads = 1} to run serially and save memory.
+#' @return The project with one new dataset per file.
+#' @details Each file is written to `<proj$dir>/datasets/<dataset>/fragments/<frags_name>`, replacing
+#'   anything already there. Cell names get the usual `dataset#` prefix when added.
+#' @seealso [add_fragments()], [qc_fragments()]
+#' @export
+import_fragments_10x <- function(proj, files, frags_name = "ATAC", cells = NULL, threads = get_threads()) {
+  assert_for(proj, "MarchRProject")
+  assert_for(frags_name, "character")
+  assert_is_wholenumber(threads)
+  assertthat::assert_that(
+    is.character(files), length(files) > 0, !is.null(names(files)), all(nzchar(names(files))),
+    !anyDuplicated(names(files)),
+    msg = "`files` must be a character vector named by dataset, with unique names."
+  )
+  missing <- files[!file.exists(files)]
+  if (length(missing)) {
+    rlang::abort(c("Fragment files not found:", stats::setNames(paste0(names(missing), ": ", missing), rep("x", length(missing)))))
+  }
+  assertthat::assert_that(
+    is.null(cells) || (is.list(cells) && all(names(cells) %in% names(files))),
+    msg = "`cells` must be a list named by dataset, with names from `files`."
+  )
+
+  # Each file is decompressed and written by its own worker (see .map_datasets()); datasets are then
+  # added in file order.
+  dirs <- .map_datasets(names(files), threads, function(ds) {
+    frags <- open_fragments_10x(files[[ds]])
+    if (!is.null(cells[[ds]])) frags <- select_cells(frags, cells[[ds]])
+    write_fragments_dir(frags, file.path(proj$dir, "datasets", ds, "fragments", frags_name), overwrite = TRUE)@dir
+  })
+  for (ds in names(files)) {
+    proj <- add_fragments(proj, open_fragments_dir(dirs[[ds]]), frags_name = frags_name, dataset_name = ds)
+  }
   return(proj)
 }
 
