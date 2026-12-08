@@ -232,7 +232,7 @@ validate_assay_alignment <- function(proj, assays = NULL) {
   #}
   res <- list()
   # Compare every dataset's rownames for an assay against the first dataset that
-  # carries it; setequal catches both missing and extra features.
+  # carries it; identical() and setequal() catches both missing and extra features.
   for (assay_name in assays) {
     res[[assay_name]] <- TRUE
     row_names <- character(0)
@@ -247,7 +247,7 @@ validate_assay_alignment <- function(proj, assays = NULL) {
       if (first_matrix) {
         row_names <- curr_row_names
         first_matrix <- FALSE
-      } else if (!setequal(row_names, curr_row_names)) {
+      } else if (!identical(row_names, curr_row_names) && !setequal(row_names, curr_row_names)) {
         res[[assay_name]] <- FALSE
         break
       }

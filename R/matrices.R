@@ -548,8 +548,8 @@ add_matrix.MarchRProject <- function(
     mat_name,
     overwrite = overwrite
   )
-  # Check alignment status of cells and assays
-  cells_matching <- validate_cell_alignment(proj)[[dataset_name]]
+  # Check alignment status of cells and assays (once per loaded dataset)
+  cells_matching <- validate_cell_alignment(proj, datasets = dataset_name)[[dataset_name]]
   proj$datasets[[dataset_name]]$cells_matching <- cells_matching
   proj$project_attr$cells_matching[[dataset_name]] <- cells_matching
   assays_aligned <- validate_assay_alignment(proj, assays = mat_name)[[
