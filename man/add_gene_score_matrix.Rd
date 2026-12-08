@@ -39,7 +39,8 @@
   scale_factor = 10000,
   addArchRBug = FALSE,
   overwrite = FALSE,
-  return_matrix = FALSE
+  return_matrix = FALSE,
+  threads = 1L
 )
 }
 \arguments{
@@ -86,6 +87,9 @@ Default: \code{FALSE}. See \code{BPCells::gene_score_weights_archr()}.}
 
 \item{dataset_names}{(character) Datasets to compute gene scores for.
 Defaults to all datasets with fragments.}
+
+\item{threads}{(integer) Number of threads to fork dataset materialization.
+Default \code{1}. Memory grows with \code{threads}}
 }
 \value{
 Modified object with gene score assay, or a lazy \code{IterableMatrix}
@@ -93,7 +97,9 @@ Modified object with gene score assay, or a lazy \code{IterableMatrix}
 }
 \description{
 Computes gene activity scores using ArchR's distance-weighted model.
-Wraps \code{BPCells::gene_score_archr()}. See that function for
+Reimplements \code{BPCells::gene_score_archr()} step for step and gives the
+same scores, but builds the gene weights once per call and shares them across
+datasets instead of rebuilding them for each one. See that function for
 algorithmic details.
 }
 \seealso{

@@ -435,3 +435,41 @@ test_that("add_gene_score_matrix.MarchRDataset stores a written matrix", {
 
   expect_s4_class(dataset$matrices[["GeneScoreMatrix"]], "MatrixDir")
 })
+
+test_that("add_gene_score_matrix.MarchRProject computes the same scores in parallel workers", {
+  test_data <- create_gene_score_test_project()
+  frags <- BPCells::get_demo_frags()
+  cells <- BPCells::cellNames(frags)
+  proj <- MarchRProject(dir = withr::local_tempdir())
+  proj <- add_fragments(proj, BPCells::select_cells(frags, cells[1:1000]), frags_name = "ATAC", dataset_name = "a")
+  proj <- add_fragments(proj, BPCells::select_cells(frags, cells[1001:2600]), frags_name = "ATAC", dataset_name = "b")
+  scores <- function(threads) {
+    add_gene_score_matrix(
+      proj, genes = test_data$genes, chrom_sizes = test_data$chrom_sizes, blacklist = FALSE, threads = threads
+    )
+  }
+  serial <- scores(1)
+  # Both runs write to the same paths, so keep the serial values in memory.
+  serial_values <- lapply(serial$datasets, function(ds) as(ds$matrices$GeneScoreMatrix, "dgCMatrix"))
+  parallel <- scores(2)
+
+  for (ds in c("a", "b")) {
+    expect_identical(parallel$datasets[[ds]]$matrices$GeneScoreMatrix, serial$datasets[[ds]]$matrices$GeneScoreMatrix)
+    expect_identical(as(parallel$datasets[[ds]]$matrices$GeneScoreMatrix, "dgCMatrix"), serial_values[[ds]])
+  }
+  expect_equal(ncol(serial_values$b), 1600)
+  expect_identical(parallel$project_attr, serial$project_attr)
+})
+
+test_that("gene scores from shared weights match BPCells::gene_score_archr()", {
+  test_data <- create_gene_score_test_project()
+  frags <- BPCells::get_demo_frags()
+  scores <- function(...) as(MarchR:::.compute_gene_scores(frags, test_data$genes, test_data$chrom_sizes, NULL, ...), "dgCMatrix")
+  weights <- function(chr) MarchR:::.gene_score_weights(chr, test_data$genes, test_data$chrom_sizes, NULL)
+  expected <- as(BPCells::gene_score_archr(frags, test_data$genes, test_data$chrom_sizes, gene_name_column = "gene_name"), "dgCMatrix")
+
+  expect_identical(scores(), expected)
+  expect_identical(scores(weights = weights(BPCells::chrNames(frags))), expected)
+  # Weights built for another chromosome order are rebuilt rather than misapplied.
+  expect_identical(scores(weights = weights(rev(BPCells::chrNames(frags)))), expected)
+})

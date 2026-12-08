@@ -263,8 +263,10 @@ add_tile_matrix.MarchRDataset <- function(
 }
 
 #' @rdname add_tile_matrix
-#' @param dataset_names (character) Datasets to process. Defaults to all
-#'   datasets with fragments.
+#' @param dataset_names (character) Datasets to process.
+#'   Defaults to all datasets with fragments.
+#' @param threads (integer) Number of threads to fork dataset materialization.
+#'   Default \code{1}. Memory grows with \code{threads}
 #' @export
 add_tile_matrix.MarchRProject <- function(
   proj,
@@ -281,14 +283,17 @@ add_tile_matrix.MarchRProject <- function(
   binarize = FALSE,
   materialize = TRUE,
   return_matrix = FALSE,
+  threads = 1L,
   ...
 ) {
   rlang::check_dots_empty()
   assert_for(materialize, "logical")
+  assert_is_wholenumber(threads)
   if (length(frags_name) == 0) {
     frags_name <- select_fragment_name(proj, frags_name = frags_name)
   }
   dataset_names <- select_dataset_names(proj, dataset_names = dataset_names)
+  dataset_names <- Filter(function(ds) frags_name %in% get_fragment_names(proj, ds), dataset_names)
   mode <- match.arg(mode)
 
   # Build tiling ranges from chrom_sizes if not provided explicitly
@@ -300,11 +305,7 @@ add_tile_matrix.MarchRProject <- function(
 
   blacklist <- resolve_blacklist(proj, blacklist)
 
-  return_mats <- list()
-  for (dataset_name in dataset_names) {
-    if (!frags_name %in% get_fragment_names(proj, dataset_name)) {
-      next
-    }
+  lazy_tiles <- function(dataset_name) {
     frags <- get_fragments(proj, dataset_name = dataset_name, frags_name) %>%
       BPCells::select_chromosomes(as.character(ranges$chr))
     if (!is.null(blacklist)) {
@@ -316,22 +317,30 @@ add_tile_matrix.MarchRProject <- function(
       mode = mode,
       explicit_tile_names = TRUE
     )
-    if (binarize) {
-      tile_matrix <- BPCells::binarize(tile_matrix)
-    }
-    if (return_matrix) {
-      return_mats[[dataset_name]] <- tile_matrix
-      next
-    }
-    if (!overwrite && output_assay_name %in% names(proj$datasets[[dataset_name]]$matrices)) {
-      rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
-    }
-    # Prefixed before writing, so a stored directory already holds the final cell names.
-    tile_matrix <- .prefix_cell_names_matrix(tile_matrix, dataset_name)
-    if (materialize) {
+    if (binarize) BPCells::binarize(tile_matrix) else tile_matrix
+  }
+  if (return_matrix) return(stats::setNames(lapply(dataset_names, lazy_tiles), dataset_names))
+  clash <- vapply(dataset_names, function(ds) output_assay_name %in% names(proj$datasets[[ds]]$matrices), logical(1))
+  if (!overwrite && any(clash)) rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
+
+  built <- if (materialize) {
+    .map_datasets(dataset_names, threads, function(dataset_name) {
+      ds_dir <- file.path(proj$dir, "datasets", dataset_name)
       tile_matrix <- .write_tile_matrix(
-        tile_matrix, file.path(proj$dir, "datasets", dataset_name, "matrices", output_assay_name)
+        .prefix_cell_names_matrix(lazy_tiles(dataset_name), dataset_name),
+        file.path(ds_dir, "matrices", output_assay_name)
       )
+      list(
+        dir = tile_matrix@dir,
+        feature_totals = .compute_feature_totals(tile_matrix, file.path(ds_dir, "feature_totals", output_assay_name))
+      )
+    })
+  }
+  for (dataset_name in dataset_names) {
+    tile_matrix <- if (materialize) {
+      BPCells::open_matrix_dir(built[[dataset_name]]$dir)
+    } else {
+      .prefix_cell_names_matrix(lazy_tiles(dataset_name), dataset_name)
     }
     proj <- add_matrix(
       proj,
@@ -341,16 +350,30 @@ add_tile_matrix.MarchRProject <- function(
       overwrite = overwrite
     )
     # NULL for a lazy matrix drops stale totals; IterativeLSI counts them on first use.
-    proj$datasets[[dataset_name]]$feature_totals[[output_assay_name]] <- if (materialize) {
-      .compute_feature_totals(
-        tile_matrix, file.path(proj$dir, "datasets", dataset_name, "feature_totals", output_assay_name)
-      )
-    }
-  }
-  if (return_matrix) {
-    return(return_mats)
+    proj$datasets[[dataset_name]]$feature_totals[[output_assay_name]] <- built[[dataset_name]]$feature_totals
   }
   return(proj)
+}
+
+# Runs build(dataset_name) for each dataset in up to `threads` forked workers.
+.map_datasets <- function(dataset_names, threads, build) {
+  workers <- min(threads, length(dataset_names))
+  if (workers <= 1L || .Platform$OS.type == "windows") {
+    return(stats::setNames(lapply(dataset_names, build), dataset_names))
+  }
+  # mclapply's own warnings only restate the failures reported below.
+  res <- suppressWarnings(parallel::mclapply(dataset_names, build, mc.cores = workers, mc.preschedule = FALSE))
+  failed <- vapply(res, function(r) is.null(r) || inherits(r, "try-error"), logical(1))
+  if (any(failed)) {
+    why <- vapply(res[failed], function(r) {
+      if (is.null(r)) "the worker exited without a result (out of memory?)" else conditionMessage(attr(r, "condition"))
+    }, character(1))
+    rlang::abort(c(
+      sprintf("Failed to build %d of %d datasets.", sum(failed), length(res)),
+      stats::setNames(paste0(dataset_names[failed], ": ", why), rep("x", sum(failed)))
+    ))
+  }
+  stats::setNames(res, dataset_names)
 }
 
 # Column-major optimization
@@ -366,8 +389,9 @@ add_tile_matrix.MarchRProject <- function(
 #' Add a gene score matrix from fragment data
 #'
 #' Computes gene activity scores using ArchR's distance-weighted model.
-#' Wraps \code{BPCells::gene_score_archr()}. See that function for
-#' algorithmic details.
+#' Reimplements \code{BPCells::gene_score_archr()}, but builds the gene weights once per call
+#' and shares them across datasets instead of rebuilding them for each one.
+#' See that function for algorithmic details.
 #'
 #' @param proj (MarchRProject or MarchRDataset) Object containing fragments.
 #' @param frags_name (character) Fragment assay name. Auto-selected if only one
@@ -497,6 +521,8 @@ add_gene_score_matrix.MarchRDataset <- function(
 #' @rdname add_gene_score_matrix
 #' @param dataset_names (character) Datasets to compute gene scores for.
 #'   Defaults to all datasets with fragments.
+#' @param threads (integer) Number of threads to fork dataset materialization.
+#'   Default \code{1}. Memory grows with \code{threads}
 #' @export
 add_gene_score_matrix.MarchRProject <- function(
   proj,
@@ -513,12 +539,15 @@ add_gene_score_matrix.MarchRProject <- function(
   scale_factor = 10000,
   addArchRBug = FALSE,
   overwrite = FALSE,
-  return_matrix = FALSE
+  return_matrix = FALSE,
+  threads = 1L
 ) {
+  assert_is_wholenumber(threads)
   if (is.null(frags_name) || length(frags_name) == 0) {
     frags_name <- select_fragment_name(proj, frags_name = character(0))
   }
   dataset_names <- select_dataset_names(proj, dataset_names = dataset_names)
+  dataset_names <- Filter(function(ds) frags_name %in% get_fragment_names(proj, ds), dataset_names)
 
   # Resolve genome-derived annotations from project
   if (is.null(genes)) {
@@ -542,48 +571,49 @@ add_gene_score_matrix.MarchRProject <- function(
   chrom_sizes <- resolve_chrom_sizes(proj, chrom_sizes, exclude_chr)
   blacklist <- resolve_blacklist(proj, blacklist, keep_chr = as.character(chrom_sizes$chr))
 
-  return_mats <- list()
-  for (dataset_name in dataset_names) {
-    if (!frags_name %in% get_fragment_names(proj, dataset_name)) {
-      next
-    }
-    if (!return_matrix && !overwrite &&
-        output_assay_name %in% names(proj$datasets[[dataset_name]]$matrices)) {
-      rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
-    }
+  dataset_frags <- function(dataset_name) {
     # Prefixed before writing, so the stored directory already holds the final cell names.
     frags <- get_fragments(proj, dataset_name = dataset_name, frags_name) %>%
       .prefix_cell_names_fragments(dataset_name)
     # Keep fragments on the same chromosomes used to define gene regions.
-    frags <- select_chromosomes(frags, as.character(chrom_sizes$chr))
-
-    gene_score_mat <- .compute_gene_scores(
-      frags, genes, chrom_sizes, blacklist,
+    select_chromosomes(frags, as.character(chrom_sizes$chr))
+  }
+  clash <- vapply(dataset_names, function(ds) output_assay_name %in% names(proj$datasets[[ds]]$matrices), logical(1))
+  if (!return_matrix && !overwrite && any(clash)) {
+        rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
+  }
+  weights <- if (length(dataset_names)) {
+    .gene_score_weights(
+      chrNames(dataset_frags(dataset_names[1])), genes, chrom_sizes, blacklist,
+      gene_name_column, tile_width, addArchRBug
+    )
+  }
+  gene_scores <- function(dataset_name, out_dir = NULL) {
+    .compute_gene_scores(
+      dataset_frags(dataset_name), genes, chrom_sizes, blacklist,
       gene_name_column = gene_name_column,
       tile_width = tile_width,
       tile_max_count = tile_max_count,
       scale_factor = scale_factor,
       addArchRBug = addArchRBug,
-      out_dir = if (!return_matrix) {
-        file.path(proj$dir, "datasets", dataset_name, "matrices", output_assay_name)
-      }
+      out_dir = out_dir,
+      weights = weights
     )
+  }
+  if (return_matrix) return(stats::setNames(lapply(dataset_names, gene_scores), dataset_names))
 
-    if (return_matrix) {
-      return_mats[[dataset_name]] <- gene_score_mat
-      next
-    }
+  # Each dataset is computed and written by its own worker.
+  dirs <- .map_datasets(dataset_names, threads, function(dataset_name) {
+    gene_scores(dataset_name, file.path(proj$dir, "datasets", dataset_name, "matrices", output_assay_name))@dir
+  })
+  for (dataset_name in dataset_names) {
     proj <- add_matrix(
       proj,
-      gene_score_mat,
+      BPCells::open_matrix_dir(dirs[[dataset_name]]),
       dataset_name = dataset_name,
       mat_name = output_assay_name,
       overwrite = overwrite
     )
-  }
-
-  if (return_matrix) {
-    return(return_mats)
   }
   return(proj)
 }
@@ -600,10 +630,10 @@ add_gene_score_matrix.MarchRProject <- function(
 #' @param scale_factor Depth normalization factor.
 #' @param addArchRBug Replicate ArchR nested gene bug.
 #' @param out_dir Directory to write the scores into, or NULL to return them lazily.
+#' @param weights Output of `.gene_score_weights()` to reuse
 #' @return An IterableMatrix of gene scores: a MatrixDir at `out_dir`, or a lazy matrix that
 #'   reads an intermediate tile matrix under tempdir() when `out_dir` is NULL.
-#' @keywords internal
-#' @noRd
+#' @details Reimplements `BPCells::gene_score_archr()`, but takes gene weights input instead of rebuild.
 .compute_gene_scores <- function(
   frags, genes, chrom_sizes, blacklist,
   gene_name_column = "gene_name",
@@ -611,17 +641,15 @@ add_gene_score_matrix.MarchRProject <- function(
   tile_max_count = 4,
   scale_factor = 10000,
   addArchRBug = FALSE,
-  out_dir = NULL
+  out_dir = NULL,
+  weights = NULL
 ) {
-  # Deduplicate genes by name (e.g., PAR genes on chrX/chrY)
-  if (!is.null(gene_name_column) && gene_name_column %in% colnames(genes)) {
-    genes <- genes[!duplicated(genes[[gene_name_column]]), ]
+  if (!is.null(tile_max_count)) assert_is_wholenumber(tile_max_count)
+  if (is.null(weights) || !identical(weights$chr_names, chrNames(frags))) {
+    weights <- .gene_score_weights(
+      chrNames(frags), genes, chrom_sizes, blacklist, gene_name_column, tile_width, addArchRBug
+    )
   }
-
-  # Restrict to chromosomes present in both reference and fragment data
-  valid_chrs <- intersect(unique(chrom_sizes$chr), chrNames(frags))
-  genes <- genes[genes$chr %in% valid_chrs, ]
-
   if (is.null(out_dir)) {
     tile_dir <- tempfile("gene_score_tile_mat")
   } else {
@@ -629,21 +657,39 @@ add_gene_score_matrix.MarchRProject <- function(
     tile_dir <- tempfile("gene_score_tiles_", tmpdir = dirname(out_dir))
     on.exit(unlink(tile_dir, recursive = TRUE), add = TRUE)
   }
-  scores <- gene_score_archr(
-    fragments = frags,
-    genes = genes,
-    chromosome_sizes = chrom_sizes,
-    blacklist = blacklist,
-    tile_width = tile_width,
-    gene_name_column = gene_name_column,
-    tile_max_count = tile_max_count,
-    scale_factor = scale_factor,
-    addArchRBug = addArchRBug,
-    tile_matrix_path = tile_dir
-  )
+  tile_mat <- tile_matrix(frags, weights$tiles) %>% write_matrix_dir(tile_dir)
+  if (!is.null(tile_max_count)) {
+    tile_mat <- min_scalar(tile_mat, tile_max_count)
+  }
+  scores <- weights$weights %*% tile_mat
+  if (!is.null(scale_factor)) {
+    scores <- multiply_cols(scores, scale_factor / colSums(scores))
+  }
   if (is.null(out_dir)) {
     return(scores)
   }
   unlink(out_dir, recursive = TRUE, expand = FALSE)
   rlang::with_options(write_matrix_dir(scores, out_dir), rlib_message_verbosity = "quiet")
+}
+
+# ArchR gene-score weights (genes x tiles) and tiles for fragments on chromosomes `chr_names`.
+.gene_score_weights <- function(chr_names, genes, chrom_sizes, blacklist, gene_name_column = "gene_name",
+                                tile_width = 500, addArchRBug = FALSE) {
+  # Deduplicate genes by name (e.g., PAR genes on chrX/chrY)
+  if (!is.null(gene_name_column) && gene_name_column %in% colnames(genes)) {
+    genes <- genes[!duplicated(genes[[gene_name_column]]), ]
+  }
+  # Restrict to chromosomes present in both reference and fragment data
+  genes <- genes[genes$chr %in% intersect(unique(chrom_sizes$chr), chr_names), ]
+  # Chromosomes in fragment order, then by end, as BPCells' order_ranges() sorts them
+  chrom_sizes <- normalize_ranges(chrom_sizes)
+  chrom_sizes <- chrom_sizes[order(match(as.character(chrom_sizes$chr), chr_names), chrom_sizes$end, chrom_sizes$start), ]
+  list(
+    chr_names = chr_names,
+    weights = gene_score_weights_archr(
+      genes = genes, chromosome_sizes = chrom_sizes, blacklist = blacklist, tile_width = tile_width,
+      gene_name_column = gene_name_column, addArchRBug = addArchRBug
+    ),
+    tiles = dplyr::mutate(normalize_ranges(chrom_sizes), tile_width = tile_width)
+  )
 }

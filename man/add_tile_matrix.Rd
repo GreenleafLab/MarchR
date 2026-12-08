@@ -39,6 +39,7 @@
   binarize = FALSE,
   materialize = TRUE,
   return_matrix = FALSE,
+  threads = 1L,
   ...
 )
 }
@@ -88,6 +89,9 @@ if \code{FALSE}, keep it lazy and recompute it from fragments on every read. Def
 
 \item{dataset_names}{(character) Datasets to process. Defaults to all
 datasets with fragments.}
+
+\item{threads}{(integer) Number of datasets to materialize at once, each in its own forked
+worker process. Default \code{1} (serial). Each worker sorts in about 1 GB of memory.}
 }
 \value{
 Modified object with the tile matrix assay, or the lazy \code{IterableMatrix} if
