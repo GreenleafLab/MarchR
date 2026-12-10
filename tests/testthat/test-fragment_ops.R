@@ -125,6 +125,44 @@ test_that("add_tile_matrix names the dataset whose worker failed", {
   expect_error(.add_test_tiles(proj, frags_name = "ATAC", threads = 2), "d2: ")
 })
 
+test_that("a stored TileMatrix rebuilds its tile names from its tiling, also after saving", {
+  proj <- .add_test_tiles(.multi_tile_test_project(), frags_name = "ATAC")
+  lazy <- .add_test_tiles(proj, frags_name = "ATAC", return_matrix = TRUE)
+  row_names_bytes <- function(m) file.size(file.path(m@dir, "row_names"))
+
+  for (ds in names(lazy)) {
+    m <- proj$datasets[[ds]]$matrices$TileMatrix
+    expect_equal(row_names_bytes(m), 0)
+    expect_identical(rownames(m), rownames(lazy[[ds]]))
+    expect_identical(unname(as(m, "dgCMatrix")), unname(as(lazy[[ds]], "dgCMatrix")))
+    expect_true(MarchR:::.feature_totals_valid(proj$datasets[[ds]]$feature_totals$TileMatrix, m))
+  }
+  for (copy in c(TRUE, FALSE)) {
+    path <- withr::local_tempdir()
+    save_project(proj, path = path, copy = copy, overwrite = TRUE)
+    for (ds in names(lazy)) {
+      m <- load_project(path)$datasets[[ds]]$matrices$TileMatrix
+      expect_identical(rownames(m), rownames(lazy[[ds]]))
+      expect_equal(row_names_bytes(m), 0)
+    }
+  }
+  # Saving an unnamed matrix over a saved tile matrix must not give it the old tile names.
+  path <- withr::local_tempdir()
+  save_project(proj, path = path, overwrite = TRUE)
+  unnamed <- proj$datasets$d1$matrices$TileMatrix
+  rownames(unnamed) <- NULL
+  proj$datasets$d1$matrices$TileMatrix <- unnamed
+  save_project(proj, path = path, overwrite = TRUE)
+  expect_null(rownames(load_project(path)$datasets$d1$matrices$TileMatrix))
+
+  ds <- .add_test_tiles(create_test_dataset(include_fragments = TRUE), frags_name = "fragments")
+  expect_equal(row_names_bytes(ds$matrices$TileMatrix), 0)
+  expect_identical(
+    rownames(ds$matrices$TileMatrix),
+    rownames(.add_test_tiles(ds, frags_name = "fragments", return_matrix = TRUE))
+  )
+})
+
 # Two 10x fragment files holding different cells of BPCells' demo data.
 .tenx_files <- function(env = parent.frame()) {
   frags <- BPCells::get_demo_frags()

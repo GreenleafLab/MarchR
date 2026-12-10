@@ -400,7 +400,12 @@ test_that("add_gene_score_matrix.MarchRProject writes gene scores under proj$dir
   matrices_dir <- file.path(proj$dir, "datasets", "demo", "matrices")
   expect_s4_class(gs, "MatrixDir")
   expect_equal(gs@dir, normalizePath(file.path(matrices_dir, "GeneScoreMatrix")))
-  expect_identical(as(gs, "dgCMatrix"), as(lazy, "dgCMatrix"))
+  stored <- as(gs, "dgCMatrix")
+  exact <- as(lazy, "dgCMatrix")
+  expect_identical(dimnames(stored), dimnames(exact))
+  expect_identical(stored@i, exact@i)
+  expect_equal(BPCells::matrix_type(gs), "float")
+  expect_lt(max(abs(stored@x - exact@x) / exact@x), 2^-23)
   expect_identical(list.files(matrices_dir), "GeneScoreMatrix")
 })
 

@@ -87,11 +87,11 @@ if \code{FALSE}, keep it lazy and recompute it from fragments on every read. Def
 
 \item{...}{Must be empty; other arguments are an error.}
 
-\item{dataset_names}{(character) Datasets to process. Defaults to all
-datasets with fragments.}
+\item{dataset_names}{(character) Datasets to process.
+Defaults to all datasets with fragments.}
 
-\item{threads}{(integer) Number of datasets to materialize at once, each in its own forked
-worker process. Default \code{1} (serial). Each worker sorts in about 1 GB of memory.}
+\item{threads}{(integer) Number of threads to fork dataset materialization.
+Default \code{1}. Memory grows with \code{threads}}
 }
 \value{
 Modified object with the tile matrix assay, or the lazy \code{IterableMatrix} if
@@ -105,6 +105,7 @@ Wraps \code{BPCells::tile_matrix()} to produce a tiles x cells
 count matrix from fragment data. The matrix is written column-major (each
 cell stored contiguously) with \code{BPCells::transpose_storage_order()}.
 Writing needs temporary disk space next to the output, about the size of the matrix.
+The stored matrix leaves out its tile names; they are rebuilt from the tiling when it is opened.
 With \code{materialize = FALSE}, IterativeLSI runs slower and its results can differ
 from those on a stored matrix.
 }

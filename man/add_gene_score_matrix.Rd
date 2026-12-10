@@ -93,14 +93,14 @@ Default \code{1}. Memory grows with \code{threads}}
 }
 \value{
 Modified object with gene score assay, or a lazy \code{IterableMatrix}
-(or named list for MarchRProject) if \code{return_matrix = TRUE}.
+(or named list for MarchRProject) if \code{return_matrix = TRUE}. Stored gene scores are
+32-bit floats.
 }
 \description{
 Computes gene activity scores using ArchR's distance-weighted model.
-Reimplements \code{BPCells::gene_score_archr()} step for step and gives the
-same scores, but builds the gene weights once per call and shares them across
-datasets instead of rebuilding them for each one. See that function for
-algorithmic details.
+Reimplements \code{BPCells::gene_score_archr()}, but builds the gene weights once per call
+and shares them across datasets instead of rebuilding them for each one.
+See that function for algorithmic details.
 }
 \seealso{
 \code{\link{add_tile_matrix}} \code{\link{set_gene_annotations}}
