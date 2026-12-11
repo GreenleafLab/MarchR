@@ -1208,7 +1208,7 @@ project.LSI <- function(x, mat, threads = NULL, drop_zero_cells = TRUE, ...) {
 #'    - `lsi_method`: The method used for LSI
 #'    - `feature_selection_method`: The method used for selecting features
 #'    - `cluster_method`: The method used for clustering
-#'    - `feature_means`: The means of the features used for tf-idf normalization
+#'    - `feature_means`: Unnamed means of every input feature, in `feature_names` order
 #'    - `iterations`: The number of LSI iterations ran
 #'    - `iter_info`: A tibble of iteration info with rows as iterations. Columns include the following:
 #'        - `iteration`: The iteration number
@@ -1611,6 +1611,8 @@ IterativeLSI.default <- function(
   fitted_params$scale_dims <- scale_dims
   fitted_params$n_dimensions <- ncol(lsi_embeddings)
   fitted_params$depth_correlations <- lsi_dimred$fitted_params$depth_correlations
+  # In feature_names order; names would store every feature name twice.
+  fitted_params$feature_means <- unname(fitted_params$feature_means)
   dim_reduction <- DimReduction(
     fitted_params = fitted_params,
     feature_names = rownames(x)

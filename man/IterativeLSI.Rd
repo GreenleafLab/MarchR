@@ -207,7 +207,7 @@ For a matrix input, \code{IterativeLSI()} returns a named list with two elements
 \item \code{lsi_method}: The method used for LSI
 \item \code{feature_selection_method}: The method used for selecting features
 \item \code{cluster_method}: The method used for clustering
-\item \code{feature_means}: The means of the features used for tf-idf normalization
+\item \code{feature_means}: Unnamed means of every input feature, in \code{feature_names} order
 \item \code{iterations}: The number of LSI iterations ran
 \item \code{iter_info}: A tibble of iteration info with rows as iterations. Columns include the following:
 \itemize{

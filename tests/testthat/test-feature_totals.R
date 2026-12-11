@@ -49,8 +49,36 @@ test_that("IterativeLSI.default uses supplied feature_means", {
     )$dim_reduction$fitted_params$feature_means
   }
 
-  expect_identical(run(feature_means = supplied), supplied)
-  expect_identical(run(), computed)
+  expect_identical(run(feature_means = supplied), unname(supplied))
+  expect_identical(run(), unname(computed))
+})
+
+test_that("IterativeLSI stores unnamed global feature means that survive save and load", {
+  proj <- .lsi_on_a(.lsi_totals_project())
+  mat <- proj[["A", c("d1", "d2")]]
+  dr <- proj$dim_reductions$IterativeLSI
+  expect_null(names(dr$fitted_params$feature_means))
+  expect_length(dr$fitted_params$feature_means, length(dr$feature_names))
+
+  path <- withr::local_tempdir("lsi_save_")
+  save_project(proj, path = path)
+  loaded <- load_project(path)$dim_reductions$IterativeLSI
+
+  expect_identical(loaded$fitted_params$feature_means, dr$fitted_params$feature_means)
+  expect_identical(project(loaded, mat), project(dr, mat))
+})
+
+test_that("projection without per-iteration means uses global means, named or not", {
+  proj <- .lsi_on_a(.lsi_totals_project())
+  mat <- proj[["A", c("d1", "d2")]]
+  unnamed <- proj$dim_reductions$IterativeLSI
+  unnamed$fitted_params$iter_info$feature_means <- NULL
+  unnamed$fitted_params$feature_means <- unname(unnamed$fitted_params$feature_means)
+  named <- unnamed
+  names(named$fitted_params$feature_means) <- named$feature_names
+
+  expect_identical(project(unnamed, mat), project(named, mat))
+  expect_equal(project(unnamed, mat), project(proj$dim_reductions$IterativeLSI, mat))
 })
 
 test_that("IterativeLSI reads stored totals instead of recounting", {
