@@ -88,3 +88,26 @@ pre code span.co {
 .template-citation-authors #toc a[href="#citation"] {
   display: none;
 }
+
+// Indented block with a blockquote-style rule, for text set under a heading (e.g. the thread
+// types on the Benchmarks page). Use `::: {.indent}` in R Markdown; plain blockquotes stay as callouts.
+.indent {
+  margin: 0 0 1rem 1.25rem;
+  padding-left: 1rem;
+  border-left: 3px solid var(--bs-border-color);
+}
+
+// Bordered box around a figure and its caption: `::: {.figure-box}` in R Markdown. The caption is the
+// box's last paragraph, set smaller and muted. Theme variables keep both readable in dark mode.
+.figure-box {
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.375rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1.5rem;
+
+  > p:last-child {
+    margin-bottom: 0;
+    font-size: 0.9rem;
+    color: var(--bs-secondary-color);
+  }
+}

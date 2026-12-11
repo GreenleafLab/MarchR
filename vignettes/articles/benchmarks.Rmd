@@ -1,0 +1,452 @@
+---
+title: "Performance Benchmarks"
+description: >
+  MarchR vs. ArchR performance benchmark on 817,000-cell atlas
+---
+
+```{r setup, include = FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE, dpi = 144, fig.width = 8, fig.height = 3.6)
+library(ggplot2)
+library(patchwork)
+
+wf <- read.csv("benchmarks/workflow.csv")
+wf <- wf[!wf$step %in% c("save_project", "load_project"), ] # not covered on this page
+imp <- read.csv("benchmarks/import.csv")
+env <- read.csv("benchmarks/environments.csv")
+env <- env[order(env$tool != "MarchR"), ]
+
+NEW <- as.character(max(numeric_version(unique(wf$version[wf$tool == "MarchR"]))))
+SERIES <- c("MarchR", "MarchR (parallelized matrix build)", "ArchR")
+COL <- setNames(c("#009B48", "#66C391", "#8C8C8C"), SERIES)
+SHAPE <- setNames(c(21, 21, 22), SERIES)
+LINE <- setNames(c("solid", "11", "solid"), SERIES)
+STEPS <- c(add_tile_matrix = "Tile matrix", add_gene_score_matrix = "Gene scores", add_doublet_scores = "Doublet scores",
+           IterativeLSI = "Iterative LSI", add_clusters = "Clustering", add_umap = "UMAP")
+MATRIX <- c("add_tile_matrix", "add_gene_score_matrix")
+
+wf$series <- factor(ifelse(wf$tool == "ArchR", "ArchR", ifelse(wf$parallel, SERIES[2], "MarchR")), SERIES)
+cur <- wf[wf$tool == "ArchR" | wf$version == NEW, ]
+
+# Whole runs: total time and highest step peak per run, then the median over repeats.
+by_run <- c("series", "version", "rung", "samples", "cells", "threads", "storage", "rep")
+per_run <- function(d) merge(aggregate(d["seconds"], d[by_run], sum), aggregate(d["peak_gb"], d[by_run], max, na.rm = TRUE))
+median_runs <- function(runs) aggregate(runs[c("seconds", "peak_gb")], runs[setdiff(by_run, "rep")], median)
+runs <- per_run(cur)
+med <- median_runs(runs)
+at <- function(s) med[med$series == s & med$rung == "hdma_all" & med$threads == 16 & med$storage == "lustre", ]
+a <- at("ArchR")
+ladder <- med[med$threads == 16 & med$storage == "lustre" & med$series != SERIES[2], ]
+end_of <- function(s, f) { d <- ladder[ladder$series == s, ]; d[d$cells == f(d$cells), ] }
+thr <- med[med$rung == "hdma_100k" & med$storage == "lustre" & med$series != SERIES[2], ]
+th_at <- function(s, threads) thr[thr$series == s & thr$threads == threads, ]
+
+# Single steps: time and peak per run and step, then the median over repeats.
+step_med <- function(d, by = character(0)) {
+  k <- c("series", by, "step", "rep")
+  x <- merge(aggregate(d["seconds"], d[k], sum), aggregate(d["peak_gb"], d[k], max))
+  aggregate(x[c("seconds", "peak_gb")], x[c("series", by, "step")], median)
+}
+big <- cur[cur$rung == "hdma_all" & cur$threads == 16 & cur$storage == "lustre", ]
+st <- step_med(big)
+sv <- function(s, step, col = "seconds") st[[col]][st$series == s & st$step == step]
+mid <- cur[cur$rung == "hdma_100k" & cur$storage == "lustre", ]
+st94 <- step_med(mid, "threads")
+sv94 <- function(step, threads, col = "seconds", s = "MarchR") st94[[col]][st94$series == s & st94$step %in% step & st94$threads == threads]
+n94 <- mid$cells[1]
+samples94 <- mid$samples[1]
+
+imp_tot <- do.call(rbind, lapply(split(imp, imp$tool), function(d) data.frame(
+  tool = d$tool[1], version = d$version[1], seconds = sum(d$seconds), peak_gb = max(d$peak_gb), disk_gb = max(d$disk_gb))))
+im <- imp_tot[imp_tot$tool == "MarchR", ]
+ia <- imp_tot[imp_tot$tool == "ArchR", ]
+
+hrs <- function(s) sprintf("%.1f h", s / 3600)
+mins <- function(s) ifelse(s < 600, sprintf("%.1f min", s / 60), sprintf("%.0f min", s / 60))
+dur <- function(s) ifelse(s < 3600, mins(s), hrs(s))
+gb <- function(x) sprintf("%.1f GB", x)
+times <- function(x, y) sprintf("%.1f×", x / y)
+comma <- function(x) format(x, big.mark = ",", trim = TRUE)
+n_cells <- max(wf$cells)
+n_samples <- max(wf$samples)
+BP <- "https://bnprks.github.io/BPCells"
+bp_bench <- function(anchor) sprintf("%s/articles/web-only/benchmarks.html#%s", BP, anchor)
+
+theme_bench <- theme_minimal(base_size = 13) + theme(
+  text = element_text(colour = "#111111"), axis.text = element_text(colour = "#595959"),
+  axis.title = element_text(colour = "#595959", size = 11), panel.grid.minor = element_blank(),
+  panel.grid.major = element_line(colour = "#E6E6E6"), legend.position = "top", legend.title = element_blank(),
+  legend.justification = "left", legend.location = "plot",
+  legend.text = element_text(size = 11), plot.margin = margin(5, 14, 5, 5), plot.background = element_rect(fill = "white", colour = NA)
+)
+series_scales <- list(
+  scale_colour_manual(values = COL, drop = TRUE), scale_fill_manual(values = COL, drop = TRUE),
+  scale_shape_manual(values = SHAPE, drop = TRUE), scale_linetype_manual(values = LINE, drop = TRUE)
+)
+line_plot <- function(d, x, y, under = NULL) { # `under`: layers drawn beneath the lines
+  ggplot(d, aes(.data[[x]], .data[[y]], colour = series, fill = series, shape = series, linetype = series)) +
+    under + geom_line(linewidth = 0.8) + geom_point(size = 2.8, colour = "white", stroke = 0.6) +
+    series_scales + theme_bench
+}
+time_axis <- scale_y_log10(breaks = c(1, 3, 10, 30, 60, 120, 240, 480) * 60,
+                           labels = c("1 min", "3 min", "10 min", "30 min", "1 h", "2 h", "4 h", "8 h"))
+minutes_axis <- function(step) scale_y_continuous(limits = c(0, NA), labels = function(s) s / 60, breaks = seq(0, 600, step) * 60)
+cells_axis <- scale_x_log10(breaks = c(1e4, 3e4, 1e5, 3e5, 1e6), labels = c("10k", "30k", "100k", "300k", "1M"))
+threads_axis <- scale_x_continuous(trans = "log2", breaks = c(1, 2, 4, 8, 16))
+
+# Horizontal bars labelled with their values, one panel per metric. `label` gives the rows,
+# `series` the colour, `text` the label on each bar, `order` the series from top to bottom within a row.
+bars <- function(d, legend = TRUE, scales = "free_x", nrow = 1, order = SERIES) {
+  d$label <- factor(d$label, rev(unique(d$label)))
+  d$metric <- factor(d$metric, unique(d$metric))
+  d$series <- factor(d$series, rev(order))
+  dodge <- position_dodge2(preserve = "single", padding = 0.15)
+  ggplot(d, aes(value, label, fill = series)) +
+    geom_col(position = dodge, width = 0.8) +
+    geom_text(aes(label = text), position = position_dodge2(width = 0.8, preserve = "single", padding = 0.15),
+              hjust = -0.12, size = 3.3, colour = "#111111") +
+    facet_wrap(~metric, nrow = nrow, scales = scales) +
+    scale_fill_manual(values = COL, breaks = SERIES, guide = if (legend) "legend" else "none") +
+    scale_x_continuous(expand = expansion(mult = c(0, 0.4))) +
+    labs(x = NULL, y = NULL) + theme_bench +
+    theme(axis.text.x = element_blank(), panel.grid.major = element_blank(),
+          axis.text.y = element_text(colour = "#111111", size = 12), strip.text = element_text(hjust = 0, size = 12))
+}
+step_bars <- function(steps, series) {
+  x <- st[st$step %in% steps & st$series %in% series, ]
+  x <- x[order(match(x$step, names(STEPS))), ]
+  x$label <- STEPS[x$step]
+  rbind(data.frame(label = x$label, series = x$series, metric = "Wall time", value = x$seconds / 60, text = mins(x$seconds)),
+        data.frame(label = x$label, series = x$series, metric = "Peak memory", value = x$peak_gb, text = gb(x$peak_gb)))
+}
+
+# Wide table: one row per `rows` value, one column per series, cells formatted by `fmt`.
+wide <- function(d, rows, value, fmt, row_label) {
+  d$v <- fmt(d[[value]])
+  w <- reshape(d[c(rows, "series", "v")], idvar = rows, timevar = "series", direction = "wide")
+  names(w) <- c(row_label, sub("^v\\.", "", names(w)[-1]))
+  w[is.na(w)] <- "–"
+  rownames(w) <- NULL
+  w
+}
+```
+
+These performance benchmarks compare MarchR's single-cell ATAC analysis workflow with ArchR (Granja *et al.*, 2021),
+given identical compute resources and matched parameters. We analyzed an `r comma(n_cells)`-cell fetal atlas, the Human Development
+Multiomic Atlas (HDMA; Liu *et al.*, 2026), with both tools, from importing the fragment files to downstream
+analyses, and timed and benchmarked each step. The sections below cover each part of the analysis and how both
+tools scale across dataset sizes and compute resources.
+
+These numbers are just a snapshot of tool performance as of December 2026, so we encourage you to check
+performance on your own datasets with the latest versions of all software packages to get the most up-to-date
+results. See [Efficiency Tips](efficiency_tips.html) for more information on how to optimize MarchR for your analyses.
+
+## Test System
+
+```{r method-numbers}
+# Local SSD vs shared filesystem at the thread-scaling size: MarchR 1.0.0 and ArchR have both
+loc <- median_runs(per_run(wf[wf$rung == "hdma_100k" & wf$threads == 16 & !wf$parallel & wf$version %in% c("1.0.0", a$version), ]))
+storage_diff <- ceiling(100 * max(tapply(loc$seconds, loc$series, function(x) abs(diff(x)) / min(x)), na.rm = TRUE))
+```
+
+```{r test-system}
+knitr::kable(data.frame(c("CPU", "Memory", "Storage", "Dataset"), c(
+  sprintf("%d of %d cores (%s), on a node of Stanford's Sherlock cluster",
+          env$cores_used[1], env$cores_total[1], sub(" [0-9]+-Core Processor", "", env$cpu[1])),
+  sprintf("Allocation of %d GB (DDR4)", env$memory_gb[1]),
+  sprintf("Sherlock's shared filesystem (Lustre). Local SSD total time fluctuation is <%d%%.", storage_diff),
+  sprintf("[Human Development Multiomic Atlas](https://github.com/GreenleafLab/HDMA) (Liu *et al.*, 2026): hg38, 12 organs, %d samples, %s cells, %d GB of gzipped fragment files",
+          n_samples, comma(n_cells), round(imp$input_gb[1]))
+)), col.names = c("", ""))
+```
+
+## Importing, QC, and storing fragments
+
+`import_fragments_10x()` reads each sample's 10x `fragments.tsv.gz` file, keeps the listed cells, and writes the
+fragments in BPCells' compressed format. `qc_fragments()` then computes each cell's fragment count and TSS
+enrichment. BPCells' bitpacking compression is compact enough to keep fragments sorted by genome position, so a
+file can be written as it is read. ArchR instead re-sorts the fragments by cell
+([BPCells benchmarks: Fragment alignments](`r bp_bench("fragment-alignments-atac")`)). Both functions process one
+sample per worker on total 16 threads.
+
+::: {.figure-box}
+```{r fig-import, fig.height = 2.2}
+tools <- c("MarchR", "ArchR")
+v <- imp_tot[match(tools, imp_tot$tool), ]
+imp_d <- rbind(
+  data.frame(label = tools, series = tools, metric = "Wall time", value = v$seconds / 3600, text = dur(v$seconds)),
+  data.frame(label = tools, series = tools, metric = "Peak memory", value = v$peak_gb, text = gb(v$peak_gb)),
+  data.frame(label = tools, series = tools, metric = "Disk storage", value = v$disk_gb, text = gb(v$disk_gb))
+)
+bars(imp_d, legend = FALSE)
+```
+
+**Figure 1.** Importing all `r n_samples` fragment files (`r round(imp$input_gb[1])` GB, gzipped) and computing
+per-cell QC metrics, with 16 threads. *Disk storage* is the size of MarchR's fragment files or ArchR's Arrow files. 
+:::
+
+MarchR imported the fragments and ran QC in `r dur(im$seconds)`, `r times(ia$seconds, im$seconds)` faster than
+ArchR. Its peak memory was `r times(ia$peak_gb, im$peak_gb)` lower, and its fragment files take
+`r times(ia$disk_gb, im$disk_gb)` less disk space than ArchR's Arrow files.
+
+## Building feature matrices
+
+`add_tile_matrix()` counts Tn5 insertions in 500-bp tiles across the genome and 
+`add_gene_score_matrix()` estimates each gene's activity from local accessiblity, replicating ArchR's functionality.
+BPCells computes both from the fragments on a single thread ([BPCells benchmarks: ATAC-seq overlap calculations](`r bp_bench("atac-seq-overlap-calculations")`)). By default,
+MarchR builds the matrices one sample at a time. With `threads = n`, it builds up to *n* samples at once, drastically decreasing runtime, but with greater memory overhead.
+
+::: {.figure-box}
+```{r fig-matrices, fig.height = 3.2}
+bars(step_bars(MATRIX, SERIES))
+```
+
+**Figure 2.** Building the tile matrix and gene scores for all `r comma(n_cells)` cells with 16 threads. *MarchR*
+builds one sample at a time (the default); *MarchR (parallelized matrix build)* builds up to 16 at once.
+:::
+
+```{r matrix-numbers}
+mat_time <- function(s) sum(sv(s, MATRIX[1]), sv(s, MATRIX[2]))
+tile_peak <- function(s) sv(s, "add_tile_matrix", "peak_gb")
+```
+
+With the default, MarchR's two matrix steps took `r mins(mat_time("MarchR"))`, and the tile matrix peaked at
+`r gb(tile_peak("MarchR"))`. ArchR took `r mins(mat_time("ArchR"))` with 16 threads, and its tile matrix peaked at
+`r gb(tile_peak("ArchR"))`. Built in parallel, MarchR's matrices took `r mins(mat_time(SERIES[2]))` with a
+`r gb(tile_peak(SERIES[2]))` peak.
+
+```{r par-numbers}
+mm <- mid[mid$step %in% MATRIX, ]
+k <- c("series", "threads", "rep")
+mt <- merge(aggregate(mm["seconds"], mm[k], sum), aggregate(mm["peak_gb"], mm[k], max))
+mt <- aggregate(mt[c("seconds", "peak_gb")], mt[c("series", "threads")], median)
+pt <- function(threads, col = "seconds") mt[[col]][mt$series == SERIES[2] & mt$threads == threads]
+per_worker <- (pt(8, "peak_gb") - pt(1, "peak_gb")) / (min(8, samples94) - 1)
+pt_def <- mt$seconds[mt$series == "MarchR" & mt$threads == 16]
+pt_archr16 <- mt$seconds[mt$series == "ArchR" & mt$threads == 16]
+```
+
+Because MarchR splits matrix building by dataset, more threads help only up to the number of samples. **Figure 3** shows
+a `r comma(n94)`-cell subset with `r samples94` samples.
+
+::: {.figure-box}
+```{r fig-par, fig.show = "hold", out.width = "50%", fig.width = 4.8, fig.height = 4}
+line_plot(mt, "threads", "seconds") + threads_axis + minutes_axis(5) + labs(x = "Threads", y = "Wall time (minutes)")
+line_plot(mt, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
+  scale_y_continuous(limits = c(0, NA))
+```
+
+**Figure 3.** Benchmarks for combined tile matrix and gene scores operations on `r comma(n94)` cells (`r samples94` samples), by number of
+threads. With default settings, MarchR builds one sample at a time (regardless of thread count), noting a constant runtime and memory usage. 
+Built in parallel, MarchR runs one worker/thread per sample (same as ArchR), so performance plateaus at `r samples94` samples. Each extra worker added about
+`r sprintf("%.0f GB", per_worker)` of peak memory.
+:::
+
+Set `threads` to at most the number of samples, and allow about `r sprintf("%.0f GB", per_worker)` of free memory for each worker.
+`r if (pt_def < pt_archr16) sprintf("On this subset, MarchR's default of one sample at a time (%s) was already faster than ArchR on 16 threads (%s).", mins(pt_def), mins(pt_archr16))`
+Simplu adding `threads` may not be most optimal for your use-case.
+
+<details>
+<summary>Show the numbers</summary>
+
+```{r par-table}
+knitr::kable(wide(mt[order(mt$threads), ], "threads", "seconds", mins, "Threads"), align = "rrrr", caption = "Wall time, tile matrix and gene scores")
+knitr::kable(wide(mt[order(mt$threads), ], "threads", "peak_gb", gb, "Threads"), align = "rrrr", caption = "Peak memory")
+```
+
+</details>
+
+## Doublets, dimensionality reduction and clustering
+
+`add_doublet_scores()` scores each cell against simulated doublets. `IterativeLSI()` reduces the tile matrix to a
+low-dimensional embedding, `add_clusters()` groups the cells with the Leiden/Louvain algorithms, and `add_umap()` computes a
+2-D layout for embedding plotting. These steps are core to scATAC-seq analysis and run on matrices that BPCells streams from disk.
+Memory primarily depends on analysis cell-count and execution speed tends to scale with the number of non-zero entries in a matrix ([BPCells benchmarks: RNA-seq normalization + PCA](`r bp_bench("rna-seq-normalization-pca")`)).
+
+::: {.figure-box}
+```{r fig-analysis, fig.height = 4}
+bars(step_bars(c("add_doublet_scores", "IterativeLSI", "add_clusters", "add_umap"), c("MarchR", "ArchR")))
+```
+
+**Figure 4.** Doublet scoring, Iterative LSI, clustering and UMAP on all `r comma(n_cells)` cells with 16 threads.
+These steps are the same in both MarchR variants.
+:::
+
+Iterative LSI peaked at `r gb(sv("MarchR", "IterativeLSI", "peak_gb"))` in MarchR, compared with
+`r gb(sv("ArchR", "IterativeLSI", "peak_gb"))` in ArchR, where it was the most memory-hungry step of the analysis.
+Clustering took `r mins(sv("MarchR", "add_clusters"))` in MarchR and `r mins(sv("ArchR", "add_clusters"))` in ArchR.
+Doublet scoring took `r mins(sv("MarchR", "add_doublet_scores"))` and `r mins(sv("ArchR", "add_doublet_scores"))`.
+
+## Scaling benchmarks
+
+We ran the whole analysis, from building the feature matrices to UMAP, on growing subsets of the atlas, adding whole samples in one
+fixed random order, from `r comma(min(ladder$cells))` to `r comma(n_cells)` cells.
+
+::: {.figure-box}
+```{r fig-ladder, fig.show = "hold", out.width = "50%", fig.width = 4.8, fig.height = 4}
+line_plot(ladder, "cells", "seconds") + cells_axis + time_axis + labs(x = "Cells", y = "Wall time")
+line_plot(ladder, "cells", "peak_gb") + cells_axis + labs(x = "Cells", y = "Peak memory (GB)") +
+  scale_y_continuous(limits = c(0, NA))
+```
+
+**Figure 5.** The whole analysis on growing subsets of the atlas, with 16 threads. Both axes of the time plot use a
+log scale.
+:::
+
+MarchR was faster than ArchR at every size, and its memory grew more slowly: from
+`r gb(end_of("MarchR", min)$peak_gb)` to `r gb(end_of("MarchR", max)$peak_gb)`, while ArchR's grew from
+`r gb(end_of("ArchR", min)$peak_gb)` to `r gb(end_of("ArchR", max)$peak_gb)`.
+
+<details>
+<summary>Show the numbers</summary>
+
+```{r ladder-table}
+lt <- ladder[order(ladder$cells), ]
+t1 <- wide(lt, "cells", "seconds", dur, "Cells")
+t2 <- wide(lt, "cells", "peak_gb", gb, "Cells")
+t1$Cells <- t2$Cells <- comma(t1$Cells)
+knitr::kable(t1, align = "rrr", caption = "Wall time, whole analysis")
+knitr::kable(t2, align = "rrr", caption = "Peak memory")
+```
+
+</details>
+
+## Multithreading
+
+We ran the whole analysis on the `r comma(n94)`-cell subset with 1 to 16 threads, set with `set_threads()` in MarchR
+and `addArchRThreads()` in ArchR.
+
+::: {.figure-box}
+```{r fig-threads, fig.show = "hold", out.width = "50%", fig.width = 4.8, fig.height = 4}
+line_plot(thr, "threads", "seconds") + threads_axis + minutes_axis(10) + labs(x = "Threads", y = "Wall time (minutes)")
+line_plot(thr, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
+  scale_y_continuous(limits = c(0, NA))
+```
+
+**Figure 6.** The whole analysis on `r comma(n94)` cells by number of threads. ArchR was not run on 1 thread (due to cluster runtime limitations of running replicates). 
+ArchR builds its tile matrix and gene scores one sample per thread, so with `r samples94` samples those two steps were no faster on 16 threads than on 8.
+:::
+
+From 1 to 16 threads, MarchR's time fell from `r mins(th_at("MarchR", 1)$seconds)` to
+`r mins(th_at("MarchR", 16)$seconds)`, while its peak memory stayed between `r gb(th_at("MarchR", 1)$peak_gb)` and
+`r gb(th_at("MarchR", 16)$peak_gb)`. ArchR's time fell from `r mins(th_at("ArchR", 2)$seconds)` on 2 threads to
+`r mins(th_at("ArchR", 16)$seconds)` on 16, while its peak memory rose from `r gb(th_at("ArchR", 2)$peak_gb)` to
+`r gb(th_at("ArchR", 16)$peak_gb)`.
+
+```{r threads-numbers}
+lsi <- sv94("IterativeLSI", c(1, 16)); umap <- sv94("add_umap", c(1, 16))
+mem_rise <- max(sapply(c("add_doublet_scores", "IterativeLSI", "add_umap"),
+                       function(s) diff(sv94(s, c(1, 16), "peak_gb"))))
+```
+
+Steps that split their arithmetic across threads gained the most: going from 1 to 16 threads made Iterative LSI
+`r times(lsi[1], lsi[2])` faster (`r mins(lsi[1])` to `r mins(lsi[2])`) and UMAP `r times(umap[1], umap[2])` faster
+(`r mins(umap[1])` to `r mins(umap[2])`), while their peak memory rose by less than `r ceiling(mem_rise)` GB.
+Clustering (`r mins(sv94("add_clusters", 1))` to `r mins(sv94("add_clusters", 16))`) took about the same time on
+any number of threads, as did the tile matrix and gene scores at their default `threads = 1`
+(see [Efficiency Tips](efficiency_tips.html#how-each-step-uses-threads)).
+
+<details>
+<summary>Show the numbers</summary>
+
+```{r thread-table}
+tt <- thr[order(thr$threads), ]
+knitr::kable(wide(tt, "threads", "seconds", mins, "Threads"), align = "rrr", caption = "Wall time, whole analysis")
+knitr::kable(wide(tt, "threads", "peak_gb", gb, "Threads"), align = "rrr", caption = "Peak memory")
+```
+
+</details>
+
+## Summary
+
+::: {.figure-box}
+```{r fig-overview, fig.width = 12, fig.height = 8}
+lad_h <- transform(ladder, hours = seconds / 3600)
+thr_min <- transform(thr, minutes = seconds / 60)
+# Range over the repeats at each thread count
+rr <- runs[runs$rung == "hdma_100k" & runs$storage == "lustre" & runs$series != SERIES[2], ]
+band <- merge(aggregate(rr[c("seconds", "peak_gb")], rr[c("series", "threads")], min),
+              aggregate(rr[c("seconds", "peak_gb")], rr[c("series", "threads")], max),
+              by = c("series", "threads"), suffixes = c("_lo", "_hi"))
+band <- transform(band, min_lo = seconds_lo / 60, min_hi = seconds_hi / 60)
+
+imp_fold <- c(`Wall time` = paste(times(ia$seconds, im$seconds), "faster"),
+              `Peak memory` = paste(times(ia$peak_gb, im$peak_gb), "lower"),
+              `Disk storage` = paste(times(ia$disk_gb, im$disk_gb), "smaller"))
+pa <- bars(transform(imp_d, metric = paste0(metric, ": ", imp_fold[metric])), legend = FALSE, nrow = 3) +
+  labs(title = sprintf("a   Import + QC, %d samples, 16 threads", n_samples))
+
+# Fold change: ArchR over MarchR's fastest bar in each row (the parallel one, starred, where it exists).
+b <- step_bars(names(STEPS), SERIES)
+b <- b[b$metric == "Wall time" & (b$series != SERIES[2] | b$label %in% STEPS[MATRIX]), ]
+fastest <- tapply(b$value[b$series != "ArchR"], b$label[b$series != "ArchR"], min)
+r <- setNames(b$value[b$series == "ArchR"], b$label[b$series == "ArchR"])[names(fastest)] / fastest
+starred <- names(fastest) %in% STEPS[MATRIX]
+star <- function(x) ifelse(x %in% STEPS[MATRIX], paste0(x, "*"), x)
+fold <- data.frame(label = star(names(fastest)), text = paste0(
+  ifelse(r >= 1, sprintf("%.1f× faster", r), sprintf("%.1f× slower", 1 / r)), ifelse(starred, "*", "")))
+xmax <- max(b$value)
+pb <- bars(transform(b, label = star(label)), legend = FALSE, order = c(SERIES[2], "MarchR", "ArchR")) +
+  geom_text(data = fold, aes(xmax * 1.22, label, label = text), inherit.aes = FALSE, hjust = 0, size = 3.3,
+            colour = "#111111", nudge_y = ifelse(starred, 0.27, 0)) + # level with the parallel bar
+  scale_x_continuous(limits = c(0, xmax * 1.5), expand = c(0, 0)) +
+  theme(strip.text = element_blank(), plot.subtitle = element_text(colour = "#595959", size = 11)) +
+  labs(title = sprintf("b   Core Analysis Workflow (%s cells, 16 threads), MarchR %s, ArchR %s",
+                       comma(n_cells), dur(at("MarchR")$seconds), dur(a$seconds)),
+       subtitle = sprintf("* Lighter green bar is parallelized (MarchR %s)", dur(at(SERIES[2])$seconds)))
+
+# Value at each series' last point.
+# ponytail: no collision handling; the two labels overlap if their values come within ~10% of the axis.
+end_lab <- function(d, x, y, fmt, nudge) {
+  e <- do.call(rbind, lapply(split(d, d$series, drop = TRUE), function(g) g[which.max(g[[x]]), ]))
+  geom_text(data = e, aes(.data[[x]], .data[[y]], label = sprintf(fmt, .data[[y]])), inherit.aes = FALSE,
+            hjust = 0, nudge_x = nudge, size = 3.3, colour = "#111111")
+}
+rep_band <- function(lo, hi) geom_ribbon(data = band, aes(threads, ymin = .data[[lo]], ymax = .data[[hi]], fill = series,
+                                         group = series), inherit.aes = FALSE, alpha = 0.25, show.legend = FALSE)
+cells_x <- function(e) scale_x_log10(breaks = c(1e4, 1e5, 1e6), labels = c("10K", "100K", "1M"), expand = e,
+                                     name = "Cells (16 threads)")
+thr_x <- scale_x_continuous(transform = "log2", breaks = c(1, 2, 4, 8, 16), limits = c(1, 16), oob = scales::oob_keep,
+                            expand = expansion(mult = c(0.06, 0.55)), name = sprintf("Threads (%s cells)", comma(n94)))
+mem_y <- scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.04)), name = "Peak memory (GB)")
+
+pc <- line_plot(lad_h, "cells", "hours") + cells_x(expansion(mult = 0.06)) +
+  scale_y_log10(breaks = c(0.05, 0.1, 0.2, 0.5, 1, 2, 5), labels = function(b) format(b, drop0trailing = TRUE),
+                name = "Wall time (h)") +
+  labs(title = "c   Time vs. cells")
+pd <- line_plot(ladder, "cells", "peak_gb") + cells_x(expansion(mult = c(0.06, 0.38))) + mem_y +
+  end_lab(ladder, "cells", "peak_gb", "%.1f GB", 0.09) + labs(title = "d   Memory vs. cells")
+pe <- line_plot(thr_min, "threads", "minutes", rep_band("min_lo", "min_hi")) + thr_x +
+  scale_y_continuous(limits = c(0, NA), expand = expansion(mult = c(0, 0.08)), name = "Wall time (min)") +
+  end_lab(thr_min, "threads", "minutes", "%.0f min", 0.25) + labs(title = "e   Time vs. threads")
+pf <- line_plot(thr, "threads", "peak_gb", rep_band("peak_gb_lo", "peak_gb_hi")) + thr_x + mem_y +
+  end_lab(thr, "threads", "peak_gb", "%.1f GB", 0.25) + labs(title = "f   Memory vs. threads")
+
+# guide_area() gives the line plots' legend its own row (A); free() lets them use the full width.
+guide_area() + pa + pb + free(pc | pd | pe | pf) +
+  plot_layout(design = "BBBBBBBCCCCCCCCCCCCC\nAAAAAAAAAAAAAAAAAAAA\nDDDDDDDDDDDDDDDDDDDD",
+              heights = c(1.15, 0.07, 1), guides = "collect") &
+  theme(plot.title = element_text(face = "bold", size = 11.5), plot.title.position = "plot", legend.justification = "left")
+```
+
+**Figure 7.** MarchR and ArchR on the full atlas (`r n_samples` samples, `r comma(n_cells)` cells), with a maximum of 16 threads.
+**a**, Importing the fragment files and computing per-cell QC metrics: wall time, peak memory and
+the size of the imported fragments on disk. **b**, Each step of the analysis that follows import, from building the
+feature matrices to UMAP. By default, MarchR builds the tile matrix and gene scores one sample at a time; the lighter
+bars (\*) show them built in parallel with `threads = 16`, and their fold changes compare ArchR with those bars.
+**c, d**, Time and peak memory of the whole analysis on growing subsets of the atlas. **e, f**, The same on a
+`r comma(n94)`-cell subset of `r samples94` samples, with 1 to 16 threads; shaded bands span the 3 repeats.
+:::
+
+## References
+
+- Granja JM, Corces MR, Pierce SE, *et al.* ArchR is a scalable software package for integrative single-cell
+  chromatin accessibility analysis. *Nature Genetics* 53, 403–411 (2021).
+  [doi:10.1038/s41588-021-00790-6](https://doi.org/10.1038/s41588-021-00790-6)
+- Liu BB, Jessa S, Kim SH, *et al.* Multiomics and deep learning dissect regulatory syntax in human development.
+  *Nature* 653, 1240–1253 (2026). [doi:10.1038/s41586-026-10326-9](https://doi.org/10.1038/s41586-026-10326-9)
+- Parks B, Greenleaf WJ. Scalable high-performance single cell data analysis with BPCells. *bioRxiv* (2025).
+  [doi:10.1101/2025.03.27.645853](https://doi.org/10.1101/2025.03.27.645853)
+
+## Update log
+
+- December 2026: first version (MarchR `r NEW`, ArchR `r a$version`).
