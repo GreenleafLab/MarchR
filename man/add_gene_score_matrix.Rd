@@ -93,8 +93,8 @@ Default \code{1}. Memory grows with \code{threads}}
 }
 \value{
 Modified object with gene score assay, or a lazy \code{IterableMatrix}
-(or named list for MarchRProject) if \code{return_matrix = TRUE}. Stored gene scores are
-32-bit floats.
+(or named list for MarchRProject) if \code{return_matrix = TRUE}.
+Stored gene scores are 32-bit floats.
 }
 \description{
 Computes gene activity scores using ArchR's distance-weighted model.

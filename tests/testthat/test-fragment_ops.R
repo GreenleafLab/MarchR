@@ -139,11 +139,13 @@ test_that("a stored TileMatrix rebuilds its tile names from its tiling, also aft
   }
   for (copy in c(TRUE, FALSE)) {
     path <- withr::local_tempdir()
-    save_project(proj, path = path, copy = copy, overwrite = TRUE)
+    saved <- save_project(proj, path = path, copy = copy, overwrite = TRUE)
     for (ds in names(lazy)) {
+      expect_identical(rownames(saved$datasets[[ds]]$matrices$TileMatrix), rownames(lazy[[ds]]))
       m <- load_project(path)$datasets[[ds]]$matrices$TileMatrix
       expect_identical(rownames(m), rownames(lazy[[ds]]))
       expect_equal(row_names_bytes(m), 0)
+      expect_true(file.exists(file.path(m@dir, .TILING_FILE)))
     }
   }
   # Saving an unnamed matrix over a saved tile matrix must not give it the old tile names.

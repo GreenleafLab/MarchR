@@ -197,6 +197,21 @@ test_that(".reduction_depth uses the final iteration's feature set", {
   expect_equal(.reduction_depth(dr, iteration = 1L), 30)
 })
 
+test_that(".reduction_depth names unnamed global means by feature_names position", {
+  dr <- structure(
+    list(
+      feature_names = c("f1", "f2", "f3"),
+      fitted_params = list(
+        feature_means = c(10, 20, 1000),
+        iterations = 1L,
+        iter_info = tibble::tibble(feature_names = list(c("f1", "f2")))
+      )
+    ),
+    class = c("IterativeLSI", "DimReduction")
+  )
+  expect_equal(.reduction_depth(dr, iteration = 1L), 30)
+})
+
 test_that(".reduction_depth prefers exact per-iteration feature means", {
   dr <- structure(
     list(

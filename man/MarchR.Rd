@@ -8,6 +8,15 @@
 \description{
 Multi-Assay Multi-Dataset Disk-Backed Analysis.
 }
+\seealso{
+Useful links:
+\itemize{
+  \item \url{https://greenleaflab.github.io/MarchR/}
+  \item \url{https://github.com/GreenleafLab/MarchR}
+  \item Report bugs at \url{https://github.com/GreenleafLab/MarchR/issues}
+}
+
+}
 \author{
 \strong{Maintainer}: Eric Liu \email{erliu1@stanford.edu}
 

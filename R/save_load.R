@@ -121,6 +121,9 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
   } else if (kind == "matrix") {
     subset <- is(obj, "MatrixSubset")
     leaf <- if (subset) obj@matrix else obj
+    if (is(leaf, "MatrixDir") && !.stored_as_viewed(leaf)) {
+      return("it is a transposed view (t()) of a stored matrix")
+    }
     sel <- if (is(leaf, "MatrixDir")) {
       if (subset) .subset_selection(obj, leaf) else list()
     }
@@ -177,6 +180,34 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
   FALSE
 }
 
+# Byte-copy a stored BPCells directory.
+.copy_stored_dir <- function(src, target, overwrite) {
+  # List first: the target may sit inside src.
+  files <- list.files(src, full.names = TRUE, all.files = TRUE, no.. = TRUE)
+  if (length(files) == 0) rlang::abort(sprintf("No stored data found in '%s'.", src))
+  if (dir.exists(target)) {
+    if (!overwrite) rlang::abort(sprintf("Path already exists: '%s'.", target))
+    unlink(target, recursive = TRUE)
+  }
+  dir.create(target, recursive = TRUE, showWarnings = FALSE)
+  if (!all(file.copy(files, target, recursive = TRUE, copy.mode = FALSE))) {
+    rlang::abort(sprintf("Failed to copy '%s' to '%s'.", src, target))
+  }
+}
+
+# FALSE for a t() view (flips the layout flag, not the files); a missing directory passes.
+.stored_as_viewed <- function(mat) {
+  order_file <- file.path(mat@dir, "storage_order")
+  !file.exists(order_file) || identical(mat@transpose, readLines(order_file, warn = FALSE) == "row")
+}
+
+# BPCells directories are flat; a subdirectory means nested paths or another slot's data.
+.copyable_leaf <- function(obj, leaf_class, target) {
+  flat <- function(dir) length(list.dirs(dir, recursive = FALSE)) == 0
+  is(obj, leaf_class) && (!is(obj, "MatrixDir") || .stored_as_viewed(obj)) &&
+    flat(obj@dir) && flat(target)
+}
+
 # Persist one iterable. Returns list(ref, handle, kept, external): ref for the shell, live handle,
 # and the directories under / outside `root` that the ref reads.
 .persist_iterable <- function(obj, kind, target_dir, root, copy, overwrite) {
@@ -190,6 +221,11 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
 
   if (is(obj, leaf_class) && identical(normalizePath(obj@dir, mustWork = FALSE), target_norm)) {
     handle <- obj
+  } else if (.copyable_leaf(obj, leaf_class, target_norm)) {
+    .copy_stored_dir(obj@dir, target_norm, overwrite)
+    # Same files; reopening would re-read or rebuild the row names.
+    handle <- obj
+    handle@dir <- target_norm
   } else {
     writer <- if (kind == "matrix") write_matrix_dir else write_fragments_dir
     dir.create(dirname(target_dir), showWarnings = FALSE, recursive = TRUE)

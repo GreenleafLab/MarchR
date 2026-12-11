@@ -845,7 +845,7 @@ test_that("IterativeLSI reuses global means and directly controls top removal", 
   )
 
   expect_identical(
-    observed_means,
+    unname(observed_means),
     marchr_res$dim_reduction$fitted_params$feature_means
   )
   expect_null(observed_n_total)
@@ -868,7 +868,7 @@ test_that("IterativeLSI reuses global means and directly controls top removal", 
   )
 
   expect_identical(
-    observed_means,
+    unname(observed_means),
     archr_res$dim_reduction$fitted_params$feature_means
   )
   expect_null(observed_n_total)

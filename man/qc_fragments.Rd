@@ -49,8 +49,8 @@ with TSS enrichment below this threshold will be removed. Default is 10.
 narrower flanking window than ArchR's \code{TSSEnrichment}. Scores from the two tools
 may not be directly comparable.}
 
-\item{dataset_name}{(character) For MarchRProject only. The dataset(s) to QC. Defaults to every
-dataset with fragments.}
+\item{dataset_name}{(character) For MarchRProject only. The dataset(s) to QC.
+Defaults to every dataset with fragments.}
 
 \item{threads}{(integer) For MarchRProject only. Number of threads to fork dataset QC.
 Default \code{get_threads()}. Memory grows with \code{threads}; set \code{threads = 1} to

@@ -9,12 +9,15 @@
 * Stored tile matrices do not contain tile names (about 145 MB per hg38 dataset) and rebuild on reload.
 * Stored gene score matrices are halved to 32-bit floats. Scores differ from earlier versions by less than 1e-7 relative.
 * `qc_fragments()` on a project QCs every dataset with fragments by default, and accepts several `dataset_name`s.
+* Deduplicate `IterativeLSI()` storage of `fitted_params$feature_means`.
 
 ## Performance
 
 * `qc_fragments()`, `add_tile_matrix()` and `add_gene_score_matrix()` gain `threads`, processing datasets in parallel with one forked worker per dataset. `qc_fragments()` defaults to `get_threads()`; the matrix functions default to `1`. Memory grows with `threads`.
 * `add_gene_score_matrix()` reimplements `BPCells::gene_score_archr()`, building the gene weights once per call and sharing them across datasets. Scores are unchanged.
 * `add_matrix()` checks cell alignment only for the dataset being added.
+* `save_project()` copies unmodified stored matrices and fragments file by file instead of re-encoding them.
+* `align_cells()` leaves pre-aligned fragments for direct `save_project()` copy.
 
 # MarchR 1.0.0 (Initial Beta Release)
 
