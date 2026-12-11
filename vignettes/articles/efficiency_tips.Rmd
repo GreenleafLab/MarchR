@@ -1,0 +1,99 @@
+---
+title: "Efficiency Tips"
+description: >
+  How MarchR uses threads, memory and disk, and how to choose settings for your machine.
+---
+
+## Setting `threads`
+
+MarchR stores fragments and matrices with [BPCells](https://github.com/bnprks/BPCells). This keeps most inputs on
+disk in compressed, bitpacked formats and computes on them by streaming them from disk rather than loading them into
+memory (Parks & Greenleaf, 2025). Most steps therefore need little memory by default, and the main choices left to you 
+are how many threads to use and where to trade memory for speed. Updated runtime and memory for core analysis workflow steps 
+are on the [Performance Benchmarks](benchmarks.html) page.
+
+By default, MarchR runs on a single thread. Call `set_threads(n)` at the start of an analysis to set how many threads
+MarchR uses. Each function that can use more threads reads this setting through `get_threads()`, unless you override
+it with that function's own `threads` argument.
+
+MarchR's steps use threads in one of three ways:
+
+| Type | Steps | What more threads do | Additional memory overhead |
+|---|---|---|---|
+| Matrix computations | Doublet scores, Iterative LSI, UMAP | Split each step's arithmetic across threads | Almost none |
+| Fragment operations | Import, QC, tile matrix, gene scores | Process up to that many samples at once, one per worker | Grows with each worker |
+| Single threaded | Clustering, saving, loading | Nothing | None |
+
+### Matrix computations
+
+::: {.indent}
+BPCells streams a matrix from disk in chunks and can split the arithmetic across threads. For example, its
+[`matrix_stats()`](https://bnprks.github.io/BPCells/reference/matrix_stats.html) and
+[`svds()`](https://bnprks.github.io/BPCells/reference/svds.html) take a `threads` argument
+([BPCells benchmarks: Multi-threading](https://bnprks.github.io/BPCells/articles/web-only/benchmarks.html#multi-threading)).
+MarchR's UMAP uses the threads of [uwot](https://github.com/jlmelville/uwot). All threads work on the same copy of
+the data, so adding threads costs almost no memory. These steps gain the most from more threads (see
+[Multithreading](benchmarks.html#multithreading)).
+:::
+
+### Fragment operations
+
+::: {.indent}
+In BPCells, processing a fragment file and writing the result to disk runs on a single thread. MarchR can instead run
+these steps in parallel across samples, trading memory for speed. With `threads = n`, it processes up to *n* samples
+(one [`MarchRDataset`](../reference/MarchRDataset.html) each) at once, each in its own worker process with its own memory, so threads beyond the number of samples don't speed these
+steps up. `import_fragments_10x()` and `qc_fragments()` use `get_threads()` by default, since their workers are small.
+`add_tile_matrix()` and `add_gene_score_matrix()` default to `threads = 1` and do not read `set_threads()`, since each
+tile matrix worker needs about 2 GB. Raising their `threads` can greatly reduce runtime for projects with many
+samples, but increases peak memory (see [Building feature matrices](benchmarks.html#building-feature-matrices)).
+:::
+
+### Single threaded
+
+::: {.indent}
+Functions such as clustering, saving and loading run on one thread regardless of `set_threads()`. This is primarily due to
+multi-threading irreproducibility, where some steps give different results from run to run when multi-threaded (such as
+the neighbor search in clustering; [igraph](https://igraph.org/)'s Leiden is single-threaded), and to single-pass
+streaming in `save_project()` and `load_project()`. Because these steps start no extra threads or workers, they also
+need no extra memory.
+:::
+
+### Choosing settings
+
+- **Use your cores**: Call `set_threads()` with the number of cores you have. Doublet scoring, LSI and UMAP get
+  faster at almost no cost in memory.
+- **Minimize memory usage**: Keep `add_tile_matrix()` and `add_gene_score_matrix()` at their default
+  `threads = 1`. If import or QC runs short of memory, lower their `threads`.
+- **Build matrices fastest**: Set `threads` on `add_tile_matrix()` and `add_gene_score_matrix()` up to the number
+  of datasets in your `MarchRProject`, with about 2 GB of free memory for each worker.
+
+## Saving/Loading projects
+
+By default, `save_project()` writes a self-contained copy of the project (`copy = TRUE`). Fragment files that carry
+changes still pending on the data, such as each `MarchRDataset`'s name prefixed to its cell names, are rewritten rather
+than copied. Use this for a final, portable copy of your [`MarchRProject`](../reference/MarchRProject.html).
+
+To save checkpoints during an analysis, use `save_project(copy = FALSE)`. It writes a project that contains mostly
+modified metadata and references the data already on disk instead of copying it. The original project directory must
+stay in place for checkpoints. `load_project()` works the same way on a copied or checkpointed project.
+
+## Matrix disk space
+
+By default, `add_tile_matrix()` computes the tile matrix once (streamed from fragments) and stores it on disk (`materialize = TRUE`). 
+While it writes, it needs free disk space next to its output of about the size of the matrix. Gene scores are always stored on disk.
+
+- **Fastest (default)**: Keep `materialize = TRUE`. Later steps such as Iterative LSI and doublet scoring read the
+  stored matrix many times instead of recomputing it from the fragments each time.
+- **Least disk space**: Use `add_tile_matrix(materialize = FALSE)`, which stores nothing and recomputes the tile matrix
+  from the fragments each time it is read. Iterative LSI runs slower, and its results can differ from those on a stored
+  matrix. `save_project(copy = FALSE)` keeps the matrix lazy (non-materialized) while the default `copy = TRUE` writes
+  it in full.
+  
+## Work In Progress
+
+More efficiency tips and suggestions to come!
+
+## References
+
+- Parks B, Greenleaf WJ. Scalable high-performance single cell data analysis with BPCells. *bioRxiv* (2025).
+  [doi:10.1101/2025.03.27.645853](https://doi.org/10.1101/2025.03.27.645853)

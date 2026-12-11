@@ -165,8 +165,9 @@ knitr::kable(data.frame(c("CPU", "Memory", "Storage", "Dataset"), c(
 
 ## Importing, QC, and storing fragments
 
-`import_fragments_10x()` reads each sample's 10x `fragments.tsv.gz` file, keeps the listed cells, and writes the
-fragments in BPCells' compressed format. `qc_fragments()` then computes each cell's fragment count and TSS
+`import_fragments_10x()` reads each sample's 10x `fragments.tsv.gz` file, keeps the listed cells, writes the
+fragments in BPCells' compressed format, and adds each sample to the [`MarchRProject`](../reference/MarchRProject.html)
+as its own [`MarchRDataset`](../reference/MarchRDataset.html). `qc_fragments()` then computes each cell's fragment count and TSS
 enrichment. BPCells' bitpacking compression is compact enough to keep fragments sorted by genome position, so a
 file can be written as it is read. ArchR instead re-sorts the fragments by cell
 ([BPCells benchmarks: Fragment alignments](`r bp_bench("fragment-alignments-atac")`)). Both functions process one
@@ -197,7 +198,7 @@ ArchR. Its peak memory was `r times(ia$peak_gb, im$peak_gb)` lower, and its frag
 `add_tile_matrix()` counts Tn5 insertions in 500-bp tiles across the genome and 
 `add_gene_score_matrix()` estimates each gene's activity from local accessiblity, replicating ArchR's functionality.
 BPCells computes both from the fragments on a single thread ([BPCells benchmarks: ATAC-seq overlap calculations](`r bp_bench("atac-seq-overlap-calculations")`)). By default,
-MarchR builds the matrices one sample at a time. With `threads = n`, it builds up to *n* samples at once, drastically decreasing runtime, but with greater memory overhead.
+MarchR builds the matrices one sample (`MarchRDataset`) at a time. With `threads = n`, it builds up to *n* samples at once, drastically decreasing runtime, but with greater memory overhead.
 
 ::: {.figure-box}
 ```{r fig-matrices, fig.height = 3.2}
@@ -229,7 +230,7 @@ pt_def <- mt$seconds[mt$series == "MarchR" & mt$threads == 16]
 pt_archr16 <- mt$seconds[mt$series == "ArchR" & mt$threads == 16]
 ```
 
-Because MarchR splits matrix building by dataset, more threads help only up to the number of samples. **Figure 3** shows
+Because MarchR splits matrix building by `MarchRDataset`, more threads help only up to the number of samples. **Figure 3** shows
 a `r comma(n94)`-cell subset with `r samples94` samples.
 
 ::: {.figure-box}
@@ -354,7 +355,7 @@ Steps that split their arithmetic across threads gained the most: going from 1 t
 (`r mins(umap[1])` to `r mins(umap[2])`), while their peak memory rose by less than `r ceiling(mem_rise)` GB.
 Clustering (`r mins(sv94("add_clusters", 1))` to `r mins(sv94("add_clusters", 16))`) took about the same time on
 any number of threads, as did the tile matrix and gene scores at their default `threads = 1`
-(see [Efficiency Tips](efficiency_tips.html#how-each-step-uses-threads)).
+(see [Efficiency Tips](efficiency_tips.html#fragment-operations)).
 
 <details>
 <summary>Show the numbers</summary>
