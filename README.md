@@ -62,7 +62,7 @@ BPCells from GitHub and the other dependencies from CRAN and Bioconductor.
 ```r
 install.packages(c("remotes", "BiocManager"), repos = "https://cloud.r-project.org")
 options(repos = BiocManager::repositories())  # CRAN + Bioconductor
-remotes::install_github("GreenleafLab/MarchR@v1.0.0")
+remotes::install_github("GreenleafLab/MarchR@v1.0.1")
 ```
 
 Open a fresh R session to check that MarchR loads and can create a project.
@@ -154,5 +154,5 @@ If you use MarchR in your research, please cite:
 
 ```
 Liu ESX, Abdi I, Granja JM, Corces MR, Greenleaf WJ (2026). MarchR: Multi-Assay
-Multi-Dataset Disk-Backed Analysis. R package version 1.0.0. https://greenleaflab.github.io/MarchR/
+Multi-Dataset Disk-Backed Analysis. R package version 1.0.1. https://greenleaflab.github.io/MarchR/
 ```

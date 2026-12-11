@@ -1,13 +1,13 @@
 Package: MarchR
 Type: Package
 Title: Multi-Assay Multi-Dataset Disk-Backed Analysis
-Version: 1.0.0
+Version: 1.0.1
 Authors@R: c(
     person("Eric", "Liu", , "erliu1@stanford.edu", role = c("aut", "cre")),
     person("Immanuel", "Abdi", , "iabdi@stanford.edu", role = c("aut")),
     person("MarchR Contributors", role = "cph"),
     person("Stanford University", role = "fnd"))
-Date: 2026-12-02
+Date: 2026-12-10
 Description: Multi-Assay Multi-Dataset Disk-Backed Analysis.
 License: MIT + file LICENSE
 URL: https://greenleaflab.github.io/MarchR/, https://github.com/GreenleafLab/MarchR

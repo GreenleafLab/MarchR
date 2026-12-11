@@ -1,4 +1,4 @@
-# MarchR (development version)
+# MarchR 1.0.1
 
 ## New features
 
@@ -18,6 +18,11 @@
 * `add_matrix()` checks cell alignment only for the dataset being added.
 * `save_project()` copies unmodified stored matrices and fragments file by file instead of re-encoding them.
 * `align_cells()` leaves pre-aligned fragments for direct `save_project()` copy.
+
+## Documentation
+
+* New Performance Benchmarks article comparing MarchR and ArchR on an 817,000-cell atlas.
+* `DESCRIPTION` lists the documentation site and issue tracker (`URL`, `BugReports`).
 
 # MarchR 1.0.0 (Initial Beta Release)
 
