@@ -87,6 +87,8 @@ navbar:
       text: Articles
       icon: fa-file-lines
       menu:
+      - text: Efficiency Tips
+        href: articles/efficiency_tips.html
       - text: Performance Benchmarks
         href: articles/benchmarks.html
 repo:
@@ -113,6 +115,7 @@ articles:
   - marchr_scE2G
 - title: Articles
   contents:
+  - articles/efficiency_tips
   - articles/benchmarks
 reference:
 - title: All Functions

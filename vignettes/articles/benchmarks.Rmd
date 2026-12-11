@@ -87,7 +87,11 @@ line_plot <- function(d, x, y, under = NULL) { # `under`: layers drawn beneath t
     under + geom_line(linewidth = 0.8) + geom_point(size = 2.8, colour = "white", stroke = 0.6) +
     series_scales + theme_bench
 }
-time_axis <- scale_y_log10(breaks = c(1, 3, 10, 30, 60, 120, 240, 480) * 60,
+line_pair <- function(left, right) {
+  left + right + plot_layout(guides = "collect") &
+    theme(legend.position = "top", legend.justification = "left")
+}
+time_axis <-scale_y_log10(breaks = c(1, 3, 10, 30, 60, 120, 240, 480) * 60,
                            labels = c("1 min", "3 min", "10 min", "30 min", "1 h", "2 h", "4 h", "8 h"))
 minutes_axis <- function(step) scale_y_continuous(limits = c(0, NA), labels = function(s) s / 60, breaks = seq(0, 600, step) * 60)
 cells_axis <- scale_x_log10(breaks = c(1e4, 3e4, 1e5, 3e5, 1e6), labels = c("10k", "30k", "100k", "300k", "1M"))
@@ -161,8 +165,9 @@ knitr::kable(data.frame(c("CPU", "Memory", "Storage", "Dataset"), c(
 
 ## Importing, QC, and storing fragments
 
-`import_fragments_10x()` reads each sample's 10x `fragments.tsv.gz` file, keeps the listed cells, and writes the
-fragments in BPCells' compressed format. `qc_fragments()` then computes each cell's fragment count and TSS
+`import_fragments_10x()` reads each sample's 10x `fragments.tsv.gz` file, keeps the listed cells, writes the
+fragments in BPCells' compressed format, and adds each sample to the [`MarchRProject`](../reference/MarchRProject.html)
+as its own [`MarchRDataset`](../reference/MarchRDataset.html). `qc_fragments()` then computes each cell's fragment count and TSS
 enrichment. BPCells' bitpacking compression is compact enough to keep fragments sorted by genome position, so a
 file can be written as it is read. ArchR instead re-sorts the fragments by cell
 ([BPCells benchmarks: Fragment alignments](`r bp_bench("fragment-alignments-atac")`)). Both functions process one
@@ -193,7 +198,7 @@ ArchR. Its peak memory was `r times(ia$peak_gb, im$peak_gb)` lower, and its frag
 `add_tile_matrix()` counts Tn5 insertions in 500-bp tiles across the genome and 
 `add_gene_score_matrix()` estimates each gene's activity from local accessiblity, replicating ArchR's functionality.
 BPCells computes both from the fragments on a single thread ([BPCells benchmarks: ATAC-seq overlap calculations](`r bp_bench("atac-seq-overlap-calculations")`)). By default,
-MarchR builds the matrices one sample at a time. With `threads = n`, it builds up to *n* samples at once, drastically decreasing runtime, but with greater memory overhead.
+MarchR builds the matrices one sample (`MarchRDataset`) at a time. With `threads = n`, it builds up to *n* samples at once, drastically decreasing runtime, but with greater memory overhead.
 
 ::: {.figure-box}
 ```{r fig-matrices, fig.height = 3.2}
@@ -225,20 +230,23 @@ pt_def <- mt$seconds[mt$series == "MarchR" & mt$threads == 16]
 pt_archr16 <- mt$seconds[mt$series == "ArchR" & mt$threads == 16]
 ```
 
-Because MarchR splits matrix building by dataset, more threads help only up to the number of samples. **Figure 3** shows
+Because MarchR splits matrix building by `MarchRDataset`, more threads help only up to the number of samples. **Figure 3** shows
 a `r comma(n94)`-cell subset with `r samples94` samples.
 
 ::: {.figure-box}
-```{r fig-par, fig.show = "hold", out.width = "50%", fig.width = 4.8, fig.height = 4}
-line_plot(mt, "threads", "seconds") + threads_axis + minutes_axis(5) + labs(x = "Threads", y = "Wall time (minutes)")
-line_plot(mt, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
-  scale_y_continuous(limits = c(0, NA))
+```{r fig-par, fig.width = 9.6, fig.height = 4}
+line_pair(
+  line_plot(mt, "threads", "seconds") + threads_axis + minutes_axis(5) + labs(x = "Threads", y = "Wall time (minutes)"),
+  line_plot(mt, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
+    scale_y_continuous(limits = c(0, NA))
+)
 ```
 
 **Figure 3.** Benchmarks for combined tile matrix and gene scores operations on `r comma(n94)` cells (`r samples94` samples), by number of
 threads. With default settings, MarchR builds one sample at a time (regardless of thread count), noting a constant runtime and memory usage. 
 Built in parallel, MarchR runs one worker/thread per sample (same as ArchR), so performance plateaus at `r samples94` samples. Each extra worker added about
-`r sprintf("%.0f GB", per_worker)` of peak memory.
+`r sprintf("%.0f GB", per_worker)` of peak memory. MarchR's parallelized peak memory depends on number of samples rather than dataset size: `r samples94` samples at once it exceeded ArchR's peak here, but with
+16 at once on the full atlas (Figure 2), its tile matrix peak (`r gb(tile_peak(SERIES[2]))`) was close to ArchR's (`r gb(tile_peak("ArchR"))`).
 :::
 
 Set `threads` to at most the number of samples, and allow about `r sprintf("%.0f GB", per_worker)` of free memory for each worker.
@@ -282,10 +290,12 @@ We ran the whole analysis, from building the feature matrices to UMAP, on growin
 fixed random order, from `r comma(min(ladder$cells))` to `r comma(n_cells)` cells.
 
 ::: {.figure-box}
-```{r fig-ladder, fig.show = "hold", out.width = "50%", fig.width = 4.8, fig.height = 4}
-line_plot(ladder, "cells", "seconds") + cells_axis + time_axis + labs(x = "Cells", y = "Wall time")
-line_plot(ladder, "cells", "peak_gb") + cells_axis + labs(x = "Cells", y = "Peak memory (GB)") +
-  scale_y_continuous(limits = c(0, NA))
+```{r fig-ladder, fig.width = 9.6, fig.height = 4}
+line_pair(
+  line_plot(ladder, "cells", "seconds") + cells_axis + time_axis + labs(x = "Cells", y = "Wall time"),
+  line_plot(ladder, "cells", "peak_gb") + cells_axis + labs(x = "Cells", y = "Peak memory (GB)") +
+    scale_y_continuous(limits = c(0, NA))
+)
 ```
 
 **Figure 5.** The whole analysis on growing subsets of the atlas, with 16 threads. Both axes of the time plot use a
@@ -316,10 +326,12 @@ We ran the whole analysis on the `r comma(n94)`-cell subset with 1 to 16 threads
 and `addArchRThreads()` in ArchR.
 
 ::: {.figure-box}
-```{r fig-threads, fig.show = "hold", out.width = "50%", fig.width = 4.8, fig.height = 4}
-line_plot(thr, "threads", "seconds") + threads_axis + minutes_axis(10) + labs(x = "Threads", y = "Wall time (minutes)")
-line_plot(thr, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
-  scale_y_continuous(limits = c(0, NA))
+```{r fig-threads, fig.width = 9.6, fig.height = 4}
+line_pair(
+  line_plot(thr, "threads", "seconds") + threads_axis + minutes_axis(10) + labs(x = "Threads", y = "Wall time (minutes)"),
+  line_plot(thr, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
+    scale_y_continuous(limits = c(0, NA))
+)
 ```
 
 **Figure 6.** The whole analysis on `r comma(n94)` cells by number of threads. ArchR was not run on 1 thread (due to cluster runtime limitations of running replicates). 
@@ -343,7 +355,7 @@ Steps that split their arithmetic across threads gained the most: going from 1 t
 (`r mins(umap[1])` to `r mins(umap[2])`), while their peak memory rose by less than `r ceiling(mem_rise)` GB.
 Clustering (`r mins(sv94("add_clusters", 1))` to `r mins(sv94("add_clusters", 16))`) took about the same time on
 any number of threads, as did the tile matrix and gene scores at their default `threads = 1`
-(see [Efficiency Tips](efficiency_tips.html#how-each-step-uses-threads)).
+(see [Efficiency Tips](efficiency_tips.html#fragment-operations)).
 
 <details>
 <summary>Show the numbers</summary>
