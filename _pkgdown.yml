@@ -56,7 +56,7 @@ template:
       </script>
 navbar:
   structure:
-    left: [home, quick_tutorial, reference, tutorials]
+    left: [home, quick_tutorial, reference, tutorials, articles]
     right: [search, github, lightswitch]
   components:
     home:
@@ -83,6 +83,12 @@ navbar:
         href: articles/marchr_chrombpnet.html
       - text: scE2G Export
         href: articles/marchr_scE2G.html
+    articles:
+      text: Articles
+      icon: fa-file-lines
+      menu:
+      - text: Performance Benchmarks
+        href: articles/benchmarks.html
 repo:
   url:
     home: https://github.com/GreenleafLab/MarchR
@@ -105,6 +111,9 @@ articles:
   - marchr_multiome
   - marchr_chrombpnet
   - marchr_scE2G
+- title: Articles
+  contents:
+  - articles/benchmarks
 reference:
 - title: All Functions
 - subtitle: Package Overview

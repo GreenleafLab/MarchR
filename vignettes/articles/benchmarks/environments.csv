@@ -1,0 +1,3 @@
+"tool","cpu","cores_total","cores_used","memory_gb","r","blas","bpcells"
+"ArchR","AMD EPYC 7502 32-Core Processor",32,16,120,"4.4.1","libblas.so.3",NA
+"MarchR","AMD EPYC 7502 32-Core Processor",32,16,120,"4.4.2","OpenBLAS 0.3.28","0.3.1 (main, 5f2a5d2)"
