@@ -462,6 +462,7 @@ add_tile_matrix.MarchRProject <- function(
 #'
 #' @return Modified object with gene score assay, or a lazy \code{IterableMatrix}
 #'   (or named list for MarchRProject) if \code{return_matrix = TRUE}.
+#'   Stored gene scores are 32-bit floats.
 #'
 #' @seealso \code{\link{add_tile_matrix}} \code{\link{set_gene_annotations}}
 #'   \code{BPCells::gene_score_archr}
@@ -677,6 +678,7 @@ add_gene_score_matrix.MarchRProject <- function(
 #' @return An IterableMatrix of gene scores: a MatrixDir at `out_dir`, or a lazy matrix that
 #'   reads an intermediate tile matrix under tempdir() when `out_dir` is NULL.
 #' @details Reimplements `BPCells::gene_score_archr()`, but takes gene weights input instead of rebuild.
+#' @noRd
 .compute_gene_scores <- function(
   frags, genes, chrom_sizes, blacklist,
   gene_name_column = "gene_name",
