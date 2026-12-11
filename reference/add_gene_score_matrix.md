@@ -1,9 +1,11 @@
 # Add a gene score matrix from fragment data
 
 Computes gene activity scores using ArchR's distance-weighted model.
-Wraps
-[`BPCells::gene_score_archr()`](https://bnprks.github.io/BPCells/reference/gene_scores.html).
-See that function for algorithmic details.
+Reimplements
+[`BPCells::gene_score_archr()`](https://bnprks.github.io/BPCells/reference/gene_scores.html),
+but builds the gene weights once per call and shares them across
+datasets instead of rebuilding them for each one. See that function for
+algorithmic details.
 
 ## Usage
 
@@ -43,7 +45,8 @@ add_gene_score_matrix(
   scale_factor = 10000,
   addArchRBug = FALSE,
   overwrite = FALSE,
-  return_matrix = FALSE
+  return_matrix = FALSE,
+  threads = 1L
 )
 ```
 
@@ -122,10 +125,16 @@ add_gene_score_matrix(
   (character) Datasets to compute gene scores for. Defaults to all
   datasets with fragments.
 
+- threads:
+
+  (integer) Number of threads to fork dataset materialization. Default
+  `1`. Memory grows with `threads`
+
 ## Value
 
 Modified object with gene score assay, or a lazy `IterableMatrix` (or
-named list for MarchRProject) if `return_matrix = TRUE`.
+named list for MarchRProject) if `return_matrix = TRUE`. Stored gene
+scores are 32-bit floats.
 
 ## See also
 

@@ -171,9 +171,8 @@ add_gene_integration_matrix(
 
 - threads:
 
-  (integer) Threads for the normalization and
-  [`matrix_stats()`](https://bnprks.github.io/BPCells/reference/matrix_stats.html)
-  passes. Default `1L`; not read from
+  (integer) Threads for the normalization and `matrix_stats()` passes.
+  Default `1L`; not read from
   [`set_threads()`](https://greenleaflab.github.io/MarchR/reference/set_threads.md).
 
 - seed:

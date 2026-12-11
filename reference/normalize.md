@@ -112,9 +112,8 @@ normalize_tfidf(
 
 - threads:
 
-  (integer) Threads for the
-  [`matrix_stats()`](https://bnprks.github.io/BPCells/reference/matrix_stats.html)
-  pass. Default `1L`; not read from
+  (integer) Threads for the `matrix_stats()` pass. Default `1L`; not
+  read from
   [`set_threads()`](https://greenleaflab.github.io/MarchR/reference/set_threads.md).
 
 - assay_name:

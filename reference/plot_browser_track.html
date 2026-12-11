@@ -57,7 +57,7 @@ optional loop/peak tracks."><link rel="icon" type="image/svg+xml" href="https://
 
     <a class="navbar-brand me-2" href="../index.html">MarchR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -74,6 +74,10 @@ optional loop/peak tracks."><link rel="icon" type="image/svg+xml" href="https://
     <li><a class="dropdown-item" href="../articles/marchr_multiome.html">Multiome</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_chrombpnet.html">ChromBPNet Export</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_scE2G.html">scE2G Export</a></li>
+  </ul></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fa-file-lines"></span> Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/benchmarks.html">Performance Benchmarks</a></li>
   </ul></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
@@ -214,7 +218,7 @@ not divided by bin width), yielding ArchR-comparable y-axis values.</p></dd>
 <dt id="arg-annotation-name">annotation_name<a class="anchor" aria-label="anchor" href="#arg-annotation-name"></a></dt>
 <dd><p>(character) Name of gene annotation stored in the
 project genome to use for the gene track. Defaults to <code>"transcripts"</code>
-(required shape for BPCells' <code><a href="https://bnprks.github.io/BPCells/reference/trackplot_gene.html" class="external-link">trackplot_gene()</a></code>). Only used when
+(required shape for BPCells' <code>trackplot_gene()</code>). Only used when
 <code>gene_track_mode = "transcript"</code>.</p></dd>
 
 
@@ -314,7 +318,7 @@ uses BPCells' default palette.</p></dd>
     <div class="section level2">
     <h2 id="details">Details<a class="anchor" aria-label="anchor" href="#details"></a></h2>
     <p>Analogous to ArchR's <code>plotBrowserTrack()</code>. Coverage is computed
-lazily from fragments using BPCells' <code><a href="https://bnprks.github.io/BPCells/reference/trackplot_coverage.html" class="external-link">trackplot_coverage()</a></code>; no
+lazily from fragments using BPCells' <code>trackplot_coverage()</code>; no
 pre-computed BigWig or coverage files are needed.</p>
 <p>Aesthetic alignment with ArchR (as of ArchR <code>plotBrowserTrack</code> in
 <code>R/ArchRBrowser.R</code>):</p><ul><li><p>Title is prefixed with <code>"chr:start-end"</code> from the resolved

@@ -28,7 +28,8 @@ qc_fragments(
   gene_annotations = NULL,
   blacklist = NULL,
   n_frags = 1000,
-  tss_enrichment = 10
+  tss_enrichment = 10,
+  threads = get_threads()
 )
 ```
 
@@ -74,9 +75,16 @@ qc_fragments(
 
 - dataset_name:
 
-  (character) For MarchRProject only. The name of the dataset containing
-  the fragments. If not provided, will use smart selection when only one
-  dataset is present.
+  (character) For MarchRProject only. The dataset(s) to QC. Defaults to
+  every dataset with fragments.
+
+- threads:
+
+  (integer) For MarchRProject only. Number of threads to fork dataset
+  QC. Default
+  [`get_threads()`](https://greenleaflab.github.io/MarchR/reference/get_threads.md).
+  Memory grows with `threads`; set `threads = 1` to run serially and
+  save memory.
 
 - ...:
 
@@ -87,7 +95,7 @@ qc_fragments(
 The input object with the specified fragments filtered and QC metrics
 stored. For MarchRDataset: Returns the dataset with filtered fragments
 in `fragments` slot and QC metrics in `qc_frags` slot. For
-MarchRProject: Returns the project with the specified dataset updated.
+MarchRProject: Returns the project with the specified datasets updated.
 
 ## Details
 

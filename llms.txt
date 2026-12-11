@@ -59,7 +59,7 @@ Bioconductor.
 
 install.packages(c("remotes", "BiocManager"), repos = "https://cloud.r-project.org")
 options(repos = BiocManager::repositories())  # CRAN + Bioconductor
-remotes::install_github("GreenleafLab/MarchR@v1.0.0")
+remotes::install_github("GreenleafLab/MarchR@v1.0.1")
 ```
 
 Open a fresh R session to check that MarchR loads and can create a
@@ -158,7 +158,7 @@ issues](https://github.com/GreenleafLab/MarchR/issues)
 If you use MarchR in your research, please cite:
 
     Liu ESX, Abdi I, Granja JM, Corces MR, Greenleaf WJ (2026). MarchR: Multi-Assay
-    Multi-Dataset Disk-Backed Analysis. R package version 1.0.0. https://greenleaflab.github.io/MarchR/
+    Multi-Dataset Disk-Backed Analysis. R package version 1.0.1. https://greenleaflab.github.io/MarchR/
 
 # Package index
 
@@ -212,6 +212,8 @@ If you use MarchR in your research, please cite:
 
 ### Fragment Operations
 
+- [`import_fragments_10x()`](https://greenleaflab.github.io/MarchR/reference/import_fragments_10x.md)
+  : Import 10x fragment files as datasets
 - [`add_fragments(`*`<MarchRDataset>`*`)`](https://greenleaflab.github.io/MarchR/reference/add_fragments.md)
   [`add_fragments(`*`<MarchRProject>`*`)`](https://greenleaflab.github.io/MarchR/reference/add_fragments.md)
   : Add fragments to a MarchRDataset or a MarchRProject
@@ -619,10 +621,17 @@ If you use MarchR in your research, please cite:
 ### Tutorials
 
 - [MarchR Hematopoiesis
-  tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.md):
-- [Exporting Pseudobulks for ChromBPNet with MarchR
-  (WIP)](https://greenleaflab.github.io/MarchR/articles/marchr_chrombpnet.md):
-- [MarchR Multiome (ATAC + RNA) Tutorial
-  (WIP)](https://greenleaflab.github.io/MarchR/articles/marchr_multiome.md):
-- [MarchR scE2G tutorial
-  (WIP)](https://greenleaflab.github.io/MarchR/articles/marchr_scE2G.md):
+  Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.md):
+- [MarchR Multiome (ATAC + RNA)
+  Tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_multiome.md):
+- [Exporting Pseudobulks for ChromBPNet with
+  MarchR](https://greenleaflab.github.io/MarchR/articles/marchr_chrombpnet.md):
+- [MarchR scE2G
+  tutorial](https://greenleaflab.github.io/MarchR/articles/marchr_scE2G.md):
+
+### Articles
+
+- [Performance
+  Benchmarks](https://greenleaflab.github.io/MarchR/articles/benchmarks.md):
+
+  MarchR vs. ArchR performance benchmark on 817,000-cell atlas

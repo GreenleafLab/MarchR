@@ -126,11 +126,10 @@ Defaults follow ArchR's `addClusters()`: SNN graph with k=20
 
 ArchR clusters with
 [`Seurat::FindClusters()`](https://satijalab.org/seurat/reference/FindClusters.html),
-whereas MarchR defaults to
-[`cluster_graph_leiden()`](https://bnprks.github.io/BPCells/reference/cluster_graph.html),
-so that clustering works without the optional Seurat package. Leiden and
-Seurat's Louvain both optimize modularity and the resolution parameter
-is on a comparable scale, but labels are not identical. Pass
+whereas MarchR defaults to `cluster_graph_leiden()`, so that clustering
+works without the optional Seurat package. Leiden and Seurat's Louvain
+both optimize modularity and the resolution parameter is on a comparable
+scale, but labels are not identical. Pass
 `cluster_graph_method = cluster_graph_seurat(resolution = 0.8)` to
 reproduce ArchR exactly.
 

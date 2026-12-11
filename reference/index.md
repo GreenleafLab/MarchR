@@ -50,6 +50,8 @@
 
 ### Fragment Operations
 
+- [`import_fragments_10x()`](https://greenleaflab.github.io/MarchR/reference/import_fragments_10x.md)
+  : Import 10x fragment files as datasets
 - [`add_fragments(`*`<MarchRDataset>`*`)`](https://greenleaflab.github.io/MarchR/reference/add_fragments.md)
   [`add_fragments(`*`<MarchRProject>`*`)`](https://greenleaflab.github.io/MarchR/reference/add_fragments.md)
   : Add fragments to a MarchRDataset or a MarchRProject

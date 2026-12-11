@@ -78,10 +78,8 @@ select_features_top(
 
 - threads:
 
-  (integer) Threads for the
-  [`matrix_stats()`](https://bnprks.github.io/BPCells/reference/matrix_stats.html)
-  pass. Also overrides the threads argument in `normalize_method`.
-  Default `1L`; not read from
+  (integer) Threads for the `matrix_stats()` pass. Also overrides the
+  threads argument in `normalize_method`. Default `1L`; not read from
   [`set_threads()`](https://greenleaflab.github.io/MarchR/reference/set_threads.md).
 
 - filter_quantile:

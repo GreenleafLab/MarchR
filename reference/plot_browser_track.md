@@ -113,9 +113,8 @@ plot_browser_track(
 
   (character) Name of gene annotation stored in the project genome to
   use for the gene track. Defaults to `"transcripts"` (required shape
-  for BPCells'
-  [`trackplot_gene()`](https://bnprks.github.io/BPCells/reference/trackplot_gene.html)).
-  Only used when `gene_track_mode = "transcript"`.
+  for BPCells' `trackplot_gene()`). Only used when
+  `gene_track_mode = "transcript"`.
 
 - gene_track_mode:
 
@@ -214,9 +213,8 @@ A `patchwork` ggplot object with stacked tracks.
 ## Details
 
 Analogous to ArchR's `plotBrowserTrack()`. Coverage is computed lazily
-from fragments using BPCells'
-[`trackplot_coverage()`](https://bnprks.github.io/BPCells/reference/trackplot_coverage.html);
-no pre-computed BigWig or coverage files are needed.
+from fragments using BPCells' `trackplot_coverage()`; no pre-computed
+BigWig or coverage files are needed.
 
 Aesthetic alignment with ArchR (as of ArchR `plotBrowserTrack` in
 `R/ArchRBrowser.R`):

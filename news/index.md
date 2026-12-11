@@ -1,5 +1,61 @@
 # Changelog
 
+## MarchR 1.0.1
+
+### New features
+
+- [`import_fragments_10x()`](https://greenleaflab.github.io/MarchR/reference/import_fragments_10x.md)
+  writes 10x fragment files to BPCells’ on-disk format inside the
+  project and adds each one as its own dataset, importing files in
+  parallel (`threads`).
+
+### Behavior changes
+
+- Stored tile matrices do not contain tile names (about 145 MB per hg38
+  dataset) and rebuild on reload.
+- Stored gene score matrices are halved to 32-bit floats. Scores differ
+  from earlier versions by less than 1e-7 relative.
+- [`qc_fragments()`](https://greenleaflab.github.io/MarchR/reference/qc_fragments.md)
+  on a project QCs every dataset with fragments by default, and accepts
+  several `dataset_name`s.
+- Deduplicate
+  [`IterativeLSI()`](https://greenleaflab.github.io/MarchR/reference/IterativeLSI.md)
+  storage of `fitted_params$feature_means`.
+
+### Performance
+
+- [`qc_fragments()`](https://greenleaflab.github.io/MarchR/reference/qc_fragments.md),
+  [`add_tile_matrix()`](https://greenleaflab.github.io/MarchR/reference/add_tile_matrix.md)
+  and
+  [`add_gene_score_matrix()`](https://greenleaflab.github.io/MarchR/reference/add_gene_score_matrix.md)
+  gain `threads`, processing datasets in parallel with one forked worker
+  per dataset.
+  [`qc_fragments()`](https://greenleaflab.github.io/MarchR/reference/qc_fragments.md)
+  defaults to
+  [`get_threads()`](https://greenleaflab.github.io/MarchR/reference/get_threads.md);
+  the matrix functions default to `1`. Memory grows with `threads`.
+- [`add_gene_score_matrix()`](https://greenleaflab.github.io/MarchR/reference/add_gene_score_matrix.md)
+  reimplements
+  [`BPCells::gene_score_archr()`](https://bnprks.github.io/BPCells/reference/gene_scores.html),
+  building the gene weights once per call and sharing them across
+  datasets. Scores are unchanged.
+- [`add_matrix()`](https://greenleaflab.github.io/MarchR/reference/add_matrix.md)
+  checks cell alignment only for the dataset being added.
+- [`save_project()`](https://greenleaflab.github.io/MarchR/reference/save_project.md)
+  copies unmodified stored matrices and fragments file by file instead
+  of re-encoding them.
+- [`align_cells()`](https://greenleaflab.github.io/MarchR/reference/align_cells.md)
+  leaves pre-aligned fragments for direct
+  [`save_project()`](https://greenleaflab.github.io/MarchR/reference/save_project.md)
+  copy.
+
+### Documentation
+
+- New Performance Benchmarks article comparing MarchR and ArchR on an
+  817,000-cell atlas.
+- `DESCRIPTION` lists the documentation site and issue tracker (`URL`,
+  `BugReports`).
+
 ## MarchR 1.0.0 (Initial Beta Release)
 
 ### New features

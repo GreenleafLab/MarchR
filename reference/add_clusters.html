@@ -55,7 +55,7 @@ merging, and hierarchical relabeling."><link rel="icon" type="image/svg+xml" hre
 
     <a class="navbar-brand me-2" href="../index.html">MarchR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -72,6 +72,10 @@ merging, and hierarchical relabeling."><link rel="icon" type="image/svg+xml" hre
     <li><a class="dropdown-item" href="../articles/marchr_multiome.html">Multiome</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_chrombpnet.html">ChromBPNet Export</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_scE2G.html">scE2G Export</a></li>
+  </ul></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fa-file-lines"></span> Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/benchmarks.html">Performance Benchmarks</a></li>
   </ul></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
@@ -106,9 +110,9 @@ merging, and hierarchical relabeling.</p>
     <div class="sourceCode"><pre class="sourceCode r"><code><span><span class="co"># Default S3 method</span></span>
 <span><span class="fu">add_clusters</span><span class="op">(</span></span>
 <span>  <span class="va">x</span>,</span>
-<span>  knn_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/knn.html" class="external-link">knn_hnsw</a></span><span class="op">(</span>k <span class="op">=</span> <span class="fl">20L</span><span class="op">)</span>,</span>
+<span>  knn_method <span class="op">=</span> <span class="fu">knn_hnsw</span><span class="op">(</span>k <span class="op">=</span> <span class="fl">20L</span><span class="op">)</span>,</span>
 <span>  knn_to_graph_method <span class="op">=</span> <span class="va">knn_to_snn_graph</span>,</span>
-<span>  cluster_graph_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_graph.html" class="external-link">cluster_graph_leiden</a></span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span>,</span>
+<span>  cluster_graph_method <span class="op">=</span> <span class="fu">cluster_graph_leiden</span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span>,</span>
 <span>  n_outlier <span class="op">=</span> <span class="fl">5L</span>,</span>
 <span>  max_clusters <span class="op">=</span> <span class="fl">25L</span>,</span>
 <span>  prefix <span class="op">=</span> <span class="st">"C"</span>,</span>
@@ -124,9 +128,9 @@ merging, and hierarchical relabeling.</p>
 <span>  embedding_name <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>,</span>
 <span>  dataset_names <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/character.html" class="external-link">character</a></span><span class="op">(</span><span class="fl">0</span><span class="op">)</span>,</span>
 <span>  col_name <span class="op">=</span> <span class="st">"clusters"</span>,</span>
-<span>  knn_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/knn.html" class="external-link">knn_hnsw</a></span><span class="op">(</span>k <span class="op">=</span> <span class="fl">20L</span><span class="op">)</span>,</span>
+<span>  knn_method <span class="op">=</span> <span class="fu">knn_hnsw</span><span class="op">(</span>k <span class="op">=</span> <span class="fl">20L</span><span class="op">)</span>,</span>
 <span>  knn_to_graph_method <span class="op">=</span> <span class="va">knn_to_snn_graph</span>,</span>
-<span>  cluster_graph_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_graph.html" class="external-link">cluster_graph_leiden</a></span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span>,</span>
+<span>  cluster_graph_method <span class="op">=</span> <span class="fu">cluster_graph_leiden</span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">0.8</span><span class="op">)</span>,</span>
 <span>  n_outlier <span class="op">=</span> <span class="fl">5L</span>,</span>
 <span>  max_clusters <span class="op">=</span> <span class="fl">25L</span>,</span>
 <span>  prefix <span class="op">=</span> <span class="st">"C"</span>,</span>
@@ -221,7 +225,7 @@ if only one exists.</p></dd>
     <p>Defaults follow ArchR's <code>addClusters()</code>: SNN graph with k=20
 (<code>FindNeighbors</code>), resolution 0.8, outlier reassignment
 (<code>nOutlier = 5</code>), and max-cluster merging (<code>maxClusters = 25</code>).</p>
-<p>ArchR clusters with <code><a href="https://satijalab.org/seurat/reference/FindClusters.html" class="external-link">Seurat::FindClusters()</a></code>, whereas MarchR defaults to <code><a href="https://bnprks.github.io/BPCells/reference/cluster_graph.html" class="external-link">cluster_graph_leiden()</a></code>, so that clustering
+<p>ArchR clusters with <code><a href="https://satijalab.org/seurat/reference/FindClusters.html" class="external-link">Seurat::FindClusters()</a></code>, whereas MarchR defaults to <code>cluster_graph_leiden()</code>, so that clustering
 works without the optional Seurat package. Leiden and Seurat's Louvain both
 optimize modularity and the resolution parameter is on a comparable scale, but
 labels are not identical. Pass <code>cluster_graph_method = cluster_graph_seurat(resolution = 0.8)</code> to reproduce ArchR exactly.</p>

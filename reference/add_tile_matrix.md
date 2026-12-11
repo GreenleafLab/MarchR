@@ -40,6 +40,7 @@ add_tile_matrix(
   binarize = FALSE,
   materialize = TRUE,
   return_matrix = FALSE,
+  threads = 1L,
   ...
 )
 ```
@@ -122,6 +123,11 @@ add_tile_matrix(
   (character) Datasets to process. Defaults to all datasets with
   fragments.
 
+- threads:
+
+  (integer) Number of threads to fork dataset materialization. Default
+  `1`. Memory grows with `threads`
+
 ## Value
 
 Modified object with the tile matrix assay, or the lazy `IterableMatrix`
@@ -135,5 +141,7 @@ to produce a tiles x cells count matrix from fragment data. The matrix
 is written column-major (each cell stored contiguously) with
 [`BPCells::transpose_storage_order()`](https://bnprks.github.io/BPCells/reference/transpose_storage_order.html).
 Writing needs temporary disk space next to the output, about the size of
-the matrix. With `materialize = FALSE`, IterativeLSI runs slower and its
-results can differ from those on a stored matrix.
+the matrix. The stored matrix leaves out its tile names; they are
+rebuilt from the tiling when it is opened. With `materialize = FALSE`,
+IterativeLSI runs slower and its results can differ from those on a
+stored matrix.

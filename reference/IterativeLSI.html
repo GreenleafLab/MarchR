@@ -55,7 +55,7 @@ The returned fitted dim_reduction component can project matrices with the same f
 
     <a class="navbar-brand me-2" href="../index.html">MarchR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -72,6 +72,10 @@ The returned fitted dim_reduction component can project matrices with the same f
     <li><a class="dropdown-item" href="../articles/marchr_multiome.html">Multiome</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_chrombpnet.html">ChromBPNet Export</a></li>
     <li><a class="dropdown-item" href="../articles/marchr_scE2G.html">scE2G Export</a></li>
+  </ul></li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fa-file-lines"></span> Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/benchmarks.html">Performance Benchmarks</a></li>
   </ul></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
@@ -119,9 +123,9 @@ The returned fitted <code>dim_reduction</code> component can project matrices wi
 <span>  n_dimensions <span class="op">=</span> <span class="fl">30L</span>,</span>
 <span>  corr_cutoff <span class="op">=</span> <span class="fl">0.75</span>,</span>
 <span>  scale_dims <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  cluster_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_cells_graph.html" class="external-link">cluster_cells_graph</a></span><span class="op">(</span>knn_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/knn.html" class="external-link">knn_hnsw</a></span><span class="op">(</span>k <span class="op">=</span> <span class="fl">20L</span><span class="op">)</span>,</span>
+<span>  cluster_method <span class="op">=</span> <span class="fu">cluster_cells_graph</span><span class="op">(</span>knn_method <span class="op">=</span> <span class="fu">knn_hnsw</span><span class="op">(</span>k <span class="op">=</span> <span class="fl">20L</span><span class="op">)</span>,</span>
 <span>    knn_to_graph_method <span class="op">=</span> <span class="va">knn_to_snn_graph</span>, cluster_graph_method <span class="op">=</span></span>
-<span>    <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_graph.html" class="external-link">cluster_graph_leiden</a></span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>    <span class="fu">cluster_graph_leiden</span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>  max_clusters <span class="op">=</span> <span class="fl">6L</span>,</span>
 <span>  depth <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  outlier_quantiles <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.02</span>, <span class="fl">0.98</span><span class="op">)</span>,</span>
@@ -157,9 +161,9 @@ The returned fitted <code>dim_reduction</code> component can project matrices wi
 <span>  n_dimensions <span class="op">=</span> <span class="fl">30L</span>,</span>
 <span>  corr_cutoff <span class="op">=</span> <span class="fl">0.75</span>,</span>
 <span>  scale_dims <span class="op">=</span> <span class="cn">TRUE</span>,</span>
-<span>  cluster_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_cells_graph.html" class="external-link">cluster_cells_graph</a></span><span class="op">(</span>knn_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/knn.html" class="external-link">knn_hnsw</a></span><span class="op">(</span>k <span class="op">=</span> <span class="fl">20L</span><span class="op">)</span>,</span>
+<span>  cluster_method <span class="op">=</span> <span class="fu">cluster_cells_graph</span><span class="op">(</span>knn_method <span class="op">=</span> <span class="fu">knn_hnsw</span><span class="op">(</span>k <span class="op">=</span> <span class="fl">20L</span><span class="op">)</span>,</span>
 <span>    knn_to_graph_method <span class="op">=</span> <span class="va">knn_to_snn_graph</span>, cluster_graph_method <span class="op">=</span></span>
-<span>    <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_graph.html" class="external-link">cluster_graph_leiden</a></span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span>,</span>
+<span>    <span class="fu">cluster_graph_leiden</span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">2</span><span class="op">)</span><span class="op">)</span>,</span>
 <span>  max_clusters <span class="op">=</span> <span class="fl">6L</span>,</span>
 <span>  depth <span class="op">=</span> <span class="cn">NULL</span>,</span>
 <span>  outlier_quantiles <span class="op">=</span> <span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="fl">0.02</span>, <span class="fl">0.98</span><span class="op">)</span>,</span>
@@ -223,7 +227,7 @@ and <code>500000</code> for <code>"archr"</code>.</p></dd>
 <dt id="arg-pseudobulk-format">pseudobulk_format<a class="anchor" aria-label="anchor" href="#arg-pseudobulk-format"></a></dt>
 <dd><p>(character) Materialization used for the bounded
 inter-iteration pseudobulk. <code>"iterable"</code> (default) converts BPCells'
-<code><a href="https://bnprks.github.io/BPCells/reference/pseudobulk_matrix.html" class="external-link">pseudobulk_matrix()</a></code> result to an <code>IterableMatrix</code>; <code>"dense"</code> uses the
+<code>pseudobulk_matrix()</code> result to an <code>IterableMatrix</code>; <code>"dense"</code> uses the
 dense result directly before normalization and variance selection. This
 is primarily an implementation/benchmark switch; both formats are
 expected to select the same features.</p></dd>
@@ -369,7 +373,7 @@ KNN, which makes results non-deterministic.</p></dd>
 <li><p><code>dim_reduction</code>: DimReduction object of class <code>c("IterativeLSI", "DimReduction")</code> whose <code>fitted_params</code> include:</p><ul><li><p><code>lsi_method</code>: The method used for LSI</p></li>
 <li><p><code>feature_selection_method</code>: The method used for selecting features</p></li>
 <li><p><code>cluster_method</code>: The method used for clustering</p></li>
-<li><p><code>feature_means</code>: The means of the features used for tf-idf normalization</p></li>
+<li><p><code>feature_means</code>: Unnamed means of every input feature, in <code>feature_names</code> order</p></li>
 <li><p><code>iterations</code>: The number of LSI iterations ran</p></li>
 <li><p><code>iter_info</code>: A tibble of iteration info with rows as iterations. Columns include the following:</p><ul><li><p><code>iteration</code>: The iteration number</p></li>
 <li><p><code>feature_names</code>: The names of the features used for the iteration</p></li>
@@ -463,8 +467,8 @@ estimated from one value per cluster – away from counts too low to rank reliab
 <span class="r-in"><span>    num_feats <span class="op">=</span> <span class="fl">0.5</span>,</span></span>
 <span class="r-in"><span>    normalize_method <span class="op">=</span> <span class="fu"><a href="normalize.html">normalize_tfidf</a></span><span class="op">(</span>scale_factor <span class="op">=</span> <span class="fl">5000</span><span class="op">)</span></span></span>
 <span class="r-in"><span>  <span class="op">)</span>,</span></span>
-<span class="r-in"><span>  cluster_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_cells_graph.html" class="external-link">cluster_cells_graph</a></span><span class="op">(</span></span></span>
-<span class="r-in"><span>    cluster_graph_method <span class="op">=</span> <span class="fu"><a href="https://bnprks.github.io/BPCells/reference/cluster_graph.html" class="external-link">cluster_graph_louvain</a></span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>,</span></span>
+<span class="r-in"><span>  cluster_method <span class="op">=</span> <span class="fu">cluster_cells_graph</span><span class="op">(</span></span></span>
+<span class="r-in"><span>    cluster_graph_method <span class="op">=</span> <span class="fu">cluster_graph_louvain</span><span class="op">(</span>resolution <span class="op">=</span> <span class="fl">0.5</span><span class="op">)</span>,</span></span>
 <span class="r-in"><span>    knn_to_graph_method <span class="op">=</span> <span class="va">knn_to_snn_graph</span></span></span>
 <span class="r-in"><span>  <span class="op">)</span></span></span>
 <span class="r-in"><span><span class="op">)</span></span></span>

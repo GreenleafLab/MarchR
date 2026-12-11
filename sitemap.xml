@@ -1,6 +1,7 @@
 <urlset xmlns = 'http://www.sitemaps.org/schemas/sitemap/0.9'>
 <url><loc>https://greenleaflab.github.io/MarchR/404.html</loc></url>
 <url><loc>https://greenleaflab.github.io/MarchR/LICENSE-text.html</loc></url>
+<url><loc>https://greenleaflab.github.io/MarchR/articles/benchmarks.html</loc></url>
 <url><loc>https://greenleaflab.github.io/MarchR/articles/index.html</loc></url>
 <url><loc>https://greenleaflab.github.io/MarchR/articles/marchr_chrombpnet.html</loc></url>
 <url><loc>https://greenleaflab.github.io/MarchR/articles/marchr_hematopoiesis.html</loc></url>
@@ -91,6 +92,7 @@
 <url><loc>https://greenleaflab.github.io/MarchR/reference/get_values.html</loc></url>
 <url><loc>https://greenleaflab.github.io/MarchR/reference/get_var_deviations.html</loc></url>
 <url><loc>https://greenleaflab.github.io/MarchR/reference/import_feature_matrix_10x.html</loc></url>
+<url><loc>https://greenleaflab.github.io/MarchR/reference/import_fragments_10x.html</loc></url>
 <url><loc>https://greenleaflab.github.io/MarchR/reference/impute_matrix.html</loc></url>
 <url><loc>https://greenleaflab.github.io/MarchR/reference/index.html</loc></url>
 <url><loc>https://greenleaflab.github.io/MarchR/reference/insert_dataset.html</loc></url>

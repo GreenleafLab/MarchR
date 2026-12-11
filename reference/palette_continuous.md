@@ -33,10 +33,9 @@ A character vector of hex color codes of length `n`.
 ## Details
 
 Palette definitions are taken from ArchR's `ColorPalettes.R`. BPCells
-provides
-[`discrete_palette()`](https://bnprks.github.io/BPCells/reference/palettes.html)
-with the same discrete palettes as ArchR (stallion, calm, kelly, etc.),
-but has limited continuous palettes. This function fills that gap.
+provides `discrete_palette()` with the same discrete palettes as ArchR
+(stallion, calm, kelly, etc.), but has limited continuous palettes. This
+function fills that gap.
 
 **ArchR correspondence**:
 `paletteContinuous(set = "solarExtra", n = 256)`

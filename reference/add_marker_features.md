@@ -106,8 +106,7 @@ add_marker_features(
 
 - knn_method:
 
-  (function) BPCells KNN method. Default
-  [`knn_hnsw()`](https://bnprks.github.io/BPCells/reference/knn.html).
+  (function) BPCells KNN method. Default `knn_hnsw()`.
 
 - seed:
 

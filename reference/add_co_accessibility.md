@@ -94,7 +94,7 @@ add_co_accessibility(
 - knn_method:
 
   (function) KNN engine (BPCells partial-application). Default
-  [`knn_hnsw()`](https://bnprks.github.io/BPCells/reference/knn.html).
+  `knn_hnsw()`.
 
 - seed:
 

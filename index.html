@@ -69,7 +69,7 @@
 
     <a class="navbar-brand me-2" href="index.html">MarchR</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.0</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">1.0.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -88,6 +88,12 @@
     <li><a class="dropdown-item" href="articles/marchr_multiome.html">Multiome</a></li>
     <li><a class="dropdown-item" href="articles/marchr_chrombpnet.html">ChromBPNet Export</a></li>
     <li><a class="dropdown-item" href="articles/marchr_scE2G.html">scE2G Export</a></li>
+  </ul>
+</li>
+<li class="nav-item dropdown">
+  <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fa-file-lines"></span> Articles</button>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
+<li><a class="dropdown-item" href="articles/benchmarks.html">Performance Benchmarks</a></li>
   </ul>
 </li>
       </ul>
@@ -156,10 +162,10 @@
 <div class="sourceCode" id="cb3"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu"><a href="https://rdrr.io/r/utils/install.packages.html" class="external-link">install.packages</a></span><span class="op">(</span><span class="fu"><a href="https://rdrr.io/r/base/c.html" class="external-link">c</a></span><span class="op">(</span><span class="st">"remotes"</span>, <span class="st">"BiocManager"</span><span class="op">)</span>, repos <span class="op">=</span> <span class="st">"https://cloud.r-project.org"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/base/options.html" class="external-link">options</a></span><span class="op">(</span>repos <span class="op">=</span> <span class="fu">BiocManager</span><span class="fu">::</span><span class="fu"><a href="https://bioconductor.github.io/BiocManager/reference/repositories.html" class="external-link">repositories</a></span><span class="op">(</span><span class="op">)</span><span class="op">)</span>  <span class="co"># CRAN + Bioconductor</span></span>
-<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"GreenleafLab/MarchR@v1.0.0"</span><span class="op">)</span></span></code></pre></div>
+<span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"GreenleafLab/MarchR@v1.0.1"</span><span class="op">)</span></span></code></pre></div>
 <p>Open a fresh R session to check that MarchR loads and can create a project.</p>
 <div class="sourceCode" id="cb4"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va">MarchR</span><span class="op">)</span></span>
+<code class="sourceCode R"><span><span class="kw"><a href="https://rdrr.io/r/base/library.html" class="external-link">library</a></span><span class="op">(</span><span class="va"><a href="https://greenleaflab.github.io/MarchR/">MarchR</a></span><span class="op">)</span></span>
 <span><span class="fu"><a href="https://rdrr.io/r/utils/packageDescription.html" class="external-link">packageVersion</a></span><span class="op">(</span><span class="st">"MarchR"</span><span class="op">)</span></span>
 <span><span class="fu"><a href="reference/MarchRProject.html">MarchRProject</a></span><span class="op">(</span><span class="op">)</span></span></code></pre></div>
 </div>
@@ -234,7 +240,7 @@
 </h3>
 <p>If you use MarchR in your research, please cite:</p>
 <pre><code>Liu ESX, Abdi I, Granja JM, Corces MR, Greenleaf WJ (2026). MarchR: Multi-Assay
-Multi-Dataset Disk-Backed Analysis. R package version 1.0.0. https://greenleaflab.github.io/MarchR/</code></pre>
+Multi-Dataset Disk-Backed Analysis. R package version 1.0.1. https://greenleaflab.github.io/MarchR/</code></pre>
 </div>
 </div>
 

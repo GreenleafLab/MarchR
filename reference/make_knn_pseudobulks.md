@@ -39,8 +39,7 @@ make_knn_pseudobulks(
 
 - knn_method:
 
-  (function) KNN engine (BPCells partial-app). Default
-  [`knn_hnsw()`](https://bnprks.github.io/BPCells/reference/knn.html).
+  (function) KNN engine (BPCells partial-app). Default `knn_hnsw()`.
 
 - seed:
 

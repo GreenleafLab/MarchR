@@ -57,8 +57,6 @@ simulate_doublets(
 
 A lazy IterableMatrix chain (bernoulli + bernoulli + add) with
 dimensions `(features x (n_doublets x n_trials))`. Downstream callers
-materialize it via
-[`write_matrix_dir()`](https://bnprks.github.io/BPCells/reference/matrix_io.html)
-(e.g. inside
+materialize it via `write_matrix_dir()` (e.g. inside
 [`project.IterativeLSI()`](https://greenleaflab.github.io/MarchR/reference/IterativeLSI.md)),
 so no tempdir is created here.

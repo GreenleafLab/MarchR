@@ -138,10 +138,9 @@ IterativeLSI(
 
   (character) Materialization used for the bounded inter-iteration
   pseudobulk. `"iterable"` (default) converts BPCells'
-  [`pseudobulk_matrix()`](https://bnprks.github.io/BPCells/reference/pseudobulk_matrix.html)
-  result to an `IterableMatrix`; `"dense"` uses the dense result
-  directly before normalization and variance selection. This is
-  primarily an implementation/benchmark switch; both formats are
+  `pseudobulk_matrix()` result to an `IterableMatrix`; `"dense"` uses
+  the dense result directly before normalization and variance selection.
+  This is primarily an implementation/benchmark switch; both formats are
   expected to select the same features.
 
 - scale_factor:
@@ -320,8 +319,8 @@ elements:
 
   - `cluster_method`: The method used for clustering
 
-  - `feature_means`: The means of the features used for tf-idf
-    normalization
+  - `feature_means`: Unnamed means of every input feature, in
+    `feature_names` order
 
   - `iterations`: The number of LSI iterations ran
 

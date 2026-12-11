@@ -197,7 +197,7 @@ example:
 [`DimReduction()`](https://greenleaflab.github.io/MarchR/reference/DimReduction.md)
 [`normalize_tfidf()`](https://greenleaflab.github.io/MarchR/reference/normalize.md)
 [`normalize_log()`](https://greenleaflab.github.io/MarchR/reference/normalize.md)
-[`svds()`](https://bnprks.github.io/BPCells/reference/svds.html)
+`svds()`
 
 ## Examples
 
