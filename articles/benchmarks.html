@@ -93,7 +93,8 @@
 <li class="active nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fa-file-lines"></span> Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="../articles/benchmarks.html">Performance Benchmarks</a></li>
+<li><a class="dropdown-item" href="../articles/efficiency_tips.html">Efficiency Tips</a></li>
+    <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance Benchmarks</a></li>
   </ul>
 </li>
       </ul>
@@ -119,8 +120,7 @@
 
 
 
-
-<div class="row">
+<script src="benchmarks_files/accessible-code-block-0.0.1/empty-anchor.js"></script><div class="row">
   <main id="main" class="col-md-9"><div class="page-header">
 
       <h1>Performance Benchmarks</h1>
@@ -132,19 +132,8 @@
 
     
     
-<p>These performance benchmarks compare MarchR’s single-cell ATAC
-analysis workflow with ArchR (Granja <em>et al.</em>, 2021), given
-identical compute resources and matched parameters. We analyzed an
-817,477-cell fetal atlas, the Human Development Multiomic Atlas (HDMA;
-Liu <em>et al.</em>, 2026), with both tools, from importing the fragment
-files to downstream analyses, and timed and benchmarked each step. The
-sections below cover each part of the analysis and how both tools scale
-across dataset sizes and compute resources.</p>
-<p>These numbers are just a snapshot of tool performance as of December
-2026, so we encourage you to check performance on your own datasets with
-the latest versions of all software packages to get the most up-to-date
-results. See <a href="efficiency_tips.html">Efficiency Tips</a> for more
-information on how to optimize MarchR for your analyses.</p>
+<p>These performance benchmarks compare MarchR’s single-cell ATAC analysis workflow with ArchR (Granja <em>et al.</em>, 2021), given identical compute resources and matched parameters. We analyzed an 817,477-cell fetal atlas, the Human Development Multiomic Atlas (HDMA; Liu <em>et al.</em>, 2026), with both tools, from importing the fragment files to downstream analyses, and timed and benchmarked each step. The sections below cover each part of the analysis and how both tools scale across dataset sizes and compute resources.</p>
+<p>These numbers are just a snapshot of tool performance as of December 2026, so we encourage you to check performance on your own datasets with the latest versions of all software packages to get the most up-to-date results. See <a href="efficiency_tips.html">Efficiency Tips</a> for more information on how to optimize MarchR for your analyses.</p>
 <div class="section level2">
 <h2 id="test-system">Test System<a class="anchor" aria-label="anchor" href="#test-system"></a>
 </h2>
@@ -156,8 +145,7 @@ information on how to optimize MarchR for your analyses.</p>
 <tbody>
 <tr class="odd">
 <td align="left">CPU</td>
-<td align="left">16 of 32 cores (AMD EPYC 7502), on a node of Stanford’s
-Sherlock cluster</td>
+<td align="left">16 of 32 cores (AMD EPYC 7502), on a node of Stanford’s Sherlock cluster</td>
 </tr>
 <tr class="even">
 <td align="left">Memory</td>
@@ -165,15 +153,12 @@ Sherlock cluster</td>
 </tr>
 <tr class="odd">
 <td align="left">Storage</td>
-<td align="left">Sherlock’s shared filesystem (Lustre). Local SSD total
-time fluctuation is &lt;3%.</td>
+<td align="left">Sherlock’s shared filesystem (Lustre). Local SSD total time fluctuation is &lt;3%.</td>
 </tr>
 <tr class="even">
 <td align="left">Dataset</td>
 <td align="left">
-<a href="https://github.com/GreenleafLab/HDMA" class="external-link">Human
-Development Multiomic Atlas</a> (Liu <em>et al.</em>, 2026): hg38, 12
-organs, 74 samples, 817,477 cells, 272 GB of gzipped fragment files</td>
+<a href="https://github.com/GreenleafLab/HDMA" class="external-link">Human Development Multiomic Atlas</a> (Liu <em>et al.</em>, 2026): hg38, 12 organs, 74 samples, 817,477 cells, 272 GB of gzipped fragment files</td>
 </tr>
 </tbody>
 </table>
@@ -181,70 +166,30 @@ organs, 74 samples, 817,477 cells, 272 GB of gzipped fragment files</td>
 <div class="section level2">
 <h2 id="importing-qc-and-storing-fragments">Importing, QC, and storing fragments<a class="anchor" aria-label="anchor" href="#importing-qc-and-storing-fragments"></a>
 </h2>
-<p><code><a href="../reference/import_fragments_10x.html">import_fragments_10x()</a></code> reads each sample’s 10x
-<code>fragments.tsv.gz</code> file, keeps the listed cells, and writes
-the fragments in BPCells’ compressed format. <code><a href="../reference/qc_fragments.html">qc_fragments()</a></code>
-then computes each cell’s fragment count and TSS enrichment. BPCells’
-bitpacking compression is compact enough to keep fragments sorted by
-genome position, so a file can be written as it is read. ArchR instead
-re-sorts the fragments by cell (<a href="https://bnprks.github.io/BPCells/articles/web-only/benchmarks.html#fragment-alignments-atac" class="external-link">BPCells
-benchmarks: Fragment alignments</a>). Both functions process one sample
-per worker on total 16 threads.</p>
+<p><code><a href="../reference/import_fragments_10x.html">import_fragments_10x()</a></code> reads each sample’s 10x <code>fragments.tsv.gz</code> file, keeps the listed cells, writes the fragments in BPCells’ compressed format, and adds each sample to the <a href="../reference/MarchRProject.html"><code>MarchRProject</code></a> as its own <a href="../reference/MarchRDataset.html"><code>MarchRDataset</code></a>. <code><a href="../reference/qc_fragments.html">qc_fragments()</a></code> then computes each cell’s fragment count and TSS enrichment. BPCells’ bitpacking compression is compact enough to keep fragments sorted by genome position, so a file can be written as it is read. ArchR instead re-sorts the fragments by cell (<a href="https://bnprks.github.io/BPCells/articles/web-only/benchmarks.html#fragment-alignments-atac" class="external-link">BPCells benchmarks: Fragment alignments</a>). Both functions process one sample per worker on total 16 threads.</p>
 <div class="figure-box">
 <p><img src="benchmarks_files/figure-html/fig-import-1.png" class="r-plt" alt="" width="1152"></p>
-<p><strong>Figure 1.</strong> Importing all 74 fragment files (272 GB,
-gzipped) and computing per-cell QC metrics, with 16 threads. <em>Disk
-storage</em> is the size of MarchR’s fragment files or ArchR’s Arrow
-files.</p>
+<p><strong>Figure 1.</strong> Importing all 74 fragment files (272 GB, gzipped) and computing per-cell QC metrics, with 16 threads. <em>Disk storage</em> is the size of MarchR’s fragment files or ArchR’s Arrow files.</p>
 </div>
-<p>MarchR imported the fragments and ran QC in 25 min, 7.7× faster than
-ArchR. Its peak memory was 3.6× lower, and its fragment files take 2.0×
-less disk space than ArchR’s Arrow files.</p>
+<p>MarchR imported the fragments and ran QC in 25 min, 7.7× faster than ArchR. Its peak memory was 3.6× lower, and its fragment files take 2.0× less disk space than ArchR’s Arrow files.</p>
 </div>
 <div class="section level2">
 <h2 id="building-feature-matrices">Building feature matrices<a class="anchor" aria-label="anchor" href="#building-feature-matrices"></a>
 </h2>
-<p><code><a href="../reference/add_tile_matrix.html">add_tile_matrix()</a></code> counts Tn5 insertions in 500-bp tiles
-across the genome and <code><a href="../reference/add_gene_score_matrix.html">add_gene_score_matrix()</a></code> estimates
-each gene’s activity from local accessiblity, replicating ArchR’s
-functionality. BPCells computes both from the fragments on a single
-thread (<a href="https://bnprks.github.io/BPCells/articles/web-only/benchmarks.html#atac-seq-overlap-calculations" class="external-link">BPCells
-benchmarks: ATAC-seq overlap calculations</a>). By default, MarchR
-builds the matrices one sample at a time. With <code>threads = n</code>,
-it builds up to <em>n</em> samples at once, drastically decreasing
-runtime, but with greater memory overhead.</p>
+<p><code><a href="../reference/add_tile_matrix.html">add_tile_matrix()</a></code> counts Tn5 insertions in 500-bp tiles across the genome and <code><a href="../reference/add_gene_score_matrix.html">add_gene_score_matrix()</a></code> estimates each gene’s activity from local accessiblity, replicating ArchR’s functionality. BPCells computes both from the fragments on a single thread (<a href="https://bnprks.github.io/BPCells/articles/web-only/benchmarks.html#atac-seq-overlap-calculations" class="external-link">BPCells benchmarks: ATAC-seq overlap calculations</a>). By default, MarchR builds the matrices one sample (<code>MarchRDataset</code>) at a time. With <code>threads = n</code>, it builds up to <em>n</em> samples at once, drastically decreasing runtime, but with greater memory overhead.</p>
 <div class="figure-box">
 <p><img src="benchmarks_files/figure-html/fig-matrices-1.png" class="r-plt" alt="" width="1152"></p>
-<p><strong>Figure 2.</strong> Building the tile matrix and gene scores
-for all 817,477 cells with 16 threads. <em>MarchR</em> builds one sample
-at a time (the default); <em>MarchR (parallelized matrix build)</em>
-builds up to 16 at once.</p>
+<p><strong>Figure 2.</strong> Building the tile matrix and gene scores for all 817,477 cells with 16 threads. <em>MarchR</em> builds one sample at a time (the default); <em>MarchR (parallelized matrix build)</em> builds up to 16 at once.</p>
 </div>
-<p>With the default, MarchR’s two matrix steps took 54 min, and the tile
-matrix peaked at 5.0 GB. ArchR took 30 min with 16 threads, and its tile
-matrix peaked at 36.7 GB. Built in parallel, MarchR’s matrices took 9.5
-min with a 35.5 GB peak.</p>
-<p>Because MarchR splits matrix building by dataset, more threads help
-only up to the number of samples. <strong>Figure 3</strong> shows a
-93,680-cell subset with 7 samples.</p>
+<p>With the default, MarchR’s two matrix steps took 54 min, and the tile matrix peaked at 5.0 GB. ArchR took 30 min with 16 threads, and its tile matrix peaked at 36.7 GB. Built in parallel, MarchR’s matrices took 9.5 min with a 35.5 GB peak.</p>
+<p>Because MarchR splits matrix building by <code>MarchRDataset</code>, more threads help only up to the number of samples. <strong>Figure 3</strong> shows a 93,680-cell subset with 7 samples.</p>
 <div class="figure-box">
-<p><img src="benchmarks_files/figure-html/fig-par-1.png" class="r-plt" alt="" width="50%"><img src="benchmarks_files/figure-html/fig-par-2.png" class="r-plt" alt="" width="50%"></p>
-<p><strong>Figure 3.</strong> Benchmarks for combined tile matrix and
-gene scores operations on 93,680 cells (7 samples), by number of
-threads. With default settings, MarchR builds one sample at a time
-(regardless of thread count), noting a constant runtime and memory
-usage. Built in parallel, MarchR runs one worker/thread per sample (same
-as ArchR), so performance plateaus at 7 samples. Each extra worker added
-about 2 GB of peak memory.</p>
+<p><img src="benchmarks_files/figure-html/fig-par-1.png" class="r-plt" alt="" width="1382.4"></p>
+<p><strong>Figure 3.</strong> Benchmarks for combined tile matrix and gene scores operations on 93,680 cells (7 samples), by number of threads. With default settings, MarchR builds one sample at a time (regardless of thread count), noting a constant runtime and memory usage. Built in parallel, MarchR runs one worker/thread per sample (same as ArchR), so performance plateaus at 7 samples. Each extra worker added about 2 GB of peak memory. MarchR’s parallelized peak memory depends on number of samples rather than dataset size: 7 samples at once it exceeded ArchR’s peak here, but with 16 at once on the full atlas (Figure 2), its tile matrix peak (35.5 GB) was close to ArchR’s (36.7 GB).</p>
 </div>
-<p>Set <code>threads</code> to at most the number of samples, and allow
-about 2 GB of free memory for each worker. On this subset, MarchR’s
-default of one sample at a time (5.5 min) was already faster than ArchR
-on 16 threads (7.4 min). Simplu adding <code>threads</code> may not be
-most optimal for your use-case.</p>
-<details><summary>
-Show the numbers
-</summary><table class="table">
+<p>Set <code>threads</code> to at most the number of samples, and allow about 2 GB of free memory for each worker. On this subset, MarchR’s default of one sample at a time (5.5 min) was already faster than ArchR on 16 threads (7.4 min). Simplu adding <code>threads</code> may not be most optimal for your use-case.</p>
+<details><p><summary>Show the numbers</summary></p>
+<table class="table">
 <caption>Wall time, tile matrix and gene scores</caption>
 <thead><tr class="header">
 <th align="right">Threads</th>
@@ -330,44 +275,24 @@ Show the numbers
 <div class="section level2">
 <h2 id="doublets-dimensionality-reduction-and-clustering">Doublets, dimensionality reduction and clustering<a class="anchor" aria-label="anchor" href="#doublets-dimensionality-reduction-and-clustering"></a>
 </h2>
-<p><code><a href="../reference/add_doublet_scores.html">add_doublet_scores()</a></code> scores each cell against simulated
-doublets. <code><a href="../reference/IterativeLSI.html">IterativeLSI()</a></code> reduces the tile matrix to a
-low-dimensional embedding, <code><a href="../reference/add_clusters.html">add_clusters()</a></code> groups the cells
-with the Leiden/Louvain algorithms, and <code><a href="../reference/add_umap.html">add_umap()</a></code> computes
-a 2-D layout for embedding plotting. These steps are core to scATAC-seq
-analysis and run on matrices that BPCells streams from disk. Memory
-primarily depends on analysis cell-count and execution speed tends to
-scale with the number of non-zero entries in a matrix (<a href="https://bnprks.github.io/BPCells/articles/web-only/benchmarks.html#rna-seq-normalization-pca" class="external-link">BPCells
-benchmarks: RNA-seq normalization + PCA</a>).</p>
+<p><code><a href="../reference/add_doublet_scores.html">add_doublet_scores()</a></code> scores each cell against simulated doublets. <code><a href="../reference/IterativeLSI.html">IterativeLSI()</a></code> reduces the tile matrix to a low-dimensional embedding, <code><a href="../reference/add_clusters.html">add_clusters()</a></code> groups the cells with the Leiden/Louvain algorithms, and <code><a href="../reference/add_umap.html">add_umap()</a></code> computes a 2-D layout for embedding plotting. These steps are core to scATAC-seq analysis and run on matrices that BPCells streams from disk. Memory primarily depends on analysis cell-count and execution speed tends to scale with the number of non-zero entries in a matrix (<a href="https://bnprks.github.io/BPCells/articles/web-only/benchmarks.html#rna-seq-normalization-pca" class="external-link">BPCells benchmarks: RNA-seq normalization + PCA</a>).</p>
 <div class="figure-box">
 <p><img src="benchmarks_files/figure-html/fig-analysis-1.png" class="r-plt" alt="" width="1152"></p>
-<p><strong>Figure 4.</strong> Doublet scoring, Iterative LSI, clustering
-and UMAP on all 817,477 cells with 16 threads. These steps are the same
-in both MarchR variants.</p>
+<p><strong>Figure 4.</strong> Doublet scoring, Iterative LSI, clustering and UMAP on all 817,477 cells with 16 threads. These steps are the same in both MarchR variants.</p>
 </div>
-<p>Iterative LSI peaked at 13.3 GB in MarchR, compared with 54.6 GB in
-ArchR, where it was the most memory-hungry step of the analysis.
-Clustering took 12 min in MarchR and 156 min in ArchR. Doublet scoring
-took 130 min and 185 min.</p>
+<p>Iterative LSI peaked at 13.3 GB in MarchR, compared with 54.6 GB in ArchR, where it was the most memory-hungry step of the analysis. Clustering took 12 min in MarchR and 156 min in ArchR. Doublet scoring took 130 min and 185 min.</p>
 </div>
 <div class="section level2">
 <h2 id="scaling-benchmarks">Scaling benchmarks<a class="anchor" aria-label="anchor" href="#scaling-benchmarks"></a>
 </h2>
-<p>We ran the whole analysis, from building the feature matrices to
-UMAP, on growing subsets of the atlas, adding whole samples in one fixed
-random order, from 9,402 to 817,477 cells.</p>
+<p>We ran the whole analysis, from building the feature matrices to UMAP, on growing subsets of the atlas, adding whole samples in one fixed random order, from 9,402 to 817,477 cells.</p>
 <div class="figure-box">
-<p><img src="benchmarks_files/figure-html/fig-ladder-1.png" class="r-plt" alt="" width="50%"><img src="benchmarks_files/figure-html/fig-ladder-2.png" class="r-plt" alt="" width="50%"></p>
-<p><strong>Figure 5.</strong> The whole analysis on growing subsets of
-the atlas, with 16 threads. Both axes of the time plot use a log
-scale.</p>
+<p><img src="benchmarks_files/figure-html/fig-ladder-1.png" class="r-plt" alt="" width="1382.4"></p>
+<p><strong>Figure 5.</strong> The whole analysis on growing subsets of the atlas, with 16 threads. Both axes of the time plot use a log scale.</p>
 </div>
-<p>MarchR was faster than ArchR at every size, and its memory grew more
-slowly: from 3.6 GB to 17.2 GB, while ArchR’s grew from 16.0 GB to 54.6
-GB.</p>
-<details><summary>
-Show the numbers
-</summary><table class="table">
+<p>MarchR was faster than ArchR at every size, and its memory grew more slowly: from 3.6 GB to 17.2 GB, while ArchR’s grew from 16.0 GB to 54.6 GB.</p>
+<details><p><summary>Show the numbers</summary></p>
+<table class="table">
 <caption>Wall time, whole analysis</caption>
 <thead><tr class="header">
 <th align="right">Cells</th>
@@ -451,31 +376,15 @@ Show the numbers
 <div class="section level2">
 <h2 id="multithreading">Multithreading<a class="anchor" aria-label="anchor" href="#multithreading"></a>
 </h2>
-<p>We ran the whole analysis on the 93,680-cell subset with 1 to 16
-threads, set with <code><a href="../reference/set_threads.html">set_threads()</a></code> in MarchR and
-<code>addArchRThreads()</code> in ArchR.</p>
+<p>We ran the whole analysis on the 93,680-cell subset with 1 to 16 threads, set with <code><a href="../reference/set_threads.html">set_threads()</a></code> in MarchR and <code>addArchRThreads()</code> in ArchR.</p>
 <div class="figure-box">
-<p><img src="benchmarks_files/figure-html/fig-threads-1.png" class="r-plt" alt="" width="50%"><img src="benchmarks_files/figure-html/fig-threads-2.png" class="r-plt" alt="" width="50%"></p>
-<p><strong>Figure 6.</strong> The whole analysis on 93,680 cells by
-number of threads. ArchR was not run on 1 thread (due to cluster runtime
-limitations of running replicates). ArchR builds its tile matrix and
-gene scores one sample per thread, so with 7 samples those two steps
-were no faster on 16 threads than on 8.</p>
+<p><img src="benchmarks_files/figure-html/fig-threads-1.png" class="r-plt" alt="" width="1382.4"></p>
+<p><strong>Figure 6.</strong> The whole analysis on 93,680 cells by number of threads. ArchR was not run on 1 thread (due to cluster runtime limitations of running replicates). ArchR builds its tile matrix and gene scores one sample per thread, so with 7 samples those two steps were no faster on 16 threads than on 8.</p>
 </div>
-<p>From 1 to 16 threads, MarchR’s time fell from 44 min to 20 min, while
-its peak memory stayed between 4.1 GB and 4.7 GB. ArchR’s time fell from
-53 min on 2 threads to 34 min on 16, while its peak memory rose from 7.7
-GB to 23.6 GB.</p>
-<p>Steps that split their arithmetic across threads gained the most:
-going from 1 to 16 threads made Iterative LSI 4.0× faster (5.7 min to
-1.4 min) and UMAP 5.2× faster (4.5 min to 0.9 min), while their peak
-memory rose by less than 1 GB. Clustering (1.1 min to 1.0 min) took
-about the same time on any number of threads, as did the tile matrix and
-gene scores at their default <code>threads = 1</code> (see <a href="efficiency_tips.html#how-each-step-uses-threads">Efficiency
-Tips</a>).</p>
-<details><summary>
-Show the numbers
-</summary><table class="table">
+<p>From 1 to 16 threads, MarchR’s time fell from 44 min to 20 min, while its peak memory stayed between 4.1 GB and 4.7 GB. ArchR’s time fell from 53 min on 2 threads to 34 min on 16, while its peak memory rose from 7.7 GB to 23.6 GB.</p>
+<p>Steps that split their arithmetic across threads gained the most: going from 1 to 16 threads made Iterative LSI 4.0× faster (5.7 min to 1.4 min) and UMAP 5.2× faster (4.5 min to 0.9 min), while their peak memory rose by less than 1 GB. Clustering (1.1 min to 1.0 min) took about the same time on any number of threads, as did the tile matrix and gene scores at their default <code>threads = 1</code> (see <a href="efficiency_tips.html#fragment-operations">Efficiency Tips</a>).</p>
+<details><p><summary>Show the numbers</summary></p>
+<table class="table">
 <caption>Wall time, whole analysis</caption>
 <thead><tr class="header">
 <th align="right">Threads</th>
@@ -551,35 +460,18 @@ Show the numbers
 </h2>
 <div class="figure-box">
 <p><img src="benchmarks_files/figure-html/fig-overview-1.png" class="r-plt" alt="" width="1728"></p>
-<p><strong>Figure 7.</strong> MarchR and ArchR on the full atlas (74
-samples, 817,477 cells), with a maximum of 16 threads.
-<strong>a</strong>, Importing the fragment files and computing per-cell
-QC metrics: wall time, peak memory and the size of the imported
-fragments on disk. <strong>b</strong>, Each step of the analysis that
-follows import, from building the feature matrices to UMAP. By default,
-MarchR builds the tile matrix and gene scores one sample at a time; the
-lighter bars (*) show them built in parallel with
-<code>threads = 16</code>, and their fold changes compare ArchR with
-those bars. <strong>c, d</strong>, Time and peak memory of the whole
-analysis on growing subsets of the atlas. <strong>e, f</strong>, The
-same on a 93,680-cell subset of 7 samples, with 1 to 16 threads; shaded
-bands span the 3 repeats.</p>
+<p><strong>Figure 7.</strong> MarchR and ArchR on the full atlas (74 samples, 817,477 cells), with a maximum of 16 threads. <strong>a</strong>, Importing the fragment files and computing per-cell QC metrics: wall time, peak memory and the size of the imported fragments on disk. <strong>b</strong>, Each step of the analysis that follows import, from building the feature matrices to UMAP. By default, MarchR builds the tile matrix and gene scores one sample at a time; the lighter bars (*) show them built in parallel with <code>threads = 16</code>, and their fold changes compare ArchR with those bars. <strong>c, d</strong>, Time and peak memory of the whole analysis on growing subsets of the atlas. <strong>e, f</strong>, The same on a 93,680-cell subset of 7 samples, with 1 to 16 threads; shaded bands span the 3 repeats.</p>
 </div>
 </div>
 <div class="section level2">
 <h2 id="references">References<a class="anchor" aria-label="anchor" href="#references"></a>
 </h2>
 <ul>
-<li>Granja JM, Corces MR, Pierce SE, <em>et al.</em> ArchR is a scalable
-software package for integrative single-cell chromatin accessibility
-analysis. <em>Nature Genetics</em> 53, 403–411 (2021). <a href="https://doi.org/10.1038/s41588-021-00790-6" class="external-link">doi:10.1038/s41588-021-00790-6</a>
+<li>Granja JM, Corces MR, Pierce SE, <em>et al.</em> ArchR is a scalable software package for integrative single-cell chromatin accessibility analysis. <em>Nature Genetics</em> 53, 403–411 (2021). <a href="https://doi.org/10.1038/s41588-021-00790-6" class="external-link">doi:10.1038/s41588-021-00790-6</a>
 </li>
-<li>Liu BB, Jessa S, Kim SH, <em>et al.</em> Multiomics and deep
-learning dissect regulatory syntax in human development. <em>Nature</em>
-653, 1240–1253 (2026). <a href="https://doi.org/10.1038/s41586-026-10326-9" class="external-link">doi:10.1038/s41586-026-10326-9</a>
+<li>Liu BB, Jessa S, Kim SH, <em>et al.</em> Multiomics and deep learning dissect regulatory syntax in human development. <em>Nature</em> 653, 1240–1253 (2026). <a href="https://doi.org/10.1038/s41586-026-10326-9" class="external-link">doi:10.1038/s41586-026-10326-9</a>
 </li>
-<li>Parks B, Greenleaf WJ. Scalable high-performance single cell data
-analysis with BPCells. <em>bioRxiv</em> (2025). <a href="https://doi.org/10.1101/2025.03.27.645853" class="external-link">doi:10.1101/2025.03.27.645853</a>
+<li>Parks B, Greenleaf WJ. Scalable high-performance single cell data analysis with BPCells. <em>bioRxiv</em> (2025). <a href="https://doi.org/10.1101/2025.03.27.645853" class="external-link">doi:10.1101/2025.03.27.645853</a>
 </li>
 </ul>
 </div>
@@ -601,7 +493,7 @@ analysis with BPCells. <em>bioRxiv</em> (2025). <a href="https://doi.org/10.1101
 </div>
 
 <div class="pkgdown-footer-right">
-  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.0.</p>
+  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.1.</p>
 </div>
 
     </footer>

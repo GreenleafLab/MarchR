@@ -93,7 +93,8 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fa-file-lines"></span> Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles">
-<li><a class="dropdown-item" href="articles/benchmarks.html">Performance Benchmarks</a></li>
+<li><a class="dropdown-item" href="articles/efficiency_tips.html">Efficiency Tips</a></li>
+    <li><a class="dropdown-item" href="articles/benchmarks.html">Performance Benchmarks</a></li>
   </ul>
 </li>
       </ul>
@@ -117,18 +118,13 @@
   </div>
 </nav><div class="container template-home">
 <div class="row">
-  <main id="main" class="col-md-9"><div class="page-header"><h1 align="center">
-<a href="https://greenleaflab.github.io/MarchR/"><img src="reference/figures/MarchR_Logo.svg" alt="MarchR" width="350"></a>
-</h1></div>
+  <main id="main" class="col-md-9"><div class="page-header"><h1 align="center"><a href="https://greenleaflab.github.io/MarchR/"><img src="reference/figures/MarchR_Logo.svg" alt="MarchR" width="350"></a></h1></div>
 <!-- badges: start -->
-
 <div class="section level2">
 <h2 id="multi-modal-multi-dataset-disk-backed-analysis">Multi-Modal Multi-Dataset Disk-Backed Analysis<a class="anchor" aria-label="anchor" href="#multi-modal-multi-dataset-disk-backed-analysis"></a>
 </h2>
 <p>MarchR is feature-rich R package for large-scale single-cell multi-omic processing and analysis. Built on top of <a href="https://github.com/bnprks/BPCells" class="external-link">BPCells</a> disk-backed streaming and extended <a href="https://github.com/GreenleafLab/ArchR" class="external-link">ArchR</a> functionality. It provides user-friendly object-oriented interfaces for managing genomic datasets, matrices, fragments, and associated metadata.</p>
-<blockquote>
-<p><strong>Public Beta.</strong> MarchR is under active development and the API may change. Install a tagged release for reproducible analyses.</p>
-</blockquote>
+<blockquote><p><strong>Public Beta.</strong> MarchR is under active development and the API may change. Install a tagged release for reproducible analyses.</p></blockquote>
 <hr>
 <img src="reference/figures/MarchR_Diagram.svg" alt="MarchR features and workflow diagram"><hr>
 </div>
@@ -144,16 +140,14 @@
 <li>
 <strong>HDF5 C library</strong> for BPCells.</li>
 </ul>
-<details><summary><b>Debian / Ubuntu Linux</b>
-</summary><p>On Debian or Ubuntu, install the build tools and libraries needed to build MarchR and its R dependencies from source.</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" tabindex="-1"></a><span class="fu">sudo</span> apt update</span>
-<span id="cb1-2"><a href="#cb1-2" tabindex="-1"></a><span class="fu">sudo</span> apt install build-essential gfortran pkg-config <span class="dt">\</span></span>
-<span id="cb1-3"><a href="#cb1-3" tabindex="-1"></a>  libhdf5-dev libcurl4-openssl-dev libpng-dev</span></code></pre></div>
-</details><details><summary><b>macOS</b>
-</summary><p>On macOS, install the Xcode Command Line Tools and HDF5 via Homebrew. On Apple Silicon, use arm64 builds of R and HDF5. <a href="https://bnprks.github.io/BPCells/" class="external-link">BPCells installation guide</a></p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" tabindex="-1"></a><span class="ex">xcode-select</span> <span class="at">--install</span></span>
-<span id="cb2-2"><a href="#cb2-2" tabindex="-1"></a><span class="ex">brew</span> install hdf5</span></code></pre></div>
-</details>
+<details><p><summary><b>Debian / Ubuntu Linux</b></summary></p>
+<p>On Debian or Ubuntu, install the build tools and libraries needed to build MarchR and its R dependencies from source.</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1"></a><span class="fu">sudo</span> apt update</span>
+<span id="cb1-2"><a href="#cb1-2"></a><span class="fu">sudo</span> apt install build-essential gfortran pkg-config \</span>
+<span id="cb1-3"><a href="#cb1-3"></a>  libhdf5-dev libcurl4-openssl-dev libpng-dev</span></code></pre></div></details><details><p><summary><b>macOS</b></summary></p>
+<p>On macOS, install the Xcode Command Line Tools and HDF5 via Homebrew. On Apple Silicon, use arm64 builds of R and HDF5. <a href="https://bnprks.github.io/BPCells/" class="external-link">BPCells installation guide</a></p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode sh"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1"></a><span class="ex">xcode-select</span> --install</span>
+<span id="cb2-2"><a href="#cb2-2"></a><span class="ex">brew</span> install hdf5</span></code></pre></div></details>
 </div>
 <div class="section level3">
 <h3 id="install-marchr">Install MarchR<a class="anchor" aria-label="anchor" href="#install-marchr"></a>
@@ -195,15 +189,12 @@
 <p>Install curated motif sets from GitHub for motif enrichment or chromVAR.</p>
 <div class="sourceCode" id="cb7"><pre class="downlit sourceCode r">
 <code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_github.html" class="external-link">install_github</a></span><span class="op">(</span><span class="st">"GreenleafLab/chromVARmotifs"</span><span class="op">)</span></span></code></pre></div>
-
 </div>
 <div class="section level3">
 <h3 id="external-tools">External tools<a class="anchor" aria-label="anchor" href="#external-tools"></a>
 </h3>
-<ul>
-<li>
-<strong>Peak calling</strong> requires <a href="https://github.com/macs3-project/MACS" class="external-link">MACS</a> (MACS3 preferred, MACS2 supported) on your <code>PATH</code>. Install via <code>pip install macs3</code>.</li>
-</ul>
+<ul><li>
+<strong>Peak calling</strong> requires <a href="https://github.com/macs3-project/MACS" class="external-link">MACS</a> (MACS3 preferred, MACS2 supported) on your <code>PATH</code>. Install via <code>pip install macs3</code>.</li></ul>
 </div>
 </div>
 <div class="section level2">
@@ -212,11 +203,10 @@
 <div class="section level3">
 <h3 id="known-issues">Known Issues<a class="anchor" aria-label="anchor" href="#known-issues"></a>
 </h3>
-<details><summary><b>igraph 2.3.4 - Leiden clustering fails with a memory allocation error on a large dataset</b>
-</summary><p>If Leiden clustering with igraph 2.3.4 fails with a memory allocation error on a large dataset, install igraph 2.2.2 and restart R before loading MarchR. <a href="https://github.com/igraph/rigraph/pull/2627" class="external-link">Upstream igraph fix</a></p>
+<details><p><summary><b>igraph 2.3.4 - Leiden clustering fails with a memory allocation error on a large dataset</b></summary></p>
+<p>If Leiden clustering with igraph 2.3.4 fails with a memory allocation error on a large dataset, install igraph 2.2.2 and restart R before loading MarchR. <a href="https://github.com/igraph/rigraph/pull/2627" class="external-link">Upstream igraph fix</a></p>
 <div class="sourceCode" id="cb8"><pre class="downlit sourceCode r">
-<code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_version.html" class="external-link">install_version</a></span><span class="op">(</span><span class="st">"igraph"</span>, version <span class="op">=</span> <span class="st">"2.2.2"</span><span class="op">)</span></span></code></pre></div>
-</details>
+<code class="sourceCode R"><span><span class="fu">remotes</span><span class="fu">::</span><span class="fu"><a href="https://remotes.r-lib.org/reference/install_version.html" class="external-link">install_version</a></span><span class="op">(</span><span class="st">"igraph"</span>, version <span class="op">=</span> <span class="st">"2.2.2"</span><span class="op">)</span></span></code></pre></div></details>
 </div>
 <div class="section level3">
 <h3 id="feedback">Feedback<a class="anchor" aria-label="anchor" href="#feedback"></a>
@@ -295,7 +285,7 @@ Multi-Dataset Disk-Backed Analysis. R package version 1.0.1. https://greenleafla
 </div>
 
 <div class="pkgdown-footer-right">
-  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.0.</p>
+  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.1.</p>
 </div>
 
     </footer>
