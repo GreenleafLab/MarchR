@@ -87,7 +87,11 @@ line_plot <- function(d, x, y, under = NULL) { # `under`: layers drawn beneath t
     under + geom_line(linewidth = 0.8) + geom_point(size = 2.8, colour = "white", stroke = 0.6) +
     series_scales + theme_bench
 }
-time_axis <- scale_y_log10(breaks = c(1, 3, 10, 30, 60, 120, 240, 480) * 60,
+line_pair <- function(left, right) {
+  left + right + plot_layout(guides = "collect") &
+    theme(legend.position = "top", legend.justification = "left")
+}
+time_axis <-scale_y_log10(breaks = c(1, 3, 10, 30, 60, 120, 240, 480) * 60,
                            labels = c("1 min", "3 min", "10 min", "30 min", "1 h", "2 h", "4 h", "8 h"))
 minutes_axis <- function(step) scale_y_continuous(limits = c(0, NA), labels = function(s) s / 60, breaks = seq(0, 600, step) * 60)
 cells_axis <- scale_x_log10(breaks = c(1e4, 3e4, 1e5, 3e5, 1e6), labels = c("10k", "30k", "100k", "300k", "1M"))
@@ -229,10 +233,12 @@ Because MarchR splits matrix building by dataset, more threads help only up to t
 a `r comma(n94)`-cell subset with `r samples94` samples.
 
 ::: {.figure-box}
-```{r fig-par, fig.show = "hold", out.width = "50%", fig.width = 4.8, fig.height = 4}
-line_plot(mt, "threads", "seconds") + threads_axis + minutes_axis(5) + labs(x = "Threads", y = "Wall time (minutes)")
-line_plot(mt, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
-  scale_y_continuous(limits = c(0, NA))
+```{r fig-par, fig.width = 9.6, fig.height = 4}
+line_pair(
+  line_plot(mt, "threads", "seconds") + threads_axis + minutes_axis(5) + labs(x = "Threads", y = "Wall time (minutes)"),
+  line_plot(mt, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
+    scale_y_continuous(limits = c(0, NA))
+)
 ```
 
 **Figure 3.** Benchmarks for combined tile matrix and gene scores operations on `r comma(n94)` cells (`r samples94` samples), by number of
@@ -283,10 +289,12 @@ We ran the whole analysis, from building the feature matrices to UMAP, on growin
 fixed random order, from `r comma(min(ladder$cells))` to `r comma(n_cells)` cells.
 
 ::: {.figure-box}
-```{r fig-ladder, fig.show = "hold", out.width = "50%", fig.width = 4.8, fig.height = 4}
-line_plot(ladder, "cells", "seconds") + cells_axis + time_axis + labs(x = "Cells", y = "Wall time")
-line_plot(ladder, "cells", "peak_gb") + cells_axis + labs(x = "Cells", y = "Peak memory (GB)") +
-  scale_y_continuous(limits = c(0, NA))
+```{r fig-ladder, fig.width = 9.6, fig.height = 4}
+line_pair(
+  line_plot(ladder, "cells", "seconds") + cells_axis + time_axis + labs(x = "Cells", y = "Wall time"),
+  line_plot(ladder, "cells", "peak_gb") + cells_axis + labs(x = "Cells", y = "Peak memory (GB)") +
+    scale_y_continuous(limits = c(0, NA))
+)
 ```
 
 **Figure 5.** The whole analysis on growing subsets of the atlas, with 16 threads. Both axes of the time plot use a
@@ -317,10 +325,12 @@ We ran the whole analysis on the `r comma(n94)`-cell subset with 1 to 16 threads
 and `addArchRThreads()` in ArchR.
 
 ::: {.figure-box}
-```{r fig-threads, fig.show = "hold", out.width = "50%", fig.width = 4.8, fig.height = 4}
-line_plot(thr, "threads", "seconds") + threads_axis + minutes_axis(10) + labs(x = "Threads", y = "Wall time (minutes)")
-line_plot(thr, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
-  scale_y_continuous(limits = c(0, NA))
+```{r fig-threads, fig.width = 9.6, fig.height = 4}
+line_pair(
+  line_plot(thr, "threads", "seconds") + threads_axis + minutes_axis(10) + labs(x = "Threads", y = "Wall time (minutes)"),
+  line_plot(thr, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Peak memory (GB)") +
+    scale_y_continuous(limits = c(0, NA))
+)
 ```
 
 **Figure 6.** The whole analysis on `r comma(n94)` cells by number of threads. ArchR was not run on 1 thread (due to cluster runtime limitations of running replicates). 
