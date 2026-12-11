@@ -291,6 +291,21 @@ stored_project <- function(data_dir) {
   subset_cells(proj, paste0("d1#cell_1_", 2:5), by_dataset = FALSE)
 }
 
+# Like stored_project(), but the RNA matrix and fragments are bare stored directories.
+bare_stored_project <- function(data_dir) {
+  base <- create_test_project(include_fragments = TRUE, cells = 6)$datasets[["dataset_1"]]
+  frags <- write_fragments_dir(
+    prefix_cell_names(base$fragments[["fragments"]], "d1#"), file.path(data_dir, "fragments")
+  )
+  rna <- write_matrix_dir(
+    .prefix_cell_names_matrix(base$matrices[["RNA"]], "d1"), file.path(data_dir, "RNA"),
+    compress = FALSE
+  )
+  proj <- add_fragments(MarchRProject(dir = data_dir), frags, frags_name = "fragments",
+                        dataset_name = "d1")
+  add_matrix(proj, rna, dataset_name = "d1", mat_name = "RNA")
+}
+
 rna_values <- function(proj) as(proj$datasets[["d1"]]$matrices[["RNA"]], "dgCMatrix")
 frag_values <- function(proj) as(proj$datasets[["d1"]]$fragments[["fragments"]], "data.frame")
 
@@ -486,4 +501,168 @@ test_that("copy = FALSE copies UMAP models and linkage matrices stored in R's te
   expect_true(file.exists(file.path(path, shell$embeddings$UMAP$model_path)))
   expect_equal(attr(shell$co_accessibility, "agg_path"), file.path("extra", "linkage-coaccessibility"))
   expect_true(file.exists(file.path(path, "extra", "linkage-coaccessibility", "version")))
+})
+
+########################################################################
+# copy = TRUE copies stored directories file by file
+########################################################################
+
+test_that("copy = TRUE copies stored matrix and fragment directories file by file", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- bare_stored_project(data_dir)
+  before <- list(rna = rna_values(proj), frags = frag_values(proj))
+  src <- c(proj$datasets$d1$matrices$RNA@dir, proj$datasets$d1$fragments$fragments@dir)
+  # Only a file-by-file copy carries over a file BPCells did not write.
+  for (dir in src) writeLines("x", file.path(dir, "marker"))
+  path <- withr::local_tempdir("copy_")
+
+  saved <- save_project(proj, path = path)
+
+  out <- c(saved$datasets$d1$matrices$RNA@dir, saved$datasets$d1$fragments$fragments@dir)
+  md5 <- function(dir) unname(tools::md5sum(list.files(dir, full.names = TRUE)))
+  for (i in seq_along(src)) {
+    expect_true(startsWith(out[[i]], normalizePath(path)))
+    expect_identical(list.files(out[[i]]), list.files(src[[i]]))
+    expect_identical(md5(out[[i]]), md5(src[[i]]))
+  }
+  expect_identical(rna_values(saved), before$rna)
+  expect_identical(frag_values(saved), before$frags)
+  loaded <- load_project(path)
+  expect_identical(rna_values(loaded), before$rna)
+  expect_identical(frag_values(loaded), before$frags)
+})
+
+test_that("copy = TRUE over an earlier save replaces each data directory", {
+  proj <- bare_stored_project(withr::local_tempdir("stored_"))
+  path <- withr::local_tempdir("copy_")
+  save_project(proj, path = path)
+  stale <- file.path(path, "datasets", "d1", "matrices", "RNA", "stale")
+  writeLines("x", stale)
+
+  save_project(proj, path = path, overwrite = TRUE)
+
+  expect_false(file.exists(stale))
+  expect_identical(rna_values(load_project(path)), rna_values(proj))
+})
+
+test_that("copy = TRUE refuses an existing data directory without overwrite", {
+  path <- withr::local_tempdir("copy_")
+  dir.create(file.path(path, "datasets", "d1", "matrices", "RNA"), recursive = TRUE)
+  proj <- bare_stored_project(withr::local_tempdir("stored_"))
+
+  expect_error(save_project(proj, path = path), "already exists")
+})
+
+test_that("copy = TRUE errors when a stored directory has been deleted", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- bare_stored_project(data_dir)
+  unlink(file.path(data_dir, "fragments"), recursive = TRUE)
+
+  expect_error(save_project(proj, path = withr::local_tempdir("copy_")), "No stored data")
+})
+
+test_that("copy = TRUE stores a transposed view of a stored matrix as that view", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- bare_stored_project(data_dir)
+  before <- rna_values(proj)
+  cells_by_genes <- write_matrix_dir(t(proj$datasets$d1$matrices$RNA), file.path(data_dir, "RNA_t"))
+  proj$datasets$d1$matrices$RNA <- t(cells_by_genes)
+  path <- withr::local_tempdir("copy_")
+
+  save_project(proj, path = path)
+
+  expect_identical(rna_values(load_project(path)), before)
+})
+
+test_that("copy = TRUE writes a stored matrix that sits inside its own target", {
+  path <- withr::local_tempdir("copy_")
+  proj <- bare_stored_project(withr::local_tempdir("stored_"))
+  before <- rna_values(proj)
+  inner <- file.path(path, "datasets", "d1", "matrices", "RNA", "inner")
+  proj$datasets$d1$matrices$RNA <- write_matrix_dir(proj$datasets$d1$matrices$RNA, inner)
+
+  save_project(proj, path = path, overwrite = TRUE)
+
+  expect_identical(rna_values(load_project(path)), before)
+})
+
+test_that("copy = TRUE writes a stored matrix whose directory holds the save", {
+  proj <- bare_stored_project(withr::local_tempdir("stored_"))
+  before <- rna_values(proj)
+  path <- proj$datasets$d1$matrices$RNA@dir
+
+  save_project(proj, path = path)
+  save_project(proj, path = path, overwrite = TRUE)
+
+  expect_identical(rna_values(load_project(path)), before)
+})
+
+test_that("copy = TRUE keeps another slot's data stored inside a replaced target", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- bare_stored_project(data_dir)
+  rna <- proj$datasets$d1$matrices$RNA
+  proj <- add_matrix(proj, rna, dataset_name = "d1", mat_name = "RNA/norm")
+  path <- withr::local_tempdir("copy_")
+  saved <- save_project(proj, path = path)
+  saved$datasets$d1$matrices$RNA <- write_matrix_dir(rna, file.path(data_dir, "RNA_new"))
+
+  save_project(saved, path = path, overwrite = TRUE)
+
+  norm <- load_project(path)$datasets$d1$matrices[["RNA/norm"]]
+  expect_identical(as(norm, "dgCMatrix"), rna_values(proj))
+})
+
+test_that("copy = TRUE leaves copies of read-only stored files writable", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- bare_stored_project(data_dir)
+  src_files <- list.files(proj$datasets$d1$matrices$RNA@dir, full.names = TRUE)
+  Sys.chmod(src_files, "0444")
+  withr::defer(Sys.chmod(src_files, "0644"))
+
+  saved <- save_project(proj, path = withr::local_tempdir("copy_"))
+
+  copied <- list.files(saved$datasets$d1$matrices$RNA@dir, full.names = TRUE)
+  expect_true(all((file.mode(copied) & as.octmode("200")) > 0))
+})
+
+test_that("copy = TRUE still computes and stores queued cell subsets", {
+  proj <- stored_project(withr::local_tempdir("stored_"))
+  path <- withr::local_tempdir("copy_")
+
+  saved <- save_project(proj, path = path)
+
+  kept <- paste0("d1#cell_1_", 2:5)
+  expect_identical(colnames(open_matrix_dir(saved$datasets$d1$matrices$RNA@dir)), kept)
+  expect_identical(cellNames(open_fragments_dir(saved$datasets$d1$fragments$fragments@dir)), kept)
+})
+
+test_that("copy = FALSE copies bare stored data from R's temporary directory file by file", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- bare_stored_project(data_dir)
+  before <- list(rna = rna_values(proj), frags = frag_values(proj))
+  writeLines("x", file.path(proj$datasets$d1$matrices$RNA@dir, "marker"))
+  local_mocked_bindings(.session_temp_dir = function() normalizePath(data_dir))
+  path <- withr::local_tempdir("checkpoint_")
+
+  suppressMessages(save_project(proj, path = path, copy = FALSE))
+
+  expect_true(file.exists(file.path(path, "datasets", "d1", "matrices", "RNA", "marker")))
+  unlink(data_dir, recursive = TRUE)
+  loaded <- suppressMessages(load_project(path))
+  expect_identical(rna_values(loaded), before$rna)
+  expect_identical(frag_values(loaded), before$frags)
+})
+
+test_that("copy = FALSE writes a transposed view of a stored matrix into the checkpoint", {
+  data_dir <- withr::local_tempdir("stored_")
+  proj <- bare_stored_project(data_dir)
+  before <- rna_values(proj)
+  cells_by_genes <- write_matrix_dir(t(proj$datasets$d1$matrices$RNA), file.path(data_dir, "RNA_t"))
+  proj$datasets$d1$matrices$RNA <- t(cells_by_genes)
+  path <- withr::local_tempdir("checkpoint_")
+
+  msgs <- capture_messages(save_project(proj, path = path, copy = FALSE))
+
+  expect_match(msgs, "transposed view", all = FALSE)
+  expect_identical(rna_values(suppressMessages(load_project(path))), before)
 })
