@@ -126,6 +126,19 @@ test_that("fragments-only, empty and disjoint datasets align safely", {
   expect_true(validate_cell_alignment(out))
 })
 
+test_that("align_cells leaves fragments that already hold the aligned cells unwrapped", {
+  ds <- create_test_dataset(include_fragments = TRUE, cells = 3L)
+  ds$fragments[[1]] <- write_fragments_dir(ds$fragments[[1]], withr::local_tempfile())
+  frags <- ds$fragments[[1]]
+  expect_identical(align_cells(ds)$fragments[[1]], frags)
+
+  cells <- colnames(ds$matrices$RNA)
+  ds$matrices <- lapply(ds$matrices, function(m) m[, cells[1:2]])
+  out <- align_cells(ds)$fragments[[1]]
+  expect_s4_class(out, "CellSelectName")
+  expect_identical(cellNames(out), cells[1:2])
+})
+
 test_that("zero-fill represents empty fragment cells without inventing fragments", {
   ds <- create_test_dataset(include_fragments = TRUE, cells = 3L)
   original <- ds$fragments[[1]]

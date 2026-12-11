@@ -43,7 +43,9 @@ align_cells.MarchRDataset <- function(
   }
   proj$matrices <- purrr::map(proj$matrices, ~ .x[, all_cells, drop = FALSE])
   # Name-based BPCells selection also represents cells with no fragments.
-  proj$fragments <- purrr::map(proj$fragments, ~ select_cells(.x, all_cells))
+  proj$fragments <- purrr::map(proj$fragments, function(f) {
+    if (identical(cellNames(f), all_cells)) f else select_cells(f, all_cells)
+  })
   if (!is.null(proj$cell_metadata)) {
     # Cell IDs are row names; use a data.frame so tibble subsetting cannot
     # discard them or warn when the aligned row names are restored.
