@@ -238,7 +238,8 @@ line_plot(mt, "threads", "peak_gb") + threads_axis + labs(x = "Threads", y = "Pe
 **Figure 3.** Benchmarks for combined tile matrix and gene scores operations on `r comma(n94)` cells (`r samples94` samples), by number of
 threads. With default settings, MarchR builds one sample at a time (regardless of thread count), noting a constant runtime and memory usage. 
 Built in parallel, MarchR runs one worker/thread per sample (same as ArchR), so performance plateaus at `r samples94` samples. Each extra worker added about
-`r sprintf("%.0f GB", per_worker)` of peak memory.
+`r sprintf("%.0f GB", per_worker)` of peak memory. MarchR's parallelized peak memory depends on number of samples rather than dataset size: `r samples94` samples at once it exceeded ArchR's peak here, but with
+16 at once on the full atlas (Figure 2), its tile matrix peak (`r gb(tile_peak(SERIES[2]))`) was close to ArchR's (`r gb(tile_peak("ArchR"))`).
 :::
 
 Set `threads` to at most the number of samples, and allow about `r sprintf("%.0f GB", per_worker)` of free memory for each worker.
