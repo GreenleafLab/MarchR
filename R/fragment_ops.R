@@ -149,6 +149,7 @@ resolve_chrom_sizes <- function(source, chrom_sizes, exclude_chr = character(0))
 #'   count matrix from fragment data. The matrix is written column-major (each
 #'   cell stored contiguously) with \code{BPCells::transpose_storage_order()}.
 #'   Writing needs temporary disk space next to the output, about the size of the matrix.
+#'   The stored matrix leaves out its tile names; they are rebuilt from the tiling when it is opened.
 #'   With \code{materialize = FALSE}, IterativeLSI runs slower and its results can differ
 #'   from those on a stored matrix.
 #' @name add_tile_matrix
@@ -235,7 +236,7 @@ add_tile_matrix.MarchRDataset <- function(
     frags,
     ranges = ranges,
     mode = mode,
-    explicit_tile_names = TRUE
+    explicit_tile_names = return_matrix || !materialize # stored ones are named on open
   )
   if (binarize) {
     tile_matrix <- BPCells::binarize(tile_matrix)
@@ -247,7 +248,7 @@ add_tile_matrix.MarchRDataset <- function(
     rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
   }
   if (materialize) {
-    tile_matrix <- .write_tile_matrix(tile_matrix, tempfile(paste0(output_assay_name, "_")))
+    tile_matrix <- .write_tile_matrix(tile_matrix, tempfile(paste0(output_assay_name, "_")), ranges)
   }
   proj <- add_matrix(
     proj,
@@ -305,7 +306,7 @@ add_tile_matrix.MarchRProject <- function(
 
   blacklist <- resolve_blacklist(proj, blacklist)
 
-  lazy_tiles <- function(dataset_name) {
+  lazy_tiles <- function(dataset_name, named = TRUE) {
     frags <- get_fragments(proj, dataset_name = dataset_name, frags_name) %>%
       BPCells::select_chromosomes(as.character(ranges$chr))
     if (!is.null(blacklist)) {
@@ -315,7 +316,7 @@ add_tile_matrix.MarchRProject <- function(
       frags,
       ranges = ranges,
       mode = mode,
-      explicit_tile_names = TRUE
+      explicit_tile_names = named
     )
     if (binarize) BPCells::binarize(tile_matrix) else tile_matrix
   }
@@ -323,12 +324,16 @@ add_tile_matrix.MarchRProject <- function(
   clash <- vapply(dataset_names, function(ds) output_assay_name %in% names(proj$datasets[[ds]]$matrices), logical(1))
   if (!overwrite && any(clash)) rlang::abort(sprintf("matrix with name %s already exists in dataset", output_assay_name))
 
+  # Tile names are built once, before forking, so all datasets share one copy.
+  names_cache <- new.env(parent = emptyenv())
   built <- if (materialize) {
+    .tile_names_for(ranges, names_cache)
     .map_datasets(dataset_names, threads, function(dataset_name) {
       ds_dir <- file.path(proj$dir, "datasets", dataset_name)
       tile_matrix <- .write_tile_matrix(
-        .prefix_cell_names_matrix(lazy_tiles(dataset_name), dataset_name),
-        file.path(ds_dir, "matrices", output_assay_name)
+        .prefix_cell_names_matrix(lazy_tiles(dataset_name, named = FALSE), dataset_name),
+        file.path(ds_dir, "matrices", output_assay_name),
+        ranges, names_cache
       )
       list(
         dir = tile_matrix@dir,
@@ -338,7 +343,7 @@ add_tile_matrix.MarchRProject <- function(
   }
   for (dataset_name in dataset_names) {
     tile_matrix <- if (materialize) {
-      BPCells::open_matrix_dir(built[[dataset_name]]$dir)
+      .open_matrix_dir(built[[dataset_name]]$dir, names_cache)
     } else {
       .prefix_cell_names_matrix(lazy_tiles(dataset_name), dataset_name)
     }
@@ -376,10 +381,48 @@ add_tile_matrix.MarchRProject <- function(
   stats::setNames(res, dataset_names)
 }
 
-# Column-major optimization
-.write_tile_matrix <- function(tile_matrix, out_dir) {
+# Writes column-major and stores the tiling in place of the row names
+.TILING_FILE <- "marchr_tiling.rds"
+.write_tile_matrix <- function(tile_matrix, out_dir, ranges, cache = NULL) {
   unlink(out_dir, recursive = TRUE, expand = FALSE)
   BPCells::transpose_storage_order(tile_matrix, outdir = out_dir, tmpdir = dirname(out_dir))
+  .store_tiling(out_dir, BPCells::normalize_ranges(ranges, metadata_cols = "tile_width"))
+  .open_matrix_dir(out_dir, cache)
+}
+
+# BPCells writes tile names even with explicit_tile_names = FALSE; an empty row_names file means none.
+.store_tiling <- function(dir, ranges) {
+  file.create(file.path(dir, "row_names"))
+  saveRDS(ranges, file.path(dir, .TILING_FILE))
+}
+
+# BPCells' tile names for `ranges`, from a placeholder fragment.
+.tile_names_for <- function(ranges, cache = NULL) {
+  ranges <- BPCells::normalize_ranges(ranges, metadata_cols = "tile_width")
+  key <- paste0("tile_names_", rlang::hash(ranges))
+  if (!is.null(cache[[key]])) return(cache[[key]])
+  chrs <- unique(as.character(ranges$chr))
+  placeholder <- BPCells::convert_to_fragments(
+    data.frame(chr = factor(chrs[1], chrs), start = 0L, end = 1L, cell_id = "placeholder"),
+    zero_based_coords = TRUE
+  )
+  tile_names <- rownames(BPCells::tile_matrix(placeholder, ranges, explicit_tile_names = TRUE))
+  if (!is.null(cache)) cache[[key]] <- tile_names
+  tile_names
+}
+
+# Opens a matrix dir, naming tile rows from the stored tiling
+.open_matrix_dir <- function(dir, cache = NULL) {
+  mat <- BPCells::open_matrix_dir(dir)
+  tiling <- file.path(dir, .TILING_FILE)
+  if (is.null(rownames(mat)) && file.exists(tiling)) {
+    tile_names <- .tile_names_for(readRDS(tiling), cache)
+    if (length(tile_names) != nrow(mat)) {
+      rlang::abort(sprintf("%s does not match the %d rows of the tile matrix in '%s'.", .TILING_FILE, nrow(mat), dir))
+    }
+    mat@dimnames[[1]] <- tile_names
+  }
+  mat
 }
 
 ########################################################################
@@ -669,7 +712,8 @@ add_gene_score_matrix.MarchRProject <- function(
     return(scores)
   }
   unlink(out_dir, recursive = TRUE, expand = FALSE)
-  rlang::with_options(write_matrix_dir(scores, out_dir), rlib_message_verbosity = "quiet")
+  # float32 halves disk and read I/O, within 6e-8 relative.
+  rlang::with_options(write_matrix_dir(convert_matrix_type(scores, "float"), out_dir), rlib_message_verbosity = "quiet")
 }
 
 # ArchR gene-score weights (genes x tiles) and tiles for fragments on chromosomes `chr_names`.

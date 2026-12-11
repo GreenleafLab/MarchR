@@ -101,17 +101,10 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
 
 # Tile names, cached in `acc` so datasets sharing a tiling build them once.
 .tile_names <- function(tiles, acc) {
-  key <- rlang::hash(list(tiles@chr_levels, tiles@chr_id, tiles@start, tiles@end, tiles@tile_width))
-  if (is.null(acc$tile_names[[key]])) {
-    ranges <- data.frame(
-      chr = tiles@chr_levels[tiles@chr_id + 1L], start = tiles@start, end = tiles@end,
-      tile_width = tiles@tile_width
-    )
-    acc$tile_names[[key]] <- rownames(
-      BPCells::tile_matrix(tiles@fragments, ranges, mode = tiles@mode, explicit_tile_names = TRUE)
-    )
-  }
-  acc$tile_names[[key]]
+  .tile_names_for(data.frame(
+    chr = tiles@chr_levels[tiles@chr_id + 1L], start = tiles@start, end = tiles@end,
+    tile_width = tiles@tile_width
+  ), acc)
 }
 
 # For copy = FALSE: a ref to `obj`'s stored data, or a string saying why it must be written.
@@ -200,10 +193,18 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
   } else {
     writer <- if (kind == "matrix") write_matrix_dir else write_fragments_dir
     dir.create(dirname(target_dir), showWarnings = FALSE, recursive = TRUE)
+    # Remove stale tiling
+    unlink(file.path(target_dir, .TILING_FILE))
     handle <- rlang::with_options(
       writer(obj, target_dir, overwrite = overwrite),
       rlib_message_verbosity = "quiet"
     )
+    tiling <- if (is(obj, "MatrixDir")) file.path(obj@dir, .TILING_FILE)
+    if (length(tiling) && file.exists(tiling)) {
+      .store_tiling(target_dir, readRDS(tiling))
+      handle <- BPCells::open_matrix_dir(target_dir)
+      handle@dimnames[[1]] <- rownames(obj)
+    }
   }
   ref <- .ref_to(kind, target_norm, root, handle, check_names = !copy)
   list(ref = ref, handle = handle, kept = target_norm, external = character(0))
@@ -312,7 +313,7 @@ new_ondisk_ref <- function(kind, path, relative, ...) {
     acc$missing <- c(acc$missing, dir)
     return(ref)
   }
-  obj <- if (ref$kind == "fragments") open_fragments_dir(dir) else open_matrix_dir(dir)
+  obj <- if (ref$kind == "fragments") open_fragments_dir(dir) else .open_matrix_dir(dir, acc)
   if ((!is.null(ref$dim) && !all(dim(obj) == ref$dim)) ||
       (!is.null(ref$names_hash) && !identical(.ref_names_hash(obj, ref$kind), ref$names_hash))) {
     acc$changed <- c(acc$changed, dir)
