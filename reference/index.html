@@ -34,6 +34,8 @@
       if (fragments.length === 0) {
         return;
       }
+      // Keep pkgdown's lifecycle badge (e.g. "experimental") when rebuilding the entry.
+      var badge = dt.querySelector('.lifecycle');
       dt.innerHTML = '';
       fragments.forEach(function (frag, idx) {
         if (idx > 0) {
@@ -41,6 +43,9 @@
         }
         dt.append(frag);
       });
+      if (badge) {
+        dt.append(' ', badge);
+      }
     });
   });
 </script></head><body>
@@ -71,7 +76,8 @@
   </ul></li>
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true"><span class="fa fa-file-lines"></span> Articles</button>
-  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/efficiency_tips.html">Efficiency Tips</a></li><li><a class="dropdown-item" href="../articles/benchmarks.html">Performance Benchmarks</a></li>
+  <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/efficiency_tips.html">Efficiency Tips</a></li>
+    <li><a class="dropdown-item" href="../articles/benchmarks.html">Performance Benchmarks</a></li>
   </ul></li>
       </ul><ul class="navbar-nav"><li class="nav-item"><form class="form-inline" role="search">
  <input class="form-control" type="search" name="search-input" id="search-input" autocomplete="off" aria-label="Search site" placeholder="Search for" data-search-index="../search.json"></form></li>
@@ -94,9 +100,14 @@
     </div>
 
     <div class="section level2">
+      <h2 id="core-architecture">Core Architecture<a class="anchor" aria-label="anchor" href="#core-architecture"></a></h2>
+
+      <div class="section-desc"><p><img src="figures/MarchR_Architecture.svg" alt="MarchR architecture: a MarchRProject holds MarchRDatasets (cell sets) as columns, assays (feature sets) as rows, and project-level results shared by all datasets."></p></div>
+
+      <dl></dl></div><div class="section level2">
       <h2 id="all-functions">All Functions<a class="anchor" aria-label="anchor" href="#all-functions"></a></h2>
 
-
+      <div class="section-desc"><p>Many MarchR functions reimplement ArchR methods. For background on what they do, see the <a href="https://www.archrproject.com/bookdown/index.html" class="external-link">ArchR book</a>. Function pages will denote where default parameters or behavior differ from ArchR’s.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -967,7 +978,7 @@
       </dl></div><div class="section level2">
 
       <h3 id="pseudobulk-export">Pseudobulk Export<a class="anchor" aria-label="anchor" href="#pseudobulk-export"></a></h3>
-
+      <div class="section-desc"><p>Experimental: these functions support the work-in-progress <a href="../articles/marchr_chrombpnet.html">ChromBPNet</a> and <a href="../articles/marchr_scE2G.html">scE2G</a> export tutorials and may change.</p></div>
 
       <dl></dl></div><div class="section level2">
 
@@ -977,56 +988,56 @@
       <dl><dt>
 
           <code><a href="pseudobulk_fragments.html">pseudobulk_fragments(<i>&lt;MarchRProject&gt;</i>)</a></code>
-
+          <span class="badge lifecycle lifecycle-experimental">experimental</span>
         </dt>
         <dd>Group cells into pseudobulk fragment sets</dd>
 
         <dt>
 
           <code><a href="write_pseudobulk_fragments.html">write_pseudobulk_fragments()</a></code>
-
+          <span class="badge lifecycle lifecycle-experimental">experimental</span>
         </dt>
         <dd>Write one fragment file per pseudobulk group</dd>
 
         <dt>
 
           <code><a href="write_pseudobulk_coverage.html">write_pseudobulk_coverage()</a></code>
-
+          <span class="badge lifecycle lifecycle-experimental">experimental</span>
         </dt>
         <dd>Write per-group base-resolution insertion coverage</dd>
 
         <dt>
 
           <code><a href="write_pseudobulk_bigwig.html">write_pseudobulk_bigwig()</a></code>
-
+          <span class="badge lifecycle lifecycle-experimental">experimental</span>
         </dt>
         <dd>Convert pseudobulk coverage bedGraphs to bigWig</dd>
 
         <dt>
 
           <code><a href="write_pseudobulk_chrom_sizes.html">write_pseudobulk_chrom_sizes()</a></code>
-
+          <span class="badge lifecycle lifecycle-experimental">experimental</span>
         </dt>
         <dd>Write a chrom.sizes file for the pseudobulk export</dd>
 
         <dt>
 
           <code><a href="write_pseudobulk_peaks.html">write_pseudobulk_peaks()</a></code>
-
+          <span class="badge lifecycle lifecycle-experimental">experimental</span>
         </dt>
         <dd>Write pseudobulk peaks in narrowPeak format</dd>
 
         <dt>
 
           <code><a href="write_pseudobulk_manifest.html">write_pseudobulk_manifest()</a></code>
-
+          <span class="badge lifecycle lifecycle-experimental">experimental</span>
         </dt>
         <dd>Write the pseudobulk manifest as TSV and JSON</dd>
 
         <dt>
 
           <code><a href="write_sce2g_inputs.html">write_sce2g_inputs()</a></code>
-
+          <span class="badge lifecycle lifecycle-experimental">experimental</span>
         </dt>
         <dd>Write pseudobulk inputs for the scE2G enhancer-gene pipeline</dd>
       </dl></div><div class="section level2">
@@ -1360,7 +1371,7 @@
 </div>
 
 <div class="pkgdown-footer-right">
-  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.0.</p>
+  <p>Site built with <a href="https://pkgdown.r-lib.org/" class="external-link">pkgdown</a> 2.2.1.</p>
 </div>
 
     </footer></div>
