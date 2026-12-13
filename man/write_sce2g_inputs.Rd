@@ -32,6 +32,8 @@ and \verb{<dir>/config_cell_clusters.tsv}.}
 manifest, and \code{params$sce2g_config_path} set to the cluster table.
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
+
 Writes the per-cluster fragment files, optional RNA matrices, and cluster table that
 the scE2G Snakemake pipeline (\url{https://github.com/EngreitzLab/scE2G}) takes as
 input. Each group in \code{pb} becomes one scE2G cell cluster.

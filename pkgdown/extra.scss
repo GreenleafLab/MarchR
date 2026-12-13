@@ -111,3 +111,10 @@ pre code span.co {
     color: var(--bs-secondary-color);
   }
 }
+
+// Reference index sidebar: keep the "All Functions" sub-sections listed from the top. pkgdown
+// hides second-level entries until scrolling reaches their section (`#toc>.nav .nav`, also
+// !important); this selector is more specific, so it wins.
+.template-reference-index #toc > .nav .nav {
+  display: flex !important;
+}

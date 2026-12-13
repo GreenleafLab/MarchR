@@ -32,6 +32,8 @@ write_pseudobulk_bigwig(
 whose conversion was skipped or failed.
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
+
 Wraps the UCSC \code{bedGraphToBigWig} utility, writing the chrom.sizes file it
 needs so the chromosome names match the coverage tracks.
 }

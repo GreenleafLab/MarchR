@@ -15,6 +15,8 @@ write_pseudobulk_manifest(pb, dir)
 \code{pb}, invisibly unchanged.
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
+
 The TSV doubles as a workflow samplesheet; the JSON additionally carries the full
 parameter set so a run can be audited later.
 }
