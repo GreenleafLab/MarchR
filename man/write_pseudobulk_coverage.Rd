@@ -43,6 +43,8 @@ Default \code{NULL}.}
 \code{pb} with a \code{coverage_path} column added to its manifest.
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
+
 Emits one bedGraph per group giving the insertion count at each base. Used for
 visualization, QC, and comparing observed signal against model predictions.
 }

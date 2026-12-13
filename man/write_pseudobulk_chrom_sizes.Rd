@@ -18,6 +18,8 @@ e.g. \code{get_chrom_sizes(proj)}.}
 \code{pb} with \code{params$chrom_sizes_path} set.
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
+
 Serializes chromosome sizes as the 2-column, headerless TSV that genome tools and
 sequence-to-signal models expect.
 }

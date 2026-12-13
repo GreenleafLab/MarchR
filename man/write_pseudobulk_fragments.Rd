@@ -25,6 +25,8 @@ literal \code{0}, not a duplicate count. Default \code{FALSE}.}
 \code{pb} with a \code{fragments_path} column added to its manifest.
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
+
 Emits a 10x-style \code{chr/start/end/barcode} TSV per group, the format
 sequence-to-signal models consume as their reads input.
 }

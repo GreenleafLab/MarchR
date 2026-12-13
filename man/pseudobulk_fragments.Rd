@@ -51,6 +51,8 @@ A \code{MarchRPseudobulk} object: a list with \code{fragments} (named list of
 \code{params} (the resolution parameters).
 }
 \description{
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
+
 Resolves cells into groups and returns one lazy \code{IterableFragments} per
 group, filtered to the same region universe peak calling uses. Nothing is read
 from disk until a \code{write_pseudobulk_*()} function runs.

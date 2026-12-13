@@ -25,7 +25,7 @@ write_pseudobulk_peaks(
 \code{pb} with a \code{peaks_path} column added to its manifest.
 }
 \description{
-Write pseudobulk peaks in narrowPeak format
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#experimental}{\figure{lifecycle-experimental.svg}{options: alt='[Experimental]'}}}{\strong{[Experimental]}}
 }
 \details{
 Column 10 of narrowPeak is the summit offset from \code{start}. It is taken

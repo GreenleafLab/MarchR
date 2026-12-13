@@ -44,6 +44,8 @@ template:
             if (fragments.length === 0) {
               return;
             }
+            // Keep pkgdown's lifecycle badge (e.g. "experimental") when rebuilding the entry.
+            var badge = dt.querySelector('.lifecycle');
             dt.innerHTML = '';
             fragments.forEach(function (frag, idx) {
               if (idx > 0) {
@@ -51,6 +53,9 @@ template:
               }
               dt.append(frag);
             });
+            if (badge) {
+              dt.append(' ', badge);
+            }
           });
         });
       </script>
@@ -118,7 +123,16 @@ articles:
   - articles/efficiency_tips
   - articles/benchmarks
 reference:
+- title: Core Architecture
+  desc: >
+    <img src="figures/MarchR_Architecture.svg" alt="MarchR architecture: a
+    MarchRProject holds MarchRDatasets (cell sets) as columns, assays (feature sets)
+    as rows, and project-level results shared by all datasets.">
 - title: All Functions
+  desc: >
+    Many MarchR functions reimplement ArchR methods. For background on what they do,
+    see the [ArchR book](https://www.archrproject.com/bookdown/index.html). Function 
+    pages will denote where default parameters or behavior differ from ArchR's.
 - subtitle: Package Overview
   contents:
   - MarchR
@@ -268,6 +282,10 @@ reference:
   - get_peak2gene_links
   - make_knn_pseudobulks
 - subtitle: Pseudobulk Export
+  desc: >
+    Experimental: these functions support the work-in-progress
+    [ChromBPNet](../articles/marchr_chrombpnet.html) and
+    [scE2G](../articles/marchr_scE2G.html) export tutorials and may change.
   contents:
   - pseudobulk_fragments
   - write_pseudobulk_fragments

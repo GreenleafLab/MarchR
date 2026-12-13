@@ -62,6 +62,9 @@
 
 #' Group cells into pseudobulk fragment sets
 #'
+#' @description
+#' `r lifecycle::badge("experimental")`
+#'
 #' Resolves cells into groups and returns one lazy \code{IterableFragments} per
 #' group, filtered to the same region universe peak calling uses. Nothing is read
 #' from disk until a \code{write_pseudobulk_*()} function runs.
@@ -343,6 +346,9 @@ print.MarchRPseudobulk <- function(x, ...) {
 
 #' Write one fragment file per pseudobulk group
 #'
+#' @description
+#' `r lifecycle::badge("experimental")`
+#'
 #' Emits a 10x-style `chr/start/end/barcode` TSV per group, the format
 #' sequence-to-signal models consume as their reads input.
 #'
@@ -408,6 +414,9 @@ write_pseudobulk_fragments <- function(
 ########################################################################
 
 #' Write per-group base-resolution insertion coverage
+#'
+#' @description
+#' `r lifecycle::badge("experimental")`
 #'
 #' Emits one bedGraph per group giving the insertion count at each base. Used for
 #' visualization, QC, and comparing observed signal against model predictions.
@@ -502,6 +511,9 @@ write_pseudobulk_coverage <- function(
 
 #' Write a chrom.sizes file for the pseudobulk export
 #'
+#' @description
+#' `r lifecycle::badge("experimental")`
+#'
 #' Serializes chromosome sizes as the 2-column, headerless TSV that genome tools and
 #' sequence-to-signal models expect.
 #'
@@ -546,6 +558,9 @@ write_pseudobulk_chrom_sizes <- function(pb, dir, chrom_sizes) {
 ########################################################################
 
 #' Convert pseudobulk coverage bedGraphs to bigWig
+#'
+#' @description
+#' `r lifecycle::badge("experimental")`
 #'
 #' Wraps the UCSC \code{bedGraphToBigWig} utility, writing the chrom.sizes file it
 #' needs so the chromosome names match the coverage tracks.
@@ -650,6 +665,9 @@ write_pseudobulk_bigwig <- function(
 ########################################################################
 
 #' Write pseudobulk peaks in narrowPeak format
+#'
+#' @description
+#' `r lifecycle::badge("experimental")`
 #'
 #' @param pb (MarchRPseudobulk) Output of \code{pseudobulk_fragments()}.
 #' @param dir (character) Output directory. Files land in `<dir>/peaks/`.
@@ -778,6 +796,9 @@ write_pseudobulk_peaks <- function(
 
 #' Write the pseudobulk manifest as TSV and JSON
 #'
+#' @description
+#' `r lifecycle::badge("experimental")`
+#'
 #' The TSV doubles as a workflow samplesheet; the JSON additionally carries the full
 #' parameter set so a run can be audited later.
 #'
@@ -822,6 +843,9 @@ write_pseudobulk_manifest <- function(pb, dir) {
 ########################################################################
 
 #' Write pseudobulk inputs for the scE2G enhancer-gene pipeline
+#'
+#' @description
+#' `r lifecycle::badge("experimental")`
 #'
 #' Writes the per-cluster fragment files, optional RNA matrices, and cluster table that
 #' the scE2G Snakemake pipeline (\url{https://github.com/EngreitzLab/scE2G}) takes as
