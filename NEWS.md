@@ -1,3 +1,16 @@
+# MarchR (development version)
+
+## Bug fixes
+
+* `add_motif_annotations()`, `add_peak_annotations()`, `custom_enrichment()` and `add_peak_gc()` no longer include the base before each peak.
+* Peak types: minus-strand promoters are no longer mirrored, and peaks in exons are labelled Exonic when an `"exons"` annotation exists.
+* `IterativeLSI()` works with `cluster_graph_seurat()`.
+
+## Behavior changes
+
+* `add_group_coverages()` builds missing replicates as ArchR does (leftovers topped up to `min_cells`) instead of halving the group.
+* `add_reproducible_peak_set()` docs note where the default MACS settings differ from ArchR's (`-q`, genome size).
+
 # MarchR 1.0.1
 
 ## New features
