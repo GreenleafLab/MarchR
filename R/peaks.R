@@ -31,8 +31,9 @@
 #' @param effective_genome_size (numeric) Effective genome size for MACS. If
 #'   \code{NULL}, computed as sum of chromosome sizes from the project genome.
 #' @param additional_params (character) Additional MACS command-line flags.
-#'   Default matches ArchR: \code{"--call-summits --keep-dup all --shift -75
-#'   --extsize 150 --nomodel --nolambda"}.
+#'   Default \code{"--call-summits --keep-dup all --shift -75 --extsize 150
+#'   --nomodel --nolambda"} (ArchR's flags minus \code{-q 0.1}). For ArchR's
+#'   peaks, add \code{"-q 0.1"} and set \code{effective_genome_size = 2.7e9}.
 #' @param exclude_chr (character) Chromosomes to exclude. Default
 #'   \code{c("chrM", "chrY")}.
 #' @param blacklist (logical or data.frame) If \code{TRUE}, uses project
@@ -79,8 +80,8 @@
 #'   \item Merge all group peaks into a union set via
 #'     \code{BPCells::merge_peaks_iterative()} (highest \code{groupScoreQuantile}
 #'     wins).
-#'   \item Annotate peaks as Promoter/Intronic/Distal using gene annotations
-#'     (if available in the project genome).
+#'   \item Annotate peaks as Promoter/Exonic/Intronic/Distal using gene
+#'     annotations (if available in the project genome).
 #' }
 #'
 #' **Differences from ArchR:**
@@ -93,8 +94,9 @@
 #'     for footprinting).
 #'   \item MACS3 auto-detected before MACS2 (BPCells default), since MACS2 is
 #'     no longer maintained.
-#'   \item Peak annotation uses Promoter/Intronic/Distal (no Exonic category
-#'     unless transcript annotations with exon boundaries are available).
+#'   \item Exonic needs an \code{"exons"} gene annotation; otherwise Intronic.
+#'   \item No MACS \code{-q} (ArchR: 0.1); genome size is the summed
+#'     chromosome sizes (ArchR: 2.7e9).
 #' }
 #'
 #' @seealso
@@ -826,7 +828,7 @@ add_peak_matrix.MarchRProject <- function(
 # Internal: peak annotation
 ########################################################################
 
-#' Annotate peaks with peakType (Promoter/Intronic/Distal)
+#' Annotate peaks with peakType (Promoter/Exonic/Intronic/Distal)
 #'
 #' Matches ArchR's peak annotation logic. Promoter is highest priority.
 #' Requires gene annotations in the project genome.
@@ -849,18 +851,15 @@ add_peak_matrix.MarchRProject <- function(
   # Peak midpoints for annotation (0-based)
   peak_mids <- as.integer((peak_set$start + peak_set$end) %/% 2L)
 
-  # Compute TSS positions (0-based)
-  if ("strand" %in% names(genes)) {
-    tss <- ifelse(genes$strand == "+", genes$start, genes$end)
-  } else {
-    tss <- genes$start
-  }
+  # TSS (0-based): first base on +, last base on -
+  minus <- if ("strand" %in% names(genes)) genes$strand == "-" else rep(FALSE, nrow(genes))
+  tss <- ifelse(minus, genes$end - 1L, genes$start)
 
-  # Build promoter regions (0-based, end-exclusive)
+  # Promoters oriented by strand, like ArchR's extendGR()
   promoters <- tibble::tibble(
     chr = genes$chr,
-    start = pmax(tss - promoter_region[1], 0L),
-    end = tss + promoter_region[2]
+    start = pmax(tss - ifelse(minus, promoter_region[2], promoter_region[1]), 0L),
+    end = tss + ifelse(minus, promoter_region[1], promoter_region[2]) + 1L
   )
 
   # Default: Distal
@@ -873,7 +872,14 @@ add_peak_matrix.MarchRProject <- function(
   )
   peak_type[gene_overlap] <- "Intronic"
 
-  # Promoter overlap → Promoter (highest priority, overrides Intronic)
+  # Gene and exon overlap → Exonic
+  exons <- tryCatch(get_gene_annotations(proj, name = "exons"), error = function(e) NULL)
+  if (NROW(exons) > 0) {
+    peak_type[gene_overlap & .overlaps_any(peak_set$chr, peak_mids, peak_mids + 1L,
+                                           exons$chr, exons$start, exons$end)] <- "Exonic"
+  }
+
+  # Promoter overlap → Promoter (highest priority)
   promoter_overlap <- .overlaps_any(
     peak_set$chr, peak_mids, peak_mids + 1L,
     promoters$chr, promoters$start, promoters$end
@@ -924,11 +930,11 @@ add_peak_matrix.MarchRProject <- function(
 # Peak annotation helpers
 ########################################################################
 
-# Build a GRanges from the peak_set tibble.
+# Build a GRanges (1-based) from the peak_set tibble (0-based).
 .peak_set_to_granges <- function(peak_set) {
   GenomicRanges::GRanges(
     seqnames = peak_set$chr,
-    ranges = IRanges::IRanges(start = peak_set$start, end = peak_set$end)
+    ranges = IRanges::IRanges(start = peak_set$start + 1, end = peak_set$end)
   )
 }
 
@@ -1144,9 +1150,9 @@ add_peak_gc.MarchRProject <- function(
   for (chr in names(chr_groups)) {
     chr_idx  <- chr_groups[[chr]]
     chr_seq  <- bsgenome[[chr]]
-    views    <- Biostrings::Views(
+    views    <- Biostrings::Views( # 1-based
       chr_seq,
-      start = proj$peak_set$start[chr_idx],
+      start = proj$peak_set$start[chr_idx] + 1,
       end   = proj$peak_set$end[chr_idx]
     )
     af <- Biostrings::alphabetFrequency(views, as.prob = TRUE, baseOnly = TRUE)

@@ -5,7 +5,9 @@ test_that(".peak_set_to_granges builds a GRanges from peak_set tibble", {
   expect_s4_class(gr, "GRanges")
   expect_equal(length(gr), nrow(proj$peak_set))
   expect_equal(as.character(GenomicRanges::seqnames(gr)), proj$peak_set$chr)
-  expect_equal(GenomicRanges::start(gr), proj$peak_set$start)
+  expect_equal(GenomicRanges::start(gr), proj$peak_set$start + 1)
+  expect_equal(GenomicRanges::end(gr), proj$peak_set$end)
+  expect_equal(GenomicRanges::width(gr), proj$peak_set$end - proj$peak_set$start)
 })
 
 test_that(".coerce_to_grangeslist accepts a single GRanges", {
@@ -124,6 +126,15 @@ test_that("add_peak_gc matches direct Biostrings computation", {
     BSgenome::getSeq(bsg, gr), "GC", as.prob = TRUE
   ))
   expect_equal(proj$peak_set$gc, expected)
+})
+
+test_that("add_peak_gc reads exactly each peak's bases", {
+  skip_if_not_installed("BSgenome.Hsapiens.UCSC.hg19")
+  bsg <- BSgenome.Hsapiens.UCSC.hg19::BSgenome.Hsapiens.UCSC.hg19
+  proj <- add_peak_gc(create_test_project_with_peaks(), bsg, verbose = FALSE)
+  ps <- proj$peak_set
+  seqs <- BSgenome::getSeq(bsg, GenomicRanges::GRanges(ps$chr, IRanges::IRanges(ps$start + 1, ps$end)))
+  expect_equal(ps$gc, as.numeric(Biostrings::letterFrequency(seqs, "GC", as.prob = TRUE)))
 })
 
 test_that("add_peak_gc reports GC content", {
@@ -270,14 +281,15 @@ test_that("add_peak_annotations reports matched pairs and dropped region sets", 
   expect_length(lines, 3)
   expect_identical(lines, c(
     "Peak annotation: 'Region', 10 peaks x 3 region sets",
-    "Matched 8 peak-region pairs, dropped 1 region set with no overlaps [Xs]",
+    # the peak at 0-based 1003000 only abuts region A
+    "Matched 6 peak-region pairs, dropped 1 region set with no overlaps [Xs]",
     "Peak annotation finished [Xs]: added peak annotation 'Region' (2 region sets)"
   ))
 
   lines <- .strip_log(capture_messages(add_peak_annotations(proj, grl["A"], verbose = TRUE)))
   expect_identical(lines, c(
     "Peak annotation: 'Region', 10 peaks x 1 region set",
-    "Matched 4 peak-region pairs [Xs]",
+    "Matched 3 peak-region pairs [Xs]",
     "Peak annotation finished [Xs]: added peak annotation 'Region' (1 region set)"
   ))
   expect_no_message(add_peak_annotations(proj, grl, verbose = FALSE))

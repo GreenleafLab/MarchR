@@ -60,8 +60,9 @@ a fixed-width peak of \code{2 * extend_summits + 1} bp. Default is 250
 \code{NULL}, computed as sum of chromosome sizes from the project genome.}
 
 \item{additional_params}{(character) Additional MACS command-line flags.
-Default matches ArchR: \code{"--call-summits --keep-dup all --shift -75
-  --extsize 150 --nomodel --nolambda"}.}
+Default \code{"--call-summits --keep-dup all --shift -75 --extsize 150
+  --nomodel --nolambda"} (ArchR's flags minus \code{-q 0.1}). For ArchR's
+peaks, add \code{"-q 0.1"} and set \code{effective_genome_size = 2.7e9}.}
 
 \item{exclude_chr}{(character) Chromosomes to exclude. Default
 \code{c("chrM", "chrY")}.}
@@ -124,8 +125,8 @@ replicate score quantiles, then merge across replicates.
 \item Merge all group peaks into a union set via
 \code{BPCells::merge_peaks_iterative()} (highest \code{groupScoreQuantile}
 wins).
-\item Annotate peaks as Promoter/Intronic/Distal using gene annotations
-(if available in the project genome).
+\item Annotate peaks as Promoter/Exonic/Intronic/Distal using gene
+annotations (if available in the project genome).
 }
 
 \strong{Differences from ArchR:}
@@ -138,8 +139,9 @@ MACS input.
 for footprinting).
 \item MACS3 auto-detected before MACS2 (BPCells default), since MACS2 is
 no longer maintained.
-\item Peak annotation uses Promoter/Intronic/Distal (no Exonic category
-unless transcript annotations with exon boundaries are available).
+\item Exonic needs an \code{"exons"} gene annotation; otherwise Intronic.
+\item No MACS \code{-q} (ArchR: 0.1); genome size is the summed
+chromosome sizes (ArchR: 2.7e9).
 }
 }
 \section{Methods (by class)}{
