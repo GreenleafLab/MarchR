@@ -57,8 +57,9 @@
 #' \enumerate{
 #'   \item **Abundant cells** (\code{n >= min_cells * min_replicates} and
 #'     labels available): Cells are split by sample label. Samples with
-#'     >= \code{min_cells} cells become individual replicates. Remaining
-#'     cells are merged or redistributed to reach \code{min_replicates}.
+#'     >= \code{min_cells} cells become individual replicates. Leftover cells
+#'     form the missing replicates, topped up to \code{min_cells} from passing
+#'     samples if short (as ArchR).
 #'   \item **Moderate cells** (\code{n >= min_cells / sample_ratio}):
 #'     Overlap-minimizing random sampling creates \code{min_replicates}
 #'     replicates of \code{min_cells} cells each.
@@ -523,6 +524,7 @@ get_group_coverages <- function(proj, group_by = character(0)) {
   passing <- vapply(cells_by_sample, length, integer(1)) >= min_cells
   pass_reps <- cells_by_sample[passing]
   remaining_cells <- unlist(cells_by_sample[!passing], use.names = FALSE)
+  n_missing <- min_replicates - length(pass_reps)
 
   if (length(pass_reps) >= min_replicates) {
     # If enough large samples exist, pool leftover cells into one extra replicate
@@ -530,9 +532,17 @@ get_group_coverages <- function(proj, group_by = character(0)) {
     if (length(remaining_cells) >= min_cells) {
       reps <- c(reps, list(remaining_cells))
     }
-  } else if (length(pass_reps) + 1 >= min_replicates && length(remaining_cells) >= min_cells) {
-    # Passing samples + merged remaining meets threshold
-    reps <- c(unname(pass_reps), list(remaining_cells))
+  } else if (length(remaining_cells) %/% min_cells >= n_missing) {
+    # Leftovers fill the missing replicates
+    shuffled <- sample(remaining_cells)
+    extra <- split(shuffled, ceiling(seq_along(shuffled) / ceiling(length(shuffled) / n_missing)))
+    reps <- c(unname(pass_reps), unname(extra))
+  } else if (length(pass_reps) > 0) {
+    # Top leftovers up to min_cells from passing samples (ArchR)
+    n_needed <- min_cells * n_missing - length(remaining_cells)
+    from_pass <- sample(unlist(pass_reps, use.names = FALSE), n_needed)
+    reps <- lapply(unname(pass_reps), function(x) x[!x %in% from_pass])
+    reps <- c(reps, list(c(remaining_cells, from_pass)))
   } else {
     # Fall back to random even partitioning when sample structure doesn't yield enough replicates
     all_cells <- c(unlist(pass_reps, use.names = FALSE), remaining_cells)
