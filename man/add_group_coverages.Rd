@@ -100,8 +100,9 @@ strategies based on available cell count:
 \enumerate{
 \item \strong{Abundant cells} (\code{n >= min_cells * min_replicates} and
 labels available): Cells are split by sample label. Samples with
->= \code{min_cells} cells become individual replicates. Remaining
-cells are merged or redistributed to reach \code{min_replicates}.
+>= \code{min_cells} cells become individual replicates. Leftover cells
+form the missing replicates, topped up to \code{min_cells} from passing
+samples if short (as ArchR).
 \item \strong{Moderate cells} (\code{n >= min_cells / sample_ratio}):
 Overlap-minimizing random sampling creates \code{min_replicates}
 replicates of \code{min_cells} cells each.
