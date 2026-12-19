@@ -849,23 +849,26 @@ create_small_matrix_base <- .example_matrix
 #'
 #' Stores a session-global thread count that MarchR functions read by default via
 #' \code{get_threads()}. Is only applied by default to functions that gain from multi-threading (e.g. svd() in LSI()).
-#' Overriden by a function's own \code{threads} argument.
+#' Overridden by a function's own \code{threads} argument.
 #'
-#' @param threads (integer) Thread count. Default \code{floor(detectCores()/2)}.
-#' @param force (logical) Allow setting at/above \code{detectCores()-1}. Default FALSE.
+#' @param threads (integer) Thread count. Default 1.
+#' @param force (logical) Exceed the cap (a Slurm job's cores, or a machine's minus two). Default FALSE.
 #' @return \code{NULL}
 #' @export
-set_threads <- function(threads = floor(parallel::detectCores() / 2), force = FALSE) {
+set_threads <- function(threads = 1L, force = FALSE) {
   assert_for(threads, "numeric")
   assert_for(force, "logical")
-  n_cores <- parallel::detectCores()
+  n_machine <- parallel::detectCores()
+  n_cores <- if (.Platform$OS.type == "unix") length(parallel::mcaffinity()) else 0L
+  if (n_cores == 0L) n_cores <- n_machine
+  limit <- max(1L, if (n_cores < n_machine) n_cores else n_cores - 2L)
 
-  if (threads >= n_cores - 1 && !force) {
+  if (threads > limit && !force) {
     rlang::inform(sprintf(
-      "Requested %d threads >= detectCores() - 1 (%d); capping to %d. Set force = TRUE to override.",
-      as.integer(threads), n_cores - 1, n_cores - 2
+      "Requested %d threads; capping to %d of the %d available cores. Set force = TRUE to override.",
+      as.integer(threads), limit, n_cores
     ))
-    threads <- n_cores - 2
+    threads <- limit
   }
 
   threads <- max(1L, as.integer(round(threads)))

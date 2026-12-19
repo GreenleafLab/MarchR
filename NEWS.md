@@ -10,6 +10,7 @@
 
 * `add_group_coverages()` builds missing replicates as ArchR does (leftovers topped up to `min_cells`) instead of halving the group.
 * `add_reproducible_peak_set()` docs note where the default MACS settings differ from ArchR's (`-q`, genome size).
+* `set_threads()` defaults to 1 thread and caps at session cores.
 
 # MarchR 1.0.1
 
