@@ -22,6 +22,19 @@ test_that(".assign_by_labels splits cells by sample label", {
   expect_true(all(all_rep_cells %in% cells))
 })
 
+test_that(".assign_by_labels tops up a minimal replicate when one sample passes (ArchR)", {
+  cells <- paste0("cell_", 1:210)
+  labels <- setNames(c(rep("S1", 205), rep("S2", 5)), cells)
+  set.seed(1)
+  reps <- MarchR:::.assign_by_labels(cell_names = cells, sample_labels = labels, min_cells = 40, min_replicates = 2)
+
+  # 5 leftovers + 35 from S1
+  expect_equal(sort(lengths(reps)), c(40L, 170L))
+  small <- reps[[which.min(lengths(reps))]]
+  expect_true(all(cells[206:210] %in% small))
+  expect_equal(sort(unlist(reps, use.names = FALSE)), sort(cells))
+})
+
 test_that(".assign_by_labels redistributes when no sample meets min_cells", {
   cells <- paste0("cell_", 1:60)
   # 6 samples with 10 cells each. None meet min_cells = 20
@@ -432,7 +445,7 @@ test_that("add_group_coverages.MarchRProject reports dropped cells and its split
     "Group coverages: 90 cells in 2 groups by 'custom_groups', 2 samples",
     "Dropped 10 cells with NA group labels",
     "Ignored 5 group_by cells not in the project",
-    "Split 2 groups into 4 replicates (20-25 cells each) [Xs]",
+    "Split 2 groups into 4 replicates (10-40 cells each) [Xs]", # min_cells top-up
     paste0(
       "Group coverages finished [Xs]: added group coverages 'custom_groups' ",
       "(2 groups, 4 replicates)"

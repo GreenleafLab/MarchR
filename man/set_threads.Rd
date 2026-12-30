@@ -4,12 +4,12 @@
 \alias{set_threads}
 \title{Set the default number of threads for MarchR functions}
 \usage{
-set_threads(threads = floor(parallel::detectCores()/2), force = FALSE)
+set_threads(threads = 1L, force = FALSE)
 }
 \arguments{
-\item{threads}{(integer) Thread count. Default \code{floor(detectCores()/2)}.}
+\item{threads}{(integer) Thread count. Default 1.}
 
-\item{force}{(logical) Allow setting at/above \code{detectCores()-1}. Default FALSE.}
+\item{force}{(logical) Exceed the cap (a Slurm job's cores, or a machine's minus two). Default FALSE.}
 }
 \value{
 \code{NULL}
@@ -17,5 +17,5 @@ set_threads(threads = floor(parallel::detectCores()/2), force = FALSE)
 \description{
 Stores a session-global thread count that MarchR functions read by default via
 \code{get_threads()}. Is only applied by default to functions that gain from multi-threading (e.g. svd() in LSI()).
-Overriden by a function's own \code{threads} argument.
+Overridden by a function's own \code{threads} argument.
 }

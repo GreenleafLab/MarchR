@@ -634,6 +634,20 @@ test_that("LSI drop_zero_cells = FALSE retains all cells with default outlier_qu
   expect_true("c3" %in% rownames(res$cell_embeddings))   # the zero cell is retained
 })
 
+test_that("IterativeLSI clusters with cluster_graph_seurat (ArchR's Louvain)", {
+  skip_if_not_installed("Seurat")
+  set.seed(1)
+  mat <- matrix(rpois(40000, 0.3), nrow = 400, ncol = 100) %>% as("dgCMatrix") %>% as("IterableMatrix")
+  rownames(mat) <- paste0("feat", seq_len(nrow(mat)))
+  colnames(mat) <- paste0("cell", seq_len(ncol(mat)))
+  res <- expect_no_error(IterativeLSI(
+    mat, n_iterations = 2, n_dimensions = 5L, first_selection = "var",
+    feature_selection_method = select_features_variance(num_feats = 200L), outlier_quantiles = NULL,
+    cluster_method = cluster_cells_graph(knn_method = knn_annoy, cluster_graph_method = cluster_graph_seurat(resolution = 0.8))
+  ))
+  expect_equal(nrow(res$cell_embeddings), ncol(mat))
+})
+
 test_that("IterativeLSI preset resolves total_features; explicit arg wins", {
   mat <- .lsi_zero_fixture()
 

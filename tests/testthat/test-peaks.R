@@ -319,6 +319,34 @@ test_that(".annotate_peaks labels distal peaks correctly", {
   expect_equal(result$peakType, "Distal")
 })
 
+test_that(".annotate_peaks labels exonic peaks when exon annotations exist", {
+  proj <- MarchRProject()
+  proj$genome$annotations[["genes"]] <- tibble::tibble(
+    chr = "chr1", start = 1000L, end = 5000L, strand = "+", gene_name = "GENE1"
+  )
+  proj$genome$annotations[["exons"]] <- tibble::tibble(
+    chr = "chr1", start = 2000L, end = 2500L, strand = "+", gene_name = "GENE1"
+  )
+  # Midpoints in the exon and in the gene body
+  peak_set <- tibble::tibble(chr = "chr1", start = c(2200L, 3450L), end = c(2300L, 3550L))
+
+  result <- MarchR:::.annotate_peaks(proj, peak_set, promoter_region = c(2000L, 100L))
+  expect_equal(result$peakType, c("Exonic", "Intronic"))
+})
+
+test_that(".annotate_peaks orients promoters by strand", {
+  proj <- MarchRProject()
+  # Minus strand: TSS 4999, upstream is higher
+  proj$genome$annotations[["genes"]] <- tibble::tibble(
+    chr = "chr1", start = 1000L, end = 5000L, strand = "-", gene_name = "GENE1"
+  )
+  # Midpoints 1 kb upstream and 1.5 kb into the gene
+  peak_set <- tibble::tibble(chr = "chr1", start = c(5950L, 3450L), end = c(6050L, 3550L))
+
+  result <- MarchR:::.annotate_peaks(proj, peak_set, promoter_region = c(2000L, 100L))
+  expect_equal(result$peakType, c("Promoter", "Intronic"))
+})
+
 test_that(".annotate_peaks returns unchanged peak_set when no annotations", {
   proj <- MarchRProject()
   peak_set <- tibble::tibble(

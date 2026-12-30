@@ -1571,7 +1571,7 @@ IterativeLSI.default <- function(
     }
     clustering_res <- cluster_input %>%
       partial_apply(
-        cluster_method,
+        .name_cluster_graph_rows(cluster_method),
         threads = knn_threads,
         verbose = FALSE,
         .missing_args_error = FALSE

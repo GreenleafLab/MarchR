@@ -92,19 +92,11 @@ add_clusters.default <- function(
   # Threaded knn_hnsw() is non-deterministic, so it needs an explicit request
   threads <- .resolve_threads(threads, default = 1L)
 
-  # Seurat requires rownames on the SNN graph matrix
-  wrapped_cluster_graph <- function(mat, ...) {
-    if (is.null(rownames(mat))) {
-      rownames(mat) <- colnames(mat) <- seq_len(nrow(mat))
-    }
-    cluster_graph_method(mat, ...)
-  }
-
   clusters <- partial_apply(
     cluster_cells_graph,
     knn_method = knn_method,
     knn_to_graph_method = knn_to_graph_method,
-    cluster_graph_method = wrapped_cluster_graph,
+    cluster_graph_method = .name_graph_rows(cluster_graph_method),
     threads = threads,
     verbose = FALSE,
     .missing_args_error = FALSE
@@ -294,6 +286,19 @@ add_clusters.MarchRProject <- function(
   }
 
   return(x)
+}
+
+# Seurat needs rownames on the SNN graph; BPCells' graphs have none.
+.name_graph_rows <- function(cluster_graph_method) function(mat, ...) {
+  if (is.null(rownames(mat))) rownames(mat) <- colnames(mat) <- seq_len(nrow(mat))
+  cluster_graph_method(mat, ...)
+}
+
+# .name_graph_rows() inside a cluster_cells_graph() partial.
+.name_cluster_graph_rows <- function(cluster_method) {
+  graph_method <- attr(cluster_method, "args")$cluster_graph_method
+  if (is.null(graph_method)) return(cluster_method)
+  partial_apply(cluster_method, cluster_graph_method = .name_graph_rows(graph_method))
 }
 
 ########################################################################
